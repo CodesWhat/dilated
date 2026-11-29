@@ -6,6 +6,12 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-11-29
+
+### Security
+
+- CI pins every GitHub Action to a full commit SHA.
+
 ## [2.0.0] - 2026-11-27
 
 This is a major version because the AppleScript dictionary changed incompatibly. If you script Dilated, open each script, switch to the new command names below and compile it again. Nothing else about Dilated's behavior changes.
@@ -84,7 +90,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/CodesWhat/dilated/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/CodesWhat/dilated/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/CodesWhat/dilated/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/CodesWhat/dilated/compare/v1.0.0...v1.0.1
