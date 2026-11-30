@@ -8,7 +8,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Fixed
 
-- The closed-lid helper's lock is now an OS lock that is released when its holder exits, so a crashed or killed run can no longer leave it taken for a minute, and a stale lock is never stolen or removed from under a live holder. A lock left by an older helper that is still running is still respected.
+- The closed-lid helper's lock is now an OS lock that is released when its holder exits, so a crashed or killed helper can't leave other current helpers waiting on it, and a lock is never stolen by age between them. A helper that is still running from an older version keeps its own `lock.d` lock with its 60-second age rule, which current helpers still respect: an older helper's lock that is more than a minute old is treated as abandoned.
 
 ### Security
 

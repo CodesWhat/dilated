@@ -66,7 +66,7 @@ public struct ClosedLidSetupAssets: Sendable {
   /// SHA-256 of `packaging/mas/dilated-power`. A test fails when the script changes without this
   /// being updated, so a stale value can't ship.
   public static let expectedScriptSHA256 =
-    "e0841d413ea87d04eaf94dc12d6c4d3d6e4ee3c4f1a1b67266359ea434290c8a"
+    "f49fcfd688d21f72b5db451ab20c7e9f81e39de9cad62affffe9e314d26f2cbc"
 
   public var script: Data
   public var plistTemplate: String

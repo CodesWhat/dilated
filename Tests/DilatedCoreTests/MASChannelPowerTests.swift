@@ -1032,26 +1032,97 @@ struct MASChannelRepairScriptTests {
     #expect(!FileManager.default.fileExists(atPath: Self.lockDirectory(box).path))
   }
 
-  @Test func aKilledHolderStillInsideSudoDoesNotKeepTheLock() throws {
+  @Test func aKilledHolderKeepsTheLockUntilItsPmsetFinishes() throws {
     let box = try Sandbox()
     let child = try box.spawnSleeper()
     let marker = box.home.appendingPathComponent("in-sudo")
     let sudoPid = box.home.appendingPathComponent("sudo-pid")
+    let sudoGo = box.home.appendingPathComponent("sudo-go")
+    // A pmset that is still running when its shell dies, held until the test lets it finish.
     try """
     #!/bin/bash
     echo $$ > "\(sudoPid.path)"
     : > "\(marker.path)"
-    sleep 30
+    for _ in $(seq 400); do [ -e "\(sudoGo.path)" ] && break; sleep 0.05; done
+    exit 0
     """.write(to: box.fakeSudo, atomically: true, encoding: .utf8)
     let holder = try Self.start(box, ["on", String(child.processIdentifier)])
     try Self.waitFor(marker, "on inside sudo")
+    defer { FileManager.default.createFile(atPath: sudoGo.path, contents: Data()) }
     kill(holder.process.processIdentifier, SIGKILL)
     #expect(waitForExit(holder.process), "The holder did not die.")
-    // The fake sudo is still running, as a real one could be, and must not hold the lock.
-    let orphan = (try String(contentsOf: sudoPid, encoding: .utf8))
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    defer { if let pid = Int32(orphan) { kill(pid, SIGKILL) } }
+    let orphan = Int32(
+      (try String(contentsOf: sudoPid, encoding: .utf8))
+        .trimmingCharacters(in: .whitespacesAndNewlines))
+    let pending = try #require(orphan)
+    // The enable can still land, so a restore must not get in ahead of it.
+    let blocked = try box.run(["probe"], environment: ["DILATED_POWER_TEST_SLEEPDISABLED": "0"])
+    #expect(blocked.out == "busy")
+    #expect(box.sudoCalls.isEmpty)
+    // Once pmset is done the lock is free at once, with no staleness window to wait out.
+    FileManager.default.createFile(atPath: sudoGo.path, contents: Data())
+    let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+    while kill(pending, 0) == 0 && ContinuousClock.now < deadline {
+      Thread.sleep(forTimeInterval: 0.01)
+    }
     #expect(try box.run(["finish-removal"]).out == "ok")
+  }
+
+  @Test func aHolderKilledBetweenMkdirAndTheOwnerRecordLeavesALockTheNextTakerAdopts() throws {
+    let box = try Sandbox()
+    let hook = try Self.hookScript(box)
+    FileManager.default.createFile(
+      atPath: hook.directory.appendingPathComponent("block.dir-made").path, contents: Data())
+    let holder = try Self.start(box, ["off"], environment: ["DILATED_POWER_TEST_HOOK": hook.script])
+    try Self.waitFor(hook.directory.appendingPathComponent("hit.dir-made"), "holder")
+    defer { Self.release(hook.directory, "dir-made") }
+    kill(holder.process.processIdentifier, SIGKILL)
+    #expect(waitForExit(holder.process), "The holder did not die.")
+    let lock = Self.lockDirectory(box)
+    // A fresh lock.d with no owner record, which alone is what a live legacy holder looks like.
+    #expect(FileManager.default.fileExists(atPath: lock.path))
+    #expect(Self.owner(of: lock) == nil)
+    #expect(
+      FileManager.default.fileExists(
+        atPath: box.sessionDirectory.appendingPathComponent("lock.claim").path))
+    let started = ContinuousClock.now
+    #expect(try box.run(["off"]).out == "ok")
+    #expect(ContinuousClock.now - started < .seconds(10))
+    #expect(!FileManager.default.fileExists(atPath: lock.path))
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: box.sessionDirectory.appendingPathComponent("lock.claim").path))
+  }
+
+  @Test func aLegacyHolderWithoutAnOwnerRecordStaysBusyAndLeavesNoBreadcrumb() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let lock = try Self.plantLegacyLock(box, owner: nil, age: 1)
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "busy")
+    #expect(FileManager.default.fileExists(atPath: lock.path))
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: box.sessionDirectory.appendingPathComponent("lock.claim").path))
+  }
+
+  @Test func adoptingALegacyLockThatVanishedLeavesNoStrayFile() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let hook = try Self.hookScript(box)
+    FileManager.default.createFile(
+      atPath: hook.directory.appendingPathComponent("block.adopting").path, contents: Data())
+    let lock = try Self.plantLegacyLock(box, owner: "crashed-holder", age: 300)
+    let taker = try Self.start(
+      box, ["on", String(child.processIdentifier)],
+      environment: ["DILATED_POWER_TEST_HOOK": hook.script])
+    try Self.waitFor(hook.directory.appendingPathComponent("hit.adopting"), "taker")
+    // The legacy script finished and removed its stale lock after the taker approved it.
+    try FileManager.default.removeItem(at: lock)
+    Self.release(hook.directory, "adopting")
+    #expect(taker.finish() == "ok")
+    var isDirectory: ObjCBool = false
+    let exists = FileManager.default.fileExists(atPath: lock.path, isDirectory: &isDirectory)
+    #expect(!exists, "lock.d was left behind (as a directory: \(isDirectory.boolValue)).")
   }
 
   @Test func aTerminatedHolderRemovesItsLockDirectory() throws {
@@ -1168,17 +1239,22 @@ struct MASChannelRepairScriptTests {
     let child = try box.spawnSleeper()
     let legacy = try Self.installLegacyScript(box)
     let inSudo = box.home.appendingPathComponent("legacy-in-sudo")
+    let sudoGo = box.home.appendingPathComponent("legacy-sudo-go")
+    // The legacy holder stays inside sudo until the probe has answered, and the gate opens on the
+    // way out of a failed test too.
     try """
     #!/bin/bash
     echo "$@" >> "\(box.sudoLog.path)"
     : > "\(inSudo.path)"
-    sleep 2
+    for _ in $(seq 400); do [ -e "\(sudoGo.path)" ] && break; sleep 0.05; done
     exit 0
     """.write(to: box.fakeSudo, atomically: true, encoding: .utf8)
+    defer { FileManager.default.createFile(atPath: sudoGo.path, contents: Data()) }
     let holder = try Self.start(box, ["on", String(child.processIdentifier)], script: legacy)
     try Self.waitFor(inSudo, "the legacy holder inside sudo")
     let blocked = try box.run(["probe"], environment: ["DILATED_POWER_TEST_SLEEPDISABLED": "0"])
     #expect(blocked.out == "busy")
+    FileManager.default.createFile(atPath: sudoGo.path, contents: Data())
     #expect(box.sudoCalls.count == 1)
     #expect(holder.finish() == "ok")
     // Its lock.d is gone once it finishes, and the next verb here takes the lock.

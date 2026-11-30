@@ -40,8 +40,10 @@
 # Lock. Every verb that changes state serializes on an flock(2) of $session_dir/lock, which the
 # kernel drops when the holder exits, however it exits, so nothing here ever steals a lock by age.
 # The script opens the file on fd 9 and has /usr/bin/lockf take the lock on that descriptor (lockf's
-# fd form), so the lock belongs to this shell's open file description and ends with it. Children that
-# can outlive the script (sudo, the sleeps under the lock) get fd 9 closed so they can't keep it.
+# fd form), so the lock belongs to this shell's open file description and ends with it. sudo keeps
+# fd 9 on purpose: a killed shell's pmset can still be running, and the lock stays taken until it
+# finishes (`sudo -n` never prompts, so that is bounded) so a restore can't report ok before a pending
+# enable lands. Other children that can outlive the script (launchctl, the sleeps) get fd 9 closed.
 # Build 18 and 1.1.0 knew only `lock.d` (a mkdir lock with a 60s staleness rule), and a copy of one
 # can still be running while the companion drains. So a holder here also owns lock.d for as long as
 # it holds the flock, with an owner record `lockf <nonce>`, and:
@@ -54,7 +56,12 @@
 #     process just created. Adoption only goes ahead when the directory's mtime is still the one
 #     judged stale;
 #   - a lock.d with a `lockf` owner is the leftover of a crashed holder here. The flock is held, so
-#     no live holder here exists, and it is adopted at once.
+#     no live holder here exists, and it is adopted at once;
+#   - a holder writes $session_dir/lock.claim (its nonce) before it makes lock.d and removes it once the
+#     owner record is down. A lock.d with no owner record next to a lock.claim is a holder here that
+#     died between mkdir and the owner write (legacy scripts never write lock.claim), so it is adopted
+#     at once too. The one case this misreads is a holder killed between writing lock.claim and the
+#     mkdir, followed by a legacy script taking lock.d before any script here does.
 # lock.d is removed on exit only when its owner record is this run's.
 set -euo pipefail
 
@@ -147,8 +154,7 @@ report() {
 }
 
 # Runs sudo with an empty environment. Arguments are fixed strings from this file.
-# Only ever called as `$(exec 9>&-; run_sudo ...)`: the substitution's shell waits for sudo, so it
-# closes the lock descriptor first, and a sudo that outlives a killed script can't keep the lock.
+# Keeps fd 9, so the lock outlives a killed script until sudo is done (see the Lock note above).
 run_sudo() {
   if [ -n "$test_sudo" ]; then
     "$test_sudo" "$@" 2>&1
@@ -171,6 +177,8 @@ tombstone_file="$session_dir/tombstone"
 lock_file="$session_dir/lock"
 # Held next to the flock for build 18 and 1.1.0, which only know this mkdir lock.
 lock_dir="$session_dir/lock.d"
+# Breadcrumb for a holder that dies between making lock.d and writing its owner record.
+claim_file="$session_dir/lock.claim"
 # Written by begin-removal and cleared only by the companion's install. It outlives the script.
 removal_file="$session_dir/removal"
 # Written by begin-removal, under the lock and before pmset, when the session is ours. Unlike the
@@ -223,7 +231,7 @@ lock_owner="$$.$RANDOM.$RANDOM"
 # Test seam: runs $DILATED_POWER_TEST_HOOK with the name of the step, so a test can pause this
 # process between two steps. Honored only from a checkout, like the other test hooks.
 step_hook() {
-  [ -z "$test_hook" ] || "$test_hook" "$1" || true
+  [ -z "$test_hook" ] || "$test_hook" "$1" 9>&- || true
 }
 
 # Drops the flock by closing the descriptor it lives on.
@@ -280,23 +288,40 @@ open_flock() {
 legacy_modified=""
 stale_seen=""
 claim_lock_dir() {
-  local owner="" modified created=0
+  local status=0
+  claim_lock_dir_inner || status=$?
+  # The breadcrumb only means something between the write and the owner record, and a run that
+  # didn't get the lock must not leave its own behind for the next one to read as a dead holder's.
+  [ "$status" -eq 0 ] || /bin/rm -f "$claim_file"
+  return "$status"
+}
+
+claim_lock_dir_inner() {
+  local owner="" modified created=0 dead_claim=0
   legacy_modified=""
+  # Whatever is here was left by a holder that died: this run has the flock, and every path out of
+  # a run that held it removes the breadcrumb.
+  [ ! -e "$claim_file" ] || dead_claim=1
+  (umask 077 && printf '%s\n' "$lock_owner" >"$claim_file") 2>/dev/null || return 2
+  step_hook claim-written
   if (umask 077 && /bin/mkdir "$lock_dir" 2>/dev/null); then
     created=1
+    step_hook dir-made
   else
     { read -r owner <"$lock_dir/owner"; } 2>/dev/null || owner=""
-    case "$owner" in
-      "lockf "*) ;;
-      *)
-        modified=$(/usr/bin/stat -f %m "$lock_dir" 2>/dev/null) || return 1
-        if [ "$modified" != "$stale_seen" ]; then
-          legacy_modified=$modified
-          return 1
-        fi
-        ;;
-    esac
-    /usr/bin/touch "$lock_dir" 2>/dev/null || return 2
+    # A `lockf` owner, or no owner next to a dead holder's breadcrumb (legacy scripts never write
+    # one), is a holder here that died: adopt it at once. Anything else is a legacy holder's.
+    if [ "${owner#lockf }" = "$owner" ] && { [ -n "$owner" ] || [ "$dead_claim" -eq 0 ]; }; then
+      modified=$(/usr/bin/stat -f %m "$lock_dir" 2>/dev/null) || return 1
+      if [ "$modified" != "$stale_seen" ]; then
+        legacy_modified=$modified
+        return 1
+      fi
+    fi
+    step_hook adopting
+    # -c: a directory that vanished since it was looked at must not be replaced by a file.
+    /usr/bin/touch -c "$lock_dir" 2>/dev/null || return 2
+    [ -d "$lock_dir" ] || return 1
   fi
   # The owner record is part of acquisition: release matches on it.
   if ! printf 'lockf %s\n' "$lock_owner" >"$lock_dir/owner" 2>/dev/null; then
@@ -306,6 +331,7 @@ claim_lock_dir() {
     fi
     return 2
   fi
+  /bin/rm -f "$claim_file"
   have_lock=1
 }
 
@@ -521,7 +547,7 @@ drain_legacy_on() {
 
 run_pmset() {
   local status=0 detail
-  detail=$(exec 9>&-; run_sudo /usr/bin/pmset -a disablesleep "$1") || status=$?
+  detail=$(run_sudo /usr/bin/pmset -a disablesleep "$1") || status=$?
   [ "$status" -eq 0 ] || report "$status" "$detail"
 }
 
@@ -558,7 +584,7 @@ case "$verb" in
       echo failed
       exit 1
     }
-    detail=$(exec 9>&-; run_sudo /usr/bin/pmset -a disablesleep 1) || status=$?
+    detail=$(run_sudo /usr/bin/pmset -a disablesleep 1) || status=$?
     if [ "$status" -ne 0 ]; then
       /bin/rm -f "$session_file"
       report "$status" "$detail"
@@ -677,7 +703,7 @@ case "$verb" in
       exit 1
     }
     for direction in 0 1; do
-      detail=$(exec 9>&-; run_sudo -l /usr/bin/pmset -a disablesleep "$direction") || {
+      detail=$(run_sudo -l /usr/bin/pmset -a disablesleep "$direction") || {
         status=$?
         # `sudo -l` exits 1 with no message when no rule covers the command.
         [ "$status" -ne 1 ] || detail="a password is required"
@@ -696,7 +722,7 @@ case "$verb" in
         exit 1
         ;;
     esac
-    detail=$(exec 9>&-; run_sudo -k /usr/bin/pmset -a disablesleep "$current") || status=$?
+    detail=$(run_sudo -k /usr/bin/pmset -a disablesleep "$current") || status=$?
     ;;
 esac
 
