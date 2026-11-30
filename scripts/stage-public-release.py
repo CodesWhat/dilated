@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import os
+from datetime import date
 from pathlib import Path
 import plistlib
 import re
@@ -35,6 +36,14 @@ ACCEPTANCE_CHECKS = (
     'heartbeatExpiry', 'stopResume', 'guardTransitions', 'rebootRecovery', 'adminPromptCancelled',
     'helperMigration', 'sudoRuleIntegrity', 'sparkleUpgrade', 'uninstallNormalSleep', 'nativeUI',
 )
+# Standing owner decision (2026-11-29): direct releases ship without the hardware acceptance
+# runs. Staging builds this record itself when --acceptance is omitted on a GA release.
+STANDING_WAIVER_BY = 'Scott Benson'
+STANDING_WAIVER_REASON = ('Standing owner waiver (decided 2026-11-29): direct releases ship without '
+                          'running the hardware acceptance checks. Closed-lid mode stays labelled '
+                          'experimental.')
+STANDING_WAIVER_EVIDENCE = ('Not run. Standing owner waiver: Dilated releases ship without the '
+                            'hardware acceptance runs.')
 
 
 def validate_archive(directory):
@@ -98,6 +107,30 @@ def fresh_install_verified(record):
     check = record.get('freshInstall')
     return (isinstance(check, dict) and check.get('status') == 'passed' and
             all(isinstance(check.get(f), str) and check[f].strip() for f in ('machine', 'macOS', 'evidence')))
+
+
+def standing_waiver_record(manifest, today=None):
+    """The acceptance record for a GA release that carries the standing owner waiver."""
+    return {
+        **{key: manifest.get(key)
+           for key in ('version', 'build', 'sourceRevision', 'archiveSHA256', 'dmgSHA256')},
+        'checks': {key: {'status': 'notRun', 'machine': 'none', 'macOS': 'none',
+                         'evidence': STANDING_WAIVER_EVIDENCE}
+                   for key in ACCEPTANCE_CHECKS},
+        'ownerWaiver': {'by': STANDING_WAIVER_BY, 'date': (today or date.today()).isoformat(),
+                        'reason': STANDING_WAIVER_REASON, 'checks': list(ACCEPTANCE_CHECKS)},
+    }
+
+
+def load_acceptance(path, directory, manifest, today=None):
+    """An explicit record wins. Without one, a GA gets the standing waiver, saved with the artifacts."""
+    if path is not None:
+        return json.loads(path.read_text())
+    if PRERELEASE_VERSION.search(manifest['version']):
+        raise RuntimeError('A prerelease needs --acceptance: the standing owner waiver covers GA releases only')
+    record = standing_waiver_record(manifest, today)
+    (directory / 'acceptance.json').write_text(json.dumps(record, indent=2) + '\n')
+    return record
 
 
 def validate_acceptance(record, manifest):
@@ -343,14 +376,16 @@ def main():
     parser.add_argument('--public-dir', type=Path,
                         help='Retained public artifact directory; keep it across releases '
                              '(default: build/public-release-assets in the main checkout)')
-    parser.add_argument('--acceptance', required=True, type=Path,
-                        help='Hardware/install evidence tied to these exact release artifacts')
+    parser.add_argument('--acceptance', type=Path,
+                        help='Hardware/install evidence tied to these exact release artifacts. '
+                             'Optional for GA: omitted, the standing owner waiver is applied and '
+                             'saved as acceptance.json in the release directory')
     args = parser.parse_args()
     args.public_dir = args.public_dir or default_public_dir()
     warn_if_history_missing(args.public_dir.resolve())
     directory = args.release_directory.resolve()
     manifest = validate_archive(directory)
-    record = json.loads(args.acceptance.read_text())
+    record = load_acceptance(args.acceptance, directory, manifest)
     summary = validate_acceptance(record, manifest)
     version = manifest['version']
     metadata = release.release_metadata(ROOT)

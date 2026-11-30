@@ -1,5 +1,6 @@
 import hashlib
 import importlib.util
+from datetime import date
 import json
 from pathlib import Path
 import contextlib
@@ -202,6 +203,41 @@ class PublicationGuardsTests(unittest.TestCase):
         del partial['checks']['nativeUI']
         with self.assertRaisesRegex(RuntimeError, 'acceptance'):
             stage.validate_acceptance(partial, self.manifest)
+
+    def test_a_ga_without_an_acceptance_file_gets_the_standing_waiver(self):
+        self.use_ga_version()
+        record = stage.load_acceptance(None, self.root, self.manifest, today=date(2026, 11, 29))
+        saved = json.loads((self.root / 'acceptance.json').read_text())
+        self.assertEqual(saved, record)
+        self.assertEqual(set(record['checks']), set(stage.ACCEPTANCE_CHECKS))
+        self.assertEqual(len(record['checks']), 14)
+        for check in record['checks'].values():
+            self.assertEqual(check, {'status': 'notRun', 'machine': 'none', 'macOS': 'none',
+                                     'evidence': stage.STANDING_WAIVER_EVIDENCE})
+        self.assertEqual(record['ownerWaiver']['by'], 'Scott Benson')
+        self.assertEqual(record['ownerWaiver']['date'], '2026-11-29')
+        self.assertEqual(record['ownerWaiver']['checks'], list(stage.ACCEPTANCE_CHECKS))
+        summary = stage.validate_acceptance(record, self.manifest)
+        self.assertEqual(summary['notRun'], list(stage.ACCEPTANCE_CHECKS))
+        self.assertEqual(summary['passed'], [])
+        self.assertFalse(stage.acceptance_verified(summary))
+        self.assertEqual(stage.latest_metadata(self.manifest, summary)['unverified'],
+                         list(stage.ACCEPTANCE_CHECKS))
+
+    def test_an_explicit_acceptance_file_wins_over_the_standing_waiver(self):
+        self.use_ga_version()
+        path = self.root / 'explicit.json'
+        path.write_text(json.dumps(self.acceptance()))
+        record = stage.load_acceptance(path, self.root, self.manifest)
+        self.assertEqual(record, self.acceptance())
+        self.assertNotIn('ownerWaiver', record)
+        self.assertFalse((self.root / 'acceptance.json').exists())
+        self.assertTrue(stage.acceptance_verified(stage.validate_acceptance(record, self.manifest)))
+
+    def test_a_prerelease_without_an_acceptance_file_fails(self):
+        with self.assertRaisesRegex(RuntimeError, 'prerelease needs --acceptance'):
+            stage.load_acceptance(None, self.root, self.manifest)
+        self.assertFalse((self.root / 'acceptance.json').exists())
 
     def waived_acceptance(self):
         record = self.beta_acceptance()
