@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The closed-lid helper's lock is now an OS lock that is released when its holder exits, so a crashed or killed run can no longer leave it taken for a minute, and a stale lock is never stolen or removed from under a live holder. A lock left by an older helper that is still running is still respected.
+
 ### Security
 
 - CI pins every GitHub Action to a full commit SHA.
