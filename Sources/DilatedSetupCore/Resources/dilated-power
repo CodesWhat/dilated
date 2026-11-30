@@ -34,10 +34,16 @@
 # Session record: $HOME/Library/Application Support/dilated-power/session holds
 # `<pid> <ps lstart, local time>`, the exact record build 18 and 1.1.0 wrote, because their `repair`
 # reads the whole file as `<pid> <start>` and reverts on a start it can't match (a `v2` tag, or a
-# second line, makes a live pid look dead). Next to it, session.utc holds that same line, then
-# `v2 <ps lstart, UTC>`; this script trusts the UTC start when the first line equals the session
-# file, and ignores a session.utc left by an earlier session or a legacy `on`. An untagged record
-# with no session.utc, or a `<pid> v2 <lstart, UTC>` record, still reads. The session file's mtime
+# second line, makes a live pid look dead). Beside it, session.utc.<inode>-<birth time of session>
+# holds that same line, then `v2 <ps lstart, UTC>`. The name binds it to one generation of the
+# session file: every older writer replaces `session` with a temp file and a rename (a new inode),
+# so a sidecar left behind by an older `off`, or outlived by an older `on`, names a file that no
+# longer exists and is never read, even when the new record has the same text. Birth time is used,
+# not mtime, because mtime is the heartbeat. This script trusts the UTC start only when the sidecar
+# named for the current session file exists and its first line equals the session file. Without
+# one, an untagged record still reads, in UTC or local time, and so does a `<pid> v2 <lstart, UTC>`
+# record. Older repairs ignore the sidecar and read local time, so one that runs in a different
+# time zone than the writer can still misjudge. The session file's mtime
 # is the heartbeat. `repair` (run every 30s by the
 # com.codeswhat.dilated.closed-lid-repair LaunchAgent) reverts when the pid is gone, its start time
 # differs, or the heartbeat is older than 120s while kern.waketime is too (a hung app, not a sleeping Mac).
@@ -178,7 +184,7 @@ case "$home" in
 esac
 session_dir="$home/Library/Application Support/dilated-power"
 session_file="$session_dir/session"
-session_utc_file="$session_dir/session.utc"
+session_utc_file="$session_dir/session.utc"  # suffixed with the session file's identity
 tombstone_file="$session_dir/tombstone"
 lock_file="$session_dir/lock"
 # Held next to the flock for build 18 and 1.1.0, which only know this mkdir lock.
@@ -220,6 +226,21 @@ refuse_unready() {
 
 ensure_dir() {
   (umask 077 && /bin/mkdir -p "$session_dir") && /bin/chmod 700 "$session_dir"
+}
+
+# Identity of the current session file: inode and birth time. Both survive the heartbeat's touch
+# and a rename, and both change when an older script replaces the file.
+session_identity() {
+  /usr/bin/stat -f '%i-%B' "$session_file" 2>/dev/null || true
+}
+
+# Removes every session.utc.* sidecar except the one named in $1, if any.
+drop_sidecars() {
+  local sidecar
+  for sidecar in "$session_utc_file".*; do
+    [ -e "$sidecar" ] || continue
+    [ "$sidecar" = "${1:-}" ] || /bin/rm -f "$sidecar"
+  done
 }
 
 # Writes a 0600 file atomically: temp file in the same directory, then mv.
@@ -426,24 +447,27 @@ wake_age() {
 
 # live | dead | stale | reverted | none. Reads only.
 classify() {
-  local record recorded_pid recorded_start modified age tagged sidecar_record sidecar_start
+  local record recorded_pid recorded_start modified age tagged sidecar_record sidecar_start identity
   if [ ! -f "$session_file" ]; then
     if [ -f "$tombstone_file" ]; then echo reverted; else echo none; fi
     return
   fi
+  # The identity is read before the content, so a replacement in between pairs the old identity
+  # with new text, which fails the first-line check below instead of passing it.
+  identity=$(session_identity)
   record=$(<"$session_file") || record=""
   recorded_pid=${record%% *}
   recorded_start=${record#* }
   tagged=0
-  # A record that session.utc vouches for is judged on its UTC start alone. Only a record with no
+  # A record that its sidecar vouches for is judged on its UTC start alone. Only a record with no
   # such sidecar may match in the machine's local zone, so a reused pid can't pass on a start time
-  # that happens to agree with the old spelling in the other zone. The sidecar is skipped when its
-  # first line isn't this session file's content: a legacy `on` rewrote the session, or it's left
-  # over from an earlier one.
+  # that happens to agree with the old spelling in the other zone. The sidecar is found by the
+  # session file's identity, so one from an older generation is never opened; its first line must
+  # also equal this record.
   sidecar_record=""
   sidecar_start=""
-  if [ -f "$session_utc_file" ]; then
-    { IFS= read -r sidecar_record && IFS= read -r sidecar_start; } <"$session_utc_file" || true
+  if [ -n "$identity" ] && [ -f "$session_utc_file.$identity" ]; then
+    { IFS= read -r sidecar_record && IFS= read -r sidecar_start; } <"$session_utc_file.$identity" || true
   fi
   case "$recorded_start" in
     "v2 "*)
@@ -604,19 +628,37 @@ case "$verb" in
     # The record goes down before sleep is disabled, so a crash in between leaves the agent a
     # session to revert. A failed enable removes it again.
     /bin/rm -f "$tombstone_file"
-    # The session file is the legacy record so an older repair judges it correctly; session.utc
-    # carries the UTC start for this script. It goes down first, so no session file is ever
-    # without it, and a failed write only costs the UTC pin, never the enable.
-    /bin/rm -f "$session_utc_file"
-    write_atomic "$session_utc_file" "$pid $local_start"$'\n'"v2 $start" || /bin/rm -f "$session_utc_file"
-    write_atomic "$session_file" "$pid $local_start" || {
-      /bin/rm -f "$session_utc_file"
+    # The session file is the legacy record so an older repair judges it correctly; the sidecar
+    # carries the UTC start for this script and is named for the session file's identity. Both are
+    # staged as temp files first, so a failure to stage leaves an existing pair untouched. The
+    # sidecar is renamed into place before the session, so an interruption leaves the old session
+    # with its old sidecar, or the new pair; the old sidecar is dropped last. Without the UTC pin
+    # the enable fails here, before pmset, rather than answer ok on a record only the local zone
+    # can read.
+    stage_session="$session_dir/.tmp.$$.session"
+    stage_sidecar="$session_dir/.tmp.$$.utc"
+    identity=""
+    {
+      (umask 077 && printf '%s\n' "$pid $local_start" >"$stage_session") &&
+        identity=$(/usr/bin/stat -f '%i-%B' "$stage_session" 2>/dev/null) && [ -n "$identity" ] &&
+        (umask 077 && printf '%s\n%s\n' "$pid $local_start" "v2 $start" >"$stage_sidecar") &&
+        /bin/mv -f "$stage_sidecar" "$session_utc_file.$identity"
+    } || {
+      /bin/rm -f "$stage_session" "$stage_sidecar"
       echo failed
       exit 1
     }
+    step_hook sidecar-staged
+    /bin/mv -f "$stage_session" "$session_file" || {
+      /bin/rm -f "$stage_session" "$session_utc_file.$identity"
+      echo failed
+      exit 1
+    }
+    drop_sidecars "$session_utc_file.$identity"
     detail=$(run_sudo /usr/bin/pmset -a disablesleep 1) || status=$?
     if [ "$status" -ne 0 ]; then
-      /bin/rm -f "$session_file" "$session_utc_file"
+      /bin/rm -f "$session_file"
+      drop_sidecars
       report "$status" "$detail"
     fi
     echo ok
@@ -640,7 +682,8 @@ case "$verb" in
       exit 1
     }
     run_pmset 0
-    /bin/rm -f "$session_file" "$session_utc_file" "$tombstone_file"
+    /bin/rm -f "$session_file" "$tombstone_file"
+    drop_sidecars
     echo ok
     exit 0
     ;;
@@ -691,7 +734,8 @@ case "$verb" in
       echo failed
       exit 1
     }
-    /bin/rm -f "$session_file" "$session_utc_file" "$tombstone_file" "$restore_pending_file"
+    /bin/rm -f "$session_file" "$tombstone_file" "$restore_pending_file"
+    drop_sidecars
     echo ok
     exit 0
     ;;
@@ -708,7 +752,8 @@ case "$verb" in
       dead | stale)
         record=$(<"$session_file") || record=""
         run_pmset 0
-        /bin/rm -f "$session_file" "$session_utc_file"
+        /bin/rm -f "$session_file"
+        drop_sidecars
         write_atomic "$tombstone_file" "reverted ${record%% *}" || {
           echo failed
           exit 1
