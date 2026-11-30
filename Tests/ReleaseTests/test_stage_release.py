@@ -234,6 +234,56 @@ class PublicationGuardsTests(unittest.TestCase):
         self.assertFalse((self.root / 'acceptance.json').exists())
         self.assertTrue(stage.acceptance_verified(stage.validate_acceptance(record, self.manifest)))
 
+    def test_an_existing_real_acceptance_record_is_kept_and_blocks_the_waiver(self):
+        self.use_ga_version()
+        target = self.root / 'acceptance.json'
+        target.write_text(json.dumps(self.acceptance()))
+        before = target.read_text()
+        with self.assertRaisesRegex(RuntimeError, 'already holds an acceptance record'):
+            stage.load_acceptance(None, self.root, self.manifest)
+        self.assertEqual(target.read_text(), before)
+
+    def test_an_existing_standing_waiver_is_regenerated(self):
+        self.use_ga_version()
+        stage.load_acceptance(None, self.root, self.manifest, today=date(2026, 11, 28))
+        self.manifest['dmgSHA256'] = 'f' * 64
+        record = stage.load_acceptance(None, self.root, self.manifest, today=date(2026, 11, 29))
+        saved = json.loads((self.root / 'acceptance.json').read_text())
+        self.assertEqual(saved, record)
+        self.assertEqual(saved['dmgSHA256'], 'f' * 64)
+        self.assertEqual(saved['ownerWaiver']['date'], '2026-11-29')
+
+    def test_a_malformed_existing_acceptance_file_raises_and_is_untouched(self):
+        self.use_ga_version()
+        target = self.root / 'acceptance.json'
+        target.write_text('{not json')
+        with self.assertRaisesRegex(RuntimeError, 'already holds an acceptance record'):
+            stage.load_acceptance(None, self.root, self.manifest)
+        self.assertEqual(target.read_text(), '{not json')
+
+    def assert_edited_waiver_is_kept(self, edit):
+        self.use_ga_version()
+        stage.load_acceptance(None, self.root, self.manifest, today=date(2026, 11, 28))
+        target = self.root / 'acceptance.json'
+        record = json.loads(target.read_text())
+        edit(record)
+        target.write_text(json.dumps(record))
+        before = target.read_text()
+        with self.assertRaisesRegex(RuntimeError, 'already holds an acceptance record'):
+            stage.load_acceptance(None, self.root, self.manifest)
+        self.assertEqual(target.read_text(), before)
+
+    def test_a_waiver_with_an_added_fresh_install_record_is_kept(self):
+        self.assert_edited_waiver_is_kept(lambda r: r.update(
+            freshInstall={'status': 'passed', 'machine': 'Mac', 'macOS': '26.1', 'evidence': 'ran it'}))
+
+    def test_a_waiver_with_a_filled_check_is_kept(self):
+        def fill(record):
+            key = stage.ACCEPTANCE_CHECKS[0]
+            record['checks'][key]['machine'] = 'Mac mini'
+            record['checks'][key]['evidence'] = 'ran it by hand'
+        self.assert_edited_waiver_is_kept(fill)
+
     def test_a_prerelease_without_an_acceptance_file_fails(self):
         with self.assertRaisesRegex(RuntimeError, 'prerelease needs --acceptance'):
             stage.load_acceptance(None, self.root, self.manifest)

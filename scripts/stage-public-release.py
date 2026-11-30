@@ -122,14 +122,34 @@ def standing_waiver_record(manifest, today=None):
     }
 
 
+def is_standing_waiver_file(path):
+    """True only for a record this script wrote, untouched: exact shape of the standing waiver.
+
+    Artifact fields and the waiver date may differ between runs. Anything else, including an
+    added key or a filled-in check, means someone recorded real evidence.
+    """
+    try:
+        record = json.loads(path.read_text())
+        if not isinstance(record, dict) or not isinstance(record.get('ownerWaiver'), dict):
+            return False
+        expected = standing_waiver_record(record)
+        expected['ownerWaiver']['date'] = record['ownerWaiver'].get('date')
+        return record == expected
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def load_acceptance(path, directory, manifest, today=None):
     """An explicit record wins. Without one, a GA gets the standing waiver, saved with the artifacts."""
     if path is not None:
         return json.loads(path.read_text())
     if PRERELEASE_VERSION.search(manifest['version']):
         raise RuntimeError('A prerelease needs --acceptance: the standing owner waiver covers GA releases only')
+    target = directory / 'acceptance.json'
+    if target.exists() and not is_standing_waiver_file(target):
+        raise RuntimeError(f'{target} already holds an acceptance record; pass it with --acceptance or remove it')
     record = standing_waiver_record(manifest, today)
-    (directory / 'acceptance.json').write_text(json.dumps(record, indent=2) + '\n')
+    target.write_text(json.dumps(record, indent=2) + '\n')
     return record
 
 

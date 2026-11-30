@@ -24,7 +24,7 @@ This builds, signs and notarizes the app, makes the ZIP, then builds, signs and 
 
 ## 4. Write the acceptance record
 
-For a GA release, skip this step. Dilated carries a standing owner waiver (decided 2026-11-29): direct releases ship without the hardware acceptance checks. When `--acceptance` is omitted, the stage script builds the record from the release manifest. All 14 checks are `notRun`, the `ownerWaiver` block names Scott Benson and today's date, and the record is saved as `acceptance.json` in the release directory next to the artifacts. The public manifest, `latest.json` and the cask caveats still list the checks as unverified, and `acceptanceVerified` stays `false`. A prerelease has no standing waiver, so it always needs an explicit record.
+For a GA release, skip this step. Dilated carries a standing owner waiver (decided 2026-11-29): direct releases ship without the hardware acceptance checks. When `--acceptance` is omitted, the stage script builds the record from the release manifest. All 14 checks are `notRun`, the `ownerWaiver` block names Scott Benson and today's date, and the record is saved as `acceptance.json` in the release directory next to the artifacts (staging regenerates its own waiver record on a retry, but refuses to overwrite any other existing `acceptance.json`). The public manifest, `latest.json` and the cask caveats still list the checks as unverified, and `acceptanceVerified` stays `false`. A prerelease has no standing waiver, so it always needs an explicit record.
 
 To record real runs instead, pass an explicit `--acceptance` file. It overrides the standing waiver. The file is a JSON record tied to the exact artifacts:
 
