@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- CI pins every GitHub Action to a full commit SHA.
+
 ## [2.0.0] - 2026-11-27
 
 This is a major version because the AppleScript dictionary changed incompatibly. If you script Dilated, open each script, switch to the new command names below and compile it again. Nothing else about Dilated's behavior changes.
