@@ -1263,13 +1263,200 @@ struct MASChannelRepairScriptTests {
 
   // MARK: Session identity
 
-  @Test func newSessionsAreTaggedAndReadLive() throws {
+  /// The `session.utc.<inode>-<birth>` files beside the session.
+  private static func sidecars(_ box: Sandbox) -> [URL] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: box.sessionDirectory.path)) ?? [])
+      .filter { $0.hasPrefix("session.utc.") }.sorted()
+      .map { box.sessionDirectory.appendingPathComponent($0) }
+  }
+
+  @Test func newSessionsAreWrittenInTheLegacyFormatWithAUTCSidecarAndReadLive() throws {
     let box = try Sandbox()
     let child = try box.spawnSleeper()
     #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
     let record = try String(contentsOf: box.sessionFile, encoding: .utf8)
-    #expect(record.hasPrefix("\(child.processIdentifier) v2 "))
+    let local = try Self.lstart(of: child, zone: nil)
+    // Exactly what build 18 and 1.1.0 wrote: one line, `<pid> <lstart in local time>`.
+    #expect(record == "\(child.processIdentifier) \(local)\n")
+    let sidecar = try #require(Self.sidecars(box).first)
+    #expect(Self.sidecars(box).count == 1)
+    #expect(
+      try String(contentsOf: sidecar, encoding: .utf8)
+        == "\(record)v2 \(try Self.lstart(of: child, zone: "UTC"))\n")
+    #expect(try Self.permissions(sidecar) == 0o600)
+    let inode = try #require(
+      try FileManager.default.attributesOfItem(atPath: box.sessionFile.path)[.systemFileNumber]
+        as? NSNumber)
+    #expect(sidecar.lastPathComponent.hasPrefix("session.utc.\(inode)-"))
     #expect(try box.run(["check"], environment: ["TZ": "Pacific/Auckland"]).out == "live")
+  }
+
+  @Test func aSessionIsJudgedOnItsUTCStartNotTheLocalOne() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    // Another zone's spelling of the local line no longer matches, but the UTC start does.
+    #expect(try box.run(["check"], environment: ["TZ": "Pacific/Auckland"]).out == "live")
+    // A wrong UTC start under a session line that still matches locally reads dead.
+    let record = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    try (record + "v2 Thu Jan  1 00:00:00 1970\n").write(
+      to: try #require(Self.sidecars(box).first), atomically: true, encoding: .utf8)
+    #expect(try box.run(["check"]).out == "dead")
+  }
+
+  @Test(arguments: ["build-18", "1.1.0"])
+  func aSidecarOutlivedByAnOlderOffAndOnIsNotTrusted(name: String) throws {
+    let fixture = name == "build-18" ? Self.legacyFixture : Self.olderFixture110
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let older = try Self.installOlderScript(box, fixture: fixture, name: name)
+    let zone = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: zone).out == "ok")
+    // The sidecar's UTC start stands in for a different process that held this pid before.
+    let record = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    let stale = try #require(Self.sidecars(box).first)
+    try (record + "v2 Thu Jan  1 00:00:00 1970\n").write(
+      to: stale, atomically: true, encoding: .utf8)
+    // An older `off` removes the session and leaves the sidecar; an older `on` for the reused pid
+    // writes the same text again, as a new file.
+    #expect(try box.run(script: older, ["off"], environment: zone).out == "ok")
+    #expect(
+      try box.run(script: older, ["on", String(child.processIdentifier)], environment: zone)
+        .out == "ok")
+    // Build 18 spells the start in local time, so its text is identical to the new record; 1.1.0
+    // spells it in UTC, so the text differs but the sidecar still must not be consulted.
+    let rewritten = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    if name == "build-18" {
+      #expect(rewritten == record)
+    } else {
+      #expect(
+        rewritten == "\(child.processIdentifier) \(try Self.lstart(of: child, zone: "UTC"))\n")
+    }
+    #expect(FileManager.default.fileExists(atPath: stale.path))
+    #expect(try box.run(["check"], environment: zone).out == "live")
+    #expect(try box.run(["repair"], environment: zone).out == "")
+    #expect(FileManager.default.fileExists(atPath: box.sessionFile.path))
+  }
+
+  @Test func theSidecarGoesWithTheSession() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    #expect(Self.sidecars(box).count == 1)
+    #expect(try box.run(["off"]).out == "ok")
+    #expect(Self.sidecars(box).isEmpty)
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    box.kill(child)
+    #expect(try box.run(["repair"]).out == "reverted")
+    #expect(!FileManager.default.fileExists(atPath: box.sessionFile.path))
+    #expect(Self.sidecars(box).isEmpty)
+  }
+
+  @Test func aRepeatOnLeavesOneSidecarForTheNewSession() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    let first = Self.sidecars(box)
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    #expect(Self.sidecars(box).count == 1)
+    #expect(Self.sidecars(box) != first)
+    #expect(try box.run(["check"], environment: ["TZ": "Pacific/Auckland"]).out == "live")
+  }
+
+  @Test func aRepeatOnKeepsTheOldPairReadableUntilItCommits() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let zone = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: zone).out == "ok")
+    let before = Self.sidecars(box)
+    let hook = try Self.hookScript(box)
+    FileManager.default.createFile(
+      atPath: hook.directory.appendingPathComponent("block.sidecar-staged").path, contents: Data())
+    let repeatOn = try Self.start(
+      box, ["on", String(child.processIdentifier)],
+      environment: zone.merging(["DILATED_POWER_TEST_HOOK": hook.script]) { $1 })
+    try Self.waitFor(hook.directory.appendingPathComponent("hit.sidecar-staged"), "repeat on")
+    // Interrupted after the new sidecar landed and before the session was replaced: the old
+    // session still has its own sidecar, in any zone.
+    #expect(Self.sidecars(box).count == 2)
+    #expect(Self.sidecars(box).contains(before[0]))
+    #expect(try box.run(["check"], environment: ["TZ": "Asia/Tokyo"]).out == "live")
+    Self.release(hook.directory, "sidecar-staged")
+    #expect(repeatOn.finish() == "ok")
+    #expect(Self.sidecars(box).count == 1)
+    #expect(!Self.sidecars(box).contains(before[0]))
+    #expect(try box.run(["check"], environment: ["TZ": "Asia/Tokyo"]).out == "live")
+  }
+
+  @Test func anEnableThatCannotStageItsUTCPinFailsBeforePmsetAndKeepsTheOldPair() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let zone = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: zone).out == "ok")
+    let session = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    let sidecars = Self.sidecars(box)
+    let calls = box.sudoCalls
+    // Once the lock is held, the session directory stops accepting new files.
+    let hook = box.home.appendingPathComponent("lock-then-readonly")
+    try """
+    #!/bin/bash
+    [ "$1" = lock-held ] && chmod 500 "\(box.sessionDirectory.path)"
+    exit 0
+    """.write(to: hook, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+    let failed = try box.run(
+      ["on", String(child.processIdentifier)],
+      environment: zone.merging(["DILATED_POWER_TEST_HOOK": hook.path]) { $1 })
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o700], ofItemAtPath: box.sessionDirectory.path)
+    #expect(failed.out == "failed")
+    #expect(box.sudoCalls == calls)
+    #expect(try String(contentsOf: box.sessionFile, encoding: .utf8) == session)
+    #expect(Self.sidecars(box) == sidecars)
+    #expect(try box.run(["check"], environment: ["TZ": "Asia/Tokyo"]).out == "live")
+  }
+
+  // MARK: An older repair reads a record this script wrote
+
+  private static let olderFixture110 = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/dilated-power-1.1.0")
+
+  /// A copy of a shipped script in a checkout-shaped tree, so its sudo hook works.
+  private static func installOlderScript(_ box: Sandbox, fixture: URL, name: String) throws -> URL {
+    let manager = FileManager.default
+    let directory = box.home.appendingPathComponent("\(name)/packaging/mas")
+    try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+    try Data().write(to: directory.appendingPathComponent("../../Package.swift"))
+    let script = directory.appendingPathComponent("dilated-power")
+    try manager.copyItem(at: fixture, to: script)
+    return script
+  }
+
+  @Test(arguments: ["build-18", "1.1.0"])
+  func anOlderRepairKeepsASessionTheNewOnWrote(name: String) throws {
+    let fixture = name == "build-18" ? Self.legacyFixture : Self.olderFixture110
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let older = try Self.installOlderScript(box, fixture: fixture, name: name)
+    // One zone for the writer and the old reader, as on a real Mac: the old repair reads local time.
+    let zone = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: zone).out == "ok")
+    let calls = box.sudoCalls
+    // The install overlap: the old agent's repair fires while the new session is live.
+    for verb in ["check", "repair"] {
+      let result = try box.run(script: older, [verb], environment: zone)
+      #expect(result.out == (verb == "check" ? "live" : ""), "\(name) \(verb)")
+    }
+    #expect(box.sudoCalls == calls, "\(name) repair must not call pmset")
+    #expect(FileManager.default.fileExists(atPath: box.sessionFile.path))
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: box.sessionDirectory.appendingPathComponent("tombstone").path))
+    // And it still reverts once the process is really gone.
+    box.kill(child)
+    #expect(try box.run(script: older, ["repair"], environment: zone).out == "reverted")
+    #expect(box.sudoCalls.last == "/usr/bin/pmset -a disablesleep 0")
   }
 
   private static func lstart(of process: Process, zone: String?) throws -> String {
