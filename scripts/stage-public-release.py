@@ -123,15 +123,19 @@ def standing_waiver_record(manifest, today=None):
 
 
 def is_standing_waiver_file(path):
-    """True only for a record this script wrote: the standing waiver with every check unrun."""
+    """True only for a record this script wrote, untouched: exact shape of the standing waiver.
+
+    Artifact fields and the waiver date may differ between runs. Anything else, including an
+    added key or a filled-in check, means someone recorded real evidence.
+    """
     try:
         record = json.loads(path.read_text())
-        waiver = record['ownerWaiver']
-        checks = record['checks']
-        return (waiver['by'] == STANDING_WAIVER_BY and waiver['reason'] == STANDING_WAIVER_REASON and
-                all(checks[key]['status'] == 'notRun' and checks[key]['evidence'] == STANDING_WAIVER_EVIDENCE
-                    for key in ACCEPTANCE_CHECKS))
-    except (OSError, ValueError, KeyError, TypeError):
+        if not isinstance(record, dict) or not isinstance(record.get('ownerWaiver'), dict):
+            return False
+        expected = standing_waiver_record(record)
+        expected['ownerWaiver']['date'] = record['ownerWaiver'].get('date')
+        return record == expected
+    except (OSError, ValueError, TypeError):
         return False
 
 
