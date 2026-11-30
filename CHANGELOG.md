@@ -9,6 +9,7 @@ All notable changes to Dilated are documented here. The format follows
 ### Fixed
 
 - The closed-lid helper's lock is now an OS lock that is released when its holder exits, so a crashed or killed helper can't leave other current helpers waiting on it, and a lock is never stolen by age between them. A helper that is still running from an older version keeps its own `lock.d` lock with its 60-second age rule, which current helpers still respect: an older helper's lock that is more than a minute old is treated as abandoned.
+- The closed-lid helper writes its session record in the format builds 18 and 1.1.0 read, with the UTC start in a separate `session.utc` file, so an older repair still running during an install can't mistake a live session for a dead one, turn sleep back on and delete it.
 
 ### Security
 

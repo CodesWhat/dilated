@@ -1263,13 +1263,108 @@ struct MASChannelRepairScriptTests {
 
   // MARK: Session identity
 
-  @Test func newSessionsAreTaggedAndReadLive() throws {
+  @Test func newSessionsAreWrittenInTheLegacyFormatWithAUTCSidecarAndReadLive() throws {
     let box = try Sandbox()
     let child = try box.spawnSleeper()
     #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
     let record = try String(contentsOf: box.sessionFile, encoding: .utf8)
-    #expect(record.hasPrefix("\(child.processIdentifier) v2 "))
+    let local = try Self.lstart(of: child, zone: nil)
+    // Exactly what build 18 and 1.1.0 wrote: one line, `<pid> <lstart in local time>`.
+    #expect(record == "\(child.processIdentifier) \(local)\n")
+    let sidecar = try String(contentsOf: Self.utcSidecar(box), encoding: .utf8)
+    #expect(
+      sidecar
+        == "\(record)v2 \(try Self.lstart(of: child, zone: "UTC"))\n")
+    #expect(try Self.permissions(Self.utcSidecar(box)) == 0o600)
     #expect(try box.run(["check"], environment: ["TZ": "Pacific/Auckland"]).out == "live")
+  }
+
+  private static func utcSidecar(_ box: Sandbox) -> URL {
+    box.sessionDirectory.appendingPathComponent("session.utc")
+  }
+
+  @Test func aSessionIsJudgedOnItsUTCStartNotTheLocalOne() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    // Another zone's spelling of the local line no longer matches, but the UTC start does.
+    #expect(try box.run(["check"], environment: ["TZ": "Pacific/Auckland"]).out == "live")
+    // A wrong UTC start under a session line that still matches locally reads dead.
+    let record = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    try (record + "v2 Thu Jan  1 00:00:00 1970\n").write(
+      to: Self.utcSidecar(box), atomically: true, encoding: .utf8)
+    #expect(try box.run(["check"]).out == "dead")
+  }
+
+  @Test func aSidecarForAnotherRecordIsIgnored() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    // A legacy `on` replaced the session; the old sidecar names a different record, so the new
+    // script reads the legacy line in UTC or local time as before.
+    let utc = try Self.lstart(of: child, zone: "UTC")
+    try "\(child.processIdentifier) \(utc)\n".write(
+      to: box.sessionFile, atomically: true, encoding: .utf8)
+    try "99999 Thu Jan  1 00:00:00 1970\nv2 Thu Jan  1 00:00:00 1970\n".write(
+      to: Self.utcSidecar(box), atomically: true, encoding: .utf8)
+    #expect(try box.run(["check"]).out == "live")
+  }
+
+  @Test func theSidecarGoesWithTheSession() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    #expect(FileManager.default.fileExists(atPath: Self.utcSidecar(box).path))
+    #expect(try box.run(["off"]).out == "ok")
+    #expect(!FileManager.default.fileExists(atPath: Self.utcSidecar(box).path))
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    box.kill(child)
+    #expect(try box.run(["repair"]).out == "reverted")
+    #expect(!FileManager.default.fileExists(atPath: box.sessionFile.path))
+    #expect(!FileManager.default.fileExists(atPath: Self.utcSidecar(box).path))
+  }
+
+  // MARK: An older repair reads a record this script wrote
+
+  private static let olderFixture110 = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/dilated-power-1.1.0")
+
+  /// A copy of a shipped script in a checkout-shaped tree, so its sudo hook works.
+  private static func installOlderScript(_ box: Sandbox, fixture: URL, name: String) throws -> URL {
+    let manager = FileManager.default
+    let directory = box.home.appendingPathComponent("\(name)/packaging/mas")
+    try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+    try Data().write(to: directory.appendingPathComponent("../../Package.swift"))
+    let script = directory.appendingPathComponent("dilated-power")
+    try manager.copyItem(at: fixture, to: script)
+    return script
+  }
+
+  @Test(arguments: ["build-18", "1.1.0"])
+  func anOlderRepairKeepsASessionTheNewOnWrote(name: String) throws {
+    let fixture = name == "build-18" ? Self.legacyFixture : Self.olderFixture110
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let older = try Self.installOlderScript(box, fixture: fixture, name: name)
+    // One zone for the writer and the old reader, as on a real Mac: the old repair reads local time.
+    let zone = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: zone).out == "ok")
+    let calls = box.sudoCalls
+    // The install overlap: the old agent's repair fires while the new session is live.
+    for verb in ["check", "repair"] {
+      let result = try box.run(script: older, [verb], environment: zone)
+      #expect(result.out == (verb == "check" ? "live" : ""), "\(name) \(verb)")
+    }
+    #expect(box.sudoCalls == calls, "\(name) repair must not call pmset")
+    #expect(FileManager.default.fileExists(atPath: box.sessionFile.path))
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: box.sessionDirectory.appendingPathComponent("tombstone").path))
+    // And it still reverts once the process is really gone.
+    box.kill(child)
+    #expect(try box.run(script: older, ["repair"], environment: zone).out == "reverted")
+    #expect(box.sudoCalls.last == "/usr/bin/pmset -a disablesleep 0")
   }
 
   private static func lstart(of process: Process, zone: String?) throws -> String {

@@ -32,8 +32,13 @@
 # Anything but a valid verb with its exact arguments prints usage to stderr and exits 64.
 #
 # Session record: $HOME/Library/Application Support/dilated-power/session holds
-# `<pid> v2 <ps lstart, UTC>` (an untagged `<pid> <lstart>` from an older script still reads, in UTC
-# or local time); its mtime is the heartbeat. `repair` (run every 30s by the
+# `<pid> <ps lstart, local time>`, the exact record build 18 and 1.1.0 wrote, because their `repair`
+# reads the whole file as `<pid> <start>` and reverts on a start it can't match (a `v2` tag, or a
+# second line, makes a live pid look dead). Next to it, session.utc holds that same line, then
+# `v2 <ps lstart, UTC>`; this script trusts the UTC start when the first line equals the session
+# file, and ignores a session.utc left by an earlier session or a legacy `on`. An untagged record
+# with no session.utc, or a `<pid> v2 <lstart, UTC>` record, still reads. The session file's mtime
+# is the heartbeat. `repair` (run every 30s by the
 # com.codeswhat.dilated.closed-lid-repair LaunchAgent) reverts when the pid is gone, its start time
 # differs, or the heartbeat is older than 120s while kern.waketime is too (a hung app, not a sleeping Mac).
 #
@@ -173,6 +178,7 @@ case "$home" in
 esac
 session_dir="$home/Library/Application Support/dilated-power"
 session_file="$session_dir/session"
+session_utc_file="$session_dir/session.utc"
 tombstone_file="$session_dir/tombstone"
 lock_file="$session_dir/lock"
 # Held next to the flock for build 18 and 1.1.0, which only know this mkdir lock.
@@ -420,7 +426,7 @@ wake_age() {
 
 # live | dead | stale | reverted | none. Reads only.
 classify() {
-  local record recorded_pid recorded_start modified age tagged
+  local record recorded_pid recorded_start modified age tagged sidecar_record sidecar_start
   if [ ! -f "$session_file" ]; then
     if [ -f "$tombstone_file" ]; then echo reverted; else echo none; fi
     return
@@ -429,13 +435,30 @@ classify() {
   recorded_pid=${record%% *}
   recorded_start=${record#* }
   tagged=0
-  # Records are `<pid> v2 <start in UTC>`. Only an untagged record from build 18 or 1.1.0 may match
-  # in the machine's local zone, so a reused pid can't pass on a start time that happens to agree
-  # with the old spelling in the other zone.
+  # A record that session.utc vouches for is judged on its UTC start alone. Only a record with no
+  # such sidecar may match in the machine's local zone, so a reused pid can't pass on a start time
+  # that happens to agree with the old spelling in the other zone. The sidecar is skipped when its
+  # first line isn't this session file's content: a legacy `on` rewrote the session, or it's left
+  # over from an earlier one.
+  sidecar_record=""
+  sidecar_start=""
+  if [ -f "$session_utc_file" ]; then
+    { IFS= read -r sidecar_record && IFS= read -r sidecar_start; } <"$session_utc_file" || true
+  fi
   case "$recorded_start" in
     "v2 "*)
       tagged=1
       recorded_start=${recorded_start#v2 }
+      ;;
+    *)
+      case "$sidecar_start" in
+        "v2 "?*)
+          if [ "$sidecar_record" = "$record" ]; then
+            tagged=1
+            recorded_start=${sidecar_start#v2 }
+          fi
+          ;;
+      esac
       ;;
   esac
   case "$recorded_pid" in
@@ -573,20 +596,27 @@ case "$verb" in
       exit 4
     fi
     start=$(start_of "$pid")
-    if [ -z "$start" ]; then
+    local_start=$(local_start_of "$pid")
+    if [ -z "$start" ] || [ -z "$local_start" ]; then
       echo failed
       exit 1
     fi
     # The record goes down before sleep is disabled, so a crash in between leaves the agent a
     # session to revert. A failed enable removes it again.
     /bin/rm -f "$tombstone_file"
-    write_atomic "$session_file" "$pid v2 $start" || {
+    # The session file is the legacy record so an older repair judges it correctly; session.utc
+    # carries the UTC start for this script. It goes down first, so no session file is ever
+    # without it, and a failed write only costs the UTC pin, never the enable.
+    /bin/rm -f "$session_utc_file"
+    write_atomic "$session_utc_file" "$pid $local_start"$'\n'"v2 $start" || /bin/rm -f "$session_utc_file"
+    write_atomic "$session_file" "$pid $local_start" || {
+      /bin/rm -f "$session_utc_file"
       echo failed
       exit 1
     }
     detail=$(run_sudo /usr/bin/pmset -a disablesleep 1) || status=$?
     if [ "$status" -ne 0 ]; then
-      /bin/rm -f "$session_file"
+      /bin/rm -f "$session_file" "$session_utc_file"
       report "$status" "$detail"
     fi
     echo ok
@@ -610,7 +640,7 @@ case "$verb" in
       exit 1
     }
     run_pmset 0
-    /bin/rm -f "$session_file" "$tombstone_file"
+    /bin/rm -f "$session_file" "$session_utc_file" "$tombstone_file"
     echo ok
     exit 0
     ;;
@@ -661,7 +691,7 @@ case "$verb" in
       echo failed
       exit 1
     }
-    /bin/rm -f "$session_file" "$tombstone_file" "$restore_pending_file"
+    /bin/rm -f "$session_file" "$session_utc_file" "$tombstone_file" "$restore_pending_file"
     echo ok
     exit 0
     ;;
@@ -678,7 +708,7 @@ case "$verb" in
       dead | stale)
         record=$(<"$session_file") || record=""
         run_pmset 0
-        /bin/rm -f "$session_file"
+        /bin/rm -f "$session_file" "$session_utc_file"
         write_atomic "$tombstone_file" "reverted ${record%% *}" || {
           echo failed
           exit 1
