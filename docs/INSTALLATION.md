@@ -13,10 +13,10 @@ The closed-lid hardware checks last passed on the maintainer's Mac with macOS 27
 for the 1.0.0-beta.9 build: `macOS27ClosedLid`, `appCrashRecovery`, `heartbeatExpiry`,
 `stopResume` and `sudoRuleIntegrity`. `macOS26ClosedLid` and `sparkleUpgrade`
 come from earlier betas. 1.0.1, 1.1.0 and 2.0.0 changed the closed-lid path, and none of
-these checks have run on a 1.0.x, 1.1.0 or 2.0.0 build. The rest were never run:
+these checks have run on a 1.0.x, 1.1.0 or 2.x build. The rest were never run:
 `sudoRuleRevoked`, `guardTransitions`, `rebootRecovery`, `adminPromptCancelled`,
 `helperMigration`, `uninstallNormalSleep` and `nativeUI`. Versions 1.0.0, 1.0.1,
-1.1.0 and 2.0.0 shipped with all of these checks waived by the owner, not passed (see
+1.1.0, 2.0.0 and 2.0.1 shipped with all of these checks waived by the owner, not passed (see
 `ownerWaiver` in `docs/RELEASING.md`). They're listed in the cask caveats and
 `latest.json`. A signed or notarized build alone does not close them.
 
@@ -229,7 +229,7 @@ any are open. A GA version keeps the full gate above, with every required check
 passed, unless the acceptance record carries an `ownerWaiver` that lists the checks
 not run. Direct releases carry a standing owner waiver, which staging applies
 automatically when no acceptance record is given (see `docs/RELEASING.md`).
-1.0.0 through 2.0.0 shipped that way.
+1.0.0 through 2.0.1 shipped that way.
 Accepted release staging also generates `dilated.rb` with the exact version and
 DMG digest as a versioned release asset. It does not publish the Homebrew tap.
 
