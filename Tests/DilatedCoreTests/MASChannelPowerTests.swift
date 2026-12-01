@@ -298,7 +298,7 @@ struct MASChannelRepairScriptTests {
 
     /// A clock for the lock wait that appends a line per reading and always answers 100, so the
     /// wall-clock cap never trips however slow the machine is and the reading adds no process
-    /// beyond the script itself. The lock loop reads it once on entry and once per failed mkdir,
+    /// beyond the script itself. The lock loop reads it once on entry and once per failed attempt,
     /// so a second line means the verb is parked behind a held lock.
     func probeClock() throws -> String {
       let clock = home.appendingPathComponent("probe-clock")
@@ -746,7 +746,7 @@ struct MASChannelRepairScriptTests {
   /// The app-timeout contract is about the script's own decision: it gives up on a held lock after
   /// a fixed number of 0.1s tries (about 1s of sleeping, plus the 1s launchctl allowance), under the
   /// app's 3 second timeout. A wall-clock bound around the whole spawn measures the machine's load
-  /// instead, so this counts the script's lock-clock readings (one on entry, one per failed mkdir)
+  /// instead, so this counts the script's lock-clock readings (one on entry, one per failed attempt)
   /// and keeps only a generous wall bound as a hang guard.
   @Test func aHeldLockMakesOnAnswerBusyInsideTheAppTimeout() throws {
     let box = try Sandbox()
@@ -762,7 +762,7 @@ struct MASChannelRepairScriptTests {
     let readings =
       ((try? String(contentsOf: box.clockLog, encoding: .utf8)) ?? "")
       .split(separator: "\n").count
-    // 10 tries of 0.1s, then the failed mkdir that gives up: 1 entry reading + 11 loop readings.
+    // 10 tries of 0.1s, then the failed attempt that gives up: 1 entry reading + 11 loop readings.
     #expect(readings == 12)
     #expect(result.out == "busy")
     #expect(result.status == 1)
@@ -806,7 +806,7 @@ struct MASChannelRepairScriptTests {
     let box = try Sandbox()
     let child = try box.spawnSleeper()
     let lock = box.sessionDirectory.appendingPathComponent("lock.d")
-    // While `on` holds the lock inside sudo, the lock is stolen and retaken by someone else.
+    // While `on` holds the lock inside sudo, lock.d is replaced by someone else's.
     try """
     #!/bin/bash
     echo "$@" >> "\(box.sudoLog.path)"
@@ -819,21 +819,6 @@ struct MASChannelRepairScriptTests {
     #expect(FileManager.default.fileExists(atPath: lock.path))
     let owner = try String(contentsOf: lock.appendingPathComponent("owner"), encoding: .utf8)
     #expect(owner.trimmingCharacters(in: .whitespacesAndNewlines) == "other-holder")
-  }
-
-  @Test func aStaleLockWithAnOwnerIsStolenAndTheNewHolderReleasesItsOwn() throws {
-    let box = try Sandbox()
-    let child = try box.spawnSleeper()
-    let lock = box.sessionDirectory.appendingPathComponent("lock.d")
-    try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: true)
-    try "crashed-holder\n".write(
-      to: lock.appendingPathComponent("owner"), atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes(
-      [.modificationDate: Date(timeIntervalSinceNow: -300)], ofItemAtPath: lock.path)
-    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
-    #expect(!FileManager.default.fileExists(atPath: lock.path))
-    let leftovers = try FileManager.default.contentsOfDirectory(atPath: box.sessionDirectory.path)
-    #expect(!leftovers.contains { $0.hasPrefix("lock.stale") })
   }
 
   @Test func aLockAcquiredInsideTheWallClockCapStillEnables() throws {
@@ -853,6 +838,726 @@ struct MASChannelRepairScriptTests {
     let pid = String(child.processIdentifier)
     #expect(try box.run(["on", pid], environment: ["TZ": "America/New_York"]).out == "ok")
     #expect(try box.run(["check"], environment: ["TZ": "Asia/Tokyo"]).out == "live")
+  }
+
+  // MARK: Lock interleavings
+
+  /// A hook for the script's step seams. `block.<step>` in the directory pauses a process at that
+  /// step until `go.<step>` appears, and `hit.<step>` says it got there.
+  private static func hookScript(_ box: Sandbox) throws -> (script: String, directory: URL) {
+    let directory = box.home.appendingPathComponent("hook")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let script = box.home.appendingPathComponent("step-hook")
+    try """
+    #!/bin/bash
+    d="\(directory.path)"
+    : > "$d/hit.$1"
+    if [ -e "$d/block.$1" ]; then
+      for _ in $(seq 400); do [ -e "$d/go.$1" ] && break; sleep 0.05; done
+    fi
+    exit 0
+    """.write(to: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    return (script.path, directory)
+  }
+
+  private struct Running {
+    let process: Process
+    let out: Pipe
+    func finish() -> String {
+      #expect(waitForExit(process, timeout: 30), "The script did not exit.")
+      return String(
+        decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self
+      ).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+  }
+
+  private static func start(
+    _ box: Sandbox, _ arguments: [String], script: URL = MASChannelRepairScriptTests.script,
+    environment extra: [String: String] = [:]
+  ) throws -> Running {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/bash")
+    process.arguments = [script.path] + arguments
+    var environment = [
+      "HOME": box.home.path, "PATH": "/usr/bin:/bin",
+      "DILATED_POWER_TEST_SUDO": box.fakeSudo.path,
+      "DILATED_POWER_TEST_LAUNCHCTL": box.fakeLaunchctl.path,
+    ]
+    environment.merge(extra) { _, new in new }
+    process.environment = environment
+    let out = Pipe()
+    process.standardOutput = out
+    try process.run()
+    return Running(process: process, out: out)
+  }
+
+  private static func waitFor(_ url: URL, _ what: String) throws {
+    let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+    while !FileManager.default.fileExists(atPath: url.path), ContinuousClock.now < deadline {
+      Thread.sleep(forTimeInterval: 0.005)
+    }
+    try #require(FileManager.default.fileExists(atPath: url.path), "Never reached: \(what)")
+  }
+
+  private static func release(_ directory: URL, _ step: String) {
+    FileManager.default.createFile(
+      atPath: directory.appendingPathComponent("go.\(step)").path, contents: Data())
+  }
+
+  private static func owner(of lock: URL) -> String? {
+    (try? String(contentsOf: lock.appendingPathComponent("owner"), encoding: .utf8))?
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  private static func lockDirectory(_ box: Sandbox) -> URL {
+    box.sessionDirectory.appendingPathComponent("lock.d")
+  }
+
+  private static func plantLegacyLock(
+    _ box: Sandbox, owner: String?, age: TimeInterval
+  ) throws -> URL {
+    let lock = lockDirectory(box)
+    try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: true)
+    if let owner {
+      try "\(owner)\n".write(
+        to: lock.appendingPathComponent("owner"), atomically: true, encoding: .utf8)
+    }
+    try FileManager.default.setAttributes(
+      [.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: lock.path)
+    return lock
+  }
+
+  /// A fake sudo that logs `start <n>` and `end <n>` around a pause, so overlapping holders show up
+  /// as two starts in a row.
+  private static func slowSudo(_ box: Sandbox, log: URL, pause: String) throws {
+    try """
+    #!/bin/bash
+    echo "$@" >> "\(box.sudoLog.path)"
+    echo "start $$" >> "\(log.path)"
+    sleep \(pause)
+    echo "end $$" >> "\(log.path)"
+    exit 0
+    """.write(to: box.fakeSudo, atomically: true, encoding: .utf8)
+  }
+
+  @Test func concurrentTakersNeverHoldTheLockTogether() throws {
+    let box = try Sandbox()
+    let log = box.home.appendingPathComponent("critical.log")
+    try Self.slowSudo(box, log: log, pause: "0.1")
+    // Every `off` runs pmset under the lock. Their waits are long enough to queue four of them.
+    let runs = try (0..<4).map { _ in try Self.start(box, ["off"]) }
+    for run in runs { #expect(run.finish() == "ok") }
+    let lines = ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
+      .split(separator: "\n").map { String($0.split(separator: " ")[0]) }
+    #expect(lines.count == 8)
+    #expect(lines == Array(repeating: ["start", "end"], count: 4).flatMap { $0 })
+    #expect(!FileManager.default.fileExists(atPath: Self.lockDirectory(box).path))
+  }
+
+  @Test func aTakerParkedBetweenTheFlockAndTheLockDirectoryStillExcludesOthers() throws {
+    let box = try Sandbox()
+    let hook = try Self.hookScript(box)
+    FileManager.default.createFile(
+      atPath: hook.directory.appendingPathComponent("block.flock-held").path, contents: Data())
+    let holder = try Self.start(box, ["off"], environment: ["DILATED_POWER_TEST_HOOK": hook.script])
+    try Self.waitFor(hook.directory.appendingPathComponent("hit.flock-held"), "holder")
+    // The holder owns the flock but hasn't made lock.d yet: the other verb still can't get in.
+    #expect(!FileManager.default.fileExists(atPath: Self.lockDirectory(box).path))
+    let child = try box.spawnSleeper()
+    let blocked = try box.run(["on", String(child.processIdentifier)])
+    #expect(blocked.out == "busy")
+    #expect(blocked.status == 1)
+    #expect(box.sudoCalls.isEmpty)
+    Self.release(hook.directory, "flock-held")
+    #expect(holder.finish() == "ok")
+    #expect(box.sudoCalls == ["/usr/bin/pmset -a disablesleep 0"])
+    #expect(!FileManager.default.fileExists(atPath: Self.lockDirectory(box).path))
+  }
+
+  @Test func theLockFileIsPrivateAndKeptBetweenRuns() throws {
+    let box = try Sandbox()
+    #expect(try box.run(["off"]).out == "ok")
+    let lock = box.sessionDirectory.appendingPathComponent("lock")
+    #expect(try Self.permissions(lock) == 0o600)
+    let before = try FileManager.default.attributesOfItem(atPath: lock.path)[.systemFileNumber]
+    #expect(try box.run(["off"]).out == "ok")
+    let after = try FileManager.default.attributesOfItem(atPath: lock.path)[.systemFileNumber]
+    #expect((before as? NSNumber) == (after as? NSNumber))
+  }
+
+  /// A verb parked at the gate holds the lock the way `begin-removal` does: it has taken it and
+  /// waits for `go`.
+  private static func startGated(_ box: Sandbox) throws -> (run: Running, gate: URL) {
+    let gate = box.home.appendingPathComponent("gate")
+    try FileManager.default.createDirectory(at: gate, withIntermediateDirectories: true)
+    let run = try start(box, ["begin-removal"], environment: ["DILATED_POWER_TEST_GATE": gate.path])
+    try waitFor(gate.appendingPathComponent("locked"), "begin-removal taking the lock")
+    return (run, gate)
+  }
+
+  @Test func aHeldLockMakesOnAndProbeAnswerBusy() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let hook = try Self.hookScript(box)
+    FileManager.default.createFile(
+      atPath: hook.directory.appendingPathComponent("block.lock-held").path, contents: Data())
+    let holder = try Self.start(box, ["off"], environment: ["DILATED_POWER_TEST_HOOK": hook.script])
+    try Self.waitFor(hook.directory.appendingPathComponent("hit.lock-held"), "holder")
+    let on = try box.run(["on", String(child.processIdentifier)])
+    #expect(on.out == "busy")
+    #expect(on.status == 1)
+    let probe = try box.run(["probe"], environment: ["DILATED_POWER_TEST_SLEEPDISABLED": "0"])
+    #expect(probe.out == "busy")
+    #expect(probe.status == 1)
+    #expect(box.sudoCalls.isEmpty)
+    // The holder's lock is untouched by the verbs that gave up.
+    #expect(Self.owner(of: Self.lockDirectory(box))?.hasPrefix("lockf ") == true)
+    Self.release(hook.directory, "lock-held")
+    #expect(holder.finish() == "ok")
+    #expect(!FileManager.default.fileExists(atPath: Self.lockDirectory(box).path))
+  }
+
+  @Test func aKilledHoldersLockIsTakeableAtOnce() throws {
+    let box = try Sandbox()
+    let held = try Self.startGated(box)
+    kill(held.run.process.processIdentifier, SIGKILL)
+    #expect(waitForExit(held.run.process), "The holder did not die.")
+    // Nothing cleaned up after it: its lock.d is still there, tagged as a holder's here.
+    #expect(Self.owner(of: Self.lockDirectory(box))?.hasPrefix("lockf ") == true)
+    let started = ContinuousClock.now
+    #expect(try box.run(["finish-removal"]).out == "ok")
+    // No wait on a staleness window: the next verb got in on its first or second try.
+    #expect(ContinuousClock.now - started < .seconds(10))
+    #expect(!FileManager.default.fileExists(atPath: Self.lockDirectory(box).path))
+  }
+
+  @Test func aKilledHolderKeepsTheLockUntilItsPmsetFinishes() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let marker = box.home.appendingPathComponent("in-sudo")
+    let sudoPid = box.home.appendingPathComponent("sudo-pid")
+    let sudoGo = box.home.appendingPathComponent("sudo-go")
+    // A pmset that is still running when its shell dies, held until the test lets it finish.
+    try """
+    #!/bin/bash
+    echo $$ > "\(sudoPid.path)"
+    : > "\(marker.path)"
+    for _ in $(seq 400); do [ -e "\(sudoGo.path)" ] && break; sleep 0.05; done
+    exit 0
+    """.write(to: box.fakeSudo, atomically: true, encoding: .utf8)
+    let holder = try Self.start(box, ["on", String(child.processIdentifier)])
+    try Self.waitFor(marker, "on inside sudo")
+    defer { FileManager.default.createFile(atPath: sudoGo.path, contents: Data()) }
+    kill(holder.process.processIdentifier, SIGKILL)
+    #expect(waitForExit(holder.process), "The holder did not die.")
+    let orphan = Int32(
+      (try String(contentsOf: sudoPid, encoding: .utf8))
+        .trimmingCharacters(in: .whitespacesAndNewlines))
+    let pending = try #require(orphan)
+    // The enable can still land, so a restore must not get in ahead of it.
+    let blocked = try box.run(["probe"], environment: ["DILATED_POWER_TEST_SLEEPDISABLED": "0"])
+    #expect(blocked.out == "busy")
+    #expect(box.sudoCalls.isEmpty)
+    // Once pmset is done the lock is free at once, with no staleness window to wait out.
+    FileManager.default.createFile(atPath: sudoGo.path, contents: Data())
+    let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+    while kill(pending, 0) == 0 && ContinuousClock.now < deadline {
+      Thread.sleep(forTimeInterval: 0.01)
+    }
+    #expect(try box.run(["finish-removal"]).out == "ok")
+  }
+
+  @Test func aHolderKilledBetweenMkdirAndTheOwnerRecordLeavesALockTheNextTakerAdopts() throws {
+    let box = try Sandbox()
+    let hook = try Self.hookScript(box)
+    FileManager.default.createFile(
+      atPath: hook.directory.appendingPathComponent("block.dir-made").path, contents: Data())
+    let holder = try Self.start(box, ["off"], environment: ["DILATED_POWER_TEST_HOOK": hook.script])
+    try Self.waitFor(hook.directory.appendingPathComponent("hit.dir-made"), "holder")
+    defer { Self.release(hook.directory, "dir-made") }
+    kill(holder.process.processIdentifier, SIGKILL)
+    #expect(waitForExit(holder.process), "The holder did not die.")
+    let lock = Self.lockDirectory(box)
+    // A fresh lock.d with no owner record, which alone is what a live legacy holder looks like.
+    #expect(FileManager.default.fileExists(atPath: lock.path))
+    #expect(Self.owner(of: lock) == nil)
+    #expect(
+      FileManager.default.fileExists(
+        atPath: box.sessionDirectory.appendingPathComponent("lock.claim").path))
+    let started = ContinuousClock.now
+    #expect(try box.run(["off"]).out == "ok")
+    #expect(ContinuousClock.now - started < .seconds(10))
+    #expect(!FileManager.default.fileExists(atPath: lock.path))
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: box.sessionDirectory.appendingPathComponent("lock.claim").path))
+  }
+
+  @Test func aLegacyHolderWithoutAnOwnerRecordStaysBusyAndLeavesNoBreadcrumb() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let lock = try Self.plantLegacyLock(box, owner: nil, age: 1)
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "busy")
+    #expect(FileManager.default.fileExists(atPath: lock.path))
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: box.sessionDirectory.appendingPathComponent("lock.claim").path))
+  }
+
+  @Test func adoptingALegacyLockThatVanishedLeavesNoStrayFile() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let hook = try Self.hookScript(box)
+    FileManager.default.createFile(
+      atPath: hook.directory.appendingPathComponent("block.adopting").path, contents: Data())
+    let lock = try Self.plantLegacyLock(box, owner: "crashed-holder", age: 300)
+    let taker = try Self.start(
+      box, ["on", String(child.processIdentifier)],
+      environment: ["DILATED_POWER_TEST_HOOK": hook.script])
+    try Self.waitFor(hook.directory.appendingPathComponent("hit.adopting"), "taker")
+    // The legacy script finished and removed its stale lock after the taker approved it.
+    try FileManager.default.removeItem(at: lock)
+    Self.release(hook.directory, "adopting")
+    #expect(taker.finish() == "ok")
+    var isDirectory: ObjCBool = false
+    let exists = FileManager.default.fileExists(atPath: lock.path, isDirectory: &isDirectory)
+    #expect(!exists, "lock.d was left behind (as a directory: \(isDirectory.boolValue)).")
+  }
+
+  @Test func aTerminatedHolderRemovesItsLockDirectory() throws {
+    let box = try Sandbox()
+    let held = try Self.startGated(box)
+    held.run.process.terminate()
+    #expect(waitForExit(held.run.process), "The holder did not exit.")
+    #expect(held.run.process.terminationStatus == 143)
+    #expect(!FileManager.default.fileExists(atPath: Self.lockDirectory(box).path))
+  }
+
+  @Test func aHolderThatLostItsLockDirectoryDoesNotTouchTheNewOnesAndFreesTheFlock() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let lock = Self.lockDirectory(box)
+    // While `on` is inside sudo, a legacy script that judged lock.d stale replaces it.
+    try """
+    #!/bin/bash
+    echo "$@" >> "\(box.sudoLog.path)"
+    rm -rf "\(lock.path)"
+    mkdir "\(lock.path)"
+    echo legacy-holder > "\(lock.path)/owner"
+    exit 0
+    """.write(to: box.fakeSudo, atomically: true, encoding: .utf8)
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    #expect(Self.owner(of: lock) == "legacy-holder")
+    // The flock went with the process, so the only thing in the way now is the legacy lock.d.
+    try FileManager.default.setAttributes(
+      [.modificationDate: Date(timeIntervalSinceNow: -300)], ofItemAtPath: lock.path)
+    #expect(try box.run(["finish-removal"]).out == "ok")
+  }
+
+  // MARK: Legacy lock.d
+
+  @Test func aFreshLegacyLockIsBusyAndLeftAlone() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    for owner in [nil, "1234.5.6"] {
+      let lock = try Self.plantLegacyLock(box, owner: owner, age: 5)
+      #expect(try box.run(["on", String(child.processIdentifier)]).out == "busy")
+      #expect(FileManager.default.fileExists(atPath: lock.path))
+      #expect(Self.owner(of: lock) == owner)
+      try FileManager.default.removeItem(at: lock)
+    }
+    #expect(box.sudoCalls.isEmpty)
+  }
+
+  @Test func aStaleLegacyLockIsAdoptedInPlaceWithoutNesting() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    for owner in [nil, "crashed-holder"] {
+      let lock = try Self.plantLegacyLock(box, owner: owner, age: 300)
+      // A directory inside it would be what a rename onto lock.d leaves behind.
+      #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+      #expect(!FileManager.default.fileExists(atPath: lock.path))
+      let leftovers = try FileManager.default.contentsOfDirectory(
+        atPath: box.sessionDirectory.path)
+      #expect(!leftovers.contains { $0.hasPrefix("lock.stale") })
+      try FileManager.default.removeItem(at: box.sessionFile)
+    }
+  }
+
+  @Test func aStaleLegacyLockReplacedAfterItWasJudgedIsLeftAlone() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let hook = try Self.hookScript(box)
+    FileManager.default.createFile(
+      atPath: hook.directory.appendingPathComponent("block.stale-seen").path, contents: Data())
+    let lock = try Self.plantLegacyLock(box, owner: "crashed-holder", age: 300)
+    let taker = try Self.start(
+      box, ["on", String(child.processIdentifier)],
+      environment: ["DILATED_POWER_TEST_HOOK": hook.script])
+    try Self.waitFor(hook.directory.appendingPathComponent("hit.stale-seen"), "taker")
+    // A legacy holder replaced the crashed lock after the taker looked.
+    try FileManager.default.removeItem(at: lock)
+    try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: true)
+    try "fresh-holder\n".write(
+      to: lock.appendingPathComponent("owner"), atomically: true, encoding: .utf8)
+    Self.release(hook.directory, "stale-seen")
+    #expect(taker.finish() == "busy")
+    #expect(Self.owner(of: lock) == "fresh-holder")
+    let nested = try FileManager.default.contentsOfDirectory(atPath: lock.path)
+    #expect(nested == ["owner"])
+    #expect(box.sudoCalls.isEmpty)
+  }
+
+  @Test func aLeftoverFromACrashedHolderHereIsAdoptedWithoutWaiting() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    // Fresh, so the 60s rule would call it live. The flock says its holder is gone.
+    let lock = try Self.plantLegacyLock(box, owner: "lockf 99999.1.2", age: 0)
+    let started = ContinuousClock.now
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    #expect(ContinuousClock.now - started < .seconds(10))
+    #expect(!FileManager.default.fileExists(atPath: lock.path))
+  }
+
+  @Test func aHolderHereKeepsALegacyScriptOutOfItsLock() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let legacy = try Self.installLegacyScript(box)
+    let held = try Self.startGated(box)
+    // Build 18's mkdir fails while lock.d exists, so it retries and then refuses.
+    let result = try box.run(script: legacy, ["on", String(child.processIdentifier)], timeout: 40)
+    #expect(result.out == "failed")
+    #expect(box.sudoCalls.isEmpty)
+    FileManager.default.createFile(
+      atPath: held.gate.appendingPathComponent("go").path, contents: Data())
+    #expect(held.run.finish() == "none")
+  }
+
+  @Test func aLegacyHolderKeepsTheScriptHereOutOfItsLock() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let legacy = try Self.installLegacyScript(box)
+    let inSudo = box.home.appendingPathComponent("legacy-in-sudo")
+    let sudoGo = box.home.appendingPathComponent("legacy-sudo-go")
+    // The legacy holder stays inside sudo until the probe has answered, and the gate opens on the
+    // way out of a failed test too.
+    try """
+    #!/bin/bash
+    echo "$@" >> "\(box.sudoLog.path)"
+    : > "\(inSudo.path)"
+    for _ in $(seq 400); do [ -e "\(sudoGo.path)" ] && break; sleep 0.05; done
+    exit 0
+    """.write(to: box.fakeSudo, atomically: true, encoding: .utf8)
+    defer { FileManager.default.createFile(atPath: sudoGo.path, contents: Data()) }
+    let holder = try Self.start(box, ["on", String(child.processIdentifier)], script: legacy)
+    try Self.waitFor(inSudo, "the legacy holder inside sudo")
+    let blocked = try box.run(["probe"], environment: ["DILATED_POWER_TEST_SLEEPDISABLED": "0"])
+    #expect(blocked.out == "busy")
+    FileManager.default.createFile(atPath: sudoGo.path, contents: Data())
+    #expect(box.sudoCalls.count == 1)
+    #expect(holder.finish() == "ok")
+    // Its lock.d is gone once it finishes, and the next verb here takes the lock.
+    #expect(try box.run(["finish-removal"]).out == "ok")
+  }
+
+  // MARK: Session identity
+
+  /// The `session.utc.<inode>-<birth>` files beside the session.
+  private static func sidecars(_ box: Sandbox) -> [URL] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: box.sessionDirectory.path)) ?? [])
+      .filter { $0.hasPrefix("session.utc.") }.sorted()
+      .map { box.sessionDirectory.appendingPathComponent($0) }
+  }
+
+  @Test func newSessionsAreWrittenInTheLegacyFormatWithAUTCSidecarAndReadLive() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    let record = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    let local = try Self.lstart(of: child, zone: nil)
+    // Exactly what build 18 and 1.1.0 wrote: one line, `<pid> <lstart in local time>`.
+    #expect(record == "\(child.processIdentifier) \(local)\n")
+    let sidecar = try #require(Self.sidecars(box).first)
+    #expect(Self.sidecars(box).count == 1)
+    #expect(
+      try String(contentsOf: sidecar, encoding: .utf8)
+        == "\(record)v2 \(try Self.lstart(of: child, zone: "UTC"))\n")
+    #expect(try Self.permissions(sidecar) == 0o600)
+    let inode = try #require(
+      try FileManager.default.attributesOfItem(atPath: box.sessionFile.path)[.systemFileNumber]
+        as? NSNumber)
+    #expect(sidecar.lastPathComponent.hasPrefix("session.utc.\(inode)-"))
+    #expect(try box.run(["check"], environment: ["TZ": "Pacific/Auckland"]).out == "live")
+  }
+
+  @Test func aSessionIsJudgedOnItsUTCStartNotTheLocalOne() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    // Another zone's spelling of the local line no longer matches, but the UTC start does.
+    #expect(try box.run(["check"], environment: ["TZ": "Pacific/Auckland"]).out == "live")
+    // A wrong UTC start under a session line that still matches locally reads dead.
+    let record = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    try (record + "v2 Thu Jan  1 00:00:00 1970\n").write(
+      to: try #require(Self.sidecars(box).first), atomically: true, encoding: .utf8)
+    #expect(try box.run(["check"]).out == "dead")
+  }
+
+  @Test(arguments: ["build-18", "1.1.0"])
+  func aSidecarOutlivedByAnOlderOffAndOnIsNotTrusted(name: String) throws {
+    let fixture = name == "build-18" ? Self.legacyFixture : Self.olderFixture110
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let older = try Self.installOlderScript(box, fixture: fixture, name: name)
+    let zone = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: zone).out == "ok")
+    // The sidecar's UTC start stands in for a different process that held this pid before.
+    let record = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    let stale = try #require(Self.sidecars(box).first)
+    try (record + "v2 Thu Jan  1 00:00:00 1970\n").write(
+      to: stale, atomically: true, encoding: .utf8)
+    // An older `off` removes the session and leaves the sidecar; an older `on` for the reused pid
+    // writes the same text again, as a new file.
+    #expect(try box.run(script: older, ["off"], environment: zone).out == "ok")
+    #expect(
+      try box.run(script: older, ["on", String(child.processIdentifier)], environment: zone)
+        .out == "ok")
+    // Build 18 spells the start in local time, so its text is identical to the new record; 1.1.0
+    // spells it in UTC, so the text differs but the sidecar still must not be consulted.
+    let rewritten = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    if name == "build-18" {
+      #expect(rewritten == record)
+    } else {
+      #expect(
+        rewritten == "\(child.processIdentifier) \(try Self.lstart(of: child, zone: "UTC"))\n")
+    }
+    #expect(FileManager.default.fileExists(atPath: stale.path))
+    #expect(try box.run(["check"], environment: zone).out == "live")
+    #expect(try box.run(["repair"], environment: zone).out == "")
+    #expect(FileManager.default.fileExists(atPath: box.sessionFile.path))
+  }
+
+  @Test func theSidecarGoesWithTheSession() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    #expect(Self.sidecars(box).count == 1)
+    #expect(try box.run(["off"]).out == "ok")
+    #expect(Self.sidecars(box).isEmpty)
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    box.kill(child)
+    #expect(try box.run(["repair"]).out == "reverted")
+    #expect(!FileManager.default.fileExists(atPath: box.sessionFile.path))
+    #expect(Self.sidecars(box).isEmpty)
+  }
+
+  @Test func aRepeatOnLeavesOneSidecarForTheNewSession() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    let first = Self.sidecars(box)
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    #expect(Self.sidecars(box).count == 1)
+    #expect(Self.sidecars(box) != first)
+    #expect(try box.run(["check"], environment: ["TZ": "Pacific/Auckland"]).out == "live")
+  }
+
+  @Test func aRepeatOnKeepsTheOldPairReadableUntilItCommits() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let zone = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: zone).out == "ok")
+    let before = Self.sidecars(box)
+    let hook = try Self.hookScript(box)
+    FileManager.default.createFile(
+      atPath: hook.directory.appendingPathComponent("block.sidecar-staged").path, contents: Data())
+    let repeatOn = try Self.start(
+      box, ["on", String(child.processIdentifier)],
+      environment: zone.merging(["DILATED_POWER_TEST_HOOK": hook.script]) { $1 })
+    try Self.waitFor(hook.directory.appendingPathComponent("hit.sidecar-staged"), "repeat on")
+    // Interrupted after the new sidecar landed and before the session was replaced: the old
+    // session still has its own sidecar, in any zone.
+    #expect(Self.sidecars(box).count == 2)
+    #expect(Self.sidecars(box).contains(before[0]))
+    #expect(try box.run(["check"], environment: ["TZ": "Asia/Tokyo"]).out == "live")
+    Self.release(hook.directory, "sidecar-staged")
+    #expect(repeatOn.finish() == "ok")
+    #expect(Self.sidecars(box).count == 1)
+    #expect(!Self.sidecars(box).contains(before[0]))
+    #expect(try box.run(["check"], environment: ["TZ": "Asia/Tokyo"]).out == "live")
+  }
+
+  @Test func anEnableThatCannotStageItsUTCPinFailsBeforePmsetAndKeepsTheOldPair() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let zone = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: zone).out == "ok")
+    let session = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    let sidecars = Self.sidecars(box)
+    let calls = box.sudoCalls
+    // Once the lock is held, the session directory stops accepting new files.
+    let hook = box.home.appendingPathComponent("lock-then-readonly")
+    try """
+    #!/bin/bash
+    [ "$1" = lock-held ] && chmod 500 "\(box.sessionDirectory.path)"
+    exit 0
+    """.write(to: hook, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+    let failed = try box.run(
+      ["on", String(child.processIdentifier)],
+      environment: zone.merging(["DILATED_POWER_TEST_HOOK": hook.path]) { $1 })
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o700], ofItemAtPath: box.sessionDirectory.path)
+    #expect(failed.out == "failed")
+    #expect(box.sudoCalls == calls)
+    #expect(try String(contentsOf: box.sessionFile, encoding: .utf8) == session)
+    #expect(Self.sidecars(box) == sidecars)
+    #expect(try box.run(["check"], environment: ["TZ": "Asia/Tokyo"]).out == "live")
+  }
+
+  // MARK: An older repair reads a record this script wrote
+
+  private static let olderFixture110 = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/dilated-power-1.1.0")
+
+  /// A copy of a shipped script in a checkout-shaped tree, so its sudo hook works.
+  private static func installOlderScript(_ box: Sandbox, fixture: URL, name: String) throws -> URL {
+    let manager = FileManager.default
+    let directory = box.home.appendingPathComponent("\(name)/packaging/mas")
+    try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+    try Data().write(to: directory.appendingPathComponent("../../Package.swift"))
+    let script = directory.appendingPathComponent("dilated-power")
+    try manager.copyItem(at: fixture, to: script)
+    return script
+  }
+
+  @Test(arguments: ["build-18", "1.1.0"])
+  func anOlderRepairKeepsASessionTheNewOnWrote(name: String) throws {
+    let fixture = name == "build-18" ? Self.legacyFixture : Self.olderFixture110
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let older = try Self.installOlderScript(box, fixture: fixture, name: name)
+    // One zone for the writer and the old reader, as on a real Mac: the old repair reads local time.
+    let zone = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: zone).out == "ok")
+    let calls = box.sudoCalls
+    // The install overlap: the old agent's repair fires while the new session is live.
+    for verb in ["check", "repair"] {
+      let result = try box.run(script: older, [verb], environment: zone)
+      #expect(result.out == (verb == "check" ? "live" : ""), "\(name) \(verb)")
+    }
+    #expect(box.sudoCalls == calls, "\(name) repair must not call pmset")
+    #expect(FileManager.default.fileExists(atPath: box.sessionFile.path))
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: box.sessionDirectory.appendingPathComponent("tombstone").path))
+    // And it still reverts once the process is really gone.
+    box.kill(child)
+    #expect(try box.run(script: older, ["repair"], environment: zone).out == "reverted")
+    #expect(box.sudoCalls.last == "/usr/bin/pmset -a disablesleep 0")
+  }
+
+  private static func lstart(of process: Process, zone: String?) throws -> String {
+    let line = Process()
+    line.executableURL = URL(fileURLWithPath: "/bin/ps")
+    line.arguments = ["-o", "lstart=", "-p", String(process.processIdentifier)]
+    var environment = ["LC_ALL": "C"]
+    if let zone { environment["TZ"] = zone }
+    line.environment = environment
+    let pipe = Pipe()
+    line.standardOutput = pipe
+    try line.run()
+    let value = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    #expect(waitForExit(line), "ps did not exit.")
+    return value
+  }
+
+  @Test func aTaggedRecordNeverMatchesInLocalTime() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    try FileManager.default.createDirectory(
+      at: box.sessionDirectory, withIntermediateDirectories: true)
+    let zone = "Pacific/Auckland"
+    let lstart = try Self.lstart(of: child, zone: zone)
+    try "\(child.processIdentifier) v2 \(lstart)\n".write(
+      to: box.sessionFile, atomically: true, encoding: .utf8)
+    #expect(try box.run(["check"], environment: ["TZ": zone]).out == "dead")
+  }
+
+  @Test func anUntaggedRecordStillReadsInUTCOrLocalTime() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    try FileManager.default.createDirectory(
+      at: box.sessionDirectory, withIntermediateDirectories: true)
+    let zone = "Pacific/Auckland"
+    for stored in [try Self.lstart(of: child, zone: "UTC"), try Self.lstart(of: child, zone: zone)]
+    {
+      try "\(child.processIdentifier) \(stored)\n".write(
+        to: box.sessionFile, atomically: true, encoding: .utf8)
+      #expect(try box.run(["check"], environment: ["TZ": zone]).out == "live")
+    }
+    try "\(child.processIdentifier) v2 \(try Self.lstart(of: child, zone: "UTC"))\n".write(
+      to: box.sessionFile, atomically: true, encoding: .utf8)
+    #expect(try box.run(["check"], environment: ["TZ": zone]).out == "live")
+  }
+
+  // MARK: Legacy drain by file identity
+
+  /// A copy of the script outside a checkout, so the hooks are off and the drain matches by file.
+  private static func installedCopy(_ box: Sandbox) throws -> URL {
+    let directory = box.home.appendingPathComponent("Application Scripts/bundle")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let installed = directory.appendingPathComponent("dilated-power")
+    try FileManager.default.copyItem(at: script, to: installed)
+    return installed
+  }
+
+  private static func spawnStandIn(_ box: Sandbox, spelling: URL) throws {
+    let stuck = Process()
+    stuck.executableURL = URL(fileURLWithPath: "/bin/bash")
+    stuck.arguments = ["-c", "while :; do /bin/sleep 1; done", spelling.path, "on", "1234"]
+    try stuck.run()
+    box.children.append(stuck)
+  }
+
+  private static func symlink(_ box: Sandbox, to installed: URL, named name: String) throws -> URL {
+    let linkDirectory = box.home.appendingPathComponent("link dir")
+    try FileManager.default.createDirectory(at: linkDirectory, withIntermediateDirectories: true)
+    let link = linkDirectory.appendingPathComponent(name)
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: installed)
+    return link
+  }
+
+  @Test func theDrainMatchesALegacyShellLaunchedThroughASymlink() throws {
+    let box = try Sandbox()
+    let installed = try Self.installedCopy(box)
+    try Self.spawnStandIn(
+      box, spelling: try Self.symlink(box, to: installed, named: "dilated-power"))
+    Thread.sleep(forTimeInterval: 0.3)
+    #expect(try box.run(script: installed, ["begin-removal"], timeout: 40).out == "failed")
+  }
+
+  @Test func theDrainMatchesALegacyShellLaunchedThroughARenamedSymlink() throws {
+    let box = try Sandbox()
+    let installed = try Self.installedCopy(box)
+    try Self.spawnStandIn(box, spelling: try Self.symlink(box, to: installed, named: "power-link"))
+    Thread.sleep(forTimeInterval: 0.3)
+    #expect(try box.run(script: installed, ["begin-removal"], timeout: 40).out == "failed")
+  }
+
+  @Test func theDrainIgnoresAShellRunningADifferentFileWithTheSameName() throws {
+    let box = try Sandbox()
+    let installed = try Self.installedCopy(box)
+    let other = box.home.appendingPathComponent("elsewhere")
+    try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+    let lookalike = other.appendingPathComponent("dilated-power")
+    try Data("#!/bin/bash\n".utf8).write(to: lookalike)
+    try Self.spawnStandIn(box, spelling: lookalike)
+    Thread.sleep(forTimeInterval: 0.3)
+    #expect(try box.run(script: installed, ["begin-removal"], timeout: 40).out == "none")
   }
 
   private static func latch(_ box: Sandbox) -> URL {

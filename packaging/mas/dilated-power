@@ -20,7 +20,7 @@
 #   begin-removal (companion only) takes the lock, writes the removal marker and, only when a session
 #                 file exists, latches "restore pending" and turns sleep back on (ok; none when
 #                 nothing was ours). Before it restores anything it waits, still holding the lock, for
-#                 any `on` already running from this script's path to give up (an old script's
+#                 any `on` already running from this script (matched by file, so a symlinked path counts) to give up (an old script's
 #                 shell never checks the marker). The session stays. The latch survives off and repair, so a
 #                 retry after they deleted the session still answers ok and needs the readback.
 #   finish-removal (companion only) deletes the session, tombstone and latch once the companion has
@@ -32,9 +32,48 @@
 # Anything but a valid verb with its exact arguments prints usage to stderr and exits 64.
 #
 # Session record: $HOME/Library/Application Support/dilated-power/session holds
-# `<pid> <ps lstart, UTC>`; its mtime is the heartbeat. `repair` (run every 30s by the
+# `<pid> <ps lstart, local time>`, the exact record build 18 and 1.1.0 wrote, because their `repair`
+# reads the whole file as `<pid> <start>` and reverts on a start it can't match (a `v2` tag, or a
+# second line, makes a live pid look dead). Beside it, session.utc.<inode>-<birth time of session>
+# holds that same line, then `v2 <ps lstart, UTC>`. The name binds it to one generation of the
+# session file: every older writer replaces `session` with a temp file and a rename (a new inode),
+# so a sidecar left behind by an older `off`, or outlived by an older `on`, names a file that no
+# longer exists and is never read, even when the new record has the same text. Birth time is used,
+# not mtime, because mtime is the heartbeat. This script trusts the UTC start only when the sidecar
+# named for the current session file exists and its first line equals the session file. Without
+# one, an untagged record still reads, in UTC or local time, and so does a `<pid> v2 <lstart, UTC>`
+# record. Older repairs ignore the sidecar and read local time, so one that runs in a different
+# time zone than the writer can still misjudge. The session file's mtime
+# is the heartbeat. `repair` (run every 30s by the
 # com.codeswhat.dilated.closed-lid-repair LaunchAgent) reverts when the pid is gone, its start time
 # differs, or the heartbeat is older than 120s while kern.waketime is too (a hung app, not a sleeping Mac).
+#
+# Lock. Every verb that changes state serializes on an flock(2) of $session_dir/lock, which the
+# kernel drops when the holder exits, however it exits, so nothing here ever steals a lock by age.
+# The script opens the file on fd 9 and has /usr/bin/lockf take the lock on that descriptor (lockf's
+# fd form), so the lock belongs to this shell's open file description and ends with it. sudo keeps
+# fd 9 on purpose: a killed shell's pmset can still be running, and the lock stays taken until it
+# finishes (`sudo -n` never prompts, so that is bounded) so a restore can't report ok before a pending
+# enable lands. Other children that can outlive the script (launchctl, the sleeps) get fd 9 closed.
+# Build 18 and 1.1.0 knew only `lock.d` (a mkdir lock with a 60s staleness rule), and a copy of one
+# can still be running while the companion drains. So a holder here also owns lock.d for as long as
+# it holds the flock, with an owner record `lockf <nonce>`, and:
+#   - a legacy holder and a holder here exclude each other through lock.d: the legacy script's mkdir
+#     fails while this one holds it, and this one treats a lock.d it didn't write as busy;
+#   - a lock.d younger than 60s that isn't ours is a live legacy holder: busy, retried inside the
+#     verb's wait budget;
+#   - a lock.d older than 60s is a crashed legacy holder's. It is adopted in place (touched, owner
+#     rewritten), never renamed or removed, so nothing can nest into or delete a lock another
+#     process just created. Adoption only goes ahead when the directory's mtime is still the one
+#     judged stale;
+#   - a lock.d with a `lockf` owner is the leftover of a crashed holder here. The flock is held, so
+#     no live holder here exists, and it is adopted at once;
+#   - a holder writes $session_dir/lock.claim (its nonce) before it makes lock.d and removes it once the
+#     owner record is down. A lock.d with no owner record next to a lock.claim is a holder here that
+#     died between mkdir and the owner write (legacy scripts never write lock.claim), so it is adopted
+#     at once too. The one case this misreads is a holder killed between writing lock.claim and the
+#     mkdir, followed by a legacy script taking lock.d before any script here does.
+# lock.d is removed on exit only when its owner record is this run's.
 set -euo pipefail
 
 usage() {
@@ -70,6 +109,7 @@ test_sleepdisabled="__real__"
 test_stored="__same__"
 test_on_match=""
 test_gate=""
+test_hook=""
 in_checkout=0
 self=${BASH_SOURCE[0]}
 case "$self" in
@@ -88,6 +128,7 @@ if self_dir=$(cd "$self_dir" 2>/dev/null && pwd -P); then
         test_stored=${DILATED_POWER_TEST_STORED_SLEEPDISABLED-__same__}
         test_on_match=${DILATED_POWER_TEST_ON_MATCH:-}
         test_gate=${DILATED_POWER_TEST_GATE:-}
+        test_hook=${DILATED_POWER_TEST_HOOK:-}
         in_checkout=1
       fi
       ;;
@@ -96,13 +137,14 @@ fi
 
 # What an already-running `on` looks like in the process table. From a checkout only the test hook
 # names one, so tests running the repo script side by side never wait on each other.
+# Outside a checkout a shell matches by file identity instead (see on_shells_running), so a
+# symlinked or differently spelled path to this script still counts.
 on_match=""
-on_match_raw=""
+on_by_identity=0
 if [ "$in_checkout" -eq 1 ]; then
   on_match=$test_on_match
 elif [ -n "$self_dir" ]; then
-  on_match="$self_dir/${self##*/} on "
-  on_match_raw="$self on "
+  on_by_identity=1
 fi
 
 stale_after=120
@@ -123,6 +165,7 @@ report() {
 }
 
 # Runs sudo with an empty environment. Arguments are fixed strings from this file.
+# Keeps fd 9, so the lock outlives a killed script until sudo is done (see the Lock note above).
 run_sudo() {
   if [ -n "$test_sudo" ]; then
     "$test_sudo" "$@" 2>&1
@@ -141,8 +184,13 @@ case "$home" in
 esac
 session_dir="$home/Library/Application Support/dilated-power"
 session_file="$session_dir/session"
+session_utc_file="$session_dir/session.utc"  # suffixed with the session file's identity
 tombstone_file="$session_dir/tombstone"
+lock_file="$session_dir/lock"
+# Held next to the flock for build 18 and 1.1.0, which only know this mkdir lock.
 lock_dir="$session_dir/lock.d"
+# Breadcrumb for a holder that dies between making lock.d and writing its owner record.
+claim_file="$session_dir/lock.claim"
 # Written by begin-removal and cleared only by the companion's install. It outlives the script.
 removal_file="$session_dir/removal"
 # Written by begin-removal, under the lock and before pmset, when the session is ours. Unlike the
@@ -157,7 +205,7 @@ agent_label="com.codeswhat.dilated.closed-lid-repair"
 # and is killed when it's still going (macOS has no timeout(1)). A timeout reads as not loaded.
 agent_loaded() {
   local launchctl=${test_launchctl:-/bin/launchctl} job ticks=0
-  "$launchctl" print "gui/$(/usr/bin/id -u)/$agent_label" >/dev/null 2>&1 &
+  "$launchctl" print "gui/$(/usr/bin/id -u)/$agent_label" >/dev/null 2>&1 9>&- &
   job=$!
   while /bin/kill -0 "$job" 2>/dev/null; do
     if [ "$ticks" -ge 10 ]; then
@@ -180,6 +228,21 @@ ensure_dir() {
   (umask 077 && /bin/mkdir -p "$session_dir") && /bin/chmod 700 "$session_dir"
 }
 
+# Identity of the current session file: inode and birth time. Both survive the heartbeat's touch
+# and a rename, and both change when an older script replaces the file.
+session_identity() {
+  /usr/bin/stat -f '%i-%B' "$session_file" 2>/dev/null || true
+}
+
+# Removes every session.utc.* sidecar except the one named in $1, if any.
+drop_sidecars() {
+  local sidecar
+  for sidecar in "$session_utc_file".*; do
+    [ -e "$sidecar" ] || continue
+    [ "$sidecar" = "${1:-}" ] || /bin/rm -f "$sidecar"
+  done
+}
+
 # Writes a 0600 file atomically: temp file in the same directory, then mv.
 write_atomic() {
   local target=$1 content=$2 temp="$session_dir/.tmp.$$"
@@ -187,27 +250,45 @@ write_atomic() {
 }
 
 have_lock=0
-# Unique to this run, written into the lock directory it takes. A holder that outlived the steal
-# window finds someone else's id (or none) there and leaves the new holder's lock alone.
+have_fd=0
+# Unique to this run. The owner record in lock.d is `lockf <nonce>`, so release removes only a
+# lock.d this run wrote, and a later holder can tell it from a legacy one.
 lock_owner="$$.$RANDOM.$RANDOM"
+
+# Test seam: runs $DILATED_POWER_TEST_HOOK with the name of the step, so a test can pause this
+# process between two steps. Honored only from a checkout, like the other test hooks.
+step_hook() {
+  [ -z "$test_hook" ] || "$test_hook" "$1" 9>&- || true
+}
+
+# Drops the flock by closing the descriptor it lives on.
+# shellcheck disable=SC2329  # runs from the EXIT trap
+drop_flock() {
+  if [ "$have_fd" -eq 1 ]; then
+    { exec 9>&-; } 2>/dev/null || true
+    have_fd=0
+  fi
+}
+
+# lock.d goes before the flock does, so a holder that is still in lock.d is still the only one here.
 # shellcheck disable=SC2329  # runs from the EXIT trap
 release_lock() {
   local current_owner
   if [ "$have_lock" -eq 1 ]; then
     current_owner=""
     { read -r current_owner <"$lock_dir/owner"; } 2>/dev/null || true
-    if [ "$current_owner" = "$lock_owner" ]; then
+    if [ "$current_owner" = "lockf $lock_owner" ]; then
       /bin/rm -f "$lock_dir/owner"
       /bin/rmdir "$lock_dir" 2>/dev/null || true
     fi
     have_lock=0
   fi
+  drop_flock
 }
 trap release_lock EXIT
+# A signal that ends the script still runs the EXIT trap, so lock.d doesn't outlive a TERM.
+trap 'exit 143' HUP INT TERM
 
-# Serializes the app's verbs and the agent's repair. A lock older than a minute is a crashed holder's.
-# Waits up to $1 tenths of a second (default 5 seconds). $2, when given, also caps the wait in whole
-# wall-clock seconds: each retry spawns processes, so under load the tries alone can run long.
 # Whole seconds for the lock's wall-clock cap. The test hook scripts the clock, so a late
 # acquisition can be tested without depending on how slow the machine is.
 clock() {
@@ -218,61 +299,122 @@ clock() {
   /bin/date +%s
 }
 
-# Takes a stale lock out of the way. The rename is atomic, so of several stealers only one gets the
-# directory, and a holder that wakes up later can't remove what it no longer owns. If the directory
-# moved turns out to be fresh (the lock was replaced between the staleness check and the rename),
-# it goes back and the caller retries.
-steal_lock() {
-  local grave="$session_dir/lock.stale.$lock_owner" modified
-  /bin/mv "$lock_dir" "$grave" 2>/dev/null || return 0
-  modified=$(/usr/bin/stat -f %m "$grave" 2>/dev/null || echo 0)
-  if [ $(($(clock) - modified)) -gt 60 ]; then
-    /bin/rm -rf "$grave"
-  else
-    # Never rename onto an existing lock.d: mv would nest the grave inside the new holder's lock.
-    if [ -e "$lock_dir" ]; then
-      /bin/rm -rf "$grave"
-    else
-      /bin/mv "$grave" "$lock_dir" 2>/dev/null || /bin/rm -rf "$grave"
-    fi
-  fi
+# Opens the lock file on fd 9, creating it 0600. The file is never removed, so every process locks
+# the same inode.
+open_flock() {
+  [ -e "$lock_file" ] || (umask 077 && : >>"$lock_file") 2>/dev/null || true
+  # A failed redirection on a bare exec leaves the shell running with status 1.
+  { exec 9>>"$lock_file"; } 2>/dev/null || return 1
+  have_fd=1
 }
 
+# Under the flock: takes lock.d for build 18 and 1.1.0's sake and writes the owner record. Answers
+# 0 when taken, 1 when a legacy holder has it (legacy_modified is its mtime, empty when it vanished
+# while it was looked at), 2 when it can't be taken at all. stale_seen is the mtime of a lock.d the
+# caller already judged stale: that one, and only that one, is adopted.
+legacy_modified=""
+stale_seen=""
+claim_lock_dir() {
+  local status=0
+  claim_lock_dir_inner || status=$?
+  # The breadcrumb only means something between the write and the owner record, and a run that
+  # didn't get the lock must not leave its own behind for the next one to read as a dead holder's.
+  [ "$status" -eq 0 ] || /bin/rm -f "$claim_file"
+  return "$status"
+}
+
+claim_lock_dir_inner() {
+  local owner="" modified created=0 dead_claim=0
+  legacy_modified=""
+  # Whatever is here was left by a holder that died: this run has the flock, and every path out of
+  # a run that held it removes the breadcrumb.
+  [ ! -e "$claim_file" ] || dead_claim=1
+  (umask 077 && printf '%s\n' "$lock_owner" >"$claim_file") 2>/dev/null || return 2
+  step_hook claim-written
+  if (umask 077 && /bin/mkdir "$lock_dir" 2>/dev/null); then
+    created=1
+    step_hook dir-made
+  else
+    { read -r owner <"$lock_dir/owner"; } 2>/dev/null || owner=""
+    # A `lockf` owner, or no owner next to a dead holder's breadcrumb (legacy scripts never write
+    # one), is a holder here that died: adopt it at once. Anything else is a legacy holder's.
+    if [ "${owner#lockf }" = "$owner" ] && { [ -n "$owner" ] || [ "$dead_claim" -eq 0 ]; }; then
+      modified=$(/usr/bin/stat -f %m "$lock_dir" 2>/dev/null) || return 1
+      if [ "$modified" != "$stale_seen" ]; then
+        legacy_modified=$modified
+        return 1
+      fi
+    fi
+    step_hook adopting
+    # -c: a directory that vanished since it was looked at must not be replaced by a file.
+    /usr/bin/touch -c "$lock_dir" 2>/dev/null || return 2
+    [ -d "$lock_dir" ] || return 1
+  fi
+  # The owner record is part of acquisition: release matches on it.
+  if ! printf 'lockf %s\n' "$lock_owner" >"$lock_dir/owner" 2>/dev/null; then
+    if [ "$created" -eq 1 ]; then
+      /bin/rm -f "$lock_dir/owner"
+      /bin/rmdir "$lock_dir" 2>/dev/null || true
+    fi
+    return 2
+  fi
+  /bin/rm -f "$claim_file"
+  have_lock=1
+}
+
+# Serializes the app's verbs and the agent's repair on the flock, then claims lock.d (see the Lock
+# note at the top). Waits up to $1 tenths of a second (default 5 seconds). $2, when given, also caps
+# the wait in whole wall-clock seconds: each retry spawns processes, so under load the tries alone
+# can run long. Answers 1 when it gave up, holding nothing.
 take_lock() {
-  local tries=0 modified now max=${1:-50} limit=${2:-} started
+  local tries=0 now max=${1:-50} limit=${2:-} started flocked=0 status
   ensure_dir || return 1
+  open_flock || return 1
   started=$(clock)
-  while ! (umask 077 && /bin/mkdir "$lock_dir" 2>/dev/null); do
-    modified=$(/usr/bin/stat -f %m "$lock_dir" 2>/dev/null || echo 0)
+  while :; do
+    status=1
+    if [ "$flocked" -eq 1 ] || /usr/bin/lockf -s -t 0 9 2>/dev/null; then
+      if [ "$flocked" -eq 0 ]; then
+        flocked=1
+        step_hook flock-held
+      fi
+      status=0
+      claim_lock_dir || status=$?
+      [ "$status" -ne 0 ] || break
+      if [ "$status" -eq 2 ]; then
+        drop_flock
+        return 1
+      fi
+    fi
     now=$(clock)
     if [ -n "$limit" ] && [ $((now - started)) -ge "$limit" ]; then
+      drop_flock
       return 1
     fi
-    if [ $((now - modified)) -gt 60 ]; then
-      steal_lock
-      # A steal that found nothing to move (mkdir keeps failing with no lock.d) still costs a try,
-      # so callers without a deadline can't spin here forever.
-      [ "$modified" -eq 0 ] || continue
-    fi
     tries=$((tries + 1))
-    [ "$tries" -le "$max" ] || return 1
-    /bin/sleep 0.1
+    if [ -n "$legacy_modified" ] && [ $((now - legacy_modified)) -gt 60 ]; then
+      # A crashed legacy holder's lock.d. Adopted on the next pass, without sleeping.
+      stale_seen=$legacy_modified
+      step_hook stale-seen
+      [ "$tries" -le "$max" ] || {
+        drop_flock
+        return 1
+      }
+      continue
+    fi
+    [ "$tries" -le "$max" ] || {
+      drop_flock
+      return 1
+    }
+    /bin/sleep 0.1 9>&-
   done
-  have_lock=1
-  # The owner record is part of acquisition: without it release can't match, and the lock would
-  # block everyone until it goes stale.
-  if ! printf '%s\n' "$lock_owner" >"$lock_dir/owner" 2>/dev/null; then
-    /bin/rm -f "$lock_dir/owner"
-    /bin/rmdir "$lock_dir" 2>/dev/null || true
-    have_lock=0
-    return 1
-  fi
   # A late acquisition doesn't get past the cap either: the caller has stopped waiting, and the
   # work that follows could outlive the app's timeout.
   if [ -n "$limit" ] && [ $(($(clock) - started)) -ge "$limit" ]; then
     release_lock
     return 1
   fi
+  step_hook lock-held
 }
 
 # Start time of a live pid, empty when it's gone. The locale and time zone are pinned: lstart is
@@ -305,14 +447,44 @@ wake_age() {
 
 # live | dead | stale | reverted | none. Reads only.
 classify() {
-  local record recorded_pid recorded_start modified age
+  local record recorded_pid recorded_start modified age tagged sidecar_record sidecar_start identity
   if [ ! -f "$session_file" ]; then
     if [ -f "$tombstone_file" ]; then echo reverted; else echo none; fi
     return
   fi
+  # The identity is read before the content, so a replacement in between pairs the old identity
+  # with new text, which fails the first-line check below instead of passing it.
+  identity=$(session_identity)
   record=$(<"$session_file") || record=""
   recorded_pid=${record%% *}
   recorded_start=${record#* }
+  tagged=0
+  # A record that its sidecar vouches for is judged on its UTC start alone. Only a record with no
+  # such sidecar may match in the machine's local zone, so a reused pid can't pass on a start time
+  # that happens to agree with the old spelling in the other zone. The sidecar is found by the
+  # session file's identity, so one from an older generation is never opened; its first line must
+  # also equal this record.
+  sidecar_record=""
+  sidecar_start=""
+  if [ -n "$identity" ] && [ -f "$session_utc_file.$identity" ]; then
+    { IFS= read -r sidecar_record && IFS= read -r sidecar_start; } <"$session_utc_file.$identity" || true
+  fi
+  case "$recorded_start" in
+    "v2 "*)
+      tagged=1
+      recorded_start=${recorded_start#v2 }
+      ;;
+    *)
+      case "$sidecar_start" in
+        "v2 "?*)
+          if [ "$sidecar_record" = "$record" ]; then
+            tagged=1
+            recorded_start=${sidecar_start#v2 }
+          fi
+          ;;
+      esac
+      ;;
+  esac
   case "$recorded_pid" in
     '' | *[!0-9]*)
       echo dead
@@ -321,7 +493,7 @@ classify() {
   esac
   if [ -z "$recorded_start" ] ||
     { [ "$(start_of "$recorded_pid")" != "$recorded_start" ] &&
-      [ "$(local_start_of "$recorded_pid")" != "$recorded_start" ]; }; then
+      { [ "$tagged" -eq 1 ] || [ "$(local_start_of "$recorded_pid")" != "$recorded_start" ]; }; }; then
     echo dead
     return
   fi
@@ -363,19 +535,37 @@ stored_sleep_disabled() {
   esac
 }
 
-# 0 when a shell is running `dilated-power on <pid>` from this script's path, 1 when none is, 2 when
+# True when a ps line is `... <path> on <pid>...` and <path> is this script's file: the same device
+# and inode, so a symlinked spelling matches. Tries each path-looking suffix of the part before
+# ` on <digit>`, because the installed path has spaces in it ("Application Scripts").
+line_runs_this_script() {
+  local prefix=${1% on [0-9]*} rest candidate
+  [ "$prefix" != "$1" ] || return 1
+  rest=$prefix
+  while [[ $rest == */* ]]; do
+    candidate="/${rest#*/}"
+    if [ -e "$candidate" ] && [ "$candidate" -ef "$self" ]; then
+      return 0
+    fi
+    rest=${candidate#/}
+  done
+  return 1
+}
+
+# 0 when a shell is running `dilated-power on <pid>` from this script's file, 1 when none is, 2 when
 # the process table can't be read.
 on_shells_running() {
   local listing line
-  [ -n "$on_match" ] || return 1
+  [ -n "$on_match" ] || [ "$on_by_identity" -eq 1 ] || return 1
   listing=$(/bin/ps -axww -o command= 2>/dev/null) || return 2
   while IFS= read -r line; do
-    case "$line" in
-      *"$on_match"[0-9]*) return 0 ;;
-    esac
-    [ -z "$on_match_raw" ] || case "$line" in
-      *"$on_match_raw"[0-9]*) return 0 ;;
-    esac
+    if [ "$on_by_identity" -eq 1 ]; then
+      ! line_runs_this_script "$line" || return 0
+    else
+      case "$line" in
+        *"$on_match"[0-9]*) return 0 ;;
+      esac
+    fi
   done <<<"$listing"
   return 1
 }
@@ -388,7 +578,7 @@ on_shells_running() {
 # table after the same window, and fails when a shell is still there after 12 seconds.
 drain_legacy_on() {
   local polls=0 status
-  [ -n "$on_match" ] || return 0
+  [ -n "$on_match" ] || [ "$on_by_identity" -eq 1 ] || return 0
   while :; do
     status=0
     on_shells_running || status=$?
@@ -398,7 +588,7 @@ drain_legacy_on() {
       return 1
     fi
     polls=$((polls + 1))
-    /bin/sleep 0.2
+    /bin/sleep 0.2 9>&-
   done
 }
 
@@ -430,20 +620,45 @@ case "$verb" in
       exit 4
     fi
     start=$(start_of "$pid")
-    if [ -z "$start" ]; then
+    local_start=$(local_start_of "$pid")
+    if [ -z "$start" ] || [ -z "$local_start" ]; then
       echo failed
       exit 1
     fi
     # The record goes down before sleep is disabled, so a crash in between leaves the agent a
     # session to revert. A failed enable removes it again.
     /bin/rm -f "$tombstone_file"
-    write_atomic "$session_file" "$pid $start" || {
+    # The session file is the legacy record so an older repair judges it correctly; the sidecar
+    # carries the UTC start for this script and is named for the session file's identity. Both are
+    # staged as temp files first, so a failure to stage leaves an existing pair untouched. The
+    # sidecar is renamed into place before the session, so an interruption leaves the old session
+    # with its old sidecar, or the new pair; the old sidecar is dropped last. Without the UTC pin
+    # the enable fails here, before pmset, rather than answer ok on a record only the local zone
+    # can read.
+    stage_session="$session_dir/.tmp.$$.session"
+    stage_sidecar="$session_dir/.tmp.$$.utc"
+    identity=""
+    {
+      (umask 077 && printf '%s\n' "$pid $local_start" >"$stage_session") &&
+        identity=$(/usr/bin/stat -f '%i-%B' "$stage_session" 2>/dev/null) && [ -n "$identity" ] &&
+        (umask 077 && printf '%s\n%s\n' "$pid $local_start" "v2 $start" >"$stage_sidecar") &&
+        /bin/mv -f "$stage_sidecar" "$session_utc_file.$identity"
+    } || {
+      /bin/rm -f "$stage_session" "$stage_sidecar"
       echo failed
       exit 1
     }
+    step_hook sidecar-staged
+    /bin/mv -f "$stage_session" "$session_file" || {
+      /bin/rm -f "$stage_session" "$session_utc_file.$identity"
+      echo failed
+      exit 1
+    }
+    drop_sidecars "$session_utc_file.$identity"
     detail=$(run_sudo /usr/bin/pmset -a disablesleep 1) || status=$?
     if [ "$status" -ne 0 ]; then
       /bin/rm -f "$session_file"
+      drop_sidecars
       report "$status" "$detail"
     fi
     echo ok
@@ -468,6 +683,7 @@ case "$verb" in
     }
     run_pmset 0
     /bin/rm -f "$session_file" "$tombstone_file"
+    drop_sidecars
     echo ok
     exit 0
     ;;
@@ -486,7 +702,7 @@ case "$verb" in
       gate_polls=0
       while [ ! -e "$test_gate/go" ] && [ "$gate_polls" -lt 400 ]; do
         gate_polls=$((gate_polls + 1))
-        /bin/sleep 0.05
+        /bin/sleep 0.05 9>&-
       done
     fi
     # Before sleep is restored, so an `on` from an older script can't enable it afterwards.
@@ -519,6 +735,7 @@ case "$verb" in
       exit 1
     }
     /bin/rm -f "$session_file" "$tombstone_file" "$restore_pending_file"
+    drop_sidecars
     echo ok
     exit 0
     ;;
@@ -536,6 +753,7 @@ case "$verb" in
         record=$(<"$session_file") || record=""
         run_pmset 0
         /bin/rm -f "$session_file"
+        drop_sidecars
         write_atomic "$tombstone_file" "reverted ${record%% *}" || {
           echo failed
           exit 1

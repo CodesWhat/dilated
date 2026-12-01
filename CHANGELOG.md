@@ -6,6 +6,13 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-11-30
+
+### Fixed
+
+- The closed-lid helper's lock is now an OS lock that is released when its holder exits, so a crashed or killed helper can't leave other current helpers waiting on it, and a lock is never stolen by age between them. A helper that is still running from an older version keeps its own `lock.d` lock with its 60-second age rule, which current helpers still respect: an older helper's lock that is more than a minute old is treated as abandoned.
+- The closed-lid helper writes its session record in the one-line format builds 18 and 1.1.0 read, with the UTC start in a separate `session.utc.*` file, so an older repair running during an install no longer rejects a live session because of a `v2` tag. An older repair reads local time, so one running in a different time zone than the writer can still misjudge a session.
+
 ### Security
 
 - CI pins every GitHub Action to a full commit SHA.
@@ -88,7 +95,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/CodesWhat/dilated/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/CodesWhat/dilated/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/CodesWhat/dilated/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/CodesWhat/dilated/compare/v1.0.0...v1.0.1
