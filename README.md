@@ -21,9 +21,6 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 
 <hr>
 
-> [!IMPORTANT]
-> **2.0.1 is out.** AppleScript users: the dictionary changed, so recompile your scripts with the new command names (see the [changelog](CHANGELOG.md)). Closed-lid mode is still experimental, and its hardware recovery checks (reboot recovery among them) weren't run for this release. If Dilated quits or stops responding during a closed-lid session, normal sleep is meant to come back on its own. Report problems on [GitHub](https://github.com/CodesWhat/dilated/issues).
-
 <h2 align="center">Contents</h2>
 
 - [Documentation](#documentation)
@@ -69,6 +66,9 @@ Prefer Homebrew? `brew install --cask codeswhat/tap/dilated` installs the same b
 A Mac App Store version isn't available yet. The direct download above is the current build.
 
 Closed-lid mode needs a narrow sudo rule that you install once with an administrator password. The [installation guide](docs/INSTALLATION.md) covers setup, crash recovery, updates and removal.
+
+> [!IMPORTANT]
+> **AppleScript users:** the dictionary changed in 2.0.0, so recompile your scripts with the new command names (see the [changelog](CHANGELOG.md)).
 
 <hr>
 
