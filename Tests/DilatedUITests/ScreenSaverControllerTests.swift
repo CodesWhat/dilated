@@ -1,3 +1,4 @@
+import DilatedControl
 import DilatedCore
 import Foundation
 import Testing
@@ -13,10 +14,19 @@ import Testing
   var idle: TimeInterval? = 0
   var running = false
   var launches = 0
+  var failLaunches = 0
+  var uptime: TimeInterval = 1000
   var pending: [Pending] = []
   lazy var controller = ScreenSaverController(
     readIdle: { [unowned self] in idle },
-    launch: { [unowned self] in launches += 1 },
+    launch: { [unowned self] failed in
+      launches += 1
+      if failLaunches > 0 {
+        failLaunches -= 1
+        failed()
+      }
+    },
+    clock: { [unowned self] in uptime },
     isRunning: { [unowned self] in running },
     schedule: { [unowned self] seconds, fire in
       pending.append(Pending(seconds: seconds, fire: fire))
@@ -36,6 +46,7 @@ import Testing
   func advance() {
     guard let timer = live.last else { return }
     idle = (idle ?? 0) + timer.seconds
+    uptime += timer.seconds
     fire()
   }
 }
@@ -64,6 +75,39 @@ import Testing
     rig.fire()
     #expect(rig.launches == 1)
     #expect(rig.live.count == 1 && rig.live[0].seconds == 50)
+    rig.advance()
+    #expect(rig.launches == 2)
+  }
+
+  @Test func aNudgeBetweenChecksIsSeenEvenWhenIdleIsBackOverTheThreshold() {
+    let rig = Rig()
+    rig.controller.configure(enabled: true, minutes: 1, displayHeld: true)
+    rig.advance()
+    #expect(rig.launches == 1)
+    // Input at T0+2 dismissed the saver, then the user walked away: 61 s idle at T0+63.
+    rig.uptime += 63
+    rig.idle = 61
+    rig.fire()
+    #expect(rig.launches == 2)
+  }
+
+  @Test func idleThatKeepsGrowingAfterALaunchIsNotMistakenForInput() {
+    let rig = Rig()
+    rig.controller.configure(enabled: true, minutes: 1, displayHeld: true)
+    rig.advance()
+    rig.advance()
+    rig.advance()
+    #expect(rig.launches == 1)
+  }
+
+  @Test func aFailedLaunchIsRetriedAtTheNextCheck() {
+    let rig = Rig()
+    rig.failLaunches = 1
+    rig.controller.configure(enabled: true, minutes: 1, displayHeld: true)
+    rig.advance()
+    #expect(rig.launches == 1)
+    rig.advance()
+    #expect(rig.launches == 2)
     rig.advance()
     #expect(rig.launches == 2)
   }
@@ -192,9 +236,42 @@ import Testing
     model.shutdown()
   }
 
+  @Test func thePeriodicAssertionRefreshArmsTheCheckAgainAfterAFailedSynchronize() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let rig = Rig()
+    let assertions = FlakyAssertions()
+    var uptime: TimeInterval = 5000
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: assertions,
+      leavingClock: { uptime })
+    model.screenSaver = rig.controller
+    var settings = model.settings
+    settings.screenSaverAfterIdle = true
+    settings.allowDisplaySleep = false
+    model.settings = settings
+    assertions.failing = true
+    model.start(duration: 3600)
+    #expect(rig.live.isEmpty)
+    assertions.failing = false
+    uptime += 25
+    model.tick()
+    #expect(rig.live.count == 1)
+    model.shutdown()
+  }
+
   @Test func theLockScreenLinkIsASystemSettingsURL() {
     #expect(
       URL(string: ScreenSaverController.lockScreenSettingsURL)?.scheme
         == "x-apple.systempreferences")
   }
+}
+
+@MainActor private final class FlakyAssertions: AssertionControlling {
+  var failing = false
+  var activeTypes: Set<String> { [] }
+  func synchronize(holds: [Hold], now: Date) throws {
+    if failing { throw InputError("Assertions unavailable.") }
+  }
+  func releaseAll() {}
 }

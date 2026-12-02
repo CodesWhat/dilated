@@ -29,19 +29,25 @@ enum ScreenSaverIdle {
     subsystem: "com.codeswhat.dilated", category: "ScreenSaver")
 
   private let readIdle: @MainActor () -> TimeInterval?
-  private let launch: @MainActor () -> Void
+  /// Starts the saver. Calls `failed` if the system couldn't, so the next check tries again.
+  private let launch: @MainActor (_ failed: @escaping @MainActor () -> Void) -> Void
+  private let clock: @MainActor () -> TimeInterval
   private let isRunning: @MainActor () -> Bool
   private let schedule: Schedule
   private var enabled = false
   private var minutes = ScreenSaverIdle.defaultMinutes
   private var displayHeld = false
   private var launched = false
+  private var lastRead: TimeInterval?
   private var stopped = false
   private var cancelTimer: (@MainActor () -> Void)?
 
   init(
     readIdle: @escaping @MainActor () -> TimeInterval? = { NativeActivityInputs.idleSeconds() },
-    launch: @escaping @MainActor () -> Void = { ScreenSaverController.launchEngine() },
+    launch: @escaping @MainActor (_ failed: @escaping @MainActor () -> Void) -> Void = {
+      ScreenSaverController.launchEngine(failed: $0)
+    },
+    clock: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
     isRunning: @escaping @MainActor () -> Bool = { ScreenSaverController.engineIsRunning() },
     schedule: @escaping Schedule = { seconds, fire in
       let timer = Timer(timeInterval: seconds, repeats: false) { _ in
@@ -54,6 +60,7 @@ enum ScreenSaverIdle {
   ) {
     self.readIdle = readIdle
     self.launch = launch
+    self.clock = clock
     self.isRunning = isRunning
     self.schedule = schedule
   }
@@ -100,21 +107,31 @@ enum ScreenSaverIdle {
       arm(Self.recheckSeconds)
       return
     }
+    // Idle grows one second per second. If it grew less than the time since the last read, input arrived
+    // in between, even when idle is already back over the threshold.
+    let uptime = clock()
+    if launched, let lastRead, idle < uptime - lastRead - 1 { launched = false }
+    lastRead = uptime
     guard idle >= threshold else {
       launched = false
       arm(threshold - idle)
       return
     }
-    if !launched && !isRunning() { launch() }
-    launched = true
+    if !launched {
+      launched = true
+      if !isRunning() {
+        launch { [weak self] in self?.launched = false }
+      }
+    }
     arm(min(Self.recheckSeconds, threshold))
   }
 
-  static func launchEngine() {
+  static func launchEngine(failed: @escaping @MainActor () -> Void) {
     let configuration = NSWorkspace.OpenConfiguration()
     NSWorkspace.shared.openApplication(at: engineURL, configuration: configuration) { _, error in
       if let error {
         log.error("Couldn't start the screen saver: \(error.localizedDescription)")
+        Task { @MainActor in failed() }
       }
     }
   }

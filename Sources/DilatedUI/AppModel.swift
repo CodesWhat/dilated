@@ -987,7 +987,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if engine.holds != previous {
       commit()
     } else if lastAssertionRefresh.map({ leavingClock() - $0 >= 20 }) ?? true {
-      synchronizeAssertions()
+      configureScreenSaver(applied: synchronizeAssertions())
       recordHistory()
     }
     if engine.leavingSleepReady(uptime: leavingClock()) { queueLeavingSleep() }
@@ -1297,9 +1297,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     let applied = synchronizeAssertions()
     driveAlive.configure(
       settings.driveAlive, awake: applied && !engine.holds.isEmpty, paused: engine.automationPaused)
-    screenSaver.configure(
-      enabled: settings.screenSaverAfterIdle, minutes: settings.screenSaverIdleMinutes,
-      displayHeld: applied && engine.desiredState.displayAwake)
+    configureScreenSaver(applied: applied)
     if resetClosedLid { queueClosedLidReset() }
     if (!engine.holds.isEmpty || engine.leavingPending) && timer == nil && !stopped {
       let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
@@ -1316,6 +1314,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if saved && applied { queueTriggerClosedLid() }
     onChange?()
     return saved && applied
+  }
+  /// A display hold only counts once its assertions are in place, so a failed synchronize disarms the
+  /// saver check and the next successful one, from `commit()` or the periodic refresh, arms it again.
+  private func configureScreenSaver(applied: Bool) {
+    screenSaver.configure(
+      enabled: settings.screenSaverAfterIdle, minutes: settings.screenSaverIdleMinutes,
+      displayHeld: applied && engine.desiredState.displayAwake)
   }
   @discardableResult private func synchronizeAssertions() -> Bool {
     do {
