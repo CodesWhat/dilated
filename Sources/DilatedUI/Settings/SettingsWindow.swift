@@ -425,7 +425,7 @@ struct PageIdentity: Hashable {
             SettingsRow(
               title: hold.label,
               detail:
-                "\(hold.source.displayName) ·\(hold.expiry.map { AppModel.remaining(until: $0, now: model.now) + " left" } ?? "Indefinite")"
+                "\(hold.source.displayName) · \(hold.expiry.map { AppModel.remaining(until: $0, now: model.now) + " left" } ?? "Indefinite")"
             ) {
               Button("Stop") { model.stop(id: hold.id) }
             }

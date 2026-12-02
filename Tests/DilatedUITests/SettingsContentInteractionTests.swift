@@ -137,7 +137,7 @@ import ViewInspector
       try render(host)
       let live = try #require(mounted)
       let texts = try live.inspect().findAll(ViewType.Text.self).compactMap { try? $0.string() }
-      #expect(texts.contains { $0.hasPrefix("Command line") && $0.hasSuffix("Indefinite") })
+      #expect(texts.contains("Command line · Indefinite"))
       #expect(!texts.contains { $0.hasPrefix("cli") })
     }
 
