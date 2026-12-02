@@ -1794,7 +1794,7 @@ struct MASChannelRepairScriptTests {
     // seconds either way, so an interrupted run can't leave it looping.
     try """
     #!/bin/bash
-    owner=$PPID
+    owner=$3
     for _ in $(seq 1 300); do
       [ "$(/bin/ps -o ppid= -p $$)" -eq "$owner" ] 2>/dev/null || exit 0
       /bin/sleep 1
@@ -1804,7 +1804,9 @@ struct MASChannelRepairScriptTests {
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: holder.path)
     let stuck = Process()
     stuck.executableURL = URL(fileURLWithPath: "/bin/bash")
-    stuck.arguments = [holder.path, "on", "1234"]
+    stuck.arguments = [
+      holder.path, "on", "1234", String(ProcessInfo.processInfo.processIdentifier),
+    ]
     try stuck.run()
     box.children.append(stuck)
     let result = try box.run(

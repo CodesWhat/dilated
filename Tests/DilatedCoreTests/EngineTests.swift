@@ -46,6 +46,30 @@ struct EngineTests {
     #expect(engine.takeHistoryEvents().count == 1)
   }
 
+  @Test func startOrRefreshKeepsLeaseAndRunnerHoldsTimed() throws {
+    var engine = WakeEngine()
+    for source in [HoldSource.lease, .runner] {
+      let hold = try engine.start(source: source, label: "Agent", duration: 60, now: now)
+      #expect(throws: WakeError.invalidDuration) {
+        try engine.startOrRefresh(source: source, label: "Agent", now: now)
+      }
+      #expect(engine.holds.first { $0.id == hold.id }?.expiry == now.addingTimeInterval(60))
+    }
+  }
+
+  @Test func startOrRefreshMergesRestoredDuplicates() throws {
+    var engine = WakeEngine()
+    _ = try engine.start(source: .cli, label: "After wake", duration: 600, now: now)
+    _ = try engine.start(source: .cli, label: "After wake", duration: 900, now: now)
+    _ = try engine.start(source: .cli, label: "Other", duration: 600, now: now)
+    _ = try engine.start(source: .manual, label: "After wake", now: now)
+    let kept = try engine.startOrRefresh(
+      source: .cli, label: "After wake", duration: 600, now: now.addingTimeInterval(10))
+    let matching = engine.holds.filter { $0.source == .cli && $0.label == "After wake" }
+    #expect(matching.map(\.id) == [kept.id])
+    #expect(engine.holds.count == 3)
+  }
+
   @Test func startOrRefreshKeepsSourcesAndPauseRulesApart() throws {
     var engine = WakeEngine()
     _ = try engine.startOrRefresh(source: .cli, label: "After wake", now: now)

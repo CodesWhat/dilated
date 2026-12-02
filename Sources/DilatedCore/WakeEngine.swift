@@ -170,6 +170,9 @@ public struct WakeEngine: Sendable {
   ) throws -> Hold {
     tick(now: now)
     let label = String(label.prefix(200))
+    if (source == .lease || source == .runner) && duration == nil {
+      throw WakeError.invalidDuration
+    }
     guard let index = holds.firstIndex(where: { $0.source == source && $0.label == label }) else {
       return try start(
         source: source, label: label, duration: duration, displayAwake: displayAwake,
@@ -181,9 +184,14 @@ public struct WakeEngine: Sendable {
     holds[index].expiry = duration.map { now.addingTimeInterval($0) }
     holds[index].displayAwake = displayAwake
     holds[index].lowPowerOverride = lowPowerOverride
+    let kept = holds[index]
+    // A restore from an older build can carry several copies of the same automatic hold.
+    for extra in holds where extra.id != kept.id && extra.source == source && extra.label == label {
+      stop(id: extra.id, reason: .reconfigured, now: now)
+    }
     cancelLeaving()
     attention = nil
-    return holds[index]
+    return kept
   }
 
   public mutating func takeHistoryEvents() -> [HoldHistoryEvent] {
