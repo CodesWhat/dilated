@@ -197,11 +197,19 @@ struct FirstRunCard: View {
 
   private var loginDetail: String {
     _ = loginRefresh
-    return switch loginItem.menuState {
-    case .on: "Dilated starts when you log in, so triggers and agent hooks work right away."
-    case .mixed: "Waiting for approval in System Settings → Login Items."
-    default: "Triggers and agent hooks only work while Dilated is running."
-    }
+    #if MAS_CHANNEL
+      return switch loginItem.menuState {
+      case .on: "Dilated starts when you log in, so triggers work right away."
+      case .mixed: "Waiting for approval in System Settings → Login Items."
+      default: "Triggers only work while Dilated is running."
+      }
+    #else
+      return switch loginItem.menuState {
+      case .on: "Dilated starts when you log in, so triggers and agent hooks work right away."
+      case .mixed: "Waiting for approval in System Settings → Login Items."
+      default: "Triggers and agent hooks only work while Dilated is running."
+      }
+    #endif
   }
 
   private var closedLidDetail: String {

@@ -150,6 +150,7 @@ import ViewInspector
         #expect(strings.contains { $0.contains("Dilated Closed-Lid Setup companion") })
         #expect(strings.contains { $0.contains("doesn't install anything itself") })
         #expect(!strings.contains("Using coding agents?"))
+        #expect(!strings.contains { $0.localizedCaseInsensitiveContains("hook") })
         #expect(throws: (any Error).self) {
           _ = try (try mount(model: model)).card.inspect().find(button: "Install hooks")
         }
