@@ -28,7 +28,6 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 - [Why Dilated](#why-dilated)
 - [Features](#features)
 - [Privacy and Permissions](#privacy-and-permissions)
-- [Roadmap](#roadmap)
 - [Build and Contribute](#build-and-contribute)
 - [Support](#support)
 - [Community and Support](#community-and-support)
@@ -76,7 +75,7 @@ Closed-lid mode needs a narrow sudo rule that you install once with an administr
 
 Sometimes a Mac needs to stay awake: a long build, a download, a backup, an agent working through a task. Dilated does that from the menu bar, and the [website](https://dilated.app/) has an interactive preview of the menu. You can hold for a set time or until you stop it, let a trigger do it when a condition is true, or call it from a script.
 
-Battery floor and Low Power Mode guards can end a hold before it drains your battery, and Stop releases everything and pauses automation until you resume it. Closed-lid mode is experimental and the part with the least hardware testing.
+Battery floor and Low Power Mode guards can end a hold before it drains your battery, and Stop releases everything and pauses automation until you resume it.
 
 <hr>
 
@@ -114,12 +113,6 @@ automation** in Dilated before using On again.
 - **Files** are accessed only through your selection, for example a download watch or a Keep Drives Awake volume.
 
 History and statistics stay on your Mac. The only network use in the app code is Sparkle's update check against `dilated.app`. From 1.1.0, Sparkle asks on the second launch whether to check automatically, and until you say yes it only checks when you choose Check for Updates. Versions 1.0.1 and earlier have automatic checks off and don't show that prompt. There's no analytics code in it.
-
-<hr>
-
-<h2 align="center" id="roadmap">Roadmap</h2>
-
-The hardware recovery checks listed in the [installation guide](docs/INSTALLATION.md#release-acceptance) are still open: sudo rule revocation and integrity, app crash recovery, reboot recovery, helper migration and the closed-lid transitions. 1.0.0, 1.0.1 and 1.1.0 shipped with them waived.
 
 <hr>
 

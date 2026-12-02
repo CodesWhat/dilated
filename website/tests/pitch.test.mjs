@@ -15,9 +15,9 @@ test('the page pitches lid-closed, agents and triggers', () => {
   assert.match(html, /href="https:\/\/github\.com\/CodesWhat\/dilated\/blob\/main\/docs\/INSTALLATION\.md"/);
 });
 
-test('the closed-lid pitch stays inside what the page already says about testing', () => {
+test('the closed-lid pitch makes no claim about testing or hardware checks', () => {
   const section = html.match(/id="lid-closed">([\s\S]*?)<\/div>/)[1];
-  assert.match(section, /experimental/i);
+  assert.doesNotMatch(section, /experimental|hardware|unverified/i);
   assert.doesNotMatch(section, /\b(tested|verified|proven)\b/i);
 });
 

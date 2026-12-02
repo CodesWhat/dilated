@@ -1,3 +1,2 @@
 Dilated 2.0.1 fixes closed-lid helper locking and session records. The helper's lock is now released when its holder exits, so a crashed helper can't leave others waiting, and its session record is written in the format older builds read. The build pipeline also pins every GitHub Action to an exact commit.
 If you script Dilated and skipped 2.0.0: the AppleScript dictionary changed there, so open your scripts, switch to the new command names and compile them again.
-Closed-lid mode is still experimental. Its hardware recovery checks were not run for this release.

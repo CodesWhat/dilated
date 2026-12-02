@@ -342,9 +342,7 @@ test.describe('release metadata', () => {
     await expect(page.locator('#availability [data-release-link]')).toBeVisible();
     await expect(page.locator('#availability [data-release-label]')).toHaveText('Download beta for Mac');
     await expect(page.locator('[data-release-version]')).toHaveText('Version 1.2.3-beta.4 · Build 42');
-    const caveat = page.locator('[data-release-caveat]');
-    await expect(caveat).toHaveText('Closed-lid mode is experimental in this beta. Not yet verified on hardware: closed-lid mode on macOS 27, recovery after the sudo rule is revoked, and in-app updates.');
-    expect((await caveat.textContent()).replaceAll('macOS', '')).not.toMatch(/[a-z][A-Z]/);
+    await expect(page.locator('#availability')).not.toContainText(/hardware|not (yet )?verified|unverified|acceptance/i);
     await page.locator('.release-details summary').click();
     await expect(page.locator('[data-release-checksum]')).toHaveText(releaseJson.sha256.toLowerCase());
     await expect(page.locator('[data-testing-only]:visible')).toHaveCount(0);
@@ -359,10 +357,10 @@ test.describe('release metadata', () => {
       const download = page.locator('#availability a[data-release-link]');
       await expect(download).toBeHidden();
       await expect(download).not.toHaveAttribute('href');
-      await expect(page.locator('[data-testing-only]:visible')).toHaveCount(2);
+      await expect(page.locator('[data-testing-only]:visible')).toHaveCount(1);
       await expect(page.locator('[data-release-status]')).toHaveText('LATEST RELEASE.');
       await expect(page.locator('[data-release-details]')).toBeHidden();
-      await expect(page.locator('[data-release-caveat]')).toBeHidden();
+      await expect(page.locator('#availability')).not.toContainText(/hardware|not (yet )?verified|unverified|acceptance/i);
     });
   }
 });

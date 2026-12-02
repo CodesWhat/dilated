@@ -330,19 +330,13 @@ def validate_feed_build(feed, build):
         raise RuntimeError('The advertised download must be the newest build in the signed feed')
 
 
-def cask_text(manifest, acceptance=None):
+def cask_text(manifest):
     version = manifest.get('version')
     digest = manifest.get('dmgSHA256')
     if not isinstance(version, str) or not re.fullmatch(r'\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.[1-9]\d*)?', version):
         raise ValueError('Invalid cask version')
     if not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest):
         raise ValueError('Invalid cask DMG checksum')
-    caveats = ''
-    unverified = acceptance['failed'] + acceptance['notRun'] if acceptance else []
-    if unverified:
-        lead = 'Beta release. ' if acceptance['prerelease'] else ''
-        caveats = (f'    {lead}Closed-lid mode is experimental.\n'
-                   f'    Not yet verified on hardware: {", ".join(unverified)}.\n\n')
     livecheck = ''
     if PRERELEASE_VERSION.search(version):
         # The tap lists dilated in audit_exceptions/github_prerelease_allowlist.json.
@@ -380,7 +374,7 @@ def cask_text(manifest, acceptance=None):
   zap delete: "/private/etc/sudoers.d/dilated"
 
   caveats <<~EOS
-{caveats}    Before upgrading, run dilated prepare-update, then brew upgrade --cask dilated.
+    Before upgrading, run dilated prepare-update, then brew upgrade --cask dilated.
     Reopen Dilated after the upgrade. Timers keep their original deadlines.
     Before removing, run dilated prepare-uninstall, then brew uninstall --cask dilated.
     Preparation expires after ten minutes. Normal uninstall preserves preferences.
@@ -456,7 +450,7 @@ def main():
                        'acceptanceVerified': acceptance_verified(summary)}
     if 'ownerWaiver' in summary:
         public_manifest['ownerWaiver'] = summary['ownerWaiver']
-    cask = cask_text(manifest, summary).encode()
+    cask = cask_text(manifest).encode()
     (releases / 'dilated.rb').write_bytes(cask)
     public_manifest.update(cask='dilated.rb', caskSHA256=hashlib.sha256(cask).hexdigest())
     (releases / 'release-manifest.json').write_text(json.dumps(public_manifest, indent=2) + '\n')

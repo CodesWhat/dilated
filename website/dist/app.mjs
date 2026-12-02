@@ -86,8 +86,5 @@ if (release) {
   });
   document.querySelector('[data-release-version]').textContent = `Version ${release.version} · Build ${release.build}`;
   document.querySelector('[data-release-checksum]').textContent = release.sha256;
-  const caveat = document.querySelector('[data-release-caveat]');
-  caveat.textContent = copy.caveat;
-  caveat.hidden = !copy.caveat;
   document.querySelector('[data-release-details]').hidden = false;
 }

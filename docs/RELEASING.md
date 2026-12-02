@@ -24,7 +24,7 @@ This builds, signs and notarizes the app, makes the ZIP, then builds, signs and 
 
 ## 4. Write the acceptance record
 
-For a GA release, skip this step. Dilated carries a standing owner waiver (decided 2026-11-29): direct releases ship without the hardware acceptance checks. When `--acceptance` is omitted, the stage script builds the record from the release manifest. All 14 checks are `notRun`, the `ownerWaiver` block names Scott Benson and today's date, and the record is saved as `acceptance.json` in the release directory next to the artifacts (staging regenerates its own waiver record on a retry, but refuses to overwrite any other existing `acceptance.json`). The public manifest, `latest.json` and the cask caveats still list the checks as unverified, and `acceptanceVerified` stays `false`. A prerelease has no standing waiver, so it always needs an explicit record.
+For a GA release, skip this step. Dilated carries a standing owner waiver (decided 2026-11-29): direct releases ship without the hardware acceptance checks. When `--acceptance` is omitted, the stage script builds the record from the release manifest. All 14 checks are `notRun`, the `ownerWaiver` block names Scott Benson and today's date, and the record is saved as `acceptance.json` in the release directory next to the artifacts (staging regenerates its own waiver record on a retry, but refuses to overwrite any other existing `acceptance.json`). The public manifest and `latest.json` still list the checks as unverified, and `acceptanceVerified` stays `false`. A prerelease has no standing waiver, so it always needs an explicit record.
 
 To record real runs instead, pass an explicit `--acceptance` file. It overrides the standing waiver. The file is a JSON record tied to the exact artifacts:
 
@@ -48,7 +48,7 @@ To record real runs instead, pass an explicit `--acceptance` file. It overrides 
 
 `checks` needs an entry for every name in `ACCEPTANCE_CHECKS` in `scripts/stage-public-release.py`: `macOS26ClosedLid`, `macOS27ClosedLid`, `sudoRuleRevoked`, `appCrashRecovery`, `heartbeatExpiry`, `stopResume`, `guardTransitions`, `rebootRecovery`, `adminPromptCancelled`, `helperMigration`, `sudoRuleIntegrity`, `sparkleUpgrade`, `uninstallNormalSleep` and `nativeUI`. Each has `status`, `machine`, `macOS` and `evidence`.
 
-For GA releases, every check in `ACCEPTANCE_CHECKS` must be `passed`. For an alpha, beta or rc, `appCrashRecovery`, `heartbeatExpiry` and `stopResume` must be `passed`, and so must at least one of `macOS26ClosedLid` or `macOS27ClosedLid`, on any supported macOS. The others can be `failed` or `notRun`, with evidence saying why. Staging lists those, including whichever closed-lid check wasn't passed, as unverified in the manifest, `latest.json` and the cask caveats. Fixtures and mock runs aren't hardware evidence.
+For GA releases, every check in `ACCEPTANCE_CHECKS` must be `passed`. For an alpha, beta or rc, `appCrashRecovery`, `heartbeatExpiry` and `stopResume` must be `passed`, and so must at least one of `macOS26ClosedLid` or `macOS27ClosedLid`, on any supported macOS. The others can be `failed` or `notRun`, with evidence saying why. Staging lists those, including whichever closed-lid check wasn't passed, as unverified in the manifest and `latest.json`. Fixtures and mock runs aren't hardware evidence.
 
 A GA can ship with unrun checks only through an explicit owner waiver in the same record:
 
@@ -61,7 +61,7 @@ A GA can ship with unrun checks only through an explicit owner waiver in the sam
 }
 ```
 
-`by`, `date` (`YYYY-MM-DD`) and `reason` must be non-empty, and `checks` must name only real `ACCEPTANCE_CHECKS` entries. It has to list every check that isn't `passed` (`notRun` or `failed`) and none that is. A passed check still needs its machine, macOS and evidence on this exact artifact. Staging then treats the waived checks like a prerelease's unverified ones (manifest, `latest.json`, cask caveats) and also writes `acceptanceVerified: false` and the `ownerWaiver` block into `release-manifest.json`. A waiver never loosens a prerelease's rules, and a GA without one still needs every check `passed`. A waiver records a decision. It never turns an unrun check into a passed one.
+`by`, `date` (`YYYY-MM-DD`) and `reason` must be non-empty, and `checks` must name only real `ACCEPTANCE_CHECKS` entries. It has to list every check that isn't `passed` (`notRun` or `failed`) and none that is. A passed check still needs its machine, macOS and evidence on this exact artifact. Staging then treats the waived checks like a prerelease's unverified ones (manifest and `latest.json`) and also writes `acceptanceVerified: false` and the `ownerWaiver` block into `release-manifest.json`. A waiver never loosens a prerelease's rules, and a GA without one still needs every check `passed`. A waiver records a decision. It never turns an unrun check into a passed one.
 
 `freshInstallVerified` in the public manifest is `true` only when the record has a `freshInstall` entry with status `passed`, plus machine, macOS and evidence. Otherwise it is `false`.
 
