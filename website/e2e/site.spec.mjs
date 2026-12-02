@@ -311,6 +311,28 @@ test.describe('page controls', () => {
   });
 });
 
+test.describe('pitch sections', () => {
+  test('lid closed, agents and triggers each get a heading', async ({ page, open }) => {
+    await open('/?concept=gas-station');
+    const section = page.locator('#beyond-the-timer');
+    for (const name of ['Lid closed', 'Agents', 'Triggers']) {
+      await expect(section.getByRole('heading', { name, level: 3 })).toBeVisible();
+    }
+    await expect(section.locator('a[href="./closed-lid-setup"]')).toBeVisible();
+  });
+
+  test('the Homebrew command is on the page with a working copy button', async ({ page, open }) => {
+    await open('/?concept=gas-station');
+    const block = page.locator('.brew-install');
+    await expect(block.locator('code')).toContainText('brew install --cask codeswhat/tap/dilated');
+    const button = page.locator('#copy-brew');
+    const toast = page.locator('#toast');
+    await button.click();
+    await expect(toast).toHaveClass(/visible/);
+    await expect(toast).toHaveText(/^(Command copied\.|Select the command to copy it\.)$/);
+  });
+});
+
 test.describe('release metadata', () => {
   test('a valid release reveals the download links and details', async ({ page, open }) => {
     await open('/', { release: releases.valid });
