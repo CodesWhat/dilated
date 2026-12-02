@@ -117,6 +117,43 @@ import ViewInspector
       #expect(model.settings.presets == [15, 30, 60] && model.settings.defaultMinutes == 45)
     }
 
+    @Test func overviewNamesHoldSourcesTheSameWayAsStatistics() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      defer { model.shutdown() }
+      model.settings.defaultMinutes = 0
+      model.automaticStart(label: "After wake")
+      try #require(model.engine.holds.count == 1)
+      var mounted: SettingsContent?
+      defer { mounted = nil }
+      var content = SettingsContent(model: model)
+      content.didAppear = { mounted = $0 }
+      let host = NSHostingView(rootView: content)
+      host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
+      try render(host)
+      let live = try #require(mounted)
+      let texts = try live.inspect().findAll(ViewType.Text.self).compactMap { try? $0.string() }
+      #expect(texts.contains { $0.hasPrefix("Command line") && $0.hasSuffix("Indefinite") })
+      #expect(!texts.contains { $0.hasPrefix("cli") })
+    }
+
+    @Test func everyHoldSourceHasAFriendlyName() {
+      let sources: [HoldSource] = [
+        .manual, .cli, .lease, .runner, .url, .trigger, .shortcut, .appleScript,
+      ]
+      let names = sources.map(\.displayName)
+      #expect(
+        names == [
+          "Manual", "Command line", "Agent lease", "Command", "Automation link", "Trigger",
+          "Shortcut", "AppleScript",
+        ])
+      #expect(zip(sources, names).allSatisfy { $0.rawValue != $1 })
+    }
+
     private func descendants(of root: NSView) -> [NSView] {
       [root] + root.subviews.flatMap { descendants(of: $0) }
     }
