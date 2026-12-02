@@ -174,7 +174,7 @@ import DilatedCore
   {
     let rules = model.triggerRules
     guard !rules.isEmpty else { return nil }
-    let now = model.now
+    let now = Date()
     let submenu = NSMenu()
     submenu.autoenablesItems = false
     for rule in rules.prefix(triggerLimit) {
@@ -189,8 +189,8 @@ import DilatedCore
       let title = status.map { "\(rule.name) (\($0))" } ?? rule.name
       submenu.addItem(
         action(title, state: rule.enabled) {
-          var edited = rule
-          edited.enabled.toggle()
+          guard var edited = model.triggerRules.first(where: { $0.id == rule.id }) else { return }
+          edited.enabled = !rule.enabled
           do { try model.saveTrigger(edited) } catch { model.message = error.localizedDescription }
           model.onChange?()
         })

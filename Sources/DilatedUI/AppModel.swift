@@ -1823,6 +1823,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if let stored = triggerRules.first(where: { $0.id == rule.id }) {
       merged.enabled = stored.enabled
       merged.focusControlled = stored.focusControlled
+      merged.pausedUntil = stored.pausedUntil
     }
     try saveTrigger(merged)
   }

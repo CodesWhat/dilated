@@ -198,6 +198,52 @@ import Testing
     #expect(try #require(item(try triggersSubmenu(model), "Studio")).state == .off)
   }
 
+  @Test func rowToggleKeepsFocusOwnershipChangedAfterTheMenuWasBuilt() throws {
+    let (model, directory) = makeModel()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    defer { model.shutdown() }
+    var rule = TriggerRule(
+      name: "Studio", criteria: [.audioOutput(uid: "test-output", name: "Speakers")])
+    rule.enabled = false
+    rule.focusControlled = false
+    try model.saveTrigger(rule)
+    let row = try #require(item(try triggersSubmenu(model), "Studio"))
+    // Focus takes the rule (enables it, marks it Focus-controlled) while the menu is open.
+    try model.applyFocusRule(id: rule.id)
+    invoke(row)
+    let stored = try #require(model.triggerRules.first)
+    #expect(stored.enabled)
+    #expect(stored.focusControlled)
+  }
+
+  @Test func rowToggleAfterTheRuleWasRemovedSavesNothing() throws {
+    let (model, directory) = makeModel()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    defer { model.shutdown() }
+    let rule = TriggerRule(
+      name: "Studio", criteria: [.audioOutput(uid: "test-output", name: "Speakers")])
+    try model.saveTrigger(rule)
+    let row = try #require(item(try triggersSubmenu(model), "Studio"))
+    model.removeTrigger(id: rule.id)
+    invoke(row)
+    #expect(model.triggerRules.isEmpty)
+  }
+
+  @Test func triggersSubmenuUsesTheCurrentTimeForPauseStatus() async throws {
+    let (model, directory) = makeModel()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    defer { model.shutdown() }
+    var rule = TriggerRule(
+      name: "Studio", criteria: [.audioOutput(uid: "test-output", name: "Speakers")])
+    // Still in the future relative to the cached model.now, already past by the wall clock.
+    rule.pausedUntil = model.now.addingTimeInterval(0.05)
+    try model.saveTrigger(rule)
+    try await Task.sleep(nanoseconds: 150_000_000)
+    let submenu = try triggersSubmenu(model)
+    #expect(item(submenu, "Studio") != nil)
+    #expect(item(submenu, "Resume triggers") == nil)
+  }
+
   @Test func pauseAllForAnHourPausesEnabledRulesAndTheEvaluatorSkipsThem() throws {
     let (model, directory) = makeModel()
     defer { try? FileManager.default.removeItem(at: directory) }
