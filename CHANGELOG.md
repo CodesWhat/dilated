@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Keep Awake settings can start the screen saver once after 1 to 60 minutes of idle time while a hold keeps the display awake (off by default). The Mac locks when the screen saver starts if "Require password after screen saver begins" is on in System Settings > Lock Screen. It isn't skipped during a screen-sharing session, because macOS has no public way to detect one.
+
 ## [2.0.1] - 2026-11-30
 
 ### Fixed

@@ -6,6 +6,9 @@ struct SettingsProfile: Codable, Equatable, Sendable {
   var defaultMinutes: Int
   var presets: [Int]
   var allowDisplaySleep: Bool
+  /// Absent in files exported before this setting existed; importing one leaves the local value alone.
+  var screenSaverAfterIdle: Bool?
+  var screenSaverIdleMinutes: Int?
   var glyph: Glyph
   var motion: Motion
   var countdown: Bool
@@ -21,6 +24,8 @@ struct SettingsProfile: Codable, Equatable, Sendable {
     defaultMinutes = settings.defaultMinutes
     presets = settings.presets
     allowDisplaySleep = settings.allowDisplaySleep
+    screenSaverAfterIdle = settings.screenSaverAfterIdle
+    screenSaverIdleMinutes = settings.screenSaverIdleMinutes
     glyph = settings.glyph
     motion = settings.motion
     countdown = settings.countdown
@@ -39,7 +44,8 @@ struct SettingsProfile: Codable, Equatable, Sendable {
     }
     guard (0...10080).contains(defaultMinutes), (1...10).contains(presets.count),
       Set(presets).count == presets.count, presets.allSatisfy({ (1...10080).contains($0) }),
-      DockIconMode(rawValue: dockMode) != nil
+      DockIconMode(rawValue: dockMode) != nil,
+      screenSaverIdleMinutes.map(ScreenSaverIdle.choices.contains) ?? true
     else {
       throw InputError("The preferences file contains invalid durations or appearance settings.")
     }
@@ -79,6 +85,8 @@ struct SettingsProfile: Codable, Equatable, Sendable {
     candidate.defaultMinutes = defaultMinutes
     candidate.presets = presets.sorted()
     candidate.allowDisplaySleep = allowDisplaySleep
+    candidate.screenSaverAfterIdle = screenSaverAfterIdle ?? current.screenSaverAfterIdle
+    candidate.screenSaverIdleMinutes = screenSaverIdleMinutes ?? current.screenSaverIdleMinutes
     candidate.glyph = glyph
     candidate.useCustomGlyph = false
     candidate.motion = motion
@@ -103,7 +111,10 @@ struct SettingsProfile: Codable, Equatable, Sendable {
     let old = SettingsProfile(settings: current)
     let previous = old.descriptions(
       icon: current.useCustomGlyph ? "Custom PNG" : current.glyph.label)
-    return zip(previous, descriptions(icon: glyph.label)).compactMap { before, after in
+    var incoming = self
+    incoming.screenSaverAfterIdle = screenSaverAfterIdle ?? current.screenSaverAfterIdle
+    incoming.screenSaverIdleMinutes = screenSaverIdleMinutes ?? current.screenSaverIdleMinutes
+    return zip(previous, incoming.descriptions(icon: glyph.label)).compactMap { before, after in
       guard before.1 != after.1 else { return nil }
       return Change(label: after.0, before: before.1, after: after.1)
     }
@@ -113,6 +124,10 @@ struct SettingsProfile: Codable, Equatable, Sendable {
       ("Default duration", defaultMinutes == 0 ? "Indefinite" : "\(defaultMinutes) minutes"),
       ("Duration presets", presets.sorted().map { "\($0) min" }.joined(separator: ", ")),
       ("Allow display sleep", allowDisplaySleep ? "On" : "Off"),
+      (
+        "Start screen saver while awake",
+        screenSaverAfterIdle == true ? "After \(screenSaverIdleMinutes ?? 5) min idle" : "Off"
+      ),
       ("Menu bar icon", icon), ("Icon motion", motion.rawValue.capitalized),
       ("Show countdown", countdown ? "On" : "Off"),
       ("Countdown format", countdownFormat.label), ("Countdown seconds", countdownSeconds.label),

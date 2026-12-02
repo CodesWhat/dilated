@@ -35,6 +35,40 @@ import Testing
     #expect(!applied.overrideLowPower && !applied.startAtLaunch && !applied.urlAutomation)
   }
 
+  @Test func screenSaverSettingRoundTripsThroughExportAndImport() throws {
+    var source = AppSettings()
+    source.screenSaverAfterIdle = true
+    source.screenSaverIdleMinutes = 15
+    let profile = try SettingsProfile.decode(SettingsProfile(settings: source).encoded())
+    let applied = try profile.applying(to: AppSettings())
+    #expect(applied.screenSaverAfterIdle && applied.screenSaverIdleMinutes == 15)
+    let labels = profile.changes(from: AppSettings()).map(\.label)
+    #expect(labels.contains("Start screen saver while awake"))
+  }
+
+  @Test func olderProfilesLeaveTheScreenSaverSettingAlone() throws {
+    var current = AppSettings()
+    current.screenSaverAfterIdle = true
+    current.screenSaverIdleMinutes = 30
+    let data = try SettingsProfile(settings: current).encoded()
+    var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    object["screenSaverAfterIdle"] = nil
+    object["screenSaverIdleMinutes"] = nil
+    let old = try SettingsProfile.decode(JSONSerialization.data(withJSONObject: object))
+    let applied = try old.applying(to: current)
+    #expect(applied.screenSaverAfterIdle && applied.screenSaverIdleMinutes == 30)
+    #expect(!old.changes(from: current).contains { $0.label == "Start screen saver while awake" })
+  }
+
+  @Test func profileWithAnUnsupportedScreenSaverTimeIsRejected() throws {
+    let data = try SettingsProfile(settings: AppSettings()).encoded()
+    var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    object["screenSaverIdleMinutes"] = 7
+    #expect(throws: (any Error).self) {
+      try SettingsProfile.decode(JSONSerialization.data(withJSONObject: object))
+    }
+  }
+
   @Test func loadedDefaultOutsidePresetsSurvivesExportAndImport() throws {
     for presets in [AppSettings().presets, Array(1...10)] {
       let data = try JSONSerialization.data(withJSONObject: [

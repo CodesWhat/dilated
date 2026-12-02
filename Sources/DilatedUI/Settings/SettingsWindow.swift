@@ -667,6 +667,34 @@ struct PageIdentity: Hashable {
           .accessibilityHint("Your Mac keeps working while the screen sleeps.")
       }
       SettingsRow(
+        title: "Start screen saver while keeping awake",
+        detail: "Starts it once when you've been idle this long and a hold keeps the display awake."
+      ) {
+        Toggle("Start screen saver while keeping awake", isOn: $model.settings.screenSaverAfterIdle)
+          .labelsHidden()
+          .accessibilityHint(
+            "Starts the screen saver once when you've been idle this long and a hold keeps the display awake."
+          )
+      }
+      SettingsRow(title: "Screen saver after") {
+        Picker("Screen saver after", selection: $model.settings.screenSaverIdleMinutes) {
+          ForEach(ScreenSaverIdle.choices, id: \.self) {
+            Text($0 == 60 ? "1 hour idle" : "\($0) \($0 == 1 ? "minute" : "minutes") idle").tag($0)
+          }
+        }.labelsHidden().fixedSize().disabled(!model.settings.screenSaverAfterIdle)
+      }
+      SettingsRow(
+        title: "Lock when the screen saver starts",
+        detail:
+          "The Mac locks when the screen saver starts if \"Require password after screen saver begins\" is on in System Settings > Lock Screen."
+      ) {
+        Button("Open Lock Screen settings") {
+          if let url = URL(string: ScreenSaverController.lockScreenSettingsURL) {
+            NSWorkspace.shared.open(url)
+          }
+        }
+      }
+      SettingsRow(
         title: "Duration presets",
         detail: "Minutes, separated by commas. Saved when you press Return or leave the field."
       ) {
