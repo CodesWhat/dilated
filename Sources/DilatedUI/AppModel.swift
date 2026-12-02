@@ -576,7 +576,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func automaticStart(label: String) {
     guard allowNewWork() else { return }
     mutate {
-      _ = try $0.start(
+      _ = try $0.startOrRefresh(
         source: .cli, label: label,
         duration: settings.defaultMinutes > 0 ? Double(settings.defaultMinutes * 60) : nil,
         displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower)

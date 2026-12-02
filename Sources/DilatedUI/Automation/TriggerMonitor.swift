@@ -55,6 +55,7 @@ struct NativeProcess: Identifiable, Sendable, Hashable {
 /// Which inputs the enabled rules need, computed in one pass over their criteria.
 struct TriggerRequirements: Equatable {
   var processes = false
+  var applications = false
   var cpu = false
   var networkThroughput = false
   var diskThroughput = false
@@ -71,6 +72,7 @@ struct TriggerRequirements: Equatable {
   init(criteria: [TriggerCriterion]) {
     for criterion in criteria {
       switch criterion {
+      case .application: applications = true
       case .cpu: cpu = true
       case .networkThroughput: networkThroughput = true
       case .diskThroughput: diskThroughput = true
@@ -86,8 +88,24 @@ struct TriggerRequirements: Equatable {
   }
 }
 
+/// Watches `NSWorkspace.runningApplications` and calls the handler on the main actor for each
+/// change. Returns a closure that stops watching. The launch and quit notifications skip
+/// background and LSUIElement apps, and this list includes them.
+typealias RunningApplicationsObserver = (@escaping @MainActor () -> Void) -> () -> Void
+
+func observeWorkspaceRunningApplications(
+  _ handler: @escaping @MainActor () -> Void
+) -> () -> Void {
+  let observation = NSWorkspace.shared.observe(\.runningApplications, options: []) { _, _ in
+    Task { @MainActor in handler() }
+  }
+  return { observation.invalidate() }
+}
+
 @MainActor final class TriggerMonitor {
   private let changed: () -> Void
+  private let observeRunningApplications: RunningApplicationsObserver
+  private var stopObservingRunningApplications: (() -> Void)?
   private let readPower: () -> PowerState
   private let audioOutput: AudioOutputObserver
   private let usb: USBDeviceObserver
@@ -137,9 +155,12 @@ struct TriggerRequirements: Equatable {
     readUptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
     readCPUTicks: @escaping () -> [UInt32]? = { NativeActivityInputs.cpuTicks() },
     workspaceNotifications: NotificationCenter? = nil,
+    observeRunningApplications: @escaping RunningApplicationsObserver =
+      observeWorkspaceRunningApplications,
     changed: @escaping () -> Void
   ) {
     self.changed = changed
+    self.observeRunningApplications = observeRunningApplications
     self.readPower = readPower
     self.readNetworkCounters = readNetworkCounters
     self.readDiskCounters = readDiskCounters
@@ -199,6 +220,16 @@ struct TriggerRequirements: Equatable {
     var needs = TriggerRequirements(criteria: rules.flatMap(\.criteria))
     needs.processes = !processNames.isEmpty || !processInstances.isEmpty
     requirements = needs
+    if needs.applications {
+      if stopObservingRunningApplications == nil {
+        stopObservingRunningApplications = observeRunningApplications { [weak self] in
+          self?.changed()
+        }
+      }
+    } else {
+      stopObservingRunningApplications?()
+      stopObservingRunningApplications = nil
+    }
     audioOutput.setEnabled(needs.audioOutput)
     usb.setEnabled(needs.usb)
     wifi.setEnabled(needs.wifi)
@@ -403,6 +434,8 @@ struct TriggerRequirements: Equatable {
     usb.stop()
     wifi.stop()
     bluetooth.stop()
+    stopObservingRunningApplications?()
+    stopObservingRunningApplications = nil
     pollTimer?.invalidate()
     boundaryTimer?.invalidate()
     pollTimer = nil

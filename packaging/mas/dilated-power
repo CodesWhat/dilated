@@ -234,13 +234,16 @@ session_identity() {
   /usr/bin/stat -f '%i-%B' "$session_file" 2>/dev/null || true
 }
 
-# Removes every session.utc.* sidecar except the one named in $1, if any.
+# Removes every session.utc.* sidecar except the one named in $1, if any. Tries all of them and
+# answers 1 when one couldn't be removed. An obsolete sidecar is never read (it names a session file
+# that no longer exists), so every caller but the enable ignores that answer.
 drop_sidecars() {
-  local sidecar
+  local sidecar status=0
   for sidecar in "$session_utc_file".*; do
     [ -e "$sidecar" ] || continue
-    [ "$sidecar" = "${1:-}" ] || /bin/rm -f "$sidecar"
+    [ "$sidecar" = "${1:-}" ] || /bin/rm -f "$sidecar" || status=1
   done
+  return "$status"
 }
 
 # Writes a 0600 file atomically: temp file in the same directory, then mv.
@@ -448,27 +451,37 @@ wake_age() {
 # live | dead | stale | reverted | none. Reads only.
 classify() {
   local record recorded_pid recorded_start modified age tagged sidecar_record sidecar_start identity
-  if [ ! -f "$session_file" ]; then
-    if [ -f "$tombstone_file" ]; then echo reverted; else echo none; fi
-    return
-  fi
-  # The identity is read before the content, so a replacement in between pairs the old identity
-  # with new text, which fails the first-line check below instead of passing it.
-  identity=$(session_identity)
-  record=$(<"$session_file") || record=""
-  recorded_pid=${record%% *}
-  recorded_start=${record#* }
-  tagged=0
+  local reads=0
   # A record that its sidecar vouches for is judged on its UTC start alone. Only a record with no
   # such sidecar may match in the machine's local zone, so a reused pid can't pass on a start time
   # that happens to agree with the old spelling in the other zone. The sidecar is found by the
   # session file's identity, so one from an older generation is never opened; its first line must
   # also equal this record.
-  sidecar_record=""
-  sidecar_start=""
-  if [ -n "$identity" ] && [ -f "$session_utc_file.$identity" ]; then
-    { IFS= read -r sidecar_record && IFS= read -r sidecar_start; } <"$session_utc_file.$identity" || true
-  fi
+  #
+  # The identity is read before the content and again after the sidecar, and the read is repeated
+  # when they differ. A repeat `on` can replace the session in between (a lockless `check` doesn't
+  # exclude it), which would pair the new record with the old generation's sidecar, already
+  # dropped, and leave only the local-zone fallback to judge a live pid. The attempts are bounded,
+  # and the last read stands: `repair` classifies under the lock, where nothing replaces the file.
+  while :; do
+    if [ ! -f "$session_file" ]; then
+      if [ -f "$tombstone_file" ]; then echo reverted; else echo none; fi
+      return
+    fi
+    identity=$(session_identity)
+    step_hook identity-read
+    record=$(<"$session_file") || record=""
+    sidecar_record=""
+    sidecar_start=""
+    if [ -n "$identity" ] && [ -f "$session_utc_file.$identity" ]; then
+      { IFS= read -r sidecar_record && IFS= read -r sidecar_start; } <"$session_utc_file.$identity" || true
+    fi
+    reads=$((reads + 1))
+    if [ "$(session_identity)" = "$identity" ] || [ "$reads" -ge 5 ]; then break; fi
+  done
+  recorded_pid=${record%% *}
+  recorded_start=${record#* }
+  tagged=0
   case "$recorded_start" in
     "v2 "*)
       tagged=1
@@ -619,14 +632,29 @@ case "$verb" in
       echo reverted
       exit 4
     fi
-    start=$(start_of "$pid")
+    # Local, UTC, local again: the two spellings only go in one record when the same process held
+    # the pid across all three reads. Sampling local once would let a pid reused between the two
+    # `ps` calls pair one process's UTC start with another's local start.
     local_start=$(local_start_of "$pid")
-    if [ -z "$start" ] || [ -z "$local_start" ]; then
+    start=$(start_of "$pid")
+    step_hook pid-sampled
+    if [ -z "$start" ] || [ -z "$local_start" ] || [ "$(local_start_of "$pid")" != "$local_start" ]; then
       echo failed
       exit 1
     fi
+    # An obsolete sidecar this enable can't remove fails it here, before anything is written. A repeat
+    # enable keeps the earlier session's own sidecar (its sleep is still disabled and its record is
+    # what repair and off recover from), so the earlier pair stays untouched; a fresh one fails
+    # before pmset with nothing left behind.
+    earlier=$(session_identity)
+    keep_sidecar=""
+    [ -z "$earlier" ] || keep_sidecar="$session_utc_file.$earlier"
+    drop_sidecars "$keep_sidecar" || {
+      echo failed
+      exit 1
+    }
     # The record goes down before sleep is disabled, so a crash in between leaves the agent a
-    # session to revert. A failed enable removes it again.
+    # session to revert. A failed fresh enable removes it again.
     /bin/rm -f "$tombstone_file"
     # The session file is the legacy record so an older repair judges it correctly; the sidecar
     # carries the UTC start for this script and is named for the session file's identity. Both are
@@ -654,11 +682,24 @@ case "$verb" in
       echo failed
       exit 1
     }
-    drop_sidecars "$session_utc_file.$identity"
+    # The enable stays strict: it doesn't answer ok over a directory it couldn't tidy, and it fails
+    # before pmset, the way a failed enable does. A fresh enable removes its record again; a repeat
+    # one keeps the new pair, since the earlier enable still holds sleep disabled and that record is
+    # what repair and off recover from.
+    drop_sidecars "$session_utc_file.$identity" || {
+      if [ -z "$earlier" ]; then
+        /bin/rm -f "$session_file"
+        drop_sidecars || true
+      fi
+      echo failed
+      exit 1
+    }
     detail=$(run_sudo /usr/bin/pmset -a disablesleep 1) || status=$?
     if [ "$status" -ne 0 ]; then
-      /bin/rm -f "$session_file"
-      drop_sidecars
+      if [ -z "$earlier" ]; then
+        /bin/rm -f "$session_file"
+        drop_sidecars || true
+      fi
       report "$status" "$detail"
     fi
     echo ok
@@ -683,7 +724,7 @@ case "$verb" in
     }
     run_pmset 0
     /bin/rm -f "$session_file" "$tombstone_file"
-    drop_sidecars
+    drop_sidecars || true
     echo ok
     exit 0
     ;;
@@ -735,7 +776,7 @@ case "$verb" in
       exit 1
     }
     /bin/rm -f "$session_file" "$tombstone_file" "$restore_pending_file"
-    drop_sidecars
+    drop_sidecars || true
     echo ok
     exit 0
     ;;
@@ -753,7 +794,7 @@ case "$verb" in
         record=$(<"$session_file") || record=""
         run_pmset 0
         /bin/rm -f "$session_file"
-        drop_sidecars
+        drop_sidecars || true
         write_atomic "$tombstone_file" "reverted ${record%% *}" || {
           echo failed
           exit 1

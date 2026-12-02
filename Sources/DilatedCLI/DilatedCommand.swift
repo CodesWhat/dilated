@@ -228,19 +228,10 @@ import Foundation
         try await launchApp(endpoint: endpoint)
       }
     }
-    var floor: Int?
-    var lowPowerOverride = options.lowPowerOverride
-    let settingsFile = endpoint.stateDirectory.appendingPathComponent("settings.json")
-    if FileManager.default.fileExists(atPath: settingsFile.path),
-      let settings = try JSONSerialization.jsonObject(with: Data(contentsOf: settingsFile))
-        as? [String: Any]
-    {
-      if let configuredFloor = settings["batteryFloor"] as? Int, configuredFloor > 0 {
-        floor = min(100, max(10, configuredFloor))
-      }
-      lowPowerOverride = lowPowerOverride || settings["overrideLowPower"] as? Bool == true
-    }
-    var local = WakeEngine(power: SystemPower.read(), batteryFloor: floor)
+    let safety = try RunSafetySettings.read(
+      from: endpoint.stateDirectory.appendingPathComponent("settings.json"))
+    let lowPowerOverride = options.lowPowerOverride || safety.overrideLowPower
+    var local = safety.engine(power: SystemPower.read())
     // Local-only and indefinite: a sleep or SIGSTOP gap must not expire it while the child runs.
     _ = try local.start(
       source: .manual, label: options.label, duration: nil,
