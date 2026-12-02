@@ -19,6 +19,44 @@ struct EngineTests {
     #expect(!engine.desiredState.systemAwake)
   }
 
+  @Test func startOrRefreshLeavesOneIndefiniteHoldPerLabel() throws {
+    var engine = WakeEngine()
+    let first = try engine.startOrRefresh(source: .cli, label: "After wake", now: now)
+    let second = try engine.startOrRefresh(
+      source: .cli, label: "After wake", now: now.addingTimeInterval(30))
+    _ = try engine.startOrRefresh(source: .cli, label: "At launch", now: now)
+    #expect(second.id == first.id)
+    #expect(engine.holds.filter { $0.label == "After wake" }.count == 1)
+    #expect(engine.holds.count == 2)
+    #expect(engine.holds.first { $0.label == "After wake" }?.expiry == nil)
+    #expect(engine.takeHistoryEvents().count == 2)
+  }
+
+  @Test func startOrRefreshRestartsTheDeadlineOfATimedHold() throws {
+    var engine = WakeEngine()
+    let first = try engine.startOrRefresh(
+      source: .cli, label: "After wake", duration: 600, now: now)
+    let later = now.addingTimeInterval(400)
+    let second = try engine.startOrRefresh(
+      source: .cli, label: "After wake", duration: 600, now: later)
+    #expect(second.id == first.id && engine.holds.count == 1)
+    #expect(engine.holds[0].expiry == later.addingTimeInterval(600))
+    engine.tick(now: now.addingTimeInterval(700))
+    #expect(engine.holds.count == 1)
+    #expect(engine.takeHistoryEvents().count == 1)
+  }
+
+  @Test func startOrRefreshKeepsSourcesAndPauseRulesApart() throws {
+    var engine = WakeEngine()
+    _ = try engine.startOrRefresh(source: .cli, label: "After wake", now: now)
+    _ = try engine.startOrRefresh(source: .manual, label: "After wake", now: now)
+    #expect(engine.holds.count == 2)
+    engine.stopAll()
+    #expect(throws: WakeError.automationPaused) {
+      try engine.startOrRefresh(source: .cli, label: "After wake", now: now)
+    }
+  }
+
   @Test func stopPausesAllAutomationButAllowsManualHolds() throws {
     var engine = WakeEngine()
     _ = try engine.start(source: .manual, label: "Manual", now: now)
