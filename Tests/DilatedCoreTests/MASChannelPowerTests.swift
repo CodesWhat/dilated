@@ -1930,12 +1930,24 @@ struct MASChannelRepairScriptTests {
     let box = try Sandbox()
     // A process that matches the drain pattern and never exits.
     let holder = box.home.appendingPathComponent("fake-on")
-    try "#!/bin/bash\nwhile :; do /bin/sleep 1; done\n"
-      .write(to: holder, atomically: true, encoding: .utf8)
+    // It outlasts the drain, but not the test: it stops once the test process that started it is
+    // gone (its parent changes, even while a killed parent is still a zombie), and after 300
+    // seconds either way, so an interrupted run can't leave it looping.
+    try """
+    #!/bin/bash
+    owner=$3
+    for _ in $(seq 1 300); do
+      [ "$(/bin/ps -o ppid= -p $$)" -eq "$owner" ] 2>/dev/null || exit 0
+      /bin/sleep 1
+    done
+
+    """.write(to: holder, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: holder.path)
     let stuck = Process()
     stuck.executableURL = URL(fileURLWithPath: "/bin/bash")
-    stuck.arguments = [holder.path, "on", "1234"]
+    stuck.arguments = [
+      holder.path, "on", "1234", String(ProcessInfo.processInfo.processIdentifier),
+    ]
     try stuck.run()
     box.children.append(stuck)
     let result = try box.run(
