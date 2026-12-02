@@ -36,6 +36,14 @@ test('JSON-LD carries no version that the release pipeline could leave stale', (
   assert.doesNotMatch(raw, /beta\.\d|\d+\.\d+\.\d+/);
 });
 
+test('static copy carries no hard-coded release version for crawlers to read stale', async () => {
+  const llms = await read('llms.txt');
+  const versioned = /\bversion\s+\d+(?:\.\d+)+/i;
+  assert.doesNotMatch(html, versioned, 'index.html');
+  assert.doesNotMatch(llms, versioned, 'llms.txt');
+  assert.doesNotMatch(llms, /not run for \d+\.\d+/i, 'llms.txt');
+});
+
 test('social meta uses absolute URLs and a card image', () => {
   const metas = [...html.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)"/g)];
   const byName = Object.fromEntries(metas.map(([, name, content]) => [name, content]));

@@ -14,10 +14,10 @@ const metadata = {
   architecture: 'arm64',
 };
 
-test('the static page describes version 1.0 while downloads wait for verified metadata', async () => {
+test('the static page stays version-neutral while downloads wait for verified metadata', async () => {
   const html = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /no public download|first release is in testing|currently in testing/i);
-  assert.match(html, /data-release-copy>[^<]*Dilated 1\.0 is free/i);
+  assert.match(html, /data-release-copy>[^<]*Dilated is free/i);
   assert.match(html, /<a[^>]*href="https:\/\/github\.com\/CodesWhat\/dilated\/releases"[^>]*>Release history/);
   const downloadLinks = [...html.matchAll(/<a\b[^>]*data-release-link[^>]*>/g)].map(match => match[0]);
   assert.ok(downloadLinks.length > 0);
