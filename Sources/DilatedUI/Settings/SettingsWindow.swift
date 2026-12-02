@@ -652,12 +652,21 @@ struct PageIdentity: Hashable {
       }
     }
   }
+  /// The presets plus the current default when it isn't one of them (an imported or older
+  /// default can sit outside the presets), so the picker always has a row to select.
+  private var defaultDurationChoices: [Int] {
+    let current = model.settings.defaultMinutes
+    guard current > 0, !model.settings.presets.contains(current) else {
+      return model.settings.presets
+    }
+    return (model.settings.presets + [current]).sorted()
+  }
   private var keepAwake: some View {
     SettingsGroup(eyebrow: "DEFAULTS") {
       SettingsRow(title: "Keep awake for") {
         Picker("Default duration", selection: $model.settings.defaultMinutes) {
           Text("Indefinitely").tag(0)
-          ForEach(model.settings.presets, id: \.self) { Text("\($0) minutes").tag($0) }
+          ForEach(defaultDurationChoices, id: \.self) { Text("\($0) minutes").tag($0) }
         }.labelsHidden().fixedSize()
       }
       SettingsRow(
