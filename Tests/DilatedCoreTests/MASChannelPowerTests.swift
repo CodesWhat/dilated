@@ -992,6 +992,8 @@ struct MASChannelRepairScriptTests {
     let gate = box.home.appendingPathComponent("gate")
     try FileManager.default.createDirectory(at: gate, withIntermediateDirectories: true)
     let run = try start(box, ["begin-removal"], environment: ["DILATED_POWER_TEST_GATE": gate.path])
+    // Registered before the wait, so a wait that throws can't leave the holder running.
+    box.children.append(run.process)
     try waitFor(gate.appendingPathComponent("locked"), "begin-removal taking the lock")
     return (run, gate)
   }
@@ -1414,6 +1416,145 @@ struct MASChannelRepairScriptTests {
     #expect(try String(contentsOf: box.sessionFile, encoding: .utf8) == session)
     #expect(Self.sidecars(box) == sidecars)
     #expect(try box.run(["check"], environment: ["TZ": "Asia/Tokyo"]).out == "live")
+  }
+
+  // MARK: Obsolete sidecars, the check race, the two-sample pairing
+
+  /// A sidecar-named entry `rm -f` can't delete: a directory with something in it.
+  private static func plantUndeletableSidecar(_ box: Sandbox) throws {
+    let stuck = box.sessionDirectory.appendingPathComponent("session.utc.1-1")
+    try FileManager.default.createDirectory(at: stuck, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: stuck.appendingPathComponent("keep"))
+  }
+
+  @Test func anUndeletableObsoleteSidecarDoesNotAbortFinishRemoval() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    try Self.plantUndeletableSidecar(box)
+    let finished = try box.run(["finish-removal"])
+    #expect(finished.out == "ok")
+    #expect(finished.status == 0)
+    #expect(!FileManager.default.fileExists(atPath: box.sessionFile.path))
+    #expect(Self.sidecars(box).map(\.lastPathComponent) == ["session.utc.1-1"])
+  }
+
+  @Test func anUndeletableObsoleteSidecarDoesNotAbortOff() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    try Self.plantUndeletableSidecar(box)
+    #expect(try box.run(["off"]).out == "ok")
+    #expect(!FileManager.default.fileExists(atPath: box.sessionFile.path))
+  }
+
+  @Test func anUndeletableObsoleteSidecarDoesNotAbortRepairBeforeTheTombstone() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    #expect(try box.run(["on", String(child.processIdentifier)]).out == "ok")
+    box.kill(child)
+    try Self.plantUndeletableSidecar(box)
+    #expect(try box.run(["repair"]).out == "reverted")
+    #expect(!FileManager.default.fileExists(atPath: box.sessionFile.path))
+    let tombstone = box.sessionDirectory.appendingPathComponent("tombstone")
+    #expect(
+      try String(contentsOf: tombstone, encoding: .utf8)
+        == "reverted \(child.processIdentifier)\n")
+  }
+
+  @Test func anEnableThatCannotDropTheOldSidecarStillFailsBeforePmset() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    try FileManager.default.createDirectory(
+      at: box.sessionDirectory, withIntermediateDirectories: true)
+    try Self.plantUndeletableSidecar(box)
+    let failed = try box.run(["on", String(child.processIdentifier)])
+    #expect(failed.out == "failed")
+    #expect(failed.status == 1)
+    #expect(box.sudoCalls.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: box.sessionFile.path))
+  }
+
+  @Test func aRepeatOnThatCannotDropAnObsoleteSidecarKeepsTheEarlierSessionRecoverable() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let zone = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: zone).out == "ok")
+    let session = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    let sidecars = Self.sidecars(box)
+    let calls = box.sudoCalls
+    try Self.plantUndeletableSidecar(box)
+    let failed = try box.run(["on", String(child.processIdentifier)], environment: zone)
+    #expect(failed.out == "failed")
+    #expect(failed.status == 1)
+    // Sleep is still disabled by the first enable, so its record has to survive for repair and off.
+    #expect(box.sudoCalls == calls)
+    #expect(try String(contentsOf: box.sessionFile, encoding: .utf8) == session)
+    #expect(Self.sidecars(box).map(\.lastPathComponent).contains(sidecars[0].lastPathComponent))
+    #expect(try box.run(["check"], environment: ["TZ": "Asia/Tokyo"]).out == "live")
+    box.kill(child)
+    #expect(try box.run(["repair"]).out == "reverted")
+    #expect(box.sudoCalls == calls + ["/usr/bin/pmset -a disablesleep 0"])
+  }
+
+  @Test func aCheckThatReadsANewRecordWhileARepeatOnLandsRetriesInsteadOfJudgingItDead() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let writer = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: writer).out == "ok")
+    let hook = try Self.hookScript(box)
+    FileManager.default.createFile(
+      atPath: hook.directory.appendingPathComponent("block.identity-read").path, contents: Data())
+    // The check has the old session's identity and is parked before it reads the record.
+    let checking = try Self.start(
+      box, ["check"],
+      environment: ["TZ": "Asia/Tokyo", "DILATED_POWER_TEST_HOOK": hook.script])
+    try Self.waitFor(hook.directory.appendingPathComponent("hit.identity-read"), "check")
+    let before = Self.sidecars(box)
+    // A repeat `on` replaces the session (same text) and drops the old sidecar under it.
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: writer).out == "ok")
+    #expect(Self.sidecars(box) != before)
+    Self.release(hook.directory, "identity-read")
+    #expect(checking.finish() == "live")
+  }
+
+  /// A process whose parent has exited, so launchd reaps it the moment it dies and a kill is final.
+  private static func spawnOrphan() throws -> Int32 {
+    let shell = Process()
+    shell.executableURL = URL(fileURLWithPath: "/bin/bash")
+    shell.arguments = ["-c", "/bin/sleep 600 >/dev/null 2>&1 & echo $!"]
+    let out = Pipe()
+    shell.standardOutput = out
+    try shell.run()
+    let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    #expect(waitForExit(shell), "The spawning shell did not exit.")
+    return try #require(Int32(text))
+  }
+
+  @Test func anEnableWhosePidChangesBetweenTheTwoLocalSamplesFailsBeforePmset() throws {
+    let box = try Sandbox()
+    let pid = try Self.spawnOrphan()
+    defer { kill(pid, SIGKILL) }
+    // The pid goes away right after the UTC start is read, so the second local sample can't match
+    // the first: the pair would belong to two different processes.
+    let hook = box.home.appendingPathComponent("kill-between-samples")
+    try """
+    #!/bin/bash
+    if [ "$1" = pid-sampled ]; then
+      kill -9 \(pid)
+      for _ in $(seq 100); do kill -0 \(pid) 2>/dev/null || break; sleep 0.05; done
+    fi
+    exit 0
+    """.write(to: hook, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+    let result = try box.run(
+      ["on", String(pid)], environment: ["DILATED_POWER_TEST_HOOK": hook.path])
+    #expect(result.out == "failed")
+    #expect(result.status == 1)
+    #expect(box.sudoCalls.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: box.sessionFile.path))
+    #expect(Self.sidecars(box).isEmpty)
   }
 
   // MARK: An older repair reads a record this script wrote
