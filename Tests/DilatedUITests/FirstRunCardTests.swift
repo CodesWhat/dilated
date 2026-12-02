@@ -1,0 +1,286 @@
+import AppKit
+import DilatedControl
+import DilatedCore
+import ServiceManagement
+import SwiftUI
+import Testing
+import ViewInspector
+
+@testable import DilatedUI
+
+@MainActor private final class FirstRunLoginService: LoginItemService {
+  var state = SMAppService.Status.notRegistered
+  var status: SMAppService.Status { state }
+  var registers = 0
+  var unregisters = 0
+  var openedSettings = 0
+  func register() throws {
+    registers += 1
+    state = .enabled
+  }
+  func unregister() throws {
+    unregisters += 1
+    state = .notRegistered
+  }
+  func openSystemSettings() { openedSettings += 1 }
+}
+
+#if DEBUG
+  @MainActor struct FirstRunCardTests {
+    private func directory() -> URL {
+      FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    }
+
+    private func shownStrings(_ view: some View) throws -> [String] {
+      try view.inspect().findAll(ViewType.Text.self).compactMap { try? $0.string() }
+    }
+
+    private func render(_ view: NSView, size: NSSize = NSSize(width: 760, height: 700)) throws {
+      view.setFrameSize(size)
+      view.layoutSubtreeIfNeeded()
+      let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+      view.cacheDisplay(in: view.bounds, to: bitmap)
+    }
+
+    private struct Mounted {
+      var card: FirstRunCard
+      var host: NSHostingView<FirstRunCard>
+    }
+
+    /// Mounts the card against a fresh model and returns it with everything a test needs to watch.
+    private func mount(
+      model: AppModel, navigation: SettingsNavigation = SettingsNavigation(),
+      login: FirstRunLoginService = FirstRunLoginService(), home: URL? = nil,
+      executable: URL? = nil, close: @escaping () -> Void = {}
+    ) throws -> Mounted {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      var live: FirstRunCard?
+      var card = FirstRunCard(
+        model: model, navigation: navigation, close: close, loginItem: LoginItem(service: login))
+      #if !MAS_CHANNEL
+        card.agentSetup = FirstRunAgentSetup(
+          home: home ?? directory(),
+          executable: executable ?? URL(fileURLWithPath: "/nonexistent/dilated"))
+      #endif
+      card.didAppear = { live = $0 }
+      let host = NSHostingView(rootView: card)
+      try render(host)
+      return Mounted(card: try #require(live), host: host)
+    }
+
+    private func freshModel(_ directory: URL) -> AppModel {
+      AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    }
+
+    @Test func cardHasGlyphClicksLoginAndClosedLidRowsAndWritesSettings() throws {
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      var closed = false
+      let navigation = SettingsNavigation()
+      let mounted = try mount(model: model, navigation: navigation, close: { closed = true })
+      let inspected = try mounted.card.inspect()
+
+      for glyph in Glyph.allCases {
+        _ = try inspected.find(ViewType.Button.self) {
+          try $0.accessibilityLabel().string() == glyph.label
+        }
+      }
+      let other = try #require(Glyph.allCases.first { $0 != model.settings.glyph })
+      try inspected.find(ViewType.Button.self) {
+        try $0.accessibilityLabel().string() == other.label
+      }.tap()
+      #expect(model.settings.glyph == other && !model.settings.useCustomGlyph)
+
+      let before = model.settings.swapClicks
+      try inspected.find(ViewType.Picker.self).select(value: !before)
+      #expect(model.settings.swapClicks == !before)
+
+      _ = try inspected.find(ViewType.Toggle.self)
+      try inspected.find(button: "Set up closed-lid…").tap()
+      #expect(navigation.requested == .closedLid)
+
+      #expect(!closed && !model.settings.onboardingComplete)
+      try inspected.find(button: "Get started").tap()
+      #expect(closed && model.settings.onboardingComplete)
+    }
+
+    @Test func showingTheCardRequestsNoPermissionAndTouchesNothing() throws {
+      let directory = directory()
+      let home = directory.appendingPathComponent("home")
+      defer { try? FileManager.default.removeItem(at: directory) }
+      try FileManager.default.createDirectory(
+        at: home.appendingPathComponent(".claude"), withIntermediateDirectories: true)
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      let login = FirstRunLoginService()
+      let navigation = SettingsNavigation()
+      let mounted = try mount(model: model, navigation: navigation, login: login, home: home)
+      _ = try shownStrings(mounted.card)
+      #expect(login.registers == 0 && login.unregisters == 0 && login.openedSettings == 0)
+      #expect(navigation.requested == nil)
+      #expect(!model.closedLidPermission.busy && !model.closedLid.busy)
+      #expect(
+        !FileManager.default.fileExists(
+          atPath: home.appendingPathComponent(".claude/settings.json").path))
+      #expect(!model.settings.onboardingComplete)
+    }
+
+    @Test func launchAtLoginToggleRegistersOnlyWhenFlipped() throws {
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      let login = FirstRunLoginService()
+      let mounted = try mount(model: model, login: login)
+      try mounted.card.inspect().find(ViewType.Toggle.self).tap()
+      #expect(login.registers == 1 && login.openedSettings == 0)
+    }
+
+    @Test func closedLidRowCopyMatchesTheChannel() throws {
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      let strings = try shownStrings(try mount(model: model).card)
+      #expect(strings.contains("Keep working with the lid closed"))
+      #if MAS_CHANNEL
+        #expect(strings.contains { $0.contains("Dilated Closed-Lid Setup companion") })
+        #expect(strings.contains { $0.contains("doesn't install anything itself") })
+        #expect(!strings.contains("Using coding agents?"))
+        #expect(throws: (any Error).self) {
+          _ = try (try mount(model: model)).card.inspect().find(button: "Install hooks")
+        }
+      #else
+        #expect(strings.contains("Using coding agents?"))
+        #expect(!strings.contains { $0.contains("companion") })
+      #endif
+    }
+
+    #if !MAS_CHANNEL
+      @Test func detectedAgentsGetHooksOnlyAfterInstallHooksIsTapped() throws {
+        let directory = directory()
+        let home = directory.appendingPathComponent("home")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(
+          at: home.appendingPathComponent(".claude"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+          at: home.appendingPathComponent(".config/opencode"), withIntermediateDirectories: true)
+        let executable = directory.appendingPathComponent("dilated")
+        try Data("#!/bin/sh\n".utf8).write(to: executable)
+        try FileManager.default.setAttributes(
+          [.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        let model = freshModel(directory)
+        defer { model.shutdown() }
+        let mounted = try mount(model: model, home: home, executable: executable)
+        let strings = try shownStrings(mounted.card)
+        #expect(strings.contains { $0.contains("Found Claude Code and OpenCode") })
+        let settings = home.appendingPathComponent(".claude/settings.json")
+        let plugin = home.appendingPathComponent(".config/opencode/plugins/dilated.js")
+        #expect(!FileManager.default.fileExists(atPath: settings.path))
+
+        try mounted.card.inspect().find(button: "Install hooks").tap()
+        let claude = AgentHookInstallation(
+          settingsURL: settings, executable: executable, tool: .claude)
+        #expect(try claude.health() == .installed)
+        #expect(FileManager.default.fileExists(atPath: plugin.path))
+        #expect(model.message?.contains("Installed hooks for Claude Code, OpenCode") == true)
+        #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent(".codex").path))
+      }
+
+      @Test func installHooksIsDisabledWhenNoAgentIsFound() throws {
+        let directory = directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let model = freshModel(directory)
+        defer { model.shutdown() }
+        let mounted = try mount(model: model, home: directory.appendingPathComponent("empty"))
+        let button = try mounted.card.inspect().find(button: "Install hooks")
+        #expect(button.isDisabled())
+        #expect(
+          try shownStrings(mounted.card).contains { $0.hasPrefix("No coding agents found") })
+      }
+
+      @Test func missingCommandLineToolIsReportedNotInstalled() throws {
+        let directory = directory()
+        let home = directory.appendingPathComponent("home")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(
+          at: home.appendingPathComponent(".codex"), withIntermediateDirectories: true)
+        let setup = FirstRunAgentSetup(
+          home: home, executable: directory.appendingPathComponent("missing"))
+        let result = setup.install(setup.detected())
+        #expect(result.contains("command line tool isn't available"))
+        #expect(
+          !FileManager.default.fileExists(
+            atPath: home.appendingPathComponent(".codex/hooks.json").path))
+      }
+    #endif
+
+    @Test func settingsShowsTheCardOnlyOnOverviewUntilOnboardingCompletes() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      #expect(!model.settings.onboardingComplete)
+      let shown = try settingsStrings(on: .overview, model: model)
+      #expect(shown.contains("Meet your awake button"))
+      #expect(shown.contains("Get started"))
+      let elsewhere = try settingsStrings(on: .general, model: model)
+      #expect(!elsewhere.contains("Meet your awake button"))
+      model.settings.onboardingComplete = true
+      let done = try settingsStrings(on: .overview, model: model)
+      #expect(!done.contains("Meet your awake button"))
+    }
+
+    @Test func cardStaysHiddenWhileSettingsNeedRecovery() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      try Data("broken".utf8).write(to: directory.appendingPathComponent("settings.json"))
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      try #require(model.settingsRecoveryIssue != nil)
+      let strings = try settingsStrings(on: .overview, model: model)
+      #expect(strings.contains("Settings couldn't be read"))
+      #expect(!strings.contains("Meet your awake button"))
+    }
+
+    @Test func closingTheWindowCompletesOnboardingSoTheCardNeverReturns() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      let controller = SettingsWindow(model: model)
+      defer {
+        controller.stop()
+        controller.close()
+      }
+      #expect(!model.settings.onboardingComplete)
+      controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+      #expect(model.settings.onboardingComplete)
+      let strings = try settingsStrings(on: .overview, model: model)
+      #expect(!strings.contains("Meet your awake button"))
+    }
+
+    private func settingsStrings(on page: SettingsPage, model: AppModel) throws -> [String] {
+      let navigation = SettingsNavigation()
+      navigation.show(page)
+      var mounted: SettingsContent?
+      defer { mounted = nil }
+      var content = SettingsContent(model: model, solid: true, navigation: navigation)
+      content.didAppear = { mounted = $0 }
+      let host = NSHostingView(rootView: content)
+      try render(host, size: SettingsTheme.minimumSize)
+      let live = try #require(mounted)
+      return try shownStrings(live)
+    }
+  }
+#endif

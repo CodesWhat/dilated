@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The first-run card on Overview now lets you pick the menu bar icon and click behavior, turn on launch at login, install agent hooks for the coding tools it finds (direct build only) and jump to closed-lid setup, all skippable and nothing prompts until you act. Get started dismisses it.
+
 ## [2.0.1] - 2026-11-30
 
 ### Fixed
