@@ -642,8 +642,19 @@ case "$verb" in
       echo failed
       exit 1
     fi
+    # An obsolete sidecar this enable can't remove fails it here, before anything is written. A repeat
+    # enable keeps the earlier session's own sidecar (its sleep is still disabled and its record is
+    # what repair and off recover from), so the earlier pair stays untouched; a fresh one fails
+    # before pmset with nothing left behind.
+    earlier=$(session_identity)
+    keep_sidecar=""
+    [ -z "$earlier" ] || keep_sidecar="$session_utc_file.$earlier"
+    drop_sidecars "$keep_sidecar" || {
+      echo failed
+      exit 1
+    }
     # The record goes down before sleep is disabled, so a crash in between leaves the agent a
-    # session to revert. A failed enable removes it again.
+    # session to revert. A failed fresh enable removes it again.
     /bin/rm -f "$tombstone_file"
     # The session file is the legacy record so an older repair judges it correctly; the sidecar
     # carries the UTC start for this script and is named for the session file's identity. Both are
@@ -672,17 +683,23 @@ case "$verb" in
       exit 1
     }
     # The enable stays strict: it doesn't answer ok over a directory it couldn't tidy, and it fails
-    # before pmset, the way a failed enable does, so the record doesn't outlive it.
+    # before pmset, the way a failed enable does. A fresh enable removes its record again; a repeat
+    # one keeps the new pair, since the earlier enable still holds sleep disabled and that record is
+    # what repair and off recover from.
     drop_sidecars "$session_utc_file.$identity" || {
-      /bin/rm -f "$session_file"
-      drop_sidecars || true
+      if [ -z "$earlier" ]; then
+        /bin/rm -f "$session_file"
+        drop_sidecars || true
+      fi
       echo failed
       exit 1
     }
     detail=$(run_sudo /usr/bin/pmset -a disablesleep 1) || status=$?
     if [ "$status" -ne 0 ]; then
-      /bin/rm -f "$session_file"
-      drop_sidecars || true
+      if [ -z "$earlier" ]; then
+        /bin/rm -f "$session_file"
+        drop_sidecars || true
+      fi
       report "$status" "$detail"
     fi
     echo ok

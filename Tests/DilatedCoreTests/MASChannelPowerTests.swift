@@ -1475,6 +1475,28 @@ struct MASChannelRepairScriptTests {
     #expect(!FileManager.default.fileExists(atPath: box.sessionFile.path))
   }
 
+  @Test func aRepeatOnThatCannotDropAnObsoleteSidecarKeepsTheEarlierSessionRecoverable() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let zone = ["TZ": "Pacific/Auckland"]
+    #expect(try box.run(["on", String(child.processIdentifier)], environment: zone).out == "ok")
+    let session = try String(contentsOf: box.sessionFile, encoding: .utf8)
+    let sidecars = Self.sidecars(box)
+    let calls = box.sudoCalls
+    try Self.plantUndeletableSidecar(box)
+    let failed = try box.run(["on", String(child.processIdentifier)], environment: zone)
+    #expect(failed.out == "failed")
+    #expect(failed.status == 1)
+    // Sleep is still disabled by the first enable, so its record has to survive for repair and off.
+    #expect(box.sudoCalls == calls)
+    #expect(try String(contentsOf: box.sessionFile, encoding: .utf8) == session)
+    #expect(Self.sidecars(box).map(\.lastPathComponent).contains(sidecars[0].lastPathComponent))
+    #expect(try box.run(["check"], environment: ["TZ": "Asia/Tokyo"]).out == "live")
+    box.kill(child)
+    #expect(try box.run(["repair"]).out == "reverted")
+    #expect(box.sudoCalls == calls + ["/usr/bin/pmset -a disablesleep 0"])
+  }
+
   @Test func aCheckThatReadsANewRecordWhileARepeatOnLandsRetriesInsteadOfJudgingItDead() throws {
     let box = try Sandbox()
     let child = try box.spawnSleeper()
