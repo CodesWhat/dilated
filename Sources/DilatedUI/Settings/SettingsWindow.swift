@@ -820,20 +820,25 @@ struct PageIdentity: Hashable {
       SettingsRow(
         title: "Reset all settings",
         detail:
-          "Saves a private copy of your current settings, then restores defaults. Running holds, triggers and history are kept, and nothing new starts."
+          "Saves a private copy of your current settings, then restores defaults. Running holds, triggers and history are kept, and nothing new starts. If closed-lid mode is on, it's turned off first."
       ) {
         Button("Reset all settings…") { confirmFullReset = true }
           .alert("Reset all settings?", isPresented: $confirmFullReset) {
             Button("Reset settings", role: .destructive) {
-              do {
-                let backup = try model.resetAllSettings()
-                advancedNote = "Settings reset. Previous settings: \(backup.path)"
-              } catch { advancedNote = error.localizedDescription }
+              Task {
+                do {
+                  let backup = try await model.resetAllSettings()
+                  advancedNote = "Settings reset. Previous settings: \(backup.path)"
+                } catch { advancedNote = error.localizedDescription }
+              }
             }
             Button("Cancel", role: .cancel) {}
           } message: {
             Text(
-              "Your current settings are saved privately first. Review Battery & Safety afterwards."
+              (model.resetEndsClosedLid
+                ? "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. The session keeps running. "
+                : "")
+                + "Your current settings are saved privately first. Review Battery & Safety afterwards."
             )
           }
       }

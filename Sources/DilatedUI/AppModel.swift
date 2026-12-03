@@ -1442,10 +1442,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     try PrivateFile.write(original, to: backup)
     return backup
   }
+  /// True while any hold has closed-lid mode on. A full reset turns it off, so the confirmation says so.
+  var resetEndsClosedLid: Bool { engine.holds.contains { $0.closedLid == true } }
   /// Backs up the current settings, then writes defaults. Running holds, triggers and history are
   /// left alone, and the trigger switch and onboarding flag keep their values so a reset can't
-  /// start a hold by itself or bring the welcome card back.
-  @discardableResult func resetAllSettings() throws -> URL {
+  /// start a hold by itself or bring the welcome card back. Closed-lid is the one exception: the
+  /// defaults change its limits, so it's ended first through the same path as its own toggle and
+  /// the hold itself keeps running.
+  @discardableResult func resetAllSettings() async throws -> URL {
     guard settingsRecoveryIssue == nil else {
       throw InputError("Recover unreadable settings first.")
     }
@@ -1454,6 +1458,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       FileManager.default.fileExists(atPath: settingsFile.path)
       ? try Data(contentsOf: settingsFile) : try JSONEncoder().encode(preferences)
     let backup = try backUpSettings(current)
+    for id in engine.holds.filter({ $0.closedLid == true }).map(\.id) {
+      try await setClosedLid(id: id, enabled: false)
+    }
     var defaults = AppSettings()
     defaults.triggersEnabled = preferences.triggersEnabled
     defaults.onboardingComplete = preferences.onboardingComplete

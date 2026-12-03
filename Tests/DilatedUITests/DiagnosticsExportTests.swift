@@ -126,7 +126,7 @@ import Testing
     #expect(snapshot.holds.map(\.label) == ["Agent claude"])
   }
 
-  @Test func resetAllSettingsBacksUpAndRestoresDefaultsWithoutTouchingHolds() throws {
+  @Test func resetAllSettingsBacksUpAndRestoresDefaultsWithoutTouchingHolds() async throws {
     let directory = temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     let model = makeModel(directory)
@@ -139,7 +139,7 @@ import Testing
     let holdID = try #require(model.engine.holds.first?.id)
     let before = try Data(contentsOf: directory.appendingPathComponent("settings.json"))
 
-    let backup = try model.resetAllSettings()
+    let backup = try await model.resetAllSettings()
 
     #expect(try Data(contentsOf: backup) == before)
     let attributes = try FileManager.default.attributesOfItem(atPath: backup.path)
@@ -154,18 +154,18 @@ import Testing
     #expect(model.engine.holds.map(\.id) == [holdID])
   }
 
-  @Test func resetAllSettingsWorksBeforeAnySettingsFileExists() throws {
+  @Test func resetAllSettingsWorksBeforeAnySettingsFileExists() async throws {
     let directory = temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     let model = makeModel(directory)
     defer { model.shutdown() }
-    let backup = try model.resetAllSettings()
+    let backup = try await model.resetAllSettings()
     #expect(
       try JSONDecoder().decode(AppSettings.self, from: Data(contentsOf: backup)) == AppSettings())
     #expect(model.engine.holds.isEmpty)
   }
 
-  @Test func resetAllSettingsRefusesWhileSettingsAreUnreadable() throws {
+  @Test func resetAllSettingsRefusesWhileSettingsAreUnreadable() async throws {
     let directory = temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -173,7 +173,7 @@ import Testing
     try Data("broken".utf8).write(to: file)
     let model = makeModel(directory)
     defer { model.shutdown() }
-    #expect(throws: (any Error).self) { try model.resetAllSettings() }
+    await #expect(throws: (any Error).self) { try await model.resetAllSettings() }
     #expect(try Data(contentsOf: file) == Data("broken".utf8))
   }
 
