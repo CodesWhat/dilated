@@ -60,6 +60,8 @@ Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.1
 2. Open the DMG, drag Dilated to Applications and open it.
 3. Pick **Keep awake for** from the menu bar item.
 
+<img src="docs/screenshots/menu.png" alt="Dilated menu with Keep Awake, Keep awake for and Why is my Mac awake?" width="222">
+
 Prefer Homebrew? `brew install --cask codeswhat/tap/dilated` installs the same build.
 
 A Mac App Store version isn't available yet. The direct download above is the current build.
@@ -76,6 +78,25 @@ Closed-lid mode needs a narrow sudo rule that you install once with an administr
 Sometimes a Mac needs to stay awake: a long build, a download, a backup, an agent working through a task. Dilated does that from the menu bar, and the [website](https://dilated.app/) has an interactive preview of the menu. You can hold for a set time or until you stop it, let a trigger do it when a condition is true, or call it from a script.
 
 Battery floor and Low Power Mode guards can end a hold before it drains your battery, and Stop releases everything and pauses automation until you resume it.
+
+![Overview shows that the Mac can sleep normally and automation is paused.](docs/screenshots/overview.png)
+
+<details>
+<summary>See Keep Awake, Triggers and Why Awake in Settings</summary>
+
+**Keep Awake** sets the default duration and whether the display can sleep during a hold.
+
+![Keep Awake settings with a 15-minute default and display sleep enabled.](docs/screenshots/keep-awake.jpg)
+
+**Triggers** lets you add rules that keep the Mac awake while their conditions match.
+
+![Triggers settings with controls to enable rules, resume automation and add a trigger.](docs/screenshots/triggers.jpg)
+
+**Why Awake** shows which processes have asked macOS to stay awake.
+
+![Why Awake lists power assertions, including a request from caffeinate.](docs/screenshots/why-awake.jpg)
+
+</details>
 
 <hr>
 
