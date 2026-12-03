@@ -119,7 +119,6 @@ enum UpdateLaunchPolicy {
     if !started { startDriver() }
     guard started, driverCanCheck else { return }
     errorMessage = nil
-    hasUpdate = false
     driver?.checkForUpdates()
     refreshDriver()
   }
@@ -148,6 +147,7 @@ enum UpdateLaunchPolicy {
   public func updateAvailable() {
     hasUpdate = true
     refreshActivity()
+    onChange?()
   }
   public func updateWillRelaunch() { blocksNewWork = true }
   public func updateFinished(error: (any Error)?) {
@@ -157,5 +157,6 @@ enum UpdateLaunchPolicy {
     errorMessage =
       (error as NSError?)?.domain == "DilatedUpdates" ? nil : error?.localizedDescription
     refreshDriver()
+    onChange?()
   }
 }

@@ -403,6 +403,54 @@ import os
     #expect(!restored.engine.desiredState.closedLid)
   }
 
+  @Test func resettingSettingsEndsClosedLidThroughTheNormalPathAndKeepsTheHold() async throws {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(),
+      closedLid: fixture.controller(),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    model.settings.closedLidBatteryFloor = 30
+    model.settings.defaultMinutes = 45
+    model.start(duration: 600)
+    let id = try #require(model.engine.holds.first?.id)
+    #expect(!model.resetEndsClosedLid)
+    try await model.setClosedLid(id: id, enabled: true)
+    #expect(model.resetEndsClosedLid && model.closedLid.active)
+
+    _ = try await model.resetAllSettings()
+
+    #expect(!model.resetEndsClosedLid && !model.engine.desiredState.closedLid)
+    #expect(!model.closedLid.active)
+    #expect(fixture.transport.actions.contains(.disable))
+    #expect(model.engine.holds.map(\.id) == [id])
+    #expect(model.settings.closedLidBatteryFloor == AppSettings().closedLidBatteryFloor)
+    #expect(model.settings.defaultMinutes == AppSettings().defaultMinutes)
+  }
+
+  @Test func resettingSettingsWithoutClosedLidLeavesItAlone() async throws {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(),
+      closedLid: fixture.controller(),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    model.settings.closedLidBatteryFloor = 30
+    model.start(duration: 600)
+    #expect(!model.resetEndsClosedLid)
+    _ = try await model.resetAllSettings()
+    #expect(!fixture.transport.actions.contains(.enable))
+    #expect(!fixture.transport.actions.contains(.disable))
+    #expect(model.engine.holds.count == 1)
+    #expect(model.settings.closedLidBatteryFloor == AppSettings().closedLidBatteryFloor)
+  }
+
   @Test func aDifferentHelperBuildCannotEnableClosedLid() async throws {
     let fixture = await ControllerFixture()
     let controller = ClosedLidController(

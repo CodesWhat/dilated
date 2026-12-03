@@ -9,6 +9,13 @@ All notable changes to Dilated are documented here. The format follows
 ### Added
 
 - Keep Awake settings can start the screen saver once after 1 to 60 minutes of idle time while a hold keeps the display awake (off by default). The Mac locks when the screen saver starts if "Require password after screen saver begins" is on in System Settings > Lock Screen. It isn't skipped during a screen-sharing session, because macOS has no public way to detect one.
+- Advanced > Export now writes one diagnostics file for bug reports: version, build and channel, macOS version, the current holds, your settings profile, trigger names and status, closed-lid permission and readback state, the last 200 history records, and this session's log lines. Home folders are shortened to `~`, agent holds keep only the agent name, and hook commands are never included.
+- Advanced > Reset all settings saves a private copy of your current settings and restores defaults. Running holds, triggers and history are kept, and nothing new starts.
+- The log now records closed-lid enable, disable and stop reasons, trigger hold starts and stops, safety-driven hold endings and launch restore decisions.
+
+### Changed
+
+- The first-run card on Overview now lets you pick the menu bar icon and click behavior, turn on launch at login, install agent hooks for the coding tools it finds (direct build only) and jump to closed-lid setup, all skippable and nothing prompts until you act. Get started dismisses it.
 
 ## [2.0.1] - 2026-11-30
 
