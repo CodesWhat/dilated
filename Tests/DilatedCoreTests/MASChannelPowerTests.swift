@@ -483,6 +483,24 @@ struct MASChannelRepairScriptTests {
     #expect(try box.run(["check"]).out == "none")
   }
 
+  @Test func aRepeatOnWhosePmsetFailsKeepsTheEarlierSession() throws {
+    let box = try Sandbox()
+    let child = try box.spawnSleeper()
+    let pid = String(child.processIdentifier)
+    #expect(try box.run(["on", pid]).out == "ok")
+    try box.failSudo(matching: "disablesleep 1")
+    let repeated = try box.run(["on", pid])
+    #expect(repeated.out == "norule")
+    #expect(repeated.status == 3)
+    // The first enable still holds, so its record stays for check and repair.
+    #expect(FileManager.default.fileExists(atPath: box.sessionFile.path))
+    #expect(try box.run(["check"]).out == "live")
+    box.kill(child)
+    #expect(try box.run(["repair"]).out == "reverted")
+    let off = box.sudoCalls.filter { $0.hasSuffix("disablesleep 0") }
+    #expect(off == ["/usr/bin/pmset -a disablesleep 0"])
+  }
+
   @Test func anOnThatFailsForAnotherReasonAlsoCleansUpAndSaysFailed() throws {
     let box = try Sandbox()
     let child = try box.spawnSleeper()

@@ -229,6 +229,37 @@ import Testing
     #expect(model.triggerRules.isEmpty)
   }
 
+  @Test func updateTriggerEditsOnlyTheIntendedFieldOfTheStoredRule() throws {
+    let (model, directory) = makeModel()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    defer { model.shutdown() }
+    var rule = TriggerRule(
+      name: "Studio", criteria: [.audioOutput(uid: "test-output", name: "Speakers")])
+    rule.enabled = false
+    rule.focusControlled = false
+    try model.saveTrigger(rule)
+    // Focus takes the rule after a view rendered its copy; the pause must not undo that.
+    try model.applyFocusRule(id: rule.id)
+    let until = Date().addingTimeInterval(300)
+    try model.updateTrigger(id: rule.id) { $0.pausedUntil = until }
+    let stored = try #require(model.triggerRules.first)
+    #expect(stored.enabled)
+    #expect(stored.focusControlled)
+    #expect(stored.pausedUntil == until)
+  }
+
+  @Test func updateTriggerAfterTheRuleWasRemovedSavesNothing() throws {
+    let (model, directory) = makeModel()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    defer { model.shutdown() }
+    let rule = TriggerRule(
+      name: "Studio", criteria: [.audioOutput(uid: "test-output", name: "Speakers")])
+    try model.saveTrigger(rule)
+    model.removeTrigger(id: rule.id)
+    try model.updateTrigger(id: rule.id) { $0.enabled = false }
+    #expect(model.triggerRules.isEmpty)
+  }
+
   @Test func triggersSubmenuUsesTheCurrentTimeForPauseStatus() async throws {
     let (model, directory) = makeModel()
     defer { try? FileManager.default.removeItem(at: directory) }

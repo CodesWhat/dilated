@@ -592,7 +592,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       _ = try $0.startOrRefresh(
         source: .cli, label: label,
         duration: settings.defaultMinutes > 0 ? Double(settings.defaultMinutes * 60) : nil,
-        displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower)
+        displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
+        automatic: true)
     }
   }
   public func stopAll() {
@@ -1885,6 +1886,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard rules.count <= 100 else { throw TriggerConfigurationError("Keep up to 100 triggers.") }
     try writeTriggers(rules)
     refreshTriggers()
+  }
+  /// Applies one field edit to the stored rule, looked up by id at call time, so a change that
+  /// landed after the caller rendered (a Focus switch, a pause) isn't overwritten by a stale copy.
+  /// Does nothing when the rule was removed.
+  public func updateTrigger(id: UUID, _ update: (inout TriggerRule) -> Void) throws {
+    guard var rule = triggerRules.first(where: { $0.id == id }) else { return }
+    update(&rule)
+    try saveTrigger(rule)
   }
   /// Saves a rule from the editor sheet. The editor works on a copy taken when it opened and has no
   /// control for `enabled`, so Focus (or a row toggle) may have changed `enabled` and

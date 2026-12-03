@@ -66,24 +66,26 @@ import UniformTypeIdentifiers
             Toggle(
               "Enable \(rule.name)",
               isOn: Binding(
-                get: { rule.enabled }, set: { value in change(rule) { $0.enabled = value } }
+                get: { rule.enabled }, set: { value in change(rule.id) { $0.enabled = value } }
               )
             ).labelsHidden()
             Button("Edit") { editing = rule }
               .accessibilityLabel("Edit \(rule.name)")
             Menu("Pause") {
               Button("5 minutes") {
-                change(rule) { $0.pausedUntil = Date().addingTimeInterval(300) }
+                change(rule.id) { $0.pausedUntil = Date().addingTimeInterval(300) }
               }
-              Button("1 hour") { change(rule) { $0.pausedUntil = Date().addingTimeInterval(3600) } }
+              Button("1 hour") {
+                change(rule.id) { $0.pausedUntil = Date().addingTimeInterval(3600) }
+              }
               Button("Until tomorrow") {
-                change(rule) {
+                change(rule.id) {
                   $0.pausedUntil = Calendar.current.date(
                     byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))
                 }
               }
               Button("Resume this trigger") { model.resumeTrigger(id: rule.id) }
-              Button("Turn off") { change(rule) { $0.enabled = false } }
+              Button("Turn off") { change(rule.id) { $0.enabled = false } }
             }.fixedSize().accessibilityLabel("Pause \(rule.name)")
           }
           if rule.focusControlled && rule.enabled {
@@ -127,10 +129,10 @@ import UniformTypeIdentifiers
       }
     }
   }
-  private func change(_ rule: TriggerRule, _ update: (inout TriggerRule) -> Void) {
-    var edited = rule
-    update(&edited)
-    do { try model.saveTrigger(edited) } catch { model.message = error.localizedDescription }
+  private func change(_ id: UUID, _ update: (inout TriggerRule) -> Void) {
+    do { try model.updateTrigger(id: id, update) } catch {
+      model.message = error.localizedDescription
+    }
   }
 }
 

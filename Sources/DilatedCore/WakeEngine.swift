@@ -13,6 +13,10 @@ public struct Hold: Codable, Equatable, Identifiable, Sendable {
   public var lowPowerOverride: Bool
   public var batteryOverride: Bool?
   public var closedLid: Bool?
+  /// Set on holds the app starts itself ("At launch", "After wake"). Absent in older snapshots,
+  /// which decode as a user's hold. Keeps `startOrRefresh` from merging a user's CLI hold that
+  /// happens to share the label.
+  public var automatic: Bool? = nil
 }
 public struct PowerState: Codable, Equatable, Sendable {
   public var onBattery: Bool
@@ -139,7 +143,7 @@ public struct WakeEngine: Sendable {
   @discardableResult public mutating func start(
     source: HoldSource, label: String, duration: TimeInterval? = nil,
     displayAwake: Bool = false, lowPowerOverride: Bool = false, batteryOverride: Bool = false,
-    closedLid: Bool = false, now: Date = Date()
+    closedLid: Bool = false, automatic: Bool = false, now: Date = Date()
   ) throws -> Hold {
     tick(now: now)
     if automationPaused && source != .manual { throw WakeError.automationPaused }
@@ -152,7 +156,7 @@ public struct WakeEngine: Sendable {
       id: UUID(), source: source, label: String(label.prefix(200)), createdAt: now,
       expiry: duration.map { now.addingTimeInterval($0) }, displayAwake: displayAwake,
       lowPowerOverride: lowPowerOverride, batteryOverride: batteryOverride ? true : nil,
-      closedLid: closedLid ? true : nil)
+      closedLid: closedLid ? true : nil, automatic: automatic ? true : nil)
     holds.append(hold)
     cancelLeaving()
     recordHistory(hold: hold, at: now)
@@ -166,17 +170,22 @@ public struct WakeEngine: Sendable {
   /// keeps the single record from the first start.
   @discardableResult public mutating func startOrRefresh(
     source: HoldSource, label: String, duration: TimeInterval? = nil,
-    displayAwake: Bool = false, lowPowerOverride: Bool = false, now: Date = Date()
+    displayAwake: Bool = false, lowPowerOverride: Bool = false, automatic: Bool = false,
+    now: Date = Date()
   ) throws -> Hold {
     tick(now: now)
     let label = String(label.prefix(200))
     if (source == .lease || source == .runner) && duration == nil {
       throw WakeError.invalidDuration
     }
-    guard let index = holds.firstIndex(where: { $0.source == source && $0.label == label }) else {
+    guard
+      let index = holds.firstIndex(where: {
+        $0.source == source && $0.label == label && ($0.automatic == true) == automatic
+      })
+    else {
       return try start(
         source: source, label: label, duration: duration, displayAwake: displayAwake,
-        lowPowerOverride: lowPowerOverride, now: now)
+        lowPowerOverride: lowPowerOverride, automatic: automatic, now: now)
     }
     if automationPaused && source != .manual { throw WakeError.automationPaused }
     if let duration { try Self.validate(duration) }
@@ -186,7 +195,10 @@ public struct WakeEngine: Sendable {
     holds[index].lowPowerOverride = lowPowerOverride
     let kept = holds[index]
     // A restore from an older build can carry several copies of the same automatic hold.
-    for extra in holds where extra.id != kept.id && extra.source == source && extra.label == label {
+    for extra in holds
+    where extra.id != kept.id && extra.source == source && extra.label == label
+      && (extra.automatic == true) == automatic
+    {
       stop(id: extra.id, reason: .reconfigured, now: now)
     }
     cancelLeaving()
