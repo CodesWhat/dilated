@@ -8,14 +8,28 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Added
 
-- Keep Awake settings can start the screen saver once after 1 to 60 minutes of idle time while a hold keeps the display awake (off by default). The Mac locks when the screen saver starts if "Require password after screen saver begins or display is turned off" is on and set to Immediately in System Settings > Lock Screen. It isn't skipped during a screen-sharing session, because macOS has no public way to detect one.
+- Keep Awake settings can start the screen saver once after 1 to 60 minutes of idle time while a hold keeps the display awake (off by default). The Mac locks when the screen saver starts if "Require password after screen saver begins or display is turned off" is on and set to Immediately in System Settings > Lock Screen.
 - Advanced > Export now writes one diagnostics file for bug reports: version, build and channel, macOS version, the current holds, your settings profile, trigger names and status, closed-lid permission and readback state, the last 200 history records, and this session's log lines. Home folders are shortened to `~`, agent holds keep only the agent name, and hook commands are never included.
 - Advanced > Reset all settings saves a private copy of your current settings and restores defaults. Running holds, triggers and history are kept, and nothing new starts.
 - The log now records closed-lid enable, disable and stop reasons, trigger hold starts and stops, safety-driven hold endings and launch restore decisions.
+- The menu's Keep awake for submenu now has "While an app runs", which lists your running apps (frontmost first, up to 12) and starts a hold, labelled "While <App> runs", that ends when that app quits. If the app has already quit, the hold ends right away. It goes through the same low battery prompt as any other start.
+- The menu has a Triggers submenu with a checkbox for each saved rule, showing its status or paused-until time, plus "Pause all for 1 hour", "Pause all until tomorrow", "Resume triggers", the master switch and "Edit Triggers…". It shows 8 rules and then "N more in Settings…", and it's hidden when you have no rules.
+- When a scheduled check finds an update, the menu item reads "Update Available…" and moves above Settings. It stays that way until the update cycle ends instead of clearing when you click it (direct build only).
 
 ### Changed
 
 - The first-run card on Overview now lets you pick the menu bar icon and click behavior, turn on launch at login, install agent hooks for the coding tools it finds (direct build only) and jump to closed-lid setup, all skippable and nothing prompts until you act. Get started dismisses it.
+
+### Fixed
+
+- App-running triggers now notice menu bar and background apps launching or quitting. Before, a rule that only checked for a running app stayed stale until something else refreshed it.
+- "Keep awake after wake" no longer stacks a new indefinite hold on every wake, and "At launch" and "After wake" starts no longer merge with a command line hold that uses the same label. Repeated automatic starts refresh the one existing hold.
+- The Default duration picker no longer goes blank when the default isn't one of the presets, for example after importing a profile. It shows the custom value.
+- `dilated run` without an app now respects "Ignore battery floor on AC" being off.
+- Overview shows the same hold source names as Statistics, and automatic holds no longer read as "cli".
+- The enable toggle and Pause menu on Settings trigger rows now change only that rule, so a Focus change that lands while the page is open isn't overwritten.
+- The closed-lid helper no longer stops `off`, `finish-removal` or `repair` when an obsolete session sidecar file can't be deleted. Turning closed-lid on stops before it changes anything if that file can't be removed.
+- The closed-lid helper's session check retries if a repeat `on` replaces the session while it's reading, and `on` refuses to pair two different processes if a process ID is reused during its checks. A repeat `on` that fails to apply keeps the earlier session, so `repair` can still restore sleep.
 
 ## [2.0.1] - 2026-11-30
 
