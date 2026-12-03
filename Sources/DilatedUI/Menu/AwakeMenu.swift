@@ -23,7 +23,7 @@ import DilatedCore
 
   static func make(
     model: AppModel, openSettings: @escaping () -> Void, openAbout: @escaping () -> Void = {},
-    openInspector: @escaping () -> Void = {}
+    openInspector: @escaping () -> Void = {}, openTriggers: @escaping () -> Void = {}
   ) -> NSMenu {
     let menu = NSMenu()
     menu.autoenablesItems = false
@@ -55,6 +55,7 @@ import DilatedCore
       action("While a file downloads…") { chooseDownload(model: model, folder: false) })
     durations.addItem(
       action("While a folder downloads…") { chooseDownload(model: model, folder: true) })
+    durations.addItem(runningAppsItem(model: model))
     let durationItem = NSMenuItem(title: "Keep awake for", action: nil, keyEquivalent: "")
     durationItem.submenu = durations
     menu.addItem(durationItem)
@@ -121,15 +122,20 @@ import DilatedCore
           do { try model.leaveWhenIdle() } catch { model.message = error.localizedDescription }
         })
     }
+    if let triggers = triggersItem(model: model, openTriggers: openTriggers) {
+      menu.addItem(triggers)
+    }
     menu.addItem(.separator())
     menu.addItem(action("Why is my Mac awake?", body: openInspector))
-    menu.addItem(action("Settings…", key: ",", body: openSettings))
-    #if !MAS_CHANNEL
-      if model.updater.isAvailable {
-        let updates = action("Check for Updates…") { model.updater.checkForUpdates() }
-        updates.isEnabled = model.updater.canCheckForUpdates
-        menu.addItem(updates)
-      }
+    let settings = action("Settings…", key: ",", body: openSettings)
+    #if MAS_CHANNEL
+      menu.addItem(settings)
+    #else
+      let updates = model.updater.isAvailable ? updatesItem(model: model) : nil
+      // A found update sits above Settings so it isn't missed; otherwise the check stays below.
+      if model.updater.hasUpdate, let updates { menu.addItem(updates) }
+      menu.addItem(settings)
+      if !model.updater.hasUpdate, let updates { menu.addItem(updates) }
     #endif
     menu.addItem(action("About Dilated", body: openAbout))
     #if !MAS_CHANNEL
@@ -139,7 +145,111 @@ import DilatedCore
     return menu
   }
 
+  private static let appRunLimit = 12
+  private static let triggerLimit = 8
+
+  private static func runningAppsItem(model: AppModel) -> NSMenuItem {
+    let submenu = NSMenu()
+    submenu.autoenablesItems = false
+    let apps = RunningApp.menuList(model.runningApps.list(), limit: appRunLimit)
+    if apps.isEmpty { submenu.addItem(information("No apps running")) }
+    for app in apps {
+      let existing = model.appRunHoldID(pid: app.pid)
+      let item = action(app.name, state: existing != nil) {
+        if let existing { model.stop(id: existing) } else { model.startAppRun(app) }
+      }
+      if let icon = app.icon?.copy() as? NSImage {
+        icon.size = NSSize(width: 16, height: 16)
+        item.image = icon
+      }
+      submenu.addItem(item)
+    }
+    let item = NSMenuItem(title: "While an app runs", action: nil, keyEquivalent: "")
+    item.submenu = submenu
+    return item
+  }
+
+  private static func triggersItem(model: AppModel, openTriggers: @escaping () -> Void)
+    -> NSMenuItem?
+  {
+    let rules = model.triggerRules
+    guard !rules.isEmpty else { return nil }
+    let now = Date()
+    let submenu = NSMenu()
+    submenu.autoenablesItems = false
+    for rule in rules.prefix(triggerLimit) {
+      let status: String? =
+        if let until = rule.pausedUntil, until > now {
+          "paused until \(pauseEnd(until, now: now))"
+        } else if model.engine.automationPaused {
+          "automation paused"
+        } else {
+          model.triggerStatuses[rule.id]
+        }
+      let title = status.map { "\(rule.name) (\($0))" } ?? rule.name
+      submenu.addItem(
+        action(title, state: rule.enabled) {
+          guard var edited = model.triggerRules.first(where: { $0.id == rule.id }) else { return }
+          edited.enabled = !rule.enabled
+          do { try model.saveTrigger(edited) } catch { model.message = error.localizedDescription }
+          model.onChange?()
+        })
+    }
+    if rules.count > triggerLimit {
+      submenu.addItem(
+        action("\(rules.count - triggerLimit) more in Settings…", body: openTriggers))
+    }
+    submenu.addItem(.separator())
+    let enabled = rules.filter(\.enabled)
+    if !enabled.isEmpty {
+      submenu.addItem(
+        action("Pause all for 1 hour") {
+          model.pauseAllTriggers(until: Date().addingTimeInterval(3600))
+        })
+      submenu.addItem(
+        action("Pause all until tomorrow") {
+          let calendar = Calendar.current
+          model.pauseAllTriggers(
+            until: calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date()))
+              ?? Date().addingTimeInterval(86400))
+        })
+    }
+    if enabled.contains(where: { $0.pausedUntil.map { $0 > now } ?? false }) {
+      submenu.addItem(action("Resume triggers") { model.resumePausedTriggers() })
+    }
+    submenu.addItem(
+      action("Triggers on", state: model.settings.triggersEnabled) {
+        do { try model.setTriggersEnabled(!model.settings.triggersEnabled) } catch {
+          model.message = error.localizedDescription
+        }
+        model.onChange?()
+      })
+    submenu.addItem(action("Edit Triggers…", body: openTriggers))
+    let item = NSMenuItem(title: "Triggers", action: nil, keyEquivalent: "")
+    item.submenu = submenu
+    return item
+  }
+
+  private static func pauseEnd(_ date: Date, now: Date) -> String {
+    Calendar.current.isDate(date, inSameDayAs: now)
+      ? date.formatted(date: .omitted, time: .shortened)
+      : date.formatted(date: .abbreviated, time: .shortened)
+  }
+
   #if !MAS_CHANNEL
+    static let updatesIdentifier = NSUserInterfaceItemIdentifier("dilated.updates")
+
+    private static func updatesItem(model: AppModel) -> NSMenuItem {
+      let item = action(updatesTitle(model)) { model.updater.checkForUpdates() }
+      item.identifier = updatesIdentifier
+      item.isEnabled = model.updater.canCheckForUpdates
+      return item
+    }
+
+    private static func updatesTitle(_ model: AppModel) -> String {
+      model.updater.hasUpdate ? "Update Available…" : "Check for Updates…"
+    }
+
     private static func supportItem() -> NSMenuItem {
       let submenu = NSMenu(title: SupportLinks.menuTitle)
       submenu.autoenablesItems = false
@@ -157,8 +267,10 @@ import DilatedCore
     menu.items.first { $0.keyEquivalent == "d" }?.title =
       model.engine.holds.isEmpty ? "Keep Awake" : "Stop"
     #if !MAS_CHANNEL
-      menu.items.first { $0.title == "Check for Updates…" }?.isEnabled =
-        model.updater.canCheckForUpdates
+      if let updates = menu.items.first(where: { $0.identifier == updatesIdentifier }) {
+        updates.title = updatesTitle(model)
+        updates.isEnabled = model.updater.canCheckForUpdates
+      }
     #endif
   }
 

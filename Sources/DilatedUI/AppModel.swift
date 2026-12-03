@@ -213,6 +213,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public private(set) var now = Date()
   @ObservationIgnored public var onChange: (() -> Void)?
   @ObservationIgnored public var onBatteryOverrideNeeded: ((TimeInterval?) -> Void)?
+  @ObservationIgnored var onAppRunBatteryOverrideNeeded: ((RunningApp) -> Void)?
   @ObservationIgnored public var onClosedLidBatteryWarning: (() -> Bool)?
   /// Called once per failure when a live closed-lid session can't turn sleep back on.
   @ObservationIgnored public var onSleepRestoreFailed: ((String) -> Void)?
@@ -237,6 +238,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored var feedback: FeedbackController
   @ObservationIgnored var driveAlive = DriveAliveController()
   @ObservationIgnored private var downloads: [UUID: DownloadMonitor] = [:]
+  @ObservationIgnored private var appRuns: [UUID: AppRunWatch] = [:]
+  @ObservationIgnored var runningApps = RunningAppSource.live
   @ObservationIgnored private var timer: Timer?
   @ObservationIgnored private var lastAssertionRefresh: TimeInterval?
   @ObservationIgnored private var stopped = false
@@ -490,6 +493,33 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
   }
+  /// Holds the Mac awake until `app` quits. The hold is manual and indefinite, so it isn't restored
+  /// after a relaunch. Choosing an app that already has a hold returns that hold.
+  @discardableResult func startAppRun(_ app: RunningApp, batteryOverride: Bool = false) -> UUID? {
+    guard allowNewWork() else { return nil }
+    if let existing = appRunHoldID(pid: app.pid) { return existing }
+    var started: Hold?
+    let failure = mutate {
+      started = try $0.start(
+        source: .manual, label: "While \(app.name) runs",
+        displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
+        batteryOverride: batteryOverride)
+    }
+    if failure == .lowBattery && !batteryOverride { onAppRunBatteryOverrideNeeded?(app) }
+    guard let hold = started else { return nil }
+    let watch = AppRunWatch(pid: app.pid, source: runningApps) { [weak self] in
+      guard let self, self.appRuns.removeValue(forKey: hold.id) != nil else { return }
+      self.engine.stop(id: hold.id, reason: .conditionEnded)
+      self.commit()
+    }
+    // Registered before it starts so an app that already quit ends the hold from inside start().
+    appRuns[hold.id] = watch
+    watch.start()
+    return hold.id
+  }
+  func appRunHoldID(pid: pid_t) -> UUID? {
+    appRuns.first { $0.value.pid == pid }?.key
+  }
   /// Starts a download hold from a saved record, resolving its bookmark and keeping scoped access for the watch.
   @discardableResult func startDownload(
     _ record: DownloadTargetRecord, quietSeconds: TimeInterval,
@@ -550,7 +580,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func automaticStart(label: String) {
     guard allowNewWork() else { return }
     mutate {
-      _ = try $0.start(
+      _ = try $0.startOrRefresh(
         source: .cli, label: label,
         duration: settings.defaultMinutes > 0 ? Double(settings.defaultMinutes * 60) : nil,
         displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower)
@@ -572,7 +602,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       guard settings.stopOnUserSwitch else { return }
       mutate {
         $0.suspendForUserSwitch(
-          capture: settings.resumeOnUserReturn, excluding: Set(downloads.keys))
+          capture: settings.resumeOnUserReturn, excluding: Set(downloads.keys).union(appRuns.keys))
       }
     case .userReturn:
       guard settings.stopOnUserSwitch, settings.resumeOnUserReturn, allowNewWork() else {
@@ -1232,6 +1262,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     driveAlive.stop()
     for monitor in downloads.values { monitor.stop() }
     downloads.removeAll()
+    for watch in appRuns.values { watch.stop() }
+    appRuns.removeAll()
     engine.quit(reason: historyShutdownReason)
     now = Date()
     recordHistory()
@@ -1287,6 +1319,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     let activeIDs = Set(engine.holds.map(\.id))
     for id in Array(downloads.keys) where !activeIDs.contains(id) {
       downloads.removeValue(forKey: id)?.stop()
+    }
+    for id in Array(appRuns.keys) where !activeIDs.contains(id) {
+      appRuns.removeValue(forKey: id)?.stop()
     }
     if engine.automationPaused {
       triggerMonitor?.stop()
@@ -1834,6 +1869,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if let stored = triggerRules.first(where: { $0.id == rule.id }) {
       merged.enabled = stored.enabled
       merged.focusControlled = stored.focusControlled
+      merged.pausedUntil = stored.pausedUntil
     }
     try saveTrigger(merged)
   }
@@ -1846,6 +1882,22 @@ public struct AppSettings: Codable, Equatable, Sendable {
       triggerEvaluator.resume(id: id, engine: &engine)
       refreshTriggers()
     } catch { message = error.localizedDescription }
+  }
+  /// Pauses every enabled trigger until `date`, in one write.
+  public func pauseAllTriggers(until date: Date) {
+    var rules = triggerRules
+    for index in rules.indices where rules[index].enabled { rules[index].pausedUntil = date }
+    guard rules != triggerRules else { return }
+    do {
+      try writeTriggers(rules)
+      refreshTriggers()
+    } catch { message = error.localizedDescription }
+  }
+  /// Resumes the triggers that are currently paused. Triggers that are off stay off.
+  public func resumePausedTriggers(now: Date = Date()) {
+    for rule in triggerRules where rule.enabled && (rule.pausedUntil.map { $0 > now } ?? false) {
+      resumeTrigger(id: rule.id)
+    }
   }
   public func removeTrigger(id: UUID) {
     do {

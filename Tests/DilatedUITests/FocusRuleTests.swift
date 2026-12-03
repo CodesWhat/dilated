@@ -90,6 +90,24 @@ import ViewInspector
     #expect(!stored.enabled && !stored.focusControlled)
   }
 
+  @Test func savingAnEditedRuleKeepsAPauseSetWhileTheEditorWasOpen() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = model(directory)
+    defer { model.shutdown() }
+    var rule = disabled("Pausable")
+    rule.enabled = true
+    try model.saveTrigger(rule)
+    var stale = try #require(model.triggerRules.first)
+    let until = Date().addingTimeInterval(3600)
+    model.pauseAllTriggers(until: until)
+    stale.name = "Renamed"
+    try model.saveEditedTrigger(stale)
+    let stored = try #require(model.triggerRules.first)
+    #expect(stored.name == "Renamed")
+    #expect(stored.pausedUntil == until)
+  }
+
   @Test func aRowToggleOnANonFocusRuleStillSaves() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
