@@ -647,7 +647,7 @@ struct PageIdentity: Hashable {
       SettingsRow(
         title: "Lock when the screen saver starts",
         detail:
-          "The Mac locks when the screen saver starts if \"Require password after screen saver begins\" is on in System Settings > Lock Screen."
+          "The Mac locks when the screen saver starts if \"Require password after screen saver begins or display is turned off\" is on and set to Immediately in System Settings > Lock Screen."
       ) {
         Button("Open Lock Screen settings") {
           if let url = URL(string: ScreenSaverController.lockScreenSettingsURL) {

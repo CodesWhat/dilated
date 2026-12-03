@@ -119,15 +119,17 @@ struct SettingsProfile: Codable, Equatable, Sendable {
       return Change(label: after.0, before: before.1, after: after.1)
     }
   }
+  /// The idle time shows while the saver is off too, so a profile that only changes it still previews as a change.
+  private var screenSaverDescription: String {
+    let idle = "\(screenSaverIdleMinutes ?? ScreenSaverIdle.defaultMinutes) min idle"
+    return screenSaverAfterIdle == true ? "After \(idle)" : "Off (\(idle))"
+  }
   private func descriptions(icon: String) -> [(String, String)] {
     [
       ("Default duration", defaultMinutes == 0 ? "Indefinite" : "\(defaultMinutes) minutes"),
       ("Duration presets", presets.sorted().map { "\($0) min" }.joined(separator: ", ")),
       ("Allow display sleep", allowDisplaySleep ? "On" : "Off"),
-      (
-        "Start screen saver while awake",
-        screenSaverAfterIdle == true ? "After \(screenSaverIdleMinutes ?? 5) min idle" : "Off"
-      ),
+      ("Start screen saver while awake", screenSaverDescription),
       ("Menu bar icon", icon), ("Icon motion", motion.rawValue.capitalized),
       ("Show countdown", countdown ? "On" : "Off"),
       ("Countdown format", countdownFormat.label), ("Countdown seconds", countdownSeconds.label),

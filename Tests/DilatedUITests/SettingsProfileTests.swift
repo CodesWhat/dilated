@@ -46,6 +46,17 @@ import Testing
     #expect(labels.contains("Start screen saver while awake"))
   }
 
+  @Test func aChangedIdleTimeShowsEvenWhileTheScreenSaverIsOff() throws {
+    var source = AppSettings()
+    source.screenSaverIdleMinutes = 30
+    let profile = try SettingsProfile.decode(SettingsProfile(settings: source).encoded())
+    let change = try #require(
+      profile.changes(from: AppSettings()).first { $0.label == "Start screen saver while awake" })
+    #expect(change.before == "Off (5 min idle)" && change.after == "Off (30 min idle)")
+    #expect(try profile.applying(to: AppSettings()).screenSaverIdleMinutes == 30)
+    #expect(profile.changes(from: source).isEmpty)
+  }
+
   @Test func olderProfilesLeaveTheScreenSaverSettingAlone() throws {
     var current = AppSettings()
     current.screenSaverAfterIdle = true

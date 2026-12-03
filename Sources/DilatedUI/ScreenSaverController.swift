@@ -13,7 +13,8 @@ enum ScreenSaverIdle {
 
 /// Starts the screen saver once when the user has been idle for the chosen time while a hold keeps the display awake.
 /// A display-awake hold also stops macOS from starting the saver on idle. Locking is left to the system:
-/// the Mac locks as the saver starts when "Require password after screen saver begins" is on.
+/// the Mac locks as the saver starts when "Require password after screen saver begins or display is turned
+/// off" is on and set to "Immediately".
 ///
 /// There's no polling. Each check schedules the next one for the time left until the threshold, so activity
 /// only pushes the next check back. After a launch it checks once a minute (never longer than the
@@ -38,7 +39,8 @@ enum ScreenSaverIdle {
   private var minutes = ScreenSaverIdle.defaultMinutes
   private var displayHeld = false
   private var launched = false
-  private var lastRead: TimeInterval?
+  /// Uptime and idle reading of the last successful check.
+  private var lastRead: (uptime: TimeInterval, idle: TimeInterval)?
   private var stopped = false
   private var cancelTimer: (@MainActor () -> Void)?
 
@@ -107,11 +109,13 @@ enum ScreenSaverIdle {
       arm(Self.recheckSeconds)
       return
     }
-    // Idle grows one second per second. If it grew less than the time since the last read, input arrived
-    // in between, even when idle is already back over the threshold.
+    // Idle grows one second per second, so uninterrupted it reads the last idle plus the time since.
+    // Anything less means input arrived in between, even when idle is already back over the threshold.
     let uptime = clock()
-    if launched, let lastRead, idle < uptime - lastRead - 1 { launched = false }
-    lastRead = uptime
+    if launched, let lastRead, idle < lastRead.idle + (uptime - lastRead.uptime) - 1 {
+      launched = false
+    }
+    lastRead = (uptime, idle)
     guard idle >= threshold else {
       launched = false
       arm(threshold - idle)

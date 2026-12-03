@@ -91,6 +91,18 @@ import Testing
     #expect(rig.launches == 2)
   }
 
+  @Test func inputRightAfterACheckIsSeenWhenTheNextCheckRunsLate() {
+    let rig = Rig()
+    rig.controller.configure(enabled: true, minutes: 1, displayHeld: true)
+    rig.advance()
+    #expect(rig.launches == 1)
+    // Input half a second after the check at 1060, then idle again; the late check at 1121 reads 60.5 s.
+    rig.uptime += 61
+    rig.idle = 60.5
+    rig.fire()
+    #expect(rig.launches == 2)
+  }
+
   @Test func idleThatKeepsGrowingAfterALaunchIsNotMistakenForInput() {
     let rig = Rig()
     rig.controller.configure(enabled: true, minutes: 1, displayHeld: true)
