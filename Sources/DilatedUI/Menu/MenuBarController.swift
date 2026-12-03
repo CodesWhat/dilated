@@ -10,6 +10,7 @@ import AppKit
   private let openSettings: () -> Void
   private let openAbout: () -> Void
   private let openInspector: () -> Void
+  private let openTriggers: () -> Void
   private let presentMenu: @MainActor (NSStatusItem) -> Void
   private var wasAwake = false
   private var began = ProcessInfo.processInfo.systemUptime
@@ -37,7 +38,7 @@ import AppKit
 
   init(
     model: AppModel, openSettings: @escaping () -> Void, openAbout: @escaping () -> Void = {},
-    openInspector: @escaping () -> Void = {},
+    openInspector: @escaping () -> Void = {}, openTriggers: @escaping () -> Void = {},
     presentMenu: @escaping @MainActor (NSStatusItem) -> Void = { $0.button?.performClick(nil) },
     makeTimer: @escaping TimerFactory = { interval, repeats, fire in
       let timer = Timer(timeInterval: interval, repeats: repeats) { timer in
@@ -53,6 +54,7 @@ import AppKit
     self.openSettings = openSettings
     self.openAbout = openAbout
     self.openInspector = openInspector
+    self.openTriggers = openTriggers
     self.presentMenu = presentMenu
     self.makeTimer = makeTimer
     super.init()
@@ -74,7 +76,8 @@ import AppKit
   func showMenu() {
     guard statusItem.button != nil else { return }
     let menu = AwakeMenu.make(
-      model: model, openSettings: openSettings, openAbout: openAbout, openInspector: openInspector)
+      model: model, openSettings: openSettings, openAbout: openAbout, openInspector: openInspector,
+      openTriggers: openTriggers)
     menu.delegate = self
     menuGeneration += 1
     presentedMenu = menu

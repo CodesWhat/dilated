@@ -57,8 +57,7 @@ requests also respect the explicit Low Power Mode override in Settings.
 `--lid` requires the app and the closed-lid sudo rule, even for `run`, and never bypasses
 closed-lid safety limits or the first battery-use warning. Renewals preserve an
 active lid request but cannot re-enable one that stopped. See
-[installation and removal](INSTALLATION.md) for setup and current acceptance
-limits.
+[installation and removal](INSTALLATION.md) for setup.
 
 `status --assertions` reads the system's power assertions and never releases or
 changes any of them. It asks the running app for its PID so Dilated's own

@@ -87,27 +87,15 @@ class CaskTests(unittest.TestCase):
         self.assertNotIn('uninstall delete:', recipe)
         self.assertNotRegex(recipe, r'(?m)^\s*uninstall\b')
 
-    def test_a_beta_cask_lists_the_checks_not_verified_on_hardware(self):
-        summary = {'prerelease': True, 'passed': ['macOS26ClosedLid'], 'failed': ['sudoRuleRevoked'],
-                   'notRun': ['rebootRecovery']}
-        recipe = stage.cask_text(self.manifest, summary)
-        self.assertIn('''
-  caveats <<~EOS
-    Beta release. Closed-lid mode is experimental.
-    Not yet verified on hardware: sudoRuleRevoked, rebootRecovery.
-
-    Before upgrading''', recipe)
-        complete = {'prerelease': True, 'passed': list(stage.ACCEPTANCE_CHECKS), 'failed': [], 'notRun': []}
-        self.assertEqual(stage.cask_text(self.manifest, complete), stage.cask_text(self.manifest))
-
-    def test_a_ga_cask_is_unchanged_by_the_acceptance_summary(self):
-        summary = {'prerelease': False, 'passed': list(stage.ACCEPTANCE_CHECKS), 'failed': [], 'notRun': []}
-        self.assertEqual(stage.cask_text(self.manifest, summary), stage.cask_text(self.manifest))
-        self.assertNotIn('Beta release', stage.cask_text(self.manifest, summary))
+    def test_the_cask_never_carries_a_hardware_or_unverified_caveat(self):
+        for manifest in [self.manifest, {'version': '1.0.0-beta.1', 'dmgSHA256': 'a' * 64}]:
+            recipe = stage.cask_text(manifest)
+            self.assertNotRegex(recipe, r'(?i)hardware|not yet verified|unverified|experimental|waive')
+            self.assertIn('Before upgrading', recipe)
 
     def test_a_beta_cask_skips_livecheck_once_between_homepage_and_auto_updates(self):
-        for acceptance in [None, {'prerelease': False, 'passed': [], 'failed': [], 'notRun': []}]:
-            recipe = stage.cask_text(self.manifest, acceptance)
+        for _ in range(2):
+            recipe = stage.cask_text(self.manifest)
             self.assertEqual(recipe.count('livecheck'), 1)
             block = ('  livecheck do\n'
                      '    skip "Public beta; versions are tracked by scripts/check-cask-drift.sh."\n'

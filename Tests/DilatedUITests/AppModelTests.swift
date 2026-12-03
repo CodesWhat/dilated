@@ -304,6 +304,75 @@ import Testing
     let persisted = try StateStore(directory: directory).load()
     #expect(persisted.holds.isEmpty && persisted.automationPaused)
   }
+  @Test func repeatedAfterWakeStartsKeepOneIndefiniteHold() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: RecoveryAssertions())
+    defer { model.shutdown() }
+    model.settings.defaultMinutes = 0
+    model.automaticStart(label: "After wake")
+    model.automaticStart(label: "After wake")
+    #expect(model.engine.holds.filter { $0.label == "After wake" }.count == 1)
+    #expect(model.engine.holds.count == 1)
+  }
+
+  @Test func repeatedAfterWakeStartsKeepOneTimedHoldAndRestartItsDeadline() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: RecoveryAssertions())
+    defer { model.shutdown() }
+    model.settings.defaultMinutes = 30
+    model.automaticStart(label: "After wake")
+    let first = try #require(model.engine.holds.first)
+    model.automaticStart(label: "After wake")
+    #expect(model.engine.holds.count == 1)
+    let second = try #require(model.engine.holds.first)
+    #expect(second.id == first.id)
+    #expect(try #require(second.expiry) >= #require(first.expiry))
+  }
+
+  @Test func automaticAfterWakeLeavesAUserCLIHoldWithTheSameLabelAlone() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var previous = WakeEngine()
+    let user = try previous.start(source: .cli, label: "After wake", duration: 900)
+    try StateStore(directory: directory).save(previous.snapshot)
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: RecoveryAssertions())
+    defer { model.shutdown() }
+    model.settings.defaultMinutes = 0
+    model.automaticStart(label: "After wake")
+    model.automaticStart(label: "After wake")
+    #expect(model.engine.holds.count == 2)
+    let kept = try #require(model.engine.holds.first { $0.id == user.id })
+    #expect(kept.expiry == user.expiry && kept.automatic == nil)
+    #expect(model.engine.holds.filter { $0.automatic == true }.count == 1)
+  }
+
+  @Test func launchStartRefreshesARestoredAtLaunchTimer() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var previous = WakeEngine()
+    let restored = try previous.start(
+      source: .cli, label: "At launch", duration: 600, automatic: true)
+    try StateStore(directory: directory).save(previous.snapshot)
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: RecoveryAssertions())
+    defer { model.shutdown() }
+    #expect(model.engine.holds.map(\.id) == [restored.id])
+    model.settings.defaultMinutes = 30
+    model.automaticStart(label: "At launch")
+    #expect(model.engine.holds.map(\.id) == [restored.id])
+    let expiry = try #require(model.engine.holds.first?.expiry)
+    #expect(expiry > Date().addingTimeInterval(600))
+  }
+
   @Test func settingsResetPreservesOriginalAndLeavesAutomationPaused() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }

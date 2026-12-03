@@ -311,6 +311,28 @@ test.describe('page controls', () => {
   });
 });
 
+test.describe('pitch sections', () => {
+  test('lid closed, agents and triggers each get a heading', async ({ page, open }) => {
+    await open('/?concept=gas-station');
+    const section = page.locator('#beyond-the-timer');
+    for (const name of ['Lid closed', 'Agents', 'Triggers']) {
+      await expect(section.getByRole('heading', { name, level: 3 })).toBeVisible();
+    }
+    await expect(section.locator('a[href="./closed-lid-setup"]')).toBeVisible();
+  });
+
+  test('the Homebrew command is on the page with a working copy button', async ({ page, open }) => {
+    await open('/?concept=gas-station');
+    const block = page.locator('.brew-install');
+    await expect(block.locator('code')).toContainText('brew install --cask codeswhat/tap/dilated');
+    const button = page.locator('#copy-brew');
+    const toast = page.locator('#toast');
+    await button.click();
+    await expect(toast).toHaveClass(/visible/);
+    await expect(toast).toHaveText(/^(Command copied\.|Select the command to copy it\.)$/);
+  });
+});
+
 test.describe('release metadata', () => {
   test('a valid release reveals the download links and details', async ({ page, open }) => {
     await open('/', { release: releases.valid });
@@ -320,9 +342,7 @@ test.describe('release metadata', () => {
     await expect(page.locator('#availability [data-release-link]')).toBeVisible();
     await expect(page.locator('#availability [data-release-label]')).toHaveText('Download beta for Mac');
     await expect(page.locator('[data-release-version]')).toHaveText('Version 1.2.3-beta.4 · Build 42');
-    const caveat = page.locator('[data-release-caveat]');
-    await expect(caveat).toHaveText('Closed-lid mode is experimental in this beta. Not yet verified on hardware: closed-lid mode on macOS 27, recovery after the sudo rule is revoked, and in-app updates.');
-    expect((await caveat.textContent()).replaceAll('macOS', '')).not.toMatch(/[a-z][A-Z]/);
+    await expect(page.locator('#availability')).not.toContainText(/hardware|not (yet )?verified|unverified|acceptance/i);
     await page.locator('.release-details summary').click();
     await expect(page.locator('[data-release-checksum]')).toHaveText(releaseJson.sha256.toLowerCase());
     await expect(page.locator('[data-testing-only]:visible')).toHaveCount(0);
@@ -337,10 +357,10 @@ test.describe('release metadata', () => {
       const download = page.locator('#availability a[data-release-link]');
       await expect(download).toBeHidden();
       await expect(download).not.toHaveAttribute('href');
-      await expect(page.locator('[data-testing-only]:visible')).toHaveCount(2);
-      await expect(page.locator('[data-release-status]')).toHaveText('VERSION 1.0.');
+      await expect(page.locator('[data-testing-only]:visible')).toHaveCount(1);
+      await expect(page.locator('[data-release-status]')).toHaveText('LATEST RELEASE.');
       await expect(page.locator('[data-release-details]')).toBeHidden();
-      await expect(page.locator('[data-release-caveat]')).toBeHidden();
+      await expect(page.locator('#availability')).not.toContainText(/hardware|not (yet )?verified|unverified|acceptance/i);
     });
   }
 });

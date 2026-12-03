@@ -108,17 +108,7 @@ import UniformTypeIdentifiers
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
   private func sourceName(_ source: String) -> String {
-    switch source {
-    case "manual": "Manual"
-    case "cli": "Command line"
-    case "lease": "Agent lease"
-    case "runner": "Command"
-    case "url": "Automation link"
-    case "trigger": "Trigger"
-    case "shortcut": "Shortcut"
-    case "appleScript": "AppleScript"
-    default: source
-    }
+    HoldSource(rawValue: source)?.displayName ?? source
   }
   private func duration(_ seconds: TimeInterval) -> String {
     let seconds = Int(max(0, min(seconds, Double(Int.max / 2))))
