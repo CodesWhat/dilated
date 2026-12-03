@@ -1,2 +1,2 @@
-Dilated 2.0.1 fixes closed-lid helper locking and session records. The helper's lock is now released when its holder exits, so a crashed helper can't leave others waiting, and its session record is written in the format older builds read. The build pipeline also pins every GitHub Action to an exact commit.
-If you script Dilated and skipped 2.0.0: the AppleScript dictionary changed there, so open your scripts, switch to the new command names and compile them again.
+Dilated 2.1.0 can start the screen saver after an idle time you pick while a hold keeps the display awake. Advanced settings can now export a diagnostics file for bug reports and reset all settings. The menu adds a "While an app runs" hold and a Triggers submenu, and Overview has a new first-run card.
+It also fixes triggers missing menu bar apps, repeated holds after wake, the Default duration picker going blank, and a few closed-lid helper edge cases.

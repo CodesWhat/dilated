@@ -28,7 +28,7 @@ analytics.
 ## Release availability
 
 The checked-in page has no app download. The published site gets one from the
-release metadata for the stable 2.0.1 release (not a prerelease).
+release metadata for the stable 2.1.0 release (not a prerelease).
 The interactive timer is an illustration and doesn't change Mac power settings.
 
 `app.mjs` fetches `./releases/latest.json` without caching. That file isn't checked in. The
