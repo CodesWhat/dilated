@@ -279,7 +279,11 @@ struct PageIdentity: Hashable {
       Divider()
       ScrollView {
         VStack(alignment: .leading, spacing: 22) {
-          if !model.settings.onboardingComplete, model.settingsRecoveryIssue == nil { welcome }
+          if !model.settings.onboardingComplete, model.settingsRecoveryIssue == nil,
+            (page ?? .overview) == .overview
+          {
+            welcome
+          }
           Text((page ?? .overview).rawValue.uppercased()).font(DesignFont.heading(34))
           Text((page ?? .overview).detail).foregroundStyle(DesignPalette.ink2).padding(.top, -14)
           if model.settingsRecoveryIssue != nil {
@@ -368,18 +372,7 @@ struct PageIdentity: Hashable {
       .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
   }
   private var welcome: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text("Meet your awake button").font(DesignFont.heading(28))
-      Text(
-        "Click the eyes in the menu bar to open Dilated. Right-click to start or stop. Pick your look in Menu Bar, or change clicks in General."
-      )
-      .fixedSize(horizontal: false, vertical: true)
-      Button("Get started") {
-        model.settings.onboardingComplete = true
-        close()
-      }.buttonStyle(.borderedProminent)
-    }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(
-      Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
+    FirstRunCard(model: model, navigation: navigation, close: close)
   }
   @ViewBuilder private var pageContent: some View {
     switch page ?? .overview {
@@ -473,12 +466,7 @@ struct PageIdentity: Hashable {
             ForEach(DockIconMode.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
           }.labelsHidden().fixedSize()
         }
-        SettingsRow(title: "Menu bar clicks") {
-          Picker("Menu bar clicks", selection: $model.settings.swapClicks) {
-            Text("Left opens menu").tag(false)
-            Text("Right opens menu").tag(true)
-          }.labelsHidden().fixedSize()
-        }
+        SettingsRow(title: "Menu bar clicks") { ClickBehaviorPicker(model: model) }
         SettingsRow(
           title: "Global shortcut",
           detail: "Starts with your default duration, or stops every hold. Change it in Hot Keys."
@@ -551,45 +539,7 @@ struct PageIdentity: Hashable {
   private var menuBar: some View {
     VStack(spacing: 18) {
       SettingsGroup(eyebrow: "GLYPH") {
-        HStack(spacing: 10) {
-          ForEach(Glyph.allCases, id: \.rawValue) { glyph in
-            Button {
-              var settings = model.settings
-              settings.glyph = glyph
-              settings.useCustomGlyph = false
-              model.settings = settings
-            } label: {
-              VStack(spacing: 10) {
-                if !reduceMotion {
-                  TimelineView(.periodic(from: .now, by: 0.75)) { context in
-                    let frame = glyph.previewFrame(
-                      elapsed: context.date.timeIntervalSinceReferenceDate,
-                      reduceMotion: reduceMotion)
-                    if let image = glyph.image(frame: frame) {
-                      Image(nsImage: image).resizable().interpolation(.none).frame(
-                        width: 32, height: 30)
-                    }
-                  }
-                } else if let image = glyph.image(frame: glyph.stillFrame) {
-                  Image(nsImage: image).resizable().interpolation(.none).frame(
-                    width: 32, height: 30)
-                }
-                Text(glyph.label).font(DesignFont.sans(11))
-              }.padding(12).frame(maxWidth: .infinity)
-                .background(
-                  !model.settings.useCustomGlyph && model.settings.glyph == glyph
-                    ? Color.primary.opacity(0.08) : .clear,
-                  in: RoundedRectangle(cornerRadius: 10)
-                )
-                .overlay(
-                  RoundedRectangle(cornerRadius: 10).stroke(
-                    !model.settings.useCustomGlyph && model.settings.glyph == glyph
-                      ? SettingsTheme.control : .clear))
-            }.buttonStyle(.plain).accessibilityLabel(glyph.label)
-              .accessibilityAddTraits(
-                !model.settings.useCustomGlyph && model.settings.glyph == glyph ? .isSelected : [])
-          }
-        }.padding(.vertical, 10)
+        GlyphPicker(model: model).padding(.vertical, 10)
       }
       CustomGlyphSettingsView(model: model)
       SettingsGroup(eyebrow: "APPEARANCE") {

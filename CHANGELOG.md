@@ -12,6 +12,10 @@ All notable changes to Dilated are documented here. The format follows
 - Advanced > Reset all settings saves a private copy of your current settings and restores defaults. Running holds, triggers and history are kept, and nothing new starts.
 - The log now records closed-lid enable, disable and stop reasons, trigger hold starts and stops, safety-driven hold endings and launch restore decisions.
 
+### Changed
+
+- The first-run card on Overview now lets you pick the menu bar icon and click behavior, turn on launch at login, install agent hooks for the coding tools it finds (direct build only) and jump to closed-lid setup, all skippable and nothing prompts until you act. Get started dismisses it.
+
 ## [2.0.1] - 2026-11-30
 
 ### Fixed
