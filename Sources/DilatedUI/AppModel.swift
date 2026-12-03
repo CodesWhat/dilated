@@ -19,6 +19,8 @@ public enum SystemTransition: Sendable { case sleep, userSwitch, userReturn }
 public struct AppSettings: Codable, Equatable, Sendable {
   public var defaultMinutes = 0
   public var allowDisplaySleep = true
+  public var screenSaverAfterIdle = false
+  public var screenSaverIdleMinutes = 5
   public var glyph = Glyph.bugEyes
   public var useCustomGlyph = false
   public var customGlyph: CustomGlyph?
@@ -63,6 +65,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     defaultMinutes = try values.decodeIfPresent(Int.self, forKey: .defaultMinutes) ?? defaultMinutes
     allowDisplaySleep =
       try values.decodeIfPresent(Bool.self, forKey: .allowDisplaySleep) ?? allowDisplaySleep
+    screenSaverAfterIdle =
+      try values.decodeIfPresent(Bool.self, forKey: .screenSaverAfterIdle) ?? screenSaverAfterIdle
+    screenSaverIdleMinutes =
+      try values.decodeIfPresent(Int.self, forKey: .screenSaverIdleMinutes)
+      ?? screenSaverIdleMinutes
     glyph = try values.decodeIfPresent(Glyph.self, forKey: .glyph) ?? glyph
     useCustomGlyph =
       try values.decodeIfPresent(Bool.self, forKey: .useCustomGlyph) ?? useCustomGlyph
@@ -136,6 +143,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       ?? shortcuts
     presets = try values.decodeIfPresent([Int].self, forKey: .presets) ?? presets
     defaultMinutes = min(10080, max(0, defaultMinutes))
+    screenSaverIdleMinutes = ScreenSaverIdle.normalized(screenSaverIdleMinutes)
     batteryFloor = batteryFloor == 0 ? 0 : min(100, max(10, batteryFloor))
     closedLidBatteryFloor = min(100, max(10, closedLidBatteryFloor))
     closedLidBatteryMinutes = min(1440, max(1, closedLidBatteryMinutes))
@@ -237,6 +245,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private var leavingTask: Task<Void, Never>?
   @ObservationIgnored var feedback: FeedbackController
   @ObservationIgnored var driveAlive = DriveAliveController()
+  @ObservationIgnored var screenSaver = ScreenSaverController()
   @ObservationIgnored private var downloads: [UUID: DownloadMonitor] = [:]
   @ObservationIgnored private var appRuns: [UUID: AppRunWatch] = [:]
   @ObservationIgnored var runningApps = RunningAppSource.live
@@ -1024,7 +1033,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if engine.holds != previous {
       commit()
     } else if lastAssertionRefresh.map({ leavingClock() - $0 >= 20 }) ?? true {
-      synchronizeAssertions()
+      configureScreenSaver(applied: synchronizeAssertions())
       recordHistory()
     }
     if engine.leavingSleepReady(uptime: leavingClock()) { queueLeavingSleep() }
@@ -1260,6 +1269,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     closedLid.invalidate()
     feedback.stop()
     driveAlive.stop()
+    screenSaver.stop()
     for monitor in downloads.values { monitor.stop() }
     downloads.removeAll()
     for watch in appRuns.values { watch.stop() }
@@ -1338,6 +1348,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     let applied = synchronizeAssertions()
     driveAlive.configure(
       settings.driveAlive, awake: applied && !engine.holds.isEmpty, paused: engine.automationPaused)
+    configureScreenSaver(applied: applied)
     if resetClosedLid { queueClosedLidReset() }
     if (!engine.holds.isEmpty || engine.leavingPending) && timer == nil && !stopped {
       let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
@@ -1354,6 +1365,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if saved && applied { queueTriggerClosedLid() }
     onChange?()
     return saved && applied
+  }
+  /// A display hold only counts once its assertions are in place, so a failed synchronize disarms the
+  /// saver check and the next successful one, from `commit()` or the periodic refresh, arms it again.
+  private func configureScreenSaver(applied: Bool) {
+    screenSaver.configure(
+      enabled: settings.screenSaverAfterIdle, minutes: settings.screenSaverIdleMinutes,
+      displayHeld: applied && engine.desiredState.displayAwake)
   }
   @discardableResult private func synchronizeAssertions() -> Bool {
     do {

@@ -154,6 +154,28 @@ import Testing
     #expect(model.engine.holds.map(\.id) == [holdID])
   }
 
+  @Test func resetAllSettingsTurnsTheScreenSaverOffAndStopsItsCheck() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = makeModel(directory)
+    defer { model.shutdown() }
+    var launches = 0
+    let controller = ScreenSaverController(
+      readIdle: { 0 }, launch: { _ in launches += 1 }, clock: { 1000 }, isRunning: { false },
+      schedule: { _, _ in {} })
+    model.screenSaver = controller
+    model.settings.screenSaverAfterIdle = true
+    model.settings.screenSaverIdleMinutes = 30
+    model.settings.allowDisplaySleep = false
+    model.start(duration: 600)
+    #expect(controller.isArmed)
+
+    _ = try await model.resetAllSettings()
+
+    #expect(!model.settings.screenSaverAfterIdle && model.settings.screenSaverIdleMinutes == 5)
+    #expect(!controller.isArmed && launches == 0)
+  }
+
   @Test func resetAllSettingsWorksBeforeAnySettingsFileExists() async throws {
     let directory = temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
