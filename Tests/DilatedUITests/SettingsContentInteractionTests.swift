@@ -117,6 +117,43 @@ import ViewInspector
       #expect(model.settings.presets == [15, 30, 60] && model.settings.defaultMinutes == 45)
     }
 
+    @Test func advancedPageResetsAllSettingsOnlyAfterConfirmation() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      defer { model.shutdown() }
+      model.settings.defaultMinutes = 45
+      var mounted: SettingsContent?
+      defer { mounted = nil }
+      var content = SettingsContent(model: model)
+      content.didAppear = { mounted = $0 }
+      let host = NSHostingView(rootView: content)
+      host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
+      try render(host)
+      try #require(mounted).inspect().find(ViewType.Button.self) {
+        try $0.accessibilityLabel().string() == "Advanced"
+      }.tap()
+      try render(host)
+      _ = try #require(mounted).inspect().find(text: "Export diagnostics")
+      let reset = try #require(mounted).inspect().find(button: "Reset all settings…")
+      try reset.tap()
+      try render(host)
+      #expect(model.settings.defaultMinutes == 45)
+      let alert = try #require(mounted).inspect().find(button: "Reset all settings…").alert()
+      _ = try alert.title().string()
+      try alert.actions().find(button: "Reset settings").tap()
+      try render(host)
+      #expect(model.settings.defaultMinutes == AppSettings().defaultMinutes)
+      let recovery = directory.appendingPathComponent("recovery")
+      #expect(try FileManager.default.contentsOfDirectory(atPath: recovery.path).count == 1)
+      _ = try #require(mounted).inspect().find(ViewType.Text.self) {
+        try $0.string().hasPrefix("Settings reset. Previous settings: ")
+      }
+    }
+
     @Test func overviewNamesHoldSourcesTheSameWayAsStatistics() throws {
       _ = NSApplication.shared
       FontRegistry.registerBundledFonts()

@@ -177,6 +177,47 @@ import Testing
     #expect(try Data(contentsOf: file) == Data("broken".utf8))
   }
 
+  @Test func closedLidRequestsAreVetoedWithTheirReasonLogged() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory),
+      power: { .init(onBattery: true, batteryPercent: 80) })
+    defer { model.shutdown() }
+    model.stopAll()
+    model.start(duration: 600)
+    let id = try #require(model.engine.holds.first?.id)
+    #expect(model.engine.automationPaused)
+
+    await #expect(throws: WakeError.automationPaused) {
+      try await model.setClosedLid(id: id, enabled: true, requireAutomation: true)
+    }
+    #expect(!model.engine.desiredState.closedLid)
+
+    // On battery with the warning never accepted and no prompt allowed, the request is refused.
+    await #expect(throws: (any Error).self) {
+      try await model.setClosedLid(id: id, enabled: true, allowPrompt: false)
+    }
+    #expect(!model.engine.desiredState.closedLid)
+    #expect(!model.settings.closedLidBatteryWarningAccepted)
+
+    model.shutdown()
+    await #expect(throws: (any Error).self) { try await model.setClosedLid(id: id, enabled: true) }
+    #expect(!model.engine.desiredState.closedLid)
+  }
+
+  @Test func recoveringSettingsIsRefusedOnceTheModelStopped() throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let file = directory.appendingPathComponent("settings.json")
+    try Data("broken".utf8).write(to: file)
+    let model = makeModel(directory)
+    model.shutdown()
+    #expect(throws: (any Error).self) { try model.resetUnreadableSettings() }
+    #expect(try Data(contentsOf: file) == Data("broken".utf8))
+  }
+
   @Test func liveLogReaderOnlyReturnsAppSubsystemLines() throws {
     let lines = try DiagnosticsLog.currentProcess(limit: 5)
     #expect(lines.count <= 5)
