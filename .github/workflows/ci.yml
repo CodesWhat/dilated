@@ -149,7 +149,7 @@ jobs:
         run: |
           bash scripts/check-mas-build.sh
           DILATED_CHANNEL=mas bash scripts/swift-test.sh --scratch-path .build-mas \
-            --filter 'MASChannel|PackagePreparationTests|ClosedLidControllerTests|LocalClosedLidTransportTests|AppModelTests'
+            --filter 'MASChannel|PackagePreparationTests|ClosedLidControllerTests|LocalClosedLidTransportTests|AppModelTests|FirstRunCardTests'
           bash scripts/build-mas.sh --adhoc --output-dir "$RUNNER_TEMP/mas"
           python3 -I scripts/check-mas-bundle.py "$RUNNER_TEMP/mas/Dilated.app"
       - name: Upload crash reports

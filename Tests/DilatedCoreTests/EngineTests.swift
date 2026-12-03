@@ -19,6 +19,91 @@ struct EngineTests {
     #expect(!engine.desiredState.systemAwake)
   }
 
+  @Test func startOrRefreshLeavesOneIndefiniteHoldPerLabel() throws {
+    var engine = WakeEngine()
+    let first = try engine.startOrRefresh(source: .cli, label: "After wake", now: now)
+    let second = try engine.startOrRefresh(
+      source: .cli, label: "After wake", now: now.addingTimeInterval(30))
+    _ = try engine.startOrRefresh(source: .cli, label: "At launch", now: now)
+    #expect(second.id == first.id)
+    #expect(engine.holds.filter { $0.label == "After wake" }.count == 1)
+    #expect(engine.holds.count == 2)
+    #expect(engine.holds.first { $0.label == "After wake" }?.expiry == nil)
+    #expect(engine.takeHistoryEvents().count == 2)
+  }
+
+  @Test func automaticStartOrRefreshNeverMatchesAUserHoldWithTheSameLabel() throws {
+    var engine = WakeEngine()
+    let user = try engine.start(source: .cli, label: "After wake", duration: 600, now: now)
+    let auto = try engine.startOrRefresh(
+      source: .cli, label: "After wake", automatic: true, now: now)
+    let again = try engine.startOrRefresh(
+      source: .cli, label: "After wake", automatic: true, now: now.addingTimeInterval(30))
+    #expect(auto.id != user.id && again.id == auto.id && engine.holds.count == 2)
+    #expect(engine.holds.first { $0.id == user.id }?.expiry == now.addingTimeInterval(600))
+  }
+
+  @Test func holdsFromOlderSnapshotsDecodeAsNotAutomatic() throws {
+    var engine = WakeEngine()
+    let auto = try engine.start(source: .cli, label: "At launch", automatic: true, now: now)
+    let data = try JSONEncoder().encode(auto)
+    var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(object["automatic"] as? Bool == true)
+    object.removeValue(forKey: "automatic")
+    let old = try JSONDecoder().decode(
+      Hold.self, from: JSONSerialization.data(withJSONObject: object))
+    #expect(old.automatic == nil && old.label == "At launch")
+  }
+
+  @Test func startOrRefreshRestartsTheDeadlineOfATimedHold() throws {
+    var engine = WakeEngine()
+    let first = try engine.startOrRefresh(
+      source: .cli, label: "After wake", duration: 600, now: now)
+    let later = now.addingTimeInterval(400)
+    let second = try engine.startOrRefresh(
+      source: .cli, label: "After wake", duration: 600, now: later)
+    #expect(second.id == first.id && engine.holds.count == 1)
+    #expect(engine.holds[0].expiry == later.addingTimeInterval(600))
+    engine.tick(now: now.addingTimeInterval(700))
+    #expect(engine.holds.count == 1)
+    #expect(engine.takeHistoryEvents().count == 1)
+  }
+
+  @Test func startOrRefreshKeepsLeaseAndRunnerHoldsTimed() throws {
+    var engine = WakeEngine()
+    for source in [HoldSource.lease, .runner] {
+      let hold = try engine.start(source: source, label: "Agent", duration: 60, now: now)
+      #expect(throws: WakeError.invalidDuration) {
+        try engine.startOrRefresh(source: source, label: "Agent", now: now)
+      }
+      #expect(engine.holds.first { $0.id == hold.id }?.expiry == now.addingTimeInterval(60))
+    }
+  }
+
+  @Test func startOrRefreshMergesRestoredDuplicates() throws {
+    var engine = WakeEngine()
+    _ = try engine.start(source: .cli, label: "After wake", duration: 600, now: now)
+    _ = try engine.start(source: .cli, label: "After wake", duration: 900, now: now)
+    _ = try engine.start(source: .cli, label: "Other", duration: 600, now: now)
+    _ = try engine.start(source: .manual, label: "After wake", now: now)
+    let kept = try engine.startOrRefresh(
+      source: .cli, label: "After wake", duration: 600, now: now.addingTimeInterval(10))
+    let matching = engine.holds.filter { $0.source == .cli && $0.label == "After wake" }
+    #expect(matching.map(\.id) == [kept.id])
+    #expect(engine.holds.count == 3)
+  }
+
+  @Test func startOrRefreshKeepsSourcesAndPauseRulesApart() throws {
+    var engine = WakeEngine()
+    _ = try engine.startOrRefresh(source: .cli, label: "After wake", now: now)
+    _ = try engine.startOrRefresh(source: .manual, label: "After wake", now: now)
+    #expect(engine.holds.count == 2)
+    engine.stopAll()
+    #expect(throws: WakeError.automationPaused) {
+      try engine.startOrRefresh(source: .cli, label: "After wake", now: now)
+    }
+  }
+
   @Test func stopPausesAllAutomationButAllowsManualHolds() throws {
     var engine = WakeEngine()
     _ = try engine.start(source: .manual, label: "Manual", now: now)

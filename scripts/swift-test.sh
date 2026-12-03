@@ -8,6 +8,11 @@ set -uo pipefail
 log="$(mktemp -t swift-test.XXXXXX)"
 trap 'rm -f "$log"' EXIT
 
+# A killed or timed-out run never reaches its fixtures' cleanup and leaves temp directories behind.
+find -H "${TMPDIR:-/tmp}" -maxdepth 1 -type d -mmin +1440 \
+  \( -name 'dilated-power-*' -o -name 'dilated-release-test-*' \) \
+  -exec rm -rf {} + 2>/dev/null || true
+
 swift test "$@" 2>&1 | tee "$log"
 status="${PIPESTATUS[0]}"
 
