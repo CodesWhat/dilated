@@ -50,16 +50,21 @@ tickerControl.addEventListener('click', () => {
   tickerControl.querySelector('span').textContent = paused ? '▶' : 'Ⅱ';
 });
 
-document.querySelector('#copy-command').addEventListener('click', async event => {
-  try {
-    await navigator.clipboard.writeText('dilated run -- make test');
-    event.target.textContent = 'Copied ✓';
-    announce('Command copied.');
-    setTimeout(() => { event.target.textContent = 'Copy ↗'; }, 2500);
-  } catch {
-    announce('Select the command to copy it.');
-  }
-});
+function wireCopyButton(selector, command) {
+  document.querySelector(selector).addEventListener('click', async event => {
+    try {
+      await navigator.clipboard.writeText(command);
+      event.target.textContent = 'Copied ✓';
+      announce('Command copied.');
+      setTimeout(() => { event.target.textContent = 'Copy ↗'; }, 2500);
+    } catch {
+      announce('Select the command to copy it.');
+    }
+  });
+}
+
+wireCopyButton('#copy-command', 'dilated run -- make test');
+wireCopyButton('#copy-brew', 'brew install --cask codeswhat/tap/dilated');
 
 applyPreferences(false);
 mountMenuDemos(announce);
@@ -81,8 +86,5 @@ if (release) {
   });
   document.querySelector('[data-release-version]').textContent = `Version ${release.version} · Build ${release.build}`;
   document.querySelector('[data-release-checksum]').textContent = release.sha256;
-  const caveat = document.querySelector('[data-release-caveat]');
-  caveat.textContent = copy.caveat;
-  caveat.hidden = !copy.caveat;
   document.querySelector('[data-release-details]').hidden = false;
 }

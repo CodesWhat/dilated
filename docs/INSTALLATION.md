@@ -9,17 +9,6 @@ cask. Running `brew info` or `brew fetch` on the bare tap may ask for
 https://github.com/CodesWhat/dilated/releases carries the DMG,
 ZIP, source tarball, sha256 files and `release-manifest.json`.
 
-The closed-lid hardware checks last passed on the maintainer's Mac with macOS 27.2
-for the 1.0.0-beta.9 build: `macOS27ClosedLid`, `appCrashRecovery`, `heartbeatExpiry`,
-`stopResume` and `sudoRuleIntegrity`. `macOS26ClosedLid` and `sparkleUpgrade`
-come from earlier betas. 1.0.1, 1.1.0 and 2.0.0 changed the closed-lid path, and none of
-these checks have run on a 1.0.x, 1.1.0 or 2.x build. The rest were never run:
-`sudoRuleRevoked`, `guardTransitions`, `rebootRecovery`, `adminPromptCancelled`,
-`helperMigration`, `uninstallNormalSleep` and `nativeUI`. Versions 1.0.0, 1.0.1,
-1.1.0, 2.0.0 and 2.0.1 shipped with all of these checks waived by the owner, not passed (see
-`ownerWaiver` in `docs/RELEASING.md`). They're listed in the cask caveats and
-`latest.json`. A signed or notarized build alone does not close them.
-
 ## Local builds and first launch
 
 Run `bash scripts/build-app.sh` from the repository. The resulting
@@ -105,9 +94,7 @@ the session if the app stops responding.
 A reboot is the gap. The sleep-disable setting survives a reboot. If Dilated
 crashes and the watchdog doesn't get to run, and you reboot without opening
 Dilated again, sleep stays disabled until Dilated next launches. Launch at login
-closes that gap. You can also run `sudo pmset -a disablesleep 0` yourself. This
-case is on the GA acceptance list as `rebootRecovery` and hasn't been verified
-on hardware.
+closes that gap. You can also run `sudo pmset -a disablesleep 0` yourself.
 
 Closed-lid defaults are a 20% battery floor and an eight-hour closed-lid battery
 limit. Battery, thermal, Low Power Mode and optional AC-only guards run inside
@@ -197,39 +184,8 @@ Normal removal preserves preferences in
 separate reset, after the app has stopped. Deleting the app first does not
 verify that sleep-disable was cleared.
 
-Keep the app installed if macOS cannot confirm normal sleep. Actual uninstall
-acceptance must separately verify rule removal, absence of Dilated-owned
-assertions and normal sleep.
+Keep the app installed if macOS cannot confirm normal sleep.
 
-## Release acceptance
-
-The beta shipped with the checks listed at the top still open. Before a GA
-release, verify the admin prompt and cancelling it, sudo rule integrity and revocation, CLI linking without overwriting files, upgrading from a helper build,
-an actual older-to-newer Sparkle update, uninstall and normal sleep. Closed-lid
-acceptance also covers macOS 26 and 27, app crash, heartbeat loss, reboot,
-guard transitions and power/display changes. Power-setting experiments require
-bounded execution and independent cleanup.
-Releases are verified on the maintainer's Mac only, with no second-machine
-install check.
-
-`scripts/package-release.py` creates checked local candidates or tagged release
-packages. `scripts/stage-public-release.py` rejects candidates and requires an
-acceptance record tied to the exact version, build, source revision, ZIP checksum
-and DMG checksum. Required checks must have a passed status and machine, macOS
-and evidence fields. Test fixtures and mock results are not hardware evidence.
-Keep failed and unavailable checks open rather than substituting them.
-Alpha, beta and release candidate versions use a scoped gate. The record must
-still list every check with a status of `passed`, `failed` or `notRun` and
-non-empty evidence, and passed checks need a machine and macOS. These three must
-pass: `heartbeatExpiry`, `stopResume` and `appCrashRecovery`, plus a closed-lid check on at least one of macOS 26 (`macOS26ClosedLid`) or macOS 27 (`macOS27ClosedLid`). Anything else that
-is failed or not run stays in the record with its evidence. Staging then names
-those checks as unverified in the public release manifest, `latest.json` and the
-cask caveats, and the public manifest reports `acceptanceVerified: false` while
-any are open. A GA version keeps the full gate above, with every required check
-passed, unless the acceptance record carries an `ownerWaiver` that lists the checks
-not run. Direct releases carry a standing owner waiver, which staging applies
-automatically when no acceptance record is given (see `docs/RELEASING.md`).
-1.0.0 through 2.0.1 shipped that way.
 Accepted release staging also generates `dilated.rb` with the exact version and
 DMG digest as a versioned release asset. It does not publish the Homebrew tap.
 

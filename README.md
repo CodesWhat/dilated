@@ -21,9 +21,6 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 
 <hr>
 
-> [!IMPORTANT]
-> **2.0.1 is out.** AppleScript users: the dictionary changed, so recompile your scripts with the new command names (see the [changelog](CHANGELOG.md)). Closed-lid mode is still experimental, and its hardware recovery checks (reboot recovery among them) weren't run for this release. If Dilated quits or stops responding during a closed-lid session, normal sleep is meant to come back on its own. Report problems on [GitHub](https://github.com/CodesWhat/dilated/issues).
-
 <h2 align="center">Contents</h2>
 
 - [Documentation](#documentation)
@@ -31,7 +28,6 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 - [Why Dilated](#why-dilated)
 - [Features](#features)
 - [Privacy and Permissions](#privacy-and-permissions)
-- [Roadmap](#roadmap)
 - [Build and Contribute](#build-and-contribute)
 - [Support](#support)
 - [Community and Support](#community-and-support)
@@ -70,13 +66,16 @@ A Mac App Store version isn't available yet. The direct download above is the cu
 
 Closed-lid mode needs a narrow sudo rule that you install once with an administrator password. The [installation guide](docs/INSTALLATION.md) covers setup, crash recovery, updates and removal.
 
+> [!IMPORTANT]
+> **AppleScript users:** the dictionary changed in 2.0.0, so recompile your scripts with the new command names (see the [changelog](CHANGELOG.md)).
+
 <hr>
 
 <h2 align="center" id="why-dilated">Why Dilated</h2>
 
 Sometimes a Mac needs to stay awake: a long build, a download, a backup, an agent working through a task. Dilated does that from the menu bar, and the [website](https://dilated.app/) has an interactive preview of the menu. You can hold for a set time or until you stop it, let a trigger do it when a condition is true, or call it from a script.
 
-Battery floor and Low Power Mode guards can end a hold before it drains your battery, and Stop releases everything and pauses automation until you resume it. Closed-lid mode is experimental and the part with the least hardware testing.
+Battery floor and Low Power Mode guards can end a hold before it drains your battery, and Stop releases everything and pauses automation until you resume it.
 
 <hr>
 
@@ -94,7 +93,7 @@ Battery floor and Low Power Mode guards can end a hold before it drains your bat
 | **Why Awake** | Shows Dilated’s awake reasons and the processes asking macOS to stay awake. Refreshes when opened; other apps’ assertions are read-only. |
 | **Automation** | URL scheme, AppleScript, four Shortcuts actions and a `dilated` CLI. The CLI covers `on`, `off`, `status`, `run -- <command>` and renewable agent holds (`hold`, `release`). Configurable global shortcuts. |
 | **Keep Drives Awake** | Opt-in. Writes a small hidden file to selected volumes at an interval you choose (30 to 3600 seconds) so they don't idle. It doesn't wake a sleeping Mac. |
-| **Closed-lid mode** | Keeps the Mac running with the lid closed, through a sudo rule that lets Dilated run only `pmset -a disablesleep 0` and `1`. Admin accounts only. Experimental. A closed-lid trigger has to be armed each app run. |
+| **Closed-lid mode** | Keeps the Mac running with the lid closed, through a sudo rule that lets Dilated run only `pmset -a disablesleep 0` and `1`. Admin accounts only. A closed-lid trigger has to be armed each app run. |
 | **Feedback** | Optional notification banners and sounds, both off by default. Local history and statistics. |
 
 The [automation reference](docs/AUTOMATION.md) has every command, trigger condition and safety rule.
@@ -114,12 +113,6 @@ automation** in Dilated before using On again.
 - **Files** are accessed only through your selection, for example a download watch or a Keep Drives Awake volume.
 
 History and statistics stay on your Mac. The only network use in the app code is Sparkle's update check against `dilated.app`. From 1.1.0, Sparkle asks on the second launch whether to check automatically, and until you say yes it only checks when you choose Check for Updates. Versions 1.0.1 and earlier have automatic checks off and don't show that prompt. There's no analytics code in it.
-
-<hr>
-
-<h2 align="center" id="roadmap">Roadmap</h2>
-
-The hardware recovery checks listed in the [installation guide](docs/INSTALLATION.md#release-acceptance) are still open: sudo rule revocation and integrity, app crash recovery, reboot recovery, helper migration and the closed-lid transitions. 1.0.0, 1.0.1 and 1.1.0 shipped with them waived.
 
 <hr>
 

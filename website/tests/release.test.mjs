@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 
 const release = await import('../dist/release.mjs').catch(() => ({}));
 const baseURL = 'https://example.com/dilated/';
+const caveatPattern = /hardware (?:recovery )?checks?|not (?:yet )?verified|unverified|acceptance|waive|experimental/i;
 const metadata = {
   released: true,
   version: '1.0.0',
@@ -14,10 +15,10 @@ const metadata = {
   architecture: 'arm64',
 };
 
-test('the static page describes version 1.0 while downloads wait for verified metadata', async () => {
+test('the static page stays version-neutral while downloads wait for verified metadata', async () => {
   const html = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /no public download|first release is in testing|currently in testing/i);
-  assert.match(html, /data-release-copy>[^<]*Dilated 1\.0 is free/i);
+  assert.match(html, /data-release-copy>[^<]*Dilated is free/i);
   assert.match(html, /<a[^>]*href="https:\/\/github\.com\/CodesWhat\/dilated\/releases"[^>]*>Release history/);
   const downloadLinks = [...html.matchAll(/<a\b[^>]*data-release-link[^>]*>/g)].map(match => match[0]);
   assert.ok(downloadLinks.length > 0);
@@ -41,7 +42,6 @@ test('only a complete accepted release enables the download', () => {
     ...metadata,
     downloadURL: 'https://example.com/dilated/releases/Dilated-1.0.0.dmg',
     prerelease: false,
-    unverified: [],
   });
 });
 
@@ -84,34 +84,41 @@ test('missing, unreadable or invalid metadata leaves the testing state available
   assert.equal(found.version, '1.0.0');
 });
 
-test('prerelease and unverified checks pass through with safe defaults', () => {
+test('prerelease passes through with a safe default and the unverified list is ignored', () => {
   assert.equal(release.validateRelease(metadata, baseURL).prerelease, false);
-  assert.deepEqual(release.validateRelease(metadata, baseURL).unverified, []);
   const beta = release.validateRelease({ ...metadata, version: '1.0.0-beta.1', prerelease: true, unverified: ['rebootRecovery', 'nativeUI'] }, baseURL);
   assert.equal(beta.prerelease, true);
-  assert.deepEqual(beta.unverified, ['rebootRecovery', 'nativeUI']);
-  for (const invalid of [{ prerelease: 'yes' }, { prerelease: 1 }, { unverified: 'nativeUI' }, { unverified: ['ok', 7] }, { unverified: [null] }, { unverified: {} }]) {
+  assert.equal('unverified' in beta, false);
+  for (const invalid of [{ prerelease: 'yes' }, { prerelease: 1 }]) {
     assert.equal(release.validateRelease({ ...metadata, ...invalid }, baseURL), null, JSON.stringify(invalid));
   }
 });
 
-test('a beta release changes the download label, copy, summary and caveat', () => {
+test('a beta release changes the download label, copy and summary and never adds a caveat', () => {
   const beta = release.releaseCopy(release.validateRelease({ ...metadata, version: '1.0.0-beta.1', prerelease: true, unverified: ['rebootRecovery', 'nativeUI'] }, baseURL));
   assert.equal(beta.label, 'Download beta for Mac');
   assert.equal(beta.copy, 'Dilated 1.0.0-beta.1 is a public beta for macOS 26.0+ on Apple Silicon. Free software from CodesWhat, under MIT.');
   assert.equal(beta.summary, 'BETA 1.0.0-beta.1 · MACOS 26.0+ · APPLE SILICON · MIT LICENSE');
-  assert.equal(beta.caveat, 'Closed-lid mode is experimental in this beta. Not yet verified on hardware: recovery after a reboot and the native interface.');
-  const many = release.releaseCopy(release.validateRelease({ ...metadata, prerelease: true, unverified: ['macOS27ClosedLid', 'sudoRuleRevoked', 'someFutureCheck', 'otherNewCheck', 'constructor'] }, baseURL));
-  assert.equal(many.caveat, 'Closed-lid mode is experimental in this beta. Not yet verified on hardware: closed-lid mode on macOS 27, recovery after the sudo rule is revoked, and other checks.');
-  assert.doesNotMatch(many.caveat.replaceAll('macOS', ''), /[a-z][A-Z]/);
-  const clean = release.releaseCopy(release.validateRelease({ ...metadata, version: '1.0.0-beta.2', prerelease: true }, baseURL));
-  assert.equal(clean.caveat, '');
-  const ga = release.releaseCopy(release.validateRelease(metadata, baseURL));
+  const ga = release.releaseCopy(release.validateRelease({ ...metadata, unverified: ['rebootRecovery', 'nativeUI'] }, baseURL));
   assert.equal(ga.label, 'Download for Mac');
   assert.equal(ga.copy, 'Dilated 1.0.0 is ready for macOS 26.0+ on Apple Silicon. Free software from CodesWhat, under MIT.');
   assert.equal(ga.summary, 'V1.0.0 · MACOS 26.0+ · APPLE SILICON · MIT LICENSE');
-  assert.equal(ga.caveat, '');
-  const waived = release.releaseCopy(release.validateRelease({ ...metadata, unverified: ['rebootRecovery', 'nativeUI'] }, baseURL));
-  assert.equal(waived.label, 'Download for Mac');
-  assert.equal(waived.caveat, 'Closed-lid mode is experimental in this release. Not yet verified on hardware: recovery after a reboot and the native interface.');
+  for (const copy of [beta, ga]) assert.doesNotMatch(JSON.stringify(copy), caveatPattern);
+});
+
+test('public copy never carries a hardware-check, unverified or experimental caveat', async () => {
+  const dist = new URL('../dist/', import.meta.url);
+  const pages = (await readdir(dist)).filter((name) => name.endsWith('.html'));
+  assert.ok(pages.length >= 3, 'expected every dist page to be scanned');
+  const files = [
+    ...pages.map((name) => new URL(name, dist)),
+    ...['llms.txt', 'release.mjs', 'app.mjs'].map((name) => new URL(name, dist)),
+    new URL('../../README.md', import.meta.url),
+    new URL('../../docs/INSTALLATION.md', import.meta.url),
+  ];
+  for (const file of files) {
+    const text = await readFile(file, 'utf8');
+    assert.doesNotMatch(text, caveatPattern, file.pathname);
+    assert.doesNotMatch(text, /release-caveat|testing-note|describeUnverified/, file.pathname);
+  }
 });

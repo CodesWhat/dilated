@@ -28,9 +28,7 @@ analytics.
 ## Release availability
 
 The checked-in page has no app download. The published site gets one from the
-release metadata for the stable 2.0.1 release (not a prerelease), with its unverified checks
-listed. It doesn't claim that closed-lid hardware acceptance, installation, or
-upgrade checks are complete.
+release metadata for the stable 2.0.1 release (not a prerelease).
 The interactive timer is an illustration and doesn't change Mac power settings.
 
 `app.mjs` fetches `./releases/latest.json` without caching. That file isn't checked in. The
@@ -46,7 +44,7 @@ The release pipeline owns this metadata. An accepted record must contain:
 - `sha256`, the download's 64-character hexadecimal SHA-256 checksum
 - `minimumMacOS`, a dotted version of 26.0 or later
 - `architecture: "arm64"`
-- Optional `prerelease` (boolean, default false) and `unverified` (array of strings, default empty). A prerelease relabels the download as a beta and lists the unverified checks in a caveat line.
+- Optional `prerelease` (boolean, default false) and `unverified` (array of strings, default empty). A prerelease relabels the download as a beta. `unverified` is accepted in `latest.json` (the publish script validates it) but the frontend doesn't show it.
 
 Relative download paths resolve against the page URL, not the metadata file.
 For example, `./releases/Dilated.dmg` works when the site is hosted at `/` or

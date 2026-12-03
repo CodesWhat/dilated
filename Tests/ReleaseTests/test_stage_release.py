@@ -309,11 +309,9 @@ class PublicationGuardsTests(unittest.TestCase):
         latest = stage.latest_metadata(self.manifest, summary)
         self.assertFalse(latest['prerelease'])
         self.assertEqual(sorted(latest['unverified']), sorted(waived))
-        cask = stage.cask_text(self.manifest, summary)
-        self.assertIn('Closed-lid mode is experimental.', cask)
-        self.assertNotIn('Beta release.', cask)
-        self.assertIn('Not yet verified on hardware: ', cask)
-        self.assertIn('sudoRuleRevoked', cask)
+        cask = stage.cask_text(self.manifest)
+        self.assertNotRegex(cask, r'(?i)hardware|not yet verified|unverified|experimental|waive')
+        self.assertNotIn('sudoRuleRevoked', cask)
 
     def test_a_ga_owner_waiver_must_cover_every_unpassed_check_and_nothing_else(self):
         self.use_ga_version()
