@@ -142,14 +142,12 @@ struct FirstRunCard: View {
     @State private var agents: [AgentHookTool]?
     @State private var agentResult: String?
   #endif
-  @State private var loginRefresh = 0
+  @State private var loginState: NSControl.StateValue?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Meet your awake button").font(DesignFont.heading(28))
-      Text(
-        "Click the eyes in the menu bar to open Dilated. Right-click to start or stop. Everything below is optional, and you can change it later in Settings."
-      ).fixedSize(horizontal: false, vertical: true)
+      Text(introText).fixedSize(horizontal: false, vertical: true)
       VStack(alignment: .leading, spacing: 8) {
         Text("Menu bar icon").font(DesignFont.sans(13))
         GlyphPicker(model: model)
@@ -160,13 +158,12 @@ struct FirstRunCard: View {
           "Launch at login",
           isOn: Binding(
             get: {
-              _ = loginRefresh
-              return loginItem.menuState == .on
+              (loginState ?? loginItem.menuState) == .on
             },
             set: { _ in
               loginItem.toggle()
               if let error = loginItem.lastError { model.message = error }
-              loginRefresh += 1
+              loginState = loginItem.menuState
             })
         ).labelsHidden()
       }
@@ -185,7 +182,12 @@ struct FirstRunCard: View {
     }
     .padding(18).frame(maxWidth: .infinity, alignment: .leading)
     .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
+    {
+      _ in loginState = loginItem.menuState
+    }
     .onAppear {
+      loginState = loginItem.menuState
       #if !MAS_CHANNEL
         if agents == nil { agents = agentSetup.detected() }
       #endif
@@ -195,16 +197,24 @@ struct FirstRunCard: View {
     }
   }
 
+  private var introText: String {
+    let clicks =
+      model.settings.swapClicks
+      ? "Click the eyes in the menu bar to start or stop. Right-click to open Dilated."
+      : "Click the eyes in the menu bar to open Dilated. Right-click to start or stop."
+    return
+      "\(clicks) Everything below is optional, and you can change it later in Settings."
+  }
+
   private var loginDetail: String {
-    _ = loginRefresh
     #if MAS_CHANNEL
-      return switch loginItem.menuState {
+      return switch loginState ?? loginItem.menuState {
       case .on: "Dilated starts when you log in, so triggers work right away."
       case .mixed: "Waiting for approval in System Settings → Login Items."
       default: "Triggers only work while Dilated is running."
       }
     #else
-      return switch loginItem.menuState {
+      return switch loginState ?? loginItem.menuState {
       case .on: "Dilated starts when you log in, so triggers and agent hooks work right away."
       case .mixed: "Waiting for approval in System Settings → Login Items."
       default: "Triggers and agent hooks only work while Dilated is running."

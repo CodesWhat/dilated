@@ -139,6 +139,39 @@ import ViewInspector
       #expect(login.registers == 1 && login.openedSettings == 0)
     }
 
+    @Test func introClickInstructionsFollowTheClickPicker() throws {
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      let mounted = try mount(model: model)
+      let inspected = try mounted.card.inspect()
+      let left = try shownStrings(mounted.card).joined(separator: "\n")
+      #expect(left.contains("Click the eyes in the menu bar to open Dilated. Right-click to start"))
+      try inspected.find(ViewType.Picker.self).select(value: true)
+      let right = try shownStrings(mounted.card).joined(separator: "\n")
+      #expect(
+        right.contains("Click the eyes in the menu bar to start or stop. Right-click to open"))
+    }
+
+    @Test func loginDetailRefreshesWhenTheAppBecomesActive() throws {
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      let login = FirstRunLoginService()
+      login.state = .requiresApproval
+      let mounted = try mount(model: model, login: login)
+      #expect(try shownStrings(mounted.card).contains { $0.hasPrefix("Waiting for approval") })
+      login.state = .enabled
+      #expect(try shownStrings(mounted.card).contains { $0.hasPrefix("Waiting for approval") })
+      NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+      try render(mounted.host)
+      let after = try shownStrings(mounted.card)
+      #expect(!after.contains { $0.hasPrefix("Waiting for approval") })
+      #expect(after.contains { $0.hasPrefix("Dilated starts when you log in") })
+    }
+
     @Test func closedLidRowCopyMatchesTheChannel() throws {
       let directory = directory()
       defer { try? FileManager.default.removeItem(at: directory) }
