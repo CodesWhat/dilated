@@ -1815,6 +1815,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     try writeTriggers(rules)
     refreshTriggers()
   }
+  /// Applies one field edit to the stored rule, looked up by id at call time, so a change that
+  /// landed after the caller rendered (a Focus switch, a pause) isn't overwritten by a stale copy.
+  /// Does nothing when the rule was removed.
+  public func updateTrigger(id: UUID, _ update: (inout TriggerRule) -> Void) throws {
+    guard var rule = triggerRules.first(where: { $0.id == id }) else { return }
+    update(&rule)
+    try saveTrigger(rule)
+  }
   /// Saves a rule from the editor sheet. The editor works on a copy taken when it opened and has no
   /// control for `enabled`, so Focus (or a row toggle) may have changed `enabled` and
   /// `focusControlled` since. Those two come from the stored rule; everything else is the editor's.
