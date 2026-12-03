@@ -6,6 +6,8 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-03
+
 ### Added
 
 - Keep Awake settings can start the screen saver once after 1 to 60 minutes of idle time while a hold keeps the display awake (off by default). The Mac locks when the screen saver starts if "Require password after screen saver begins or display is turned off" is on and set to Immediately in System Settings > Lock Screen.
@@ -120,7 +122,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/CodesWhat/dilated/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/CodesWhat/dilated/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/CodesWhat/dilated/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/CodesWhat/dilated/compare/v1.0.1...v1.1.0

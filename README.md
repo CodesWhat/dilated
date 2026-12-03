@@ -11,7 +11,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 </div>
 
 <p align="center">
-  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.0.1-2ea44f" alt="Version 2.0.1"></a>
+  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.1.0-2ea44f" alt="Version 2.1.0"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&amp;logoColor=white" alt="macOS 26 or later"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/Apple_Silicon-arm64-000000?logo=apple&amp;logoColor=white" alt="Apple Silicon"></a>
   <a href="https://github.com/CodesWhat/dilated/releases"><img src="https://img.shields.io/github/v/release/CodesWhat/dilated?include_prereleases" alt="Latest release"></a>
@@ -54,7 +54,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 
 <h2 align="center" id="quick-start">Quick Start</h2>
 
-Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.0.1.
+Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.1.0.
 
 1. Download the signed, notarized DMG from [dilated.app](https://dilated.app/download/file).
 2. Open the DMG, drag Dilated to Applications and open it.
