@@ -6,6 +6,12 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Advanced > Export now writes one diagnostics file for bug reports: version, build and channel, macOS version, the current holds, your settings profile, trigger names and status, closed-lid permission and readback state, the last 200 history records, and this session's log lines. Home folders are shortened to `~`, agent holds keep only the agent name, and hook commands are never included.
+- Advanced > Reset all settings saves a private copy of your current settings and restores defaults. Running holds, triggers and history are kept, and nothing new starts.
+- The log now records closed-lid enable, disable and stop reasons, trigger hold starts and stops, safety-driven hold endings and launch restore decisions.
+
 ## [2.0.1] - 2026-11-30
 
 ### Fixed
