@@ -86,8 +86,166 @@ import ViewInspector
       }
     }
 
+    @Test func defaultDurationOutsideThePresetsIsAnOptionAndSelected() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      defer { model.shutdown() }
+      model.settings.presets = [15, 30, 60]
+      model.settings.defaultMinutes = 45
+      var mounted: SettingsContent?
+      defer { mounted = nil }
+      var content = SettingsContent(model: model)
+      content.didAppear = { mounted = $0 }
+      let host = NSHostingView(rootView: content)
+      host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
+      try render(host)
+      let live = try #require(mounted)
+      try live.inspect().find(ViewType.Button.self) {
+        try $0.accessibilityLabel().string() == "Keep Awake"
+      }.tap()
+      try render(host)
+      let picker = try #require(mounted).inspect().find(ViewType.Picker.self) {
+        try $0.labelView().text().string() == "Default duration"
+      }
+      #expect(try picker.selectedValue(Int.self) == 45)
+      let option = try picker.find(text: "45 minutes")
+      #expect(try option.tag() as? Int == 45)
+      #expect(model.settings.presets == [15, 30, 60] && model.settings.defaultMinutes == 45)
+    }
+
+    @Test func advancedPageResetsAllSettingsOnlyAfterConfirmation() async throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      defer { model.shutdown() }
+      model.settings.defaultMinutes = 45
+      var mounted: SettingsContent?
+      defer { mounted = nil }
+      var content = SettingsContent(model: model)
+      content.didAppear = { mounted = $0 }
+      let host = NSHostingView(rootView: content)
+      host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
+      try render(host)
+      try #require(mounted).inspect().find(ViewType.Button.self) {
+        try $0.accessibilityLabel().string() == "Advanced"
+      }.tap()
+      try render(host)
+      _ = try #require(mounted).inspect().find(text: "Export diagnostics")
+      let reset = try #require(mounted).inspect().find(button: "Reset all settings…")
+      try reset.tap()
+      try render(host)
+      #expect(model.settings.defaultMinutes == 45)
+      let alert = try #require(mounted).inspect().find(button: "Reset all settings…").alert()
+      _ = try alert.title().string()
+      #expect(!(try alert.message().text().string()).contains("Closed-lid mode is on"))
+      try alert.actions().find(button: "Reset settings").tap()
+      try await settle { model.settings.defaultMinutes == AppSettings().defaultMinutes }
+      try render(host)
+      #expect(model.settings.defaultMinutes == AppSettings().defaultMinutes)
+      let recovery = directory.appendingPathComponent("recovery")
+      #expect(try FileManager.default.contentsOfDirectory(atPath: recovery.path).count == 1)
+      _ = try #require(mounted).inspect().find(ViewType.Text.self) {
+        try $0.string().hasPrefix("Settings reset. Previous settings: ")
+      }
+    }
+
+    @Test func resetConfirmationNamesClosedLidOnlyWhileItIsOn() async throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let transport = LocalClosedLidTransport(
+        power: SettingsLidPower(),
+        environment: {
+          .init(powerSource: .ac, batteryPercent: 100, thermal: .nominal, lidClosed: false)
+        },
+        tickInterval: .seconds(3600))
+      let model = AppModel(
+        endpoint: .init(stateDirectory: directory), power: { .init() },
+        closedLid: ClosedLidController(transport: transport),
+        closedLidPermission: readyPermissionModel())
+      defer { model.shutdown() }
+      model.settings.closedLidBatteryFloor = 30
+      model.start(duration: 600)
+      let holdID = try #require(model.engine.holds.first?.id)
+      try await model.setClosedLid(id: holdID, enabled: true)
+      #expect(model.resetEndsClosedLid)
+      var mounted: SettingsContent?
+      defer { mounted = nil }
+      var content = SettingsContent(model: model)
+      content.didAppear = { mounted = $0 }
+      let host = NSHostingView(rootView: content)
+      host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
+      try render(host)
+      try #require(mounted).inspect().find(ViewType.Button.self) {
+        try $0.accessibilityLabel().string() == "Advanced"
+      }.tap()
+      try render(host)
+      try #require(mounted).inspect().find(button: "Reset all settings…").tap()
+      try render(host)
+      let alert = try #require(mounted).inspect().find(button: "Reset all settings…").alert()
+      #expect(try alert.message().text().string().hasPrefix("Closed-lid mode is on. "))
+      try alert.actions().find(button: "Reset settings").tap()
+      try await settle { model.settings.closedLidBatteryFloor == 20 && !model.resetEndsClosedLid }
+      #expect(model.engine.holds.map(\.id) == [holdID])
+      #expect(!model.engine.desiredState.closedLid)
+    }
+
+    @Test func overviewNamesHoldSourcesTheSameWayAsStatistics() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      defer { model.shutdown() }
+      model.settings.defaultMinutes = 0
+      model.automaticStart(label: "After wake")
+      try #require(model.engine.holds.count == 1)
+      var mounted: SettingsContent?
+      defer { mounted = nil }
+      var content = SettingsContent(model: model)
+      content.didAppear = { mounted = $0 }
+      let host = NSHostingView(rootView: content)
+      host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
+      try render(host)
+      let live = try #require(mounted)
+      let texts = try live.inspect().findAll(ViewType.Text.self).compactMap { try? $0.string() }
+      #expect(texts.contains("Command line · Indefinite"))
+      #expect(!texts.contains { $0.hasPrefix("cli") })
+    }
+
+    @Test func everyHoldSourceHasAFriendlyName() {
+      let sources: [HoldSource] = [
+        .manual, .cli, .lease, .runner, .url, .trigger, .shortcut, .appleScript,
+      ]
+      let names = sources.map(\.displayName)
+      #expect(
+        names == [
+          "Manual", "Command line", "Agent lease", "Command", "Automation link", "Trigger",
+          "Shortcut", "AppleScript",
+        ])
+      #expect(zip(sources, names).allSatisfy { $0.rawValue != $1 })
+    }
+
     private func descendants(of root: NSView) -> [NSView] {
       [root] + root.subviews.flatMap { descendants(of: $0) }
+    }
+
+    private func settle(_ condition: @MainActor () -> Bool) async throws {
+      let deadline = ContinuousClock.now + .seconds(5)
+      while !condition() && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(5))
+      }
+      #expect(condition())
     }
 
     private func render(_ view: NSView) throws {
@@ -95,5 +253,16 @@ import ViewInspector
       let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
       view.cacheDisplay(in: view.bounds, to: bitmap)
     }
+  }
+  private actor SettingsLidPower: ClosedLidPowerControlling {
+    private var disabled = false
+    func setSleepDisabled(_ disabled: Bool) async throws -> ClosedLidReadback {
+      self.disabled = disabled
+      return await readback()
+    }
+    func readback() async -> ClosedLidReadback {
+      .init(effectiveDisabled: disabled, storedDisabled: disabled)
+    }
+    func sleep() async throws {}
   }
 #endif

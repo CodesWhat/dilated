@@ -213,6 +213,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public private(set) var now = Date()
   @ObservationIgnored public var onChange: (() -> Void)?
   @ObservationIgnored public var onBatteryOverrideNeeded: ((TimeInterval?) -> Void)?
+  @ObservationIgnored var onAppRunBatteryOverrideNeeded: ((RunningApp) -> Void)?
   @ObservationIgnored public var onClosedLidBatteryWarning: (() -> Bool)?
   /// Called once per failure when a live closed-lid session can't turn sleep back on.
   @ObservationIgnored public var onSleepRestoreFailed: ((String) -> Void)?
@@ -237,6 +238,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored var feedback: FeedbackController
   @ObservationIgnored var driveAlive = DriveAliveController()
   @ObservationIgnored private var downloads: [UUID: DownloadMonitor] = [:]
+  @ObservationIgnored private var appRuns: [UUID: AppRunWatch] = [:]
+  @ObservationIgnored var runningApps = RunningAppSource.live
   @ObservationIgnored private var timer: Timer?
   @ObservationIgnored private var lastAssertionRefresh: TimeInterval?
   @ObservationIgnored private var stopped = false
@@ -405,12 +408,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
       batteryFloorIgnoresAC: loadedSettings.batteryFloorIgnoresAC)
     settingsRecoveryIssue = recoveryIssue
     message = loadMessage
+    Self.log.info(
+      "launch restore: holds=\(snapshot.holds.count, privacy: .public) paused=\(snapshot.automationPaused, privacy: .public) settingsUnreadable=\(recoveryIssue != nil, privacy: .public) savedHoldsUnreadable=\(loadMessage?.hasPrefix("Couldn't read saved holds") == true, privacy: .public)"
+    )
     self.closedLid.onChange = { [weak self] in
       self?.syncLiveRevertFailure()
       self?.onChange?()
     }
     self.closedLid.onEnded = { [weak self] reason in
       guard let self, !self.stopped else { return }
+      Self.log.info("closed-lid ended: \(reason, privacy: .public)")
       self.resetTriggerLidArming()
       self.engine.clearClosedLidRequests()
       self.message = reason
@@ -486,6 +493,33 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
   }
+  /// Holds the Mac awake until `app` quits. The hold is manual and indefinite, so it isn't restored
+  /// after a relaunch. Choosing an app that already has a hold returns that hold.
+  @discardableResult func startAppRun(_ app: RunningApp, batteryOverride: Bool = false) -> UUID? {
+    guard allowNewWork() else { return nil }
+    if let existing = appRunHoldID(pid: app.pid) { return existing }
+    var started: Hold?
+    let failure = mutate {
+      started = try $0.start(
+        source: .manual, label: "While \(app.name) runs",
+        displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
+        batteryOverride: batteryOverride)
+    }
+    if failure == .lowBattery && !batteryOverride { onAppRunBatteryOverrideNeeded?(app) }
+    guard let hold = started else { return nil }
+    let watch = AppRunWatch(pid: app.pid, source: runningApps) { [weak self] in
+      guard let self, self.appRuns.removeValue(forKey: hold.id) != nil else { return }
+      self.engine.stop(id: hold.id, reason: .conditionEnded)
+      self.commit()
+    }
+    // Registered before it starts so an app that already quit ends the hold from inside start().
+    appRuns[hold.id] = watch
+    watch.start()
+    return hold.id
+  }
+  func appRunHoldID(pid: pid_t) -> UUID? {
+    appRuns.first { $0.value.pid == pid }?.key
+  }
   /// Starts a download hold from a saved record, resolving its bookmark and keeping scoped access for the watch.
   @discardableResult func startDownload(
     _ record: DownloadTargetRecord, quietSeconds: TimeInterval,
@@ -546,7 +580,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func automaticStart(label: String) {
     guard allowNewWork() else { return }
     mutate {
-      _ = try $0.start(
+      _ = try $0.startOrRefresh(
         source: .cli, label: label,
         duration: settings.defaultMinutes > 0 ? Double(settings.defaultMinutes * 60) : nil,
         displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower)
@@ -568,7 +602,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       guard settings.stopOnUserSwitch else { return }
       mutate {
         $0.suspendForUserSwitch(
-          capture: settings.resumeOnUserReturn, excluding: Set(downloads.keys))
+          capture: settings.resumeOnUserReturn, excluding: Set(downloads.keys).union(appRuns.keys))
       }
     case .userReturn:
       guard settings.stopOnUserSwitch, settings.resumeOnUserReturn, allowNewWork() else {
@@ -621,11 +655,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard !stopped, !preparingToQuit, !updater.blocksNewWork, !closedLidPermission.busy,
       !migrationRunning
     else {
+      Self.log.info("closed-lid request vetoed: finishing an update, quit or permission change")
       throw HelperClientError.rejected("Dilated is finishing a closed-lid permission change.")
     }
     guard engine.holds.contains(where: { $0.id == id }) else { throw WakeError.holdNotFound }
-    if enabled && requireAutomation && engine.automationPaused { throw WakeError.automationPaused }
+    if enabled && requireAutomation && engine.automationPaused {
+      Self.log.info("closed-lid request vetoed: automation is paused")
+      throw WakeError.automationPaused
+    }
     if !enabled {
+      Self.log.info("closed-lid disabled for hold \(id.uuidString, privacy: .public)")
       if let ruleID = triggerRuleID(for: id) { resetTriggerLidArming(ids: [ruleID]) }
       if pendingLidRequest?.id == id { pendingLidRequest = nil }
       engine.setClosedLid(id: id, enabled: false)
@@ -635,9 +674,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return
     }
     guard pendingLidRequest == nil, !closedLid.busy else {
+      Self.log.info("closed-lid request vetoed: another change is in progress")
       throw HelperClientError.rejected("Closed-lid is already changing. Wait for it to finish.")
     }
-    try confirmClosedLidBatteryWarning(allowPrompt: allowPrompt)
+    do { try confirmClosedLidBatteryWarning(allowPrompt: allowPrompt) } catch {
+      Self.log.info("closed-lid request vetoed: battery warning check failed")
+      throw error
+    }
     let operation = UUID()
     let policy = closedLidPolicy
     pendingLidRequest = (operation, id, policy, requireAutomation)
@@ -663,7 +706,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
         engine.setClosedLid(id: id, enabled: false)
         throw InputError(issue)
       }
+      Self.log.info("closed-lid enabled for hold \(id.uuidString, privacy: .public)")
     } catch {
+      Self.log.error(
+        "closed-lid enable failed: \(String(describing: type(of: error)), privacy: .public)")
       if pendingLidRequest?.operation == operation { pendingLidRequest = nil }
       commit()
       try await synchronizeClosedLid()
@@ -1216,6 +1262,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     driveAlive.stop()
     for monitor in downloads.values { monitor.stop() }
     downloads.removeAll()
+    for watch in appRuns.values { watch.stop() }
+    appRuns.removeAll()
     engine.quit(reason: historyShutdownReason)
     now = Date()
     recordHistory()
@@ -1272,6 +1320,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     for id in Array(downloads.keys) where !activeIDs.contains(id) {
       downloads.removeValue(forKey: id)?.stop()
     }
+    for id in Array(appRuns.keys) where !activeIDs.contains(id) {
+      appRuns.removeValue(forKey: id)?.stop()
+    }
     if engine.automationPaused {
       triggerMonitor?.stop()
       triggerMonitor = nil
@@ -1317,6 +1368,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
   private func recordHistory() {
     let events = engine.takeHistoryEvents()
     guard settingsRecoveryIssue == nil else { return }
+    for event in events {
+      guard let reason = event.endReason, reason != .stopped, reason != .expired else { continue }
+      Self.log.info(
+        "hold ended by \(reason.rawValue, privacy: .public): source=\(event.hold.source.rawValue, privacy: .public)"
+      )
+    }
     if events.contains(where: { $0.endReason == .lowBattery || $0.endReason == .lowPowerMode }),
       !armedClosedLidTriggers.isEmpty || armingClosedLidTrigger != nil
     {
@@ -1375,18 +1432,49 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     try PrivateFile.write(try JSONEncoder().encode(value), to: settingsFile)
   }
-  @discardableResult func resetUnreadableSettings() throws -> URL {
-    guard settingsRecoveryIssue != nil else { throw InputError("Settings don't need recovery.") }
-    guard allowNewWork(allowSettingsRecovery: true) else {
-      throw InputError(message ?? "Dilated is unavailable.")
-    }
-    let original = try Data(contentsOf: settingsFile)
+  /// Saves a private copy of the settings bytes in the state directory's `recovery` folder.
+  private func backUpSettings(_ original: Data) throws -> URL {
     let directory = endpoint.stateDirectory.appendingPathComponent("recovery", isDirectory: true)
     try FileManager.default.createDirectory(
       at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
     let backup = directory.appendingPathComponent("settings-\(UUID().uuidString).json")
     try PrivateFile.write(original, to: backup)
+    return backup
+  }
+  /// True while any hold has closed-lid mode on. A full reset turns it off, so the confirmation says so.
+  var resetEndsClosedLid: Bool { engine.holds.contains { $0.closedLid == true } }
+  /// Backs up the current settings, then writes defaults. Running holds, triggers and history are
+  /// left alone, and the trigger switch and onboarding flag keep their values so a reset can't
+  /// start a hold by itself or bring the welcome card back. Closed-lid is the one exception: the
+  /// defaults change its limits, so it's ended first through the same path as its own toggle and
+  /// the hold itself keeps running.
+  @discardableResult func resetAllSettings() async throws -> URL {
+    guard settingsRecoveryIssue == nil else {
+      throw InputError("Recover unreadable settings first.")
+    }
+    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    let current =
+      FileManager.default.fileExists(atPath: settingsFile.path)
+      ? try Data(contentsOf: settingsFile) : try JSONEncoder().encode(preferences)
+    let backup = try backUpSettings(current)
+    for id in engine.holds.filter({ $0.closedLid == true }).map(\.id) {
+      try await setClosedLid(id: id, enabled: false)
+    }
+    var defaults = AppSettings()
+    defaults.triggersEnabled = preferences.triggersEnabled
+    defaults.onboardingComplete = preferences.onboardingComplete
+    try applySettings(defaults)
+    Self.log.info("settings reset to defaults")
+    onChange?()
+    return backup
+  }
+  @discardableResult func resetUnreadableSettings() throws -> URL {
+    guard settingsRecoveryIssue != nil else { throw InputError("Settings don't need recovery.") }
+    guard allowNewWork(allowSettingsRecovery: true) else {
+      throw InputError(message ?? "Dilated is unavailable.")
+    }
+    let backup = try backUpSettings(try Data(contentsOf: settingsFile))
     try store.save(engine.snapshot)
     let defaults = AppSettings()
     try writeSettings(defaults, recovering: true)
@@ -1788,6 +1876,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if let stored = triggerRules.first(where: { $0.id == rule.id }) {
       merged.enabled = stored.enabled
       merged.focusControlled = stored.focusControlled
+      merged.pausedUntil = stored.pausedUntil
     }
     try saveTrigger(merged)
   }
@@ -1800,6 +1889,22 @@ public struct AppSettings: Codable, Equatable, Sendable {
       triggerEvaluator.resume(id: id, engine: &engine)
       refreshTriggers()
     } catch { message = error.localizedDescription }
+  }
+  /// Pauses every enabled trigger until `date`, in one write.
+  public func pauseAllTriggers(until date: Date) {
+    var rules = triggerRules
+    for index in rules.indices where rules[index].enabled { rules[index].pausedUntil = date }
+    guard rules != triggerRules else { return }
+    do {
+      try writeTriggers(rules)
+      refreshTriggers()
+    } catch { message = error.localizedDescription }
+  }
+  /// Resumes the triggers that are currently paused. Triggers that are off stay off.
+  public func resumePausedTriggers(now: Date = Date()) {
+    for rule in triggerRules where rule.enabled && (rule.pausedUntil.map { $0 > now } ?? false) {
+      resumeTrigger(id: rule.id)
+    }
   }
   public func removeTrigger(id: UUID) {
     do {
@@ -1883,8 +1988,21 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     triggerEvaluator.reconcile(rules: rules, inputs: input, engine: &engine)
     triggerStatuses = triggerEvaluator.statuses
-    if before != engine.holds { commit() }
+    if before != engine.holds {
+      logTriggerHoldChanges(from: before, to: engine.holds)
+      commit()
+    }
     updateTriggerLidStatuses()
+  }
+  private func logTriggerHoldChanges(from before: [Hold], to after: [Hold]) {
+    let old = Set(before.filter { $0.source == .trigger }.map(\.id))
+    let new = Set(after.filter { $0.source == .trigger }.map(\.id))
+    for id in new.subtracting(old) {
+      Self.log.info("trigger hold started \(id.uuidString, privacy: .public)")
+    }
+    for id in old.subtracting(new) {
+      Self.log.info("trigger hold stopped \(id.uuidString, privacy: .public)")
+    }
   }
   private func refreshTriggers() {
     guard hasBegun, !stopped, !preparingToQuit, !updater.blocksNewWork else { return }

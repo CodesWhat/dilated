@@ -41,6 +41,22 @@ import Testing
     #expect(installs == 1)
   }
 
+  @Test func scheduledUpdateNotifiesAndSurvivesTheCheckItPromptsUntilTheCycleFinishes() {
+    let driver = UpdateDriverFixture()
+    let updater = AppUpdater(driver: driver, activity: { .idle })
+    updater.start()
+    var changes = 0
+    updater.onChange = { changes += 1 }
+    updater.updateAvailable()
+    #expect(updater.hasUpdate)
+    #expect(changes == 1)
+    updater.checkForUpdates()
+    #expect(updater.hasUpdate)
+    updater.updateFinished(error: nil)
+    #expect(!updater.hasUpdate)
+    #expect(changes == 2)
+  }
+
   @Test func cancellationClearsDeferredInstallationAndAllowsWorkAgain() {
     let activity = UpdateActivityFixture()
     let updater = AppUpdater(driver: UpdateDriverFixture(), activity: { activity.value })

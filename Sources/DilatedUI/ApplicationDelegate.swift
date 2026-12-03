@@ -62,7 +62,8 @@ import os
     menu = MenuBarController(
       model: model, openSettings: { [weak self] in self?.showSettings() },
       openAbout: { [weak self] in self?.showAbout() },
-      openInspector: { [weak self] in self?.showInspector() })
+      openInspector: { [weak self] in self?.showInspector() },
+      openTriggers: { [weak self] in self?.showTriggers() })
     dock = DockPresence(mode: {
       DockIconMode(rawValue: model.settings.dockMode) ?? .whileWindowOpen
     })
@@ -74,8 +75,7 @@ import os
       self?.refreshShortcuts()
       if let model { self?.awakeControlPublisher?.publish(model.engine.snapshot) }
     }
-    model.onBatteryOverrideNeeded = { [weak model] duration in
-      guard let model else { return }
+    let confirmBatteryOverride: @MainActor (AppModel) -> Bool = { model in
       let alert = NSAlert()
       alert.messageText = "Start below your battery floor?"
       alert.informativeText =
@@ -83,9 +83,15 @@ import os
       alert.addButton(withTitle: "Cancel")
       alert.addButton(withTitle: "Start Anyway")
       NSApp.activate()
-      if alert.runModal() == .alertSecondButtonReturn {
-        model.start(duration: duration, batteryOverride: true)
-      }
+      return alert.runModal() == .alertSecondButtonReturn
+    }
+    model.onBatteryOverrideNeeded = { [weak model] duration in
+      guard let model, confirmBatteryOverride(model) else { return }
+      model.start(duration: duration, batteryOverride: true)
+    }
+    model.onAppRunBatteryOverrideNeeded = { [weak model] app in
+      guard let model, confirmBatteryOverride(model) else { return }
+      model.startAppRun(app, batteryOverride: true)
     }
     model.onClosedLidBatteryWarning = {
       let alert = NSAlert()
@@ -228,6 +234,10 @@ import os
   }
   private func showInspector() {
     settings?.present(page: .inspector)
+    dock?.refresh()
+  }
+  private func showTriggers() {
+    settings?.present(page: .triggers)
     dock?.refresh()
   }
   private func showAbout() {

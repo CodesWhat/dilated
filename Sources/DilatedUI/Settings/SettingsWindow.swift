@@ -212,6 +212,8 @@ struct PageIdentity: Hashable {
   @State private var confirmSettingsReset = false
   @State private var recoveryError: String?
   @State private var recoveryNote: String?
+  @State private var confirmFullReset = false
+  @State private var advancedNote: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private let loginItem = LoginItem()
   #if !MAS_CHANNEL
@@ -418,7 +420,7 @@ struct PageIdentity: Hashable {
             SettingsRow(
               title: hold.label,
               detail:
-                "\(hold.source.rawValue) · \(hold.expiry.map { AppModel.remaining(until: $0, now: model.now) + " left" } ?? "Indefinite")"
+                "\(hold.source.displayName) · \(hold.expiry.map { AppModel.remaining(until: $0, now: model.now) + " left" } ?? "Indefinite")"
             ) {
               Button("Stop") { model.stop(id: hold.id) }
             }
@@ -602,12 +604,21 @@ struct PageIdentity: Hashable {
       }
     }
   }
+  /// The presets plus the current default when it isn't one of them (an imported or older
+  /// default can sit outside the presets), so the picker always has a row to select.
+  private var defaultDurationChoices: [Int] {
+    let current = model.settings.defaultMinutes
+    guard current > 0, !model.settings.presets.contains(current) else {
+      return model.settings.presets
+    }
+    return (model.settings.presets + [current]).sorted()
+  }
   private var keepAwake: some View {
     SettingsGroup(eyebrow: "DEFAULTS") {
       SettingsRow(title: "Keep awake for") {
         Picker("Default duration", selection: $model.settings.defaultMinutes) {
           Text("Indefinitely").tag(0)
-          ForEach(model.settings.presets, id: \.self) { Text("\($0) minutes").tag($0) }
+          ForEach(defaultDurationChoices, id: \.self) { Text("\($0) minutes").tag($0) }
         }.labelsHidden().fixedSize()
       }
       SettingsRow(
@@ -728,6 +739,12 @@ struct PageIdentity: Hashable {
     }
   #endif
   private var advanced: some View {
+    VStack(alignment: .leading, spacing: 18) {
+      diagnosticsGroup
+      resetGroup
+    }
+  }
+  private var diagnosticsGroup: some View {
     SettingsGroup(eyebrow: "DIAGNOSTICS") {
       SettingsRow(title: "Active power assertions") {
         Text(model.nativeAssertionTypes.sorted().joined(separator: ", ")).font(DesignFont.mono(11))
@@ -740,10 +757,44 @@ struct PageIdentity: Hashable {
         Text(model.engine.power.batteryPercent.map { "\($0)%" } ?? "Not available")
       }
       SettingsRow(
-        title: "Export current state",
-        detail: "Includes current reason labels and awake state. Review labels before sharing."
+        title: "Export diagnostics",
+        detail:
+          "Saves one JSON file for a bug report: version, macOS, settings, trigger names and status, closed-lid state, recent history and this session's log. Home folders are shortened to ~, agent holds show only the agent name, and hook commands are never included. Hold labels and trigger names you typed are kept, so review the file before sharing."
       ) {
         Button("Export…", action: exportDiagnostics)
+      }
+    }
+  }
+  private var resetGroup: some View {
+    SettingsGroup(eyebrow: "RESET") {
+      SettingsRow(
+        title: "Reset all settings",
+        detail:
+          "Saves a private copy of your current settings, then restores defaults. Running holds, triggers and history are kept, and nothing new starts. If closed-lid mode is on, it's turned off first."
+      ) {
+        Button("Reset all settings…") { confirmFullReset = true }
+          .alert("Reset all settings?", isPresented: $confirmFullReset) {
+            Button("Reset settings", role: .destructive) {
+              Task {
+                do {
+                  let backup = try await model.resetAllSettings()
+                  advancedNote = "Settings reset. Previous settings: \(backup.path)"
+                } catch { advancedNote = error.localizedDescription }
+              }
+            }
+            Button("Cancel", role: .cancel) {}
+          } message: {
+            Text(
+              (model.resetEndsClosedLid
+                ? "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. The session keeps running. "
+                : "")
+                + "Your current settings are saved privately first. Review Battery & Safety afterwards."
+            )
+          }
+      }
+      if let advancedNote {
+        Text(advancedNote).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 14).padding(.bottom, 12)
       }
     }
   }
@@ -751,10 +802,15 @@ struct PageIdentity: Hashable {
     let panel = NSSavePanel()
     panel.nameFieldStringValue = "Dilated-diagnostics.json"
     guard panel.runModal() == .OK, let url = panel.url else { return }
-    do {
-      let response = ControlResponse(
-        ok: true, snapshot: model.engine.snapshot, message: model.attention)
-      try WireJSON.encode(response).write(to: url, options: .atomic)
-    } catch { model.message = error.localizedDescription }
+    Task {
+      // The unified log can take a moment to read, so it stays off the main actor.
+      let lines = await Task.detached(priority: .userInitiated) {
+        Result { try DiagnosticsLog.currentProcess() }
+      }.value
+      do {
+        let report = model.diagnosticsExport(log: { try lines.get() })
+        try report.encoded().write(to: url, options: .atomic)
+      } catch { model.message = error.localizedDescription }
+    }
   }
 }
