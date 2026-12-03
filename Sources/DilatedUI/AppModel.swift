@@ -579,7 +579,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       _ = try $0.startOrRefresh(
         source: .cli, label: label,
         duration: settings.defaultMinutes > 0 ? Double(settings.defaultMinutes * 60) : nil,
-        displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower)
+        displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
+        automatic: true)
     }
   }
   public func stopAll() {

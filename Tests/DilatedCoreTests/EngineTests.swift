@@ -32,6 +32,29 @@ struct EngineTests {
     #expect(engine.takeHistoryEvents().count == 2)
   }
 
+  @Test func automaticStartOrRefreshNeverMatchesAUserHoldWithTheSameLabel() throws {
+    var engine = WakeEngine()
+    let user = try engine.start(source: .cli, label: "After wake", duration: 600, now: now)
+    let auto = try engine.startOrRefresh(
+      source: .cli, label: "After wake", automatic: true, now: now)
+    let again = try engine.startOrRefresh(
+      source: .cli, label: "After wake", automatic: true, now: now.addingTimeInterval(30))
+    #expect(auto.id != user.id && again.id == auto.id && engine.holds.count == 2)
+    #expect(engine.holds.first { $0.id == user.id }?.expiry == now.addingTimeInterval(600))
+  }
+
+  @Test func holdsFromOlderSnapshotsDecodeAsNotAutomatic() throws {
+    var engine = WakeEngine()
+    let auto = try engine.start(source: .cli, label: "At launch", automatic: true, now: now)
+    let data = try JSONEncoder().encode(auto)
+    var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(object["automatic"] as? Bool == true)
+    object.removeValue(forKey: "automatic")
+    let old = try JSONDecoder().decode(
+      Hold.self, from: JSONSerialization.data(withJSONObject: object))
+    #expect(old.automatic == nil && old.label == "At launch")
+  }
+
   @Test func startOrRefreshRestartsTheDeadlineOfATimedHold() throws {
     var engine = WakeEngine()
     let first = try engine.startOrRefresh(
