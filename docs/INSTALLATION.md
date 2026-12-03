@@ -184,38 +184,8 @@ Normal removal preserves preferences in
 separate reset, after the app has stopped. Deleting the app first does not
 verify that sleep-disable was cleared.
 
-Keep the app installed if macOS cannot confirm normal sleep. Actual uninstall
-acceptance must separately verify rule removal, absence of Dilated-owned
-assertions and normal sleep.
+Keep the app installed if macOS cannot confirm normal sleep.
 
-## Release acceptance
-
-Before a GA release, verify the admin prompt and cancelling it, sudo rule integrity and revocation, CLI linking without overwriting files, upgrading from a helper build,
-an actual older-to-newer Sparkle update, uninstall and normal sleep. Closed-lid
-acceptance also covers macOS 26 and 27, app crash, heartbeat loss, reboot,
-guard transitions and power/display changes. Power-setting experiments require
-bounded execution and independent cleanup.
-Releases are verified on the maintainer's Mac only, with no second-machine
-install check.
-
-`scripts/package-release.py` creates checked local candidates or tagged release
-packages. `scripts/stage-public-release.py` rejects candidates and requires an
-acceptance record tied to the exact version, build, source revision, ZIP checksum
-and DMG checksum. Required checks must have a passed status and machine, macOS
-and evidence fields. Test fixtures and mock results are not hardware evidence.
-Keep failed and unavailable checks open rather than substituting them.
-Alpha, beta and release candidate versions use a scoped gate. The record must
-still list every check with a status of `passed`, `failed` or `notRun` and
-non-empty evidence, and passed checks need a machine and macOS. These three must
-pass: `heartbeatExpiry`, `stopResume` and `appCrashRecovery`, plus a closed-lid check on at least one of macOS 26 (`macOS26ClosedLid`) or macOS 27 (`macOS27ClosedLid`). Anything else that
-is failed or not run stays in the record with its evidence. Staging then names
-those checks as unverified in the release manifest and `latest.json`, and the
-public manifest reports `acceptanceVerified: false` while
-any are open. A GA version keeps the full gate above, with every required check
-passed, unless the acceptance record carries an `ownerWaiver` that lists the checks
-not run. Direct releases carry a standing owner waiver, which staging applies
-automatically when no acceptance record is given (see `docs/RELEASING.md`).
-1.0.0 through 2.0.1 shipped that way.
 Accepted release staging also generates `dilated.rb` with the exact version and
 DMG digest as a versioned release asset. It does not publish the Homebrew tap.
 

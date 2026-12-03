@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 
 const release = await import('../dist/release.mjs').catch(() => ({}));
 const baseURL = 'https://example.com/dilated/';
-const caveatPattern = /hardware (?:recovery )?checks?|not (?:yet )?verified|unverified|acceptance|waive/i;
+const caveatPattern = /hardware (?:recovery )?checks?|not (?:yet )?verified|unverified|acceptance|waive|experimental/i;
 const metadata = {
   released: true,
   version: '1.0.0',
@@ -106,10 +106,19 @@ test('a beta release changes the download label, copy and summary and never adds
   for (const copy of [beta, ga]) assert.doesNotMatch(JSON.stringify(copy), caveatPattern);
 });
 
-test('public copy never carries a hardware-check or unverified caveat', async () => {
-  for (const file of ['index.html', 'llms.txt', 'release.mjs', 'app.mjs']) {
-    const text = await readFile(new URL(`../dist/${file}`, import.meta.url), 'utf8');
-    assert.doesNotMatch(text, caveatPattern, file);
-    assert.doesNotMatch(text, /release-caveat|testing-note|describeUnverified/, file);
+test('public copy never carries a hardware-check, unverified or experimental caveat', async () => {
+  const dist = new URL('../dist/', import.meta.url);
+  const pages = (await readdir(dist)).filter((name) => name.endsWith('.html'));
+  assert.ok(pages.length >= 3, 'expected every dist page to be scanned');
+  const files = [
+    ...pages.map((name) => new URL(name, dist)),
+    ...['llms.txt', 'release.mjs', 'app.mjs'].map((name) => new URL(name, dist)),
+    new URL('../../README.md', import.meta.url),
+    new URL('../../docs/INSTALLATION.md', import.meta.url),
+  ];
+  for (const file of files) {
+    const text = await readFile(file, 'utf8');
+    assert.doesNotMatch(text, caveatPattern, file.pathname);
+    assert.doesNotMatch(text, /release-caveat|testing-note|describeUnverified/, file.pathname);
   }
 });

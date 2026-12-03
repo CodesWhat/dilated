@@ -40,8 +40,7 @@ ACCEPTANCE_CHECKS = (
 # runs. Staging builds this record itself when --acceptance is omitted on a GA release.
 STANDING_WAIVER_BY = 'Scott Benson'
 STANDING_WAIVER_REASON = ('Standing owner waiver (decided 2026-11-29): direct releases ship without '
-                          'running the hardware acceptance checks. Closed-lid mode stays labelled '
-                          'experimental.')
+                          'running the hardware acceptance checks.')
 STANDING_WAIVER_EVIDENCE = ('Not run. Standing owner waiver: Dilated releases ship without the '
                             'hardware acceptance runs.')
 
