@@ -1469,24 +1469,30 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// defaults change its limits, so it's ended first through the same path as its own toggle and
   /// the hold itself keeps running.
   @discardableResult func resetAllSettings() async throws -> URL {
-    guard settingsRecoveryIssue == nil else {
-      throw InputError("Recover unreadable settings first.")
+    var backup: URL?
+    do {
+      guard settingsRecoveryIssue == nil else {
+        throw InputError("Recover unreadable settings first.")
+      }
+      guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+      let current =
+        FileManager.default.fileExists(atPath: settingsFile.path)
+        ? try Data(contentsOf: settingsFile) : try JSONEncoder().encode(preferences)
+      backup = try backUpSettings(current)
+      for id in engine.holds.filter({ $0.closedLid == true }).map(\.id) {
+        try await setClosedLid(id: id, enabled: false)
+      }
+      var defaults = AppSettings()
+      defaults.triggersEnabled = preferences.triggersEnabled
+      defaults.onboardingComplete = preferences.onboardingComplete
+      try applySettings(defaults)
+      Self.log.info("settings reset to defaults")
+      onChange?()
+      return backup!
+    } catch {
+      if let backup { try? FileManager.default.removeItem(at: backup) }
+      throw InputError("Settings were not reset. \(error.localizedDescription)")
     }
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
-    let current =
-      FileManager.default.fileExists(atPath: settingsFile.path)
-      ? try Data(contentsOf: settingsFile) : try JSONEncoder().encode(preferences)
-    let backup = try backUpSettings(current)
-    for id in engine.holds.filter({ $0.closedLid == true }).map(\.id) {
-      try await setClosedLid(id: id, enabled: false)
-    }
-    var defaults = AppSettings()
-    defaults.triggersEnabled = preferences.triggersEnabled
-    defaults.onboardingComplete = preferences.onboardingComplete
-    try applySettings(defaults)
-    Self.log.info("settings reset to defaults")
-    onChange?()
-    return backup
   }
   @discardableResult func resetUnreadableSettings() throws -> URL {
     guard settingsRecoveryIssue != nil else { throw InputError("Settings don't need recovery.") }

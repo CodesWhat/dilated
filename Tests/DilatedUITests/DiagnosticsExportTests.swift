@@ -187,6 +187,30 @@ import Testing
     #expect(model.engine.holds.isEmpty)
   }
 
+  @Test func failedResetSaysSettingsWereNotResetAndLeavesNoBackup() async throws {
+    let directory = temporaryDirectory()
+    defer {
+      try? FileManager.default.setAttributes(
+        [.posixPermissions: 0o700], ofItemAtPath: directory.path)
+      try? FileManager.default.removeItem(at: directory)
+    }
+    let model = makeModel(directory)
+    defer { model.shutdown() }
+    model.settings.defaultMinutes = 45
+    let recovery = directory.appendingPathComponent("recovery", isDirectory: true)
+    try FileManager.default.createDirectory(
+      at: recovery, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    // A read-only state directory lets the backup land in `recovery` but fails the settings write.
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
+
+    var message = ""
+    do { _ = try await model.resetAllSettings() } catch { message = error.localizedDescription }
+
+    #expect(message.hasPrefix("Settings were not reset."))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: recovery.path).isEmpty)
+    #expect(model.settings.defaultMinutes == 45)
+  }
+
   @Test func resetAllSettingsRefusesWhileSettingsAreUnreadable() async throws {
     let directory = temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
