@@ -206,17 +206,6 @@ public struct WakeEngine: Sendable {
     return kept
   }
 
-  /// Marks holds restored from a build that didn't record `automatic` as automatic, so the first
-  /// automatic start refreshes them instead of stacking a second copy next to them.
-  public mutating func adoptRestoredAutomatic(labels: Set<String>) {
-    for index in holds.indices
-    where holds[index].source == .cli && holds[index].automatic == nil
-      && labels.contains(holds[index].label)
-    {
-      holds[index].automatic = true
-    }
-  }
-
   public mutating func takeHistoryEvents() -> [HoldHistoryEvent] {
     let events = historyEvents
     historyEvents.removeAll(keepingCapacity: true)
