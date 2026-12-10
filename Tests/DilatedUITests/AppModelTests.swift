@@ -373,6 +373,23 @@ import Testing
     #expect(expiry > Date().addingTimeInterval(600))
   }
 
+  @Test func upgradeRestoreAdoptsAnUnmarkedAtLaunchHoldInsteadOfDuplicatingIt() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var previous = WakeEngine()
+    // A snapshot from a build that didn't record `automatic`.
+    let restored = try previous.start(source: .cli, label: "At launch", duration: 600)
+    try StateStore(directory: directory).save(previous.snapshot)
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: RecoveryAssertions())
+    defer { model.shutdown() }
+    model.settings.startAtLaunch = true
+    model.begin()
+    #expect(model.engine.holds.map(\.id) == [restored.id])
+    #expect(model.engine.holds.first?.automatic == true)
+  }
+
   @Test func settingsResetPreservesOriginalAndLeavesAutomationPaused() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }

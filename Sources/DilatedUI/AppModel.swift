@@ -458,6 +458,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     #if !MAS_CHANNEL
       if let record = helperMigration.record, record.needsAttention { message = record.message }
     #endif
+    engine.adoptRestoredAutomatic(labels: ["At launch", "After wake"])
     commit()
     if settings.startAtLaunch { automaticStart(label: "At launch") }
     Task { [weak self] in
