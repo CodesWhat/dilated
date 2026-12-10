@@ -42,6 +42,11 @@ import Testing
     pending[index].cancelled = true
     timer.fire()
   }
+  /// The delegate's wake path: reset first, one check after.
+  func wake() {
+    controller.resetForWake()
+    controller.systemDidWake()
+  }
   /// Advances idle by the live timer's delay, then fires it.
   func advance() {
     guard let timer = live.last else { return }
@@ -120,21 +125,35 @@ import Testing
     // Slept: uptime barely moved but idle still reads past the threshold after wake.
     rig.uptime += 10
     rig.idle = 310
-    rig.controller.systemDidWake()
+    rig.wake()
     #expect(rig.launches == 2 && rig.live.count == 1)
     // Input at wake: idle is back under the threshold and the check waits out the rest.
     rig.idle = 3
-    rig.controller.systemDidWake()
+    rig.wake()
     #expect(rig.launches == 2 && rig.live.count == 1 && rig.live[0].seconds == 297)
+  }
+
+  @Test func aCheckInsideTheWakePathStillMakesAtMostOneLaunchRequest() {
+    let rig = Rig()
+    rig.controller.configure(enabled: true, minutes: 5, displayHeld: true)
+    rig.advance()
+    #expect(rig.launches == 1)
+    rig.uptime += 10
+    rig.idle = 310
+    rig.controller.resetForWake()
+    // What refreshPower can do on wake: reconfigure, which checks at once.
+    rig.controller.configure(enabled: true, minutes: 4, displayHeld: true)
+    rig.controller.systemDidWake()
+    #expect(rig.launches == 2)
   }
 
   @Test func wakeStartsNothingWhileTheSaverIsNotWatching() {
     let rig = Rig()
     rig.idle = 1000
-    rig.controller.systemDidWake()
+    rig.wake()
     #expect(rig.launches == 0 && rig.live.isEmpty)
     rig.controller.configure(enabled: true, minutes: 5, displayHeld: false)
-    rig.controller.systemDidWake()
+    rig.wake()
     #expect(rig.launches == 0 && rig.live.isEmpty)
   }
 

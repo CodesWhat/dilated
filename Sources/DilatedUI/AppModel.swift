@@ -446,6 +446,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
   }
 
+  /// One-time upgrade step: holds restored from a build that didn't record `automatic` are marked
+  /// automatic on the first launch, then a marker file stops it, so a user's own CLI hold labelled
+  /// "At launch" is never adopted later.
+  private func adoptRestoredAutomaticHoldsOnce() {
+    let marker = endpoint.stateDirectory.appendingPathComponent("automatic-holds-adopted")
+    guard !FileManager.default.fileExists(atPath: marker.path) else { return }
+    engine.adoptRestoredAutomatic(labels: ["At launch", "After wake"])
+    do { try PrivateFile.write(Data(), to: marker) } catch {
+      Self.log.error("couldn't record automatic hold adoption: \(error.localizedDescription)")
+    }
+  }
+
   public func begin() {
     hasBegun = true
     closedLid.startService()
@@ -458,7 +470,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     #if !MAS_CHANNEL
       if let record = helperMigration.record, record.needsAttention { message = record.message }
     #endif
-    engine.adoptRestoredAutomatic(labels: ["At launch", "After wake"])
+    adoptRestoredAutomaticHoldsOnce()
     commit()
     if settings.startAtLaunch { automaticStart(label: "At launch") }
     Task { [weak self] in
@@ -1375,6 +1387,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       enabled: settings.screenSaverAfterIdle, minutes: settings.screenSaverIdleMinutes,
       displayHeld: applied && engine.desiredState.displayAwake)
   }
+  func resetScreenSaverForWake() { screenSaver.resetForWake() }
   func systemDidWake() { screenSaver.systemDidWake() }
   @discardableResult private func synchronizeAssertions() -> Bool {
     do {
@@ -1472,6 +1485,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// the hold itself keeps running.
   @discardableResult func resetAllSettings() async throws -> URL {
     var backup: URL?
+    var closedLidEnded = false
     do {
       guard settingsRecoveryIssue == nil else {
         throw InputError("Recover unreadable settings first.")
@@ -1483,6 +1497,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       backup = try backUpSettings(current)
       for id in engine.holds.filter({ $0.closedLid == true }).map(\.id) {
         try await setClosedLid(id: id, enabled: false)
+        closedLidEnded = true
       }
       var defaults = AppSettings()
       defaults.triggersEnabled = preferences.triggersEnabled
@@ -1493,7 +1508,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return backup!
     } catch {
       if let backup { try? FileManager.default.removeItem(at: backup) }
-      throw InputError("Settings were not reset. \(error.localizedDescription)")
+      throw InputError(
+        "Settings were not reset\(closedLidEnded ? ", but closed-lid mode was turned off" : ""). \(error.localizedDescription)"
+      )
     }
   }
   @discardableResult func resetUnreadableSettings() throws -> URL {

@@ -390,6 +390,28 @@ import Testing
     #expect(model.engine.holds.first?.automatic == true)
   }
 
+  @Test func adoptionRunsOnceSoALaterUserHoldWithTheSameLabelIsLeftAlone() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let first = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: RecoveryAssertions())
+    first.begin()
+    first.shutdown()
+    var previous = WakeEngine()
+    let user = try previous.start(source: .cli, label: "At launch", duration: 5400)
+    try StateStore(directory: directory).save(previous.snapshot)
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: RecoveryAssertions())
+    defer { model.shutdown() }
+    model.settings.startAtLaunch = true
+    model.begin()
+    let kept = try #require(model.engine.holds.first { $0.id == user.id })
+    #expect(kept.automatic == nil && kept.expiry == user.expiry)
+    #expect(model.engine.holds.filter { $0.automatic == true }.count == 1)
+  }
+
   @Test func settingsResetPreservesOriginalAndLeavesAutomationPaused() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }

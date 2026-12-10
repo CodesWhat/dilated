@@ -86,12 +86,16 @@ enum ScreenSaverIdle {
   }
 
   /// The uptime clock stops during sleep while the idle counter may not, so the last reading can't be
-  /// compared with one taken after wake. Drops it and the launched flag, then checks again.
-  func systemDidWake() {
+  /// compared with one taken after wake. Drops it and the launched flag. Call before anything on the
+  /// wake path that can configure the saver, then `systemDidWake()` once.
+  func resetForWake() {
     launched = false
     lastRead = nil
-    evaluate()
   }
+
+  /// The single check after wake. A check that already ran since `resetForWake()` has set `launched`
+  /// and `lastRead`, so this one can't request a second launch.
+  func systemDidWake() { evaluate() }
 
   func stop() {
     stopped = true
