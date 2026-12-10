@@ -1,3 +1,2 @@
-Dilated 2.1.0 can start the screen saver after an idle time you pick while a hold keeps the display awake. Advanced settings can now export a diagnostics file for bug reports and reset all settings. The menu adds a "While an app runs" hold and a Triggers submenu, and Overview has a new first-run card.
-It also fixes triggers missing menu bar apps, repeated holds after wake, the Default duration picker going blank, and a few closed-lid helper edge cases.
+Dilated 2.1.1 fixes three bugs. A failed Reset all settings now says nothing was reset, mentions it if closed-lid mode got turned off, and removes the backup it made. The launch at login switch on the first-run card goes back to off when macOS refuses to register Dilated. The idle screen saver option works again after the Mac wakes from sleep.
 If you script Dilated and skipped 2.0.0, the AppleScript commands changed there. Open your scripts, switch to the new command names and compile them again.
