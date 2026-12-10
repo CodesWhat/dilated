@@ -1463,6 +1463,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     try PrivateFile.write(original, to: backup)
     return backup
   }
+  /// What the menu treats as closed-lid being in effect: a live lease, or the Mac still reading sleep as disabled.
+  private var closedLidInEffect: Bool {
+    closedLid.active || closedLid.state?.readback.effectiveDisabled == true
+  }
   /// True while any hold has closed-lid mode on. A full reset turns it off, so the confirmation says so.
   var resetEndsClosedLid: Bool { engine.holds.contains { $0.closedLid == true } }
   /// Backs up the current settings, then writes defaults. Running holds, triggers and history are
@@ -1472,7 +1476,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// the hold itself keeps running.
   @discardableResult func resetAllSettings() async throws -> URL {
     var backup: URL?
-    let closedLidWasActive = closedLid.active
+    let closedLidWasInEffect = closedLidInEffect
     do {
       guard settingsRecoveryIssue == nil else {
         throw InputError("Recover unreadable settings first.")
@@ -1494,7 +1498,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return backup!
     } catch {
       if let backup { try? FileManager.default.removeItem(at: backup) }
-      let closedLidOff = closedLidWasActive && !closedLid.active
+      let closedLidOff = closedLidWasInEffect && !closedLidInEffect
       throw InputError(
         "Settings were not reset\(closedLidOff ? ", but closed-lid mode was turned off" : ""). \(error.localizedDescription)"
       )

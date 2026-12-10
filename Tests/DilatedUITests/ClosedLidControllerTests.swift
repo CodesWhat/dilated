@@ -462,6 +462,29 @@ import os
     #expect(model.settings.defaultMinutes == 45)
   }
 
+  @Test func resetDoesNotClaimClosedLidWasTurnedOffWhileSleepStaysDisabled() async throws {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(),
+      closedLid: fixture.controller(),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    model.start(duration: 600)
+    let id = try #require(model.engine.holds.first?.id)
+    try await model.setClosedLid(id: id, enabled: true)
+    await fixture.power.denyReset()
+
+    var message = ""
+    do { _ = try await model.resetAllSettings() } catch { message = error.localizedDescription }
+
+    #expect(message.hasPrefix("Settings were not reset."))
+    #expect(!message.contains("turned off"))
+    await fixture.power.allowReset()
+  }
+
   @Test func resettingSettingsWithoutClosedLidLeavesItAlone() async throws {
     let fixture = await ControllerFixture()
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
