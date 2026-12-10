@@ -14,8 +14,10 @@ import ViewInspector
   var registers = 0
   var unregisters = 0
   var openedSettings = 0
+  var registerFails = false
   func register() throws {
     registers += 1
+    if registerFails { throw CocoaError(.fileWriteUnknown) }
     state = .enabled
   }
   func unregister() throws {
@@ -137,6 +139,20 @@ import ViewInspector
       let mounted = try mount(model: model, login: login)
       try mounted.card.inspect().find(ViewType.Toggle.self).tap()
       #expect(login.registers == 1 && login.openedSettings == 0)
+    }
+
+    @Test func launchAtLoginSwitchStaysOffWhenRegisterFails() throws {
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      let login = FirstRunLoginService()
+      login.registerFails = true
+      let mounted = try mount(model: model, login: login)
+      try mounted.card.inspect().find(ViewType.Toggle.self).tap()
+      #expect(login.registers == 1)
+      #expect(try !mounted.card.inspect().find(ViewType.Toggle.self).isOn())
+      #expect(model.message?.hasPrefix("Couldn’t update launch at login") == true)
     }
 
     @Test func introClickInstructionsFollowTheClickPicker() throws {
