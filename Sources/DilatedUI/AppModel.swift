@@ -1374,6 +1374,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       enabled: settings.screenSaverAfterIdle, minutes: settings.screenSaverIdleMinutes,
       displayHeld: applied && engine.desiredState.displayAwake)
   }
+  func systemDidWake() { screenSaver.systemDidWake() }
   @discardableResult private func synchronizeAssertions() -> Bool {
     do {
       try assertions.synchronize(holds: engine.holds, now: Date())

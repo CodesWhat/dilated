@@ -112,6 +112,32 @@ import Testing
     #expect(rig.launches == 1)
   }
 
+  @Test func wakeDropsTheLaunchedStateSoTheSaverIsNotStuckAfterSleep() {
+    let rig = Rig()
+    rig.controller.configure(enabled: true, minutes: 5, displayHeld: true)
+    rig.advance()
+    #expect(rig.launches == 1)
+    // Slept: uptime barely moved but idle still reads past the threshold after wake.
+    rig.uptime += 10
+    rig.idle = 310
+    rig.controller.systemDidWake()
+    #expect(rig.launches == 2 && rig.live.count == 1)
+    // Input at wake: idle is back under the threshold and the check waits out the rest.
+    rig.idle = 3
+    rig.controller.systemDidWake()
+    #expect(rig.launches == 2 && rig.live.count == 1 && rig.live[0].seconds == 297)
+  }
+
+  @Test func wakeStartsNothingWhileTheSaverIsNotWatching() {
+    let rig = Rig()
+    rig.idle = 1000
+    rig.controller.systemDidWake()
+    #expect(rig.launches == 0 && rig.live.isEmpty)
+    rig.controller.configure(enabled: true, minutes: 5, displayHeld: false)
+    rig.controller.systemDidWake()
+    #expect(rig.launches == 0 && rig.live.isEmpty)
+  }
+
   @Test func aFailedLaunchIsRetriedAtTheNextCheck() {
     let rig = Rig()
     rig.failLaunches = 1

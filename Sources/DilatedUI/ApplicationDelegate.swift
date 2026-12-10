@@ -149,6 +149,7 @@ import os
     }
     observe(NSWorkspace.didWakeNotification, center: NSWorkspace.shared.notificationCenter) {
       model.refreshPower()
+      model.systemDidWake()
       model.tick()
       if model.settings.startAfterWake { model.automaticStart(label: "After wake") }
     }

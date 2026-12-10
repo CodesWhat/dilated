@@ -85,6 +85,14 @@ enum ScreenSaverIdle {
     evaluate()
   }
 
+  /// The uptime clock stops during sleep while the idle counter may not, so the last reading can't be
+  /// compared with one taken after wake. Drops it and the launched flag, then checks again.
+  func systemDidWake() {
+    launched = false
+    lastRead = nil
+    evaluate()
+  }
+
   func stop() {
     stopped = true
     cancelTimer?()
