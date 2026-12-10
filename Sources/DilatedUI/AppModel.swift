@@ -1374,6 +1374,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       enabled: settings.screenSaverAfterIdle, minutes: settings.screenSaverIdleMinutes,
       displayHeld: applied && engine.desiredState.displayAwake)
   }
+  func resetScreenSaverForWake() { screenSaver.resetForWake() }
+  func systemDidWake() { screenSaver.systemDidWake() }
   @discardableResult private func synchronizeAssertions() -> Bool {
     do {
       try assertions.synchronize(holds: engine.holds, now: Date())
@@ -1461,6 +1463,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     try PrivateFile.write(original, to: backup)
     return backup
   }
+  /// What the menu treats as closed-lid being in effect: a live lease, or the Mac still reading sleep as disabled.
+  private var closedLidInEffect: Bool {
+    closedLid.active || closedLid.state?.readback.effectiveDisabled == true
+  }
   /// True while any hold has closed-lid mode on. A full reset turns it off, so the confirmation says so.
   var resetEndsClosedLid: Bool { engine.holds.contains { $0.closedLid == true } }
   /// Backs up the current settings, then writes defaults. Running holds, triggers and history are
@@ -1469,24 +1475,34 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// defaults change its limits, so it's ended first through the same path as its own toggle and
   /// the hold itself keeps running.
   @discardableResult func resetAllSettings() async throws -> URL {
-    guard settingsRecoveryIssue == nil else {
-      throw InputError("Recover unreadable settings first.")
+    var backup: URL?
+    let closedLidWasInEffect = closedLidInEffect
+    do {
+      guard settingsRecoveryIssue == nil else {
+        throw InputError("Recover unreadable settings first.")
+      }
+      guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+      let current =
+        FileManager.default.fileExists(atPath: settingsFile.path)
+        ? try Data(contentsOf: settingsFile) : try JSONEncoder().encode(preferences)
+      backup = try backUpSettings(current)
+      for id in engine.holds.filter({ $0.closedLid == true }).map(\.id) {
+        try await setClosedLid(id: id, enabled: false)
+      }
+      var defaults = AppSettings()
+      defaults.triggersEnabled = preferences.triggersEnabled
+      defaults.onboardingComplete = preferences.onboardingComplete
+      try applySettings(defaults)
+      Self.log.info("settings reset to defaults")
+      onChange?()
+      return backup!
+    } catch {
+      if let backup { try? FileManager.default.removeItem(at: backup) }
+      let closedLidOff = closedLidWasInEffect && !closedLidInEffect
+      throw InputError(
+        "Settings were not reset\(closedLidOff ? ", but closed-lid mode was turned off" : ""). \(error.localizedDescription)"
+      )
     }
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
-    let current =
-      FileManager.default.fileExists(atPath: settingsFile.path)
-      ? try Data(contentsOf: settingsFile) : try JSONEncoder().encode(preferences)
-    let backup = try backUpSettings(current)
-    for id in engine.holds.filter({ $0.closedLid == true }).map(\.id) {
-      try await setClosedLid(id: id, enabled: false)
-    }
-    var defaults = AppSettings()
-    defaults.triggersEnabled = preferences.triggersEnabled
-    defaults.onboardingComplete = preferences.onboardingComplete
-    try applySettings(defaults)
-    Self.log.info("settings reset to defaults")
-    onChange?()
-    return backup
   }
   @discardableResult func resetUnreadableSettings() throws -> URL {
     guard settingsRecoveryIssue != nil else { throw InputError("Settings don't need recovery.") }

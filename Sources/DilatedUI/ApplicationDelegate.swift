@@ -148,7 +148,9 @@ import os
       model.handleSystemTransition(.userReturn)
     }
     observe(NSWorkspace.didWakeNotification, center: NSWorkspace.shared.notificationCenter) {
+      model.resetScreenSaverForWake()
       model.refreshPower()
+      model.systemDidWake()
       model.tick()
       if model.settings.startAfterWake { model.automaticStart(label: "After wake") }
     }
