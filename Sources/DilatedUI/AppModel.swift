@@ -1498,7 +1498,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return backup!
     } catch {
       if let backup { try? FileManager.default.removeItem(at: backup) }
-      let closedLidOff = closedLidWasInEffect && !closedLidInEffect
+      // Only an affirmative readback of normal sleep counts as off; a missing or unavailable one doesn't.
+      let closedLidOff =
+        closedLidWasInEffect && closedLid.state?.readback.effectiveDisabled == false
       throw InputError(
         "Settings were not reset\(closedLidOff ? ", but closed-lid mode was turned off" : ""). \(error.localizedDescription)"
       )

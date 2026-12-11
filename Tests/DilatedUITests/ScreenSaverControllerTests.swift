@@ -142,7 +142,8 @@ import Testing
     rig.idle = 310
     rig.controller.resetForWake()
     // What refreshPower can do on wake: reconfigure, which checks at once.
-    rig.controller.configure(enabled: true, minutes: 4, displayHeld: true)
+    rig.controller.configure(enabled: true, minutes: 2, displayHeld: true)
+    #expect(rig.launches == 2)
     rig.controller.systemDidWake()
     #expect(rig.launches == 2)
   }
