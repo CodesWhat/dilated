@@ -143,6 +143,9 @@ struct FirstRunCard: View {
     @State private var agentResult: String?
   #endif
   @State private var loginState: NSControl.StateValue?
+  /// Bumped on every flip so the switch is redrawn from the real status even when a failed
+  /// register leaves `loginState` unchanged.
+  @State private var loginFlips = 0
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -158,12 +161,14 @@ struct FirstRunCard: View {
           "Launch at login",
           isOn: Binding(
             get: {
-              (loginState ?? loginItem.menuState) == .on
+              _ = loginFlips
+              return (loginState ?? loginItem.menuState) == .on
             },
             set: { _ in
               loginItem.toggle()
               if let error = loginItem.lastError { model.message = error }
               loginState = loginItem.menuState
+              loginFlips += 1
             })
         ).labelsHidden()
       }

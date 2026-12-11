@@ -431,6 +431,90 @@ import os
     #expect(model.settings.defaultMinutes == AppSettings().defaultMinutes)
   }
 
+  @Test func aWriteFailureAfterClosedLidTeardownSaysClosedLidWasTurnedOff() async throws {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let settingsFile = directory.appendingPathComponent("settings.json")
+    defer {
+      try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: settingsFile.path)
+      try? FileManager.default.removeItem(at: directory)
+    }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(),
+      closedLid: fixture.controller(),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    model.settings.defaultMinutes = 45
+    model.start(duration: 600)
+    let id = try #require(model.engine.holds.first?.id)
+    try await model.setClosedLid(id: id, enabled: true)
+    let recovery = directory.appendingPathComponent("recovery", isDirectory: true)
+    // Teardown and its state save succeed, then replacing the locked settings file fails.
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: settingsFile.path)
+
+    var message = ""
+    do { _ = try await model.resetAllSettings() } catch { message = error.localizedDescription }
+
+    #expect(message.hasPrefix("Settings were not reset, but closed-lid mode was turned off."))
+    #expect(!model.closedLid.active)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: recovery.path).isEmpty)
+    #expect(model.settings.defaultMinutes == 45)
+  }
+
+  @Test func resetDoesNotClaimClosedLidWasTurnedOffWhileSleepStaysDisabled() async throws {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(),
+      closedLid: fixture.controller(),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    model.start(duration: 600)
+    let id = try #require(model.engine.holds.first?.id)
+    try await model.setClosedLid(id: id, enabled: true)
+    await fixture.power.denyReset()
+
+    var message = ""
+    do { _ = try await model.resetAllSettings() } catch { message = error.localizedDescription }
+
+    #expect(message.hasPrefix("Settings were not reset."))
+    #expect(!message.contains("turned off"))
+    await fixture.power.allowReset()
+  }
+
+  @Test func aWriteFailureDoesNotClaimClosedLidWasTurnedOffWhenTheReadbackIsUnavailable()
+    async throws
+  {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let settingsFile = directory.appendingPathComponent("settings.json")
+    defer {
+      try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: settingsFile.path)
+      try? FileManager.default.removeItem(at: directory)
+    }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(),
+      closedLid: fixture.controller(),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    model.settings.defaultMinutes = 45
+    model.start(duration: 600)
+    let id = try #require(model.engine.holds.first?.id)
+    try await model.setClosedLid(id: id, enabled: true)
+    await fixture.power.makeReadbackUnavailableAfterReset()
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: settingsFile.path)
+
+    var message = ""
+    do { _ = try await model.resetAllSettings() } catch { message = error.localizedDescription }
+
+    #expect(message.hasPrefix("Settings were not reset."))
+    #expect(!message.contains("turned off"))
+  }
+
   @Test func resettingSettingsWithoutClosedLidLeavesItAlone() async throws {
     let fixture = await ControllerFixture()
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -1051,8 +1135,10 @@ private final class ControllerInputs: @unchecked Sendable {
 private actor ControllerPower: ClosedLidPowerControlling {
   private var value = ClosedLidReadback(effectiveDisabled: false, storedDisabled: false)
   private var resetDenied = false
+  private var readbackUnavailable = false
   func setSleepDisabled(_ disabled: Bool) throws -> ClosedLidReadback {
     if !disabled && resetDenied { throw ClosedLidPowerError.commandFailed(1) }
+    if !disabled && readbackUnavailable { return ClosedLidReadback() }
     value = ClosedLidReadback(effectiveDisabled: disabled, storedDisabled: disabled)
     return value
   }
@@ -1060,4 +1146,5 @@ private actor ControllerPower: ClosedLidPowerControlling {
   func sleep() {}
   func denyReset() { resetDenied = true }
   func allowReset() { resetDenied = false }
+  func makeReadbackUnavailableAfterReset() { readbackUnavailable = true }
 }

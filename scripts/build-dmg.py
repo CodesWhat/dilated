@@ -63,7 +63,6 @@ def build_dmg(app, output, identity=None, timestamp=True):
         background.main()
         settings = {
             'format': 'UDZO',
-            'compression_level': 9,
             'filesystem': 'HFS+',
             'files': [str(app)],
             'symlinks': {'Applications': '/Applications'},

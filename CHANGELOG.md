@@ -6,6 +6,14 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-10
+
+### Fixed
+
+- If Reset all settings fails, the message now says your settings weren't reset, and says so if closed-lid mode was turned off along the way. It also tries to remove the backup copy it made instead of leaving it behind.
+- The launch at login switch on the first-run card goes back to off when macOS refuses to register Dilated, instead of showing on.
+- After the Mac wakes from sleep, the idle screen saver option starts the screen saver again on the next idle period instead of staying stuck from before sleep.
+
 ## [2.1.0] - 2026-12-03
 
 ### Added
@@ -122,7 +130,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/CodesWhat/dilated/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/CodesWhat/dilated/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/CodesWhat/dilated/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/CodesWhat/dilated/compare/v1.1.0...v2.0.0
