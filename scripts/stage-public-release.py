@@ -329,6 +329,37 @@ def validate_feed_build(feed, build):
         raise RuntimeError('The advertised download must be the newest build in the signed feed')
 
 
+def _check_build_above(version, build, other_version, other_build):
+    try:
+        published = int(other_build)
+    except (TypeError, ValueError):
+        return
+    if other_version == version:
+        if published != int(build):
+            raise RuntimeError(f'Release {version} was published with build {published}; it cannot be restaged as {build}')
+    elif int(build) <= published:
+        raise RuntimeError(f'Release build number must be greater than every published build ({other_version} has {other_build})')
+
+
+def validate_build_monotonic(public_dir, version, build, fetch=fetch_live):
+    """Fail when the build is not above every published build, so Sparkle never sees a non-upgrade."""
+    releases = Path(public_dir) / 'releases'
+    if releases.is_dir():
+        for path in sorted(releases.glob('*/release-manifest.json')):
+            try:
+                published = json.loads(path.read_text())
+                other_version, other_build = published['version'], published['build']
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            _check_build_above(version, build, other_version, other_build)
+    try:
+        live = json.loads(fetch('/releases/latest.json'))
+        other_version, other_build = live['version'], live['build']
+    except Exception:
+        return
+    _check_build_above(version, build, other_version, other_build)
+
+
 def cask_text(manifest):
     version = manifest.get('version')
     digest = manifest.get('dmgSHA256')
@@ -407,6 +438,7 @@ def main():
         raise RuntimeError('Release archive and checked source must agree')
     if metadata['CFBundleVersion'] != manifest['build']:
         raise RuntimeError('Release build numbers must agree')
+    validate_build_monotonic(args.public_dir.resolve(), version, manifest['build'])
     tools = ROOT / '.build/artifacts/sparkle/Sparkle/bin'
     if not (tools / 'generate_appcast').is_file():
         raise RuntimeError('Resolve the pinned Sparkle package before staging')

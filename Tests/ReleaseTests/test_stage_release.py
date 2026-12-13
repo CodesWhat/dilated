@@ -466,6 +466,44 @@ class PublicationGuardsTests(unittest.TestCase):
             stage.warn_if_history_missing(self.root / 'bare', self.live('1.0.0'))
         self.assertIn('WARNING', stderr.getvalue())
 
+    def retained(self, version, build):
+        directory = self.root / 'public/releases' / version
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / 'release-manifest.json').write_text(json.dumps({'version': version, 'build': build}))
+        return self.root / 'public'
+
+    def no_live(self, path):
+        raise OSError('down')
+
+    def test_a_new_version_must_have_a_higher_build_than_every_retained_release(self):
+        public = self.retained('2.1.1', '25')
+        with self.assertRaisesRegex(RuntimeError, r'greater than every published build \(2\.1\.1 has 25\)'):
+            stage.validate_build_monotonic(public, '2.1.2', '25', self.no_live)
+        with self.assertRaisesRegex(RuntimeError, 'greater than every published build'):
+            stage.validate_build_monotonic(public, '2.1.2', '24', self.no_live)
+        stage.validate_build_monotonic(public, '2.1.2', '26', self.no_live)
+
+    def test_an_empty_public_dir_or_unreadable_manifest_does_not_block_a_build(self):
+        stage.validate_build_monotonic(self.root / 'fresh', '1.0.0', '1', self.no_live)
+        public = self.root / 'public'
+        (public / 'releases/0.9.0').mkdir(parents=True)
+        (public / 'releases/0.9.0/release-manifest.json').write_text('not json')
+        stage.validate_build_monotonic(public, '1.0.0', '1', self.no_live)
+
+    def test_restaging_a_version_keeps_its_own_build(self):
+        public = self.retained('2.1.1', '25')
+        stage.validate_build_monotonic(public, '2.1.1', '25', self.no_live)
+        with self.assertRaisesRegex(RuntimeError, '2.1.1'):
+            stage.validate_build_monotonic(public, '2.1.1', '26', self.no_live)
+
+    def test_the_live_latest_build_is_checked_too(self):
+        def live(path):
+            return json.dumps({'version': '2.1.1', 'build': '25'})
+        with self.assertRaisesRegex(RuntimeError, r'2\.1\.1 has 25'):
+            stage.validate_build_monotonic(self.root / 'fresh', '2.1.2', '25', live)
+        stage.validate_build_monotonic(self.root / 'fresh', '2.1.2', '26', live)
+        stage.validate_build_monotonic(self.root / 'fresh', '2.1.1', '25', live)
+
 
 if __name__ == '__main__':
     unittest.main()
