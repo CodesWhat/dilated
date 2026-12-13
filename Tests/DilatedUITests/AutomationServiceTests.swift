@@ -273,9 +273,13 @@ import Testing
     assertions.fails = true
     await #expect(throws: (any Error).self) { try await service.startScript(.init(duration: 90)) }
     #expect(scriptHolds(model) == [first])
+    #expect(model.history.active.map(\.holdID) == [first])
+    #expect(model.history.records.isEmpty)
     assertions.fails = false
     model.tick()
     #expect(scriptHolds(model) == [first])
+    #expect(model.history.active.map(\.holdID) == [first])
+    #expect(model.history.records.isEmpty)
     let restored = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() },
       assertions: AutomationAssertions())

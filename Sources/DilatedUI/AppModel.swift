@@ -1541,6 +1541,23 @@ public struct AppSettings: Codable, Equatable, Sendable {
         displayAwake: !(options.displaySleepAllowed ?? settings.allowDisplaySleep),
         lowPowerOverride: settings.overrideLowPower)
       for id in previous { candidate.stop(id: id, reason: .reconfigured) }
+    } catch {
+      commit()
+      throw error
+    }
+    // The assertions are the step most likely to fail, so check them before the store, the engine or
+    // history see the replacement. A failed create releases everything, so put the current holds'
+    // assertions back.
+    do {
+      try assertions.synchronize(holds: candidate.holds, now: Date())
+    } catch {
+      synchronizeAssertions()
+      let failure = error.localizedDescription
+      message = failure
+      onChange?()
+      throw InputError(failure)
+    }
+    do {
       try store.save(candidate.snapshot)
     } catch {
       commit()
