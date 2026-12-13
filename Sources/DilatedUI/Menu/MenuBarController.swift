@@ -35,7 +35,11 @@ import AppKit
   private var appliedReducedMotion = false
   private var screenAsleep = false
   private var screenObservers: [NSObjectProtocol] = []
+  private var appObservers: [NSObjectProtocol] = []
   private let screenCenter: NotificationCenter
+  private let appCenter: NotificationCenter
+  private let displayAsleep: @MainActor () -> Bool
+  private let hasScreens: @MainActor () -> Bool
   private weak var openMenu: NSMenu?
   // Strongly owns the presented menu (and so its MenuCommand targets, which items only hold weakly)
   // until AppKit has dispatched the chosen item's action after menuDidClose.
@@ -56,6 +60,9 @@ import AppKit
       return timer
     },
     screenCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
+    appCenter: NotificationCenter = .default,
+    displayAsleep: @escaping @MainActor () -> Bool = { CGDisplayIsAsleep(CGMainDisplayID()) != 0 },
+    hasScreens: @escaping @MainActor () -> Bool = { !NSScreen.screens.isEmpty },
     reduceMotion: @escaping @MainActor () -> Bool = {
       NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
@@ -68,6 +75,9 @@ import AppKit
     self.presentMenu = presentMenu
     self.makeTimer = makeTimer
     self.screenCenter = screenCenter
+    self.appCenter = appCenter
+    self.displayAsleep = displayAsleep
+    self.hasScreens = hasScreens
     readReduceMotion = reduceMotion
     reducedMotion = reduceMotion()
     super.init()
@@ -78,6 +88,20 @@ import AppKit
       screenCenter.addObserver(
         forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: nil
       ) { [weak self] _ in MainActor.assumeIsolated { self?.screensDidWake() } },
+      // The screens-did-wake notification can go missing, so a system wake clears the flag too.
+      screenCenter.addObserver(
+        forName: NSWorkspace.didWakeNotification, object: nil, queue: nil
+      ) { [weak self] _ in MainActor.assumeIsolated { self?.wakeIfDisplayAwake() } },
+    ]
+    appObservers = [
+      appCenter.addObserver(
+        forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: nil
+      ) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard self?.hasScreens() == true else { return }
+          self?.wakeIfDisplayAwake()
+        }
+      }
     ]
     statusItem.button?.target = self
     statusItem.button?.action = #selector(clicked)
@@ -121,6 +145,11 @@ import AppKit
     startAnimation()
     updateImage()
   }
+  /// Resumes after a wake signal other than `screensDidWake`, unless the display is still asleep.
+  private func wakeIfDisplayAwake() {
+    guard screenAsleep, !displayAsleep() else { return }
+    screensDidWake()
+  }
   private func stopAnimation() {
     burst?.invalidate()
     burst = nil
@@ -129,6 +158,8 @@ import AppKit
   }
   private func startAnimation() {
     stopAnimation()
+    // A wake the notifications missed leaves the flag set, so a starting hold checks the display itself.
+    if screenAsleep, !displayAsleep() { screenAsleep = false }
     guard !screenAsleep, !model.engine.holds.isEmpty, !model.settings.useCustomGlyph,
       model.settings.glyph.animates(motion: model.settings.motion, reduceMotion: reducedMotion)
     else { return }
@@ -302,6 +333,8 @@ import AppKit
     stopAnimation()
     for observer in screenObservers { screenCenter.removeObserver(observer) }
     screenObservers = []
+    for observer in appObservers { appCenter.removeObserver(observer) }
+    appObservers = []
     NSStatusBar.system.removeStatusItem(statusItem)
   }
 }
