@@ -1551,7 +1551,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     do {
       try assertions.synchronize(holds: candidate.holds, now: Date())
     } catch {
-      synchronizeAssertions()
+      // applyPower ran on the live engine earlier and may have ended holds, so commit them too.
+      commit()
       let failure = error.localizedDescription
       message = failure
       onChange?()
