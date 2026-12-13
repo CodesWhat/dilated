@@ -15,85 +15,21 @@ enum SetupProcess {
   }
 
   /// Cancelling the calling task terminates the child, so a cancelled setup doesn't wait out the
-  /// timeout. A child that was cancelled before it started never launches.
+  /// timeout. A child that was cancelled before it started never launches. A child that ignores
+  /// the termination is killed, so the call never outlives its timeout by more than a short grace.
   static func run(
     _ executable: String, _ arguments: [String], home: String = NSHomeDirectory(),
     timeout: TimeInterval = 10
   ) async -> Result? {
-    let handle = ProcessHandle()
-    return await withTaskCancellationHandler {
-      await launch(executable, arguments, home: home, timeout: timeout, handle: handle)
-    } onCancel: {
-      handle.cancel()
-    }
-  }
-
-  private static func launch(
-    _ executable: String, _ arguments: [String], home: String, timeout: TimeInterval,
-    handle: ProcessHandle
-  ) async -> Result? {
-    await withCheckedContinuation { (continuation: CheckedContinuation<Result?, Never>) in
-      DispatchQueue.global(qos: .userInitiated).async {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        process.environment = ["HOME": home, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
-        let pipe = Pipe()
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = pipe
-        process.standardError = pipe
-        guard handle.launch(process) else {
-          continuation.resume(returning: nil)
-          return
-        }
-        let flag = TimeoutFlag()
-        let watchdog = DispatchWorkItem {
-          flag.set()
-          if process.isRunning { process.terminate() }
-        }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        // Foundation's waitUntilExit can spin its run loop after the child is gone; poll instead.
-        while process.isRunning { usleep(10_000) }
-        watchdog.cancel()
-        continuation.resume(
-          returning: Result(
-            status: process.terminationStatus, output: String(decoding: data, as: UTF8.self),
-            timedOut: flag.value))
-      }
-    }
-  }
-
-  private final class ProcessHandle: @unchecked Sendable {
-    private let lock = NSLock()
-    private var process: Process?
-    private var cancelled = false
-
-    /// Checks for cancellation and starts the child under one lock, so `cancel()` either stops the
-    /// launch or finds a started process to terminate. False when nothing was launched.
-    func launch(_ process: Process) -> Bool {
-      lock.withLock {
-        if cancelled { return false }
-        do { try process.run() } catch { return false }
-        self.process = process
-        return true
-      }
-    }
-
-    func cancel() {
-      let target = lock.withLock { () -> Process? in
-        cancelled = true
-        return process
-      }
-      if target?.isRunning == true { target?.terminate() }
-    }
-  }
-
-  private final class TimeoutFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var flag = false
-    var value: Bool { lock.withLock { flag } }
-    func set() { lock.withLock { flag = true } }
+    guard
+      let outcome = await SupervisedProcess.run(
+        executable: URL(fileURLWithPath: executable), arguments: arguments,
+        environment: ["HOME": home, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"],
+        capture: .combined, timeout: timeout)
+    else { return nil }
+    return Result(
+      status: outcome.status, output: String(decoding: outcome.output, as: UTF8.self),
+      timedOut: outcome.timedOut)
   }
 }
 

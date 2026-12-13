@@ -427,6 +427,30 @@ struct ClosedLidSetupRemoveTests {
     #expect(rig.files.entry(rig.paths.stateFile) != nil)
   }
 
+  @Test func removeKeepsTheRuleWhileADirectBuildSessionIsActive() async {
+    let rig = Rig(rule: .ready, sleepRestored: false, ownsSleep: false)
+    installed(rig, recordRule: true)
+    rig.files.put(rig.paths.directSessionMarkerFile, Data("{}".utf8))
+    guard case .failed(let message) = await rig.setup.remove() else {
+      Issue.record("expected a failure")
+      return
+    }
+    #expect(message.contains("direct build"))
+    #expect(!rig.log.events.contains("rule remove"))
+    #expect(!rig.log.events.contains { $0.hasPrefix("bootout") })
+    #expect(rig.files.entry(rig.paths.scriptPath) != nil)
+    #expect(rig.files.entry(rig.paths.agentPlistPath) != nil)
+    #expect(rig.files.entry(rig.paths.stateFile) != nil)
+  }
+
+  @Test func removeDeletesTheRuleWhenTheDirectMarkerIsLeftButSleepIsNormal() async {
+    let rig = Rig(rule: .ready, sleepRestored: true, ownsSleep: false)
+    installed(rig, recordRule: true)
+    rig.files.put(rig.paths.directSessionMarkerFile, Data("{}".utf8))
+    #expect(await rig.setup.remove() == .completed)
+    #expect(rig.log.events.contains("rule remove"))
+  }
+
   @Test func aForeignDisableWithNoSessionLetsRemoveComplete() async {
     // Another app holds disablesleep: begin-removal answers none, so there's no readback to fail.
     let rig = Rig(rule: .ready, sleepRestored: false, ownsSleep: false)
@@ -780,6 +804,7 @@ struct ClosedLidSetupAssetTests {
             applicationSupport: URL(fileURLWithPath: "/Users/test/Library/Application Support"))
         ).lockFile.path)
     #expect(paths.sessionLockFile == "\(directory)/closed-lid-session.lock")
+    #expect(paths.directSessionMarkerFile == "\(directory)/closed-lid-session.json")
   }
 }
 
@@ -814,6 +839,38 @@ struct ClosedLidSetupLiveFileSystemTests {
     let slow = await SetupProcess.run("/bin/sleep", ["30"], timeout: 0.3)
     #expect(slow?.timedOut == true)
     #expect(await SetupProcess.run("/nonexistent/tool", []) == nil)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func setupProcessKillsAChildThatIgnoresTerm() async {
+    let clock = ContinuousClock()
+    var result: SetupProcess.Result?
+    let elapsed = await clock.measure {
+      result = await SetupProcess.run(
+        "/bin/sh", ["-c", "trap '' TERM; sleep 8"], timeout: 0.3)
+    }
+    #expect(result?.timedOut == true)
+    #expect(elapsed < .milliseconds(300 + 150 + 1000))
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func setupProcessStopsReadingWhenADescendantKeepsTheOutputOpen() async {
+    let clock = ContinuousClock()
+    var exited: SetupProcess.Result?
+    let afterExit = await clock.measure {
+      exited = await SetupProcess.run(
+        "/bin/sh", ["-c", "echo hi; sleep 8 &"], timeout: 5)
+    }
+    #expect(exited?.status == 0)
+    #expect(exited?.timedOut == false)
+    #expect(exited?.output == "hi\n")
+    #expect(afterExit < .seconds(2))
+    var running: SetupProcess.Result?
+    let afterTimeout = await clock.measure {
+      running = await SetupProcess.run("/bin/sh", ["-c", "sleep 8 & wait"], timeout: 0.3)
+    }
+    #expect(running?.timedOut == true)
+    #expect(afterTimeout < .milliseconds(300 + 150 + 1000))
   }
 
   @Test(.timeLimit(.minutes(1)))

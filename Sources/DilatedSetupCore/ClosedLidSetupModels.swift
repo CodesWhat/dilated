@@ -52,11 +52,17 @@ public struct ClosedLidSetupPaths: Equatable, Sendable {
   /// The direct build's marker-store lock, which every closed-lid enable, restore and watchdog
   /// revert holds. Setup runs unsandboxed as the user, so it reaches the same file the app does.
   public var sessionLockFile: String {
+    directStateDirectory.appendingPathComponent(ClosedLidMarkerStore.lockFileName).path
+  }
+  /// The direct build's closed-lid session marker. Both builds share the sudoers rule, so a marker
+  /// here means the direct build may still be relying on it.
+  public var directSessionMarkerFile: String {
+    directStateDirectory.appendingPathComponent(ClosedLidMarkerStore.fileName).path
+  }
+  private var directStateDirectory: URL {
     DilatedStateDirectory.resolve(
       environment: stateDirectoryOverride.map { [DilatedStateDirectory.environmentKey: $0] } ?? [:],
-      applicationSupport: URL(fileURLWithPath: "\(home)/Library/Application Support")
-    )
-    .appendingPathComponent(ClosedLidMarkerStore.lockFileName).path
+      applicationSupport: URL(fileURLWithPath: "\(home)/Library/Application Support"))
   }
   public var stateFile: String { "\(stateDirectory)/state.json" }
 }

@@ -289,6 +289,30 @@ struct ClosedLidPermissionTests {
     #expect(slow < .seconds(10))
   }
 
+  @Test(.timeLimit(.minutes(1)))
+  func theOsascriptRunnerKillsAChildThatIgnoresTermAndOutlivesItsPipe() async {
+    let sh = URL(fileURLWithPath: "/bin/sh")
+    let clock = ContinuousClock()
+    let ignoring = await clock.measure {
+      let outcome = await OsascriptAdminRunner.execute(
+        executable: sh, arguments: ["-c", "trap '' TERM; sleep 8"], timeout: 0.3)
+      #expect(outcome == .failed("The administrator prompt timed out."))
+    }
+    #expect(ignoring < .milliseconds(300 + 150 + 1000))
+    let holding = await clock.measure {
+      let outcome = await OsascriptAdminRunner.execute(
+        executable: sh, arguments: ["-c", "echo nope >&2; sleep 8 &"], timeout: 5)
+      #expect(outcome == .succeeded)
+    }
+    #expect(holding < .seconds(2))
+    let descendant = await clock.measure {
+      let outcome = await OsascriptAdminRunner.execute(
+        executable: sh, arguments: ["-c", "sleep 8 & wait"], timeout: 0.3)
+      #expect(outcome == .failed("The administrator prompt timed out."))
+    }
+    #expect(descendant < .milliseconds(300 + 150 + 1000))
+  }
+
   @Test func theAdminPromptBoundIsFiveMinutes() {
     // Separate from BoundedProcess, which caps at 3 seconds and would kill the prompt.
     #expect(OsascriptAdminRunner.promptTimeout == 300)
