@@ -123,6 +123,18 @@ public struct ClosedLidSetup: Sendable {
     // Only sleep this setup turned off (a session file on disk; a tombstone is a finished revert)
     // has to read back normal. Another app's disablesleep is left alone and never blocks removal.
     var ownedSleep = files.exists(paths.sessionFile) || files.exists(paths.restorePendingFile)
+    // The rule is shared with the direct build, which keeps a marker while its own session is
+    // active. Without a normal-sleep readback that session may still need the rule, so nothing is
+    // touched (no removal marker, no agent or file removal) and a retry after it stops finishes
+    // the job. A session of our own is the exception: it has to restore sleep first, and its own
+    // readback below decides.
+    if !ownedSleep, loadRecord().ruleInstalledByCompanion,
+      files.exists(paths.directSessionMarkerFile), !(await power.confirmsNormalSleep())
+    {
+      return .failed(
+        "A closed-lid session from the direct build is still active, so the sudoers rule was kept. Stop it and remove again."
+      )
+    }
     var installed = files.read(paths.scriptPath)
     if installed == nil, ownedSleep {
       // An owned session with no script: the agent has nothing to run and begin-removal can't
@@ -168,17 +180,6 @@ public struct ClosedLidSetup: Sendable {
       do { try await power.finishRemoval(scriptPath: paths.scriptPath) } catch {
         return .failed("Couldn't clear the closed-lid session: \(error.localizedDescription)")
       }
-    }
-
-    // The rule is shared with the direct build, which keeps a marker while its own session is
-    // active. Without a normal-sleep readback that session may still need the rule, so nothing is
-    // removed and a retry after it stops finishes the job.
-    if loadRecord().ruleInstalledByCompanion, files.exists(paths.directSessionMarkerFile),
-      !(await power.confirmsNormalSleep())
-    {
-      return .failed(
-        "A closed-lid session from the direct build is still active, so the sudoers rule was kept. Stop it and remove again."
-      )
     }
 
     // 2. Agent.

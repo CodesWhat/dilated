@@ -436,6 +436,8 @@ struct ClosedLidSetupRemoveTests {
       return
     }
     #expect(message.contains("direct build"))
+    #expect(rig.log.events == ["readback"])
+    #expect(rig.files.entry(rig.paths.removalMarker) == nil)
     #expect(!rig.log.events.contains("rule remove"))
     #expect(!rig.log.events.contains { $0.hasPrefix("bootout") })
     #expect(rig.files.entry(rig.paths.scriptPath) != nil)
