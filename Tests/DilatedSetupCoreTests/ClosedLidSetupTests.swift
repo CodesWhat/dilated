@@ -427,6 +427,30 @@ struct ClosedLidSetupRemoveTests {
     #expect(rig.files.entry(rig.paths.stateFile) != nil)
   }
 
+  @Test func removeKeepsTheRuleWhileADirectBuildSessionIsActive() async {
+    let rig = Rig(rule: .ready, sleepRestored: false, ownsSleep: false)
+    installed(rig, recordRule: true)
+    rig.files.put(rig.paths.directSessionMarkerFile, Data("{}".utf8))
+    guard case .failed(let message) = await rig.setup.remove() else {
+      Issue.record("expected a failure")
+      return
+    }
+    #expect(message.contains("direct build"))
+    #expect(!rig.log.events.contains("rule remove"))
+    #expect(!rig.log.events.contains { $0.hasPrefix("bootout") })
+    #expect(rig.files.entry(rig.paths.scriptPath) != nil)
+    #expect(rig.files.entry(rig.paths.agentPlistPath) != nil)
+    #expect(rig.files.entry(rig.paths.stateFile) != nil)
+  }
+
+  @Test func removeDeletesTheRuleWhenTheDirectMarkerIsLeftButSleepIsNormal() async {
+    let rig = Rig(rule: .ready, sleepRestored: true, ownsSleep: false)
+    installed(rig, recordRule: true)
+    rig.files.put(rig.paths.directSessionMarkerFile, Data("{}".utf8))
+    #expect(await rig.setup.remove() == .completed)
+    #expect(rig.log.events.contains("rule remove"))
+  }
+
   @Test func aForeignDisableWithNoSessionLetsRemoveComplete() async {
     // Another app holds disablesleep: begin-removal answers none, so there's no readback to fail.
     let rig = Rig(rule: .ready, sleepRestored: false, ownsSleep: false)
@@ -780,6 +804,7 @@ struct ClosedLidSetupAssetTests {
             applicationSupport: URL(fileURLWithPath: "/Users/test/Library/Application Support"))
         ).lockFile.path)
     #expect(paths.sessionLockFile == "\(directory)/closed-lid-session.lock")
+    #expect(paths.directSessionMarkerFile == "\(directory)/closed-lid-session.json")
   }
 }
 

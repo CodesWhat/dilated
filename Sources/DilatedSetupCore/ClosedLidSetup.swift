@@ -170,6 +170,17 @@ public struct ClosedLidSetup: Sendable {
       }
     }
 
+    // The rule is shared with the direct build, which keeps a marker while its own session is
+    // active. Without a normal-sleep readback that session may still need the rule, so nothing is
+    // removed and a retry after it stops finishes the job.
+    if loadRecord().ruleInstalledByCompanion, files.exists(paths.directSessionMarkerFile),
+      !(await power.confirmsNormalSleep())
+    {
+      return .failed(
+        "A closed-lid session from the direct build is still active, so the sudoers rule was kept. Stop it and remove again."
+      )
+    }
+
     // 2. Agent.
     await launchd.bootout(target: paths.agentTarget)
     // 3. Script, then its folder if nothing else is in it.
