@@ -120,14 +120,18 @@
     private var held: CheckedContinuation<Void, Never>?
     private var waiter: CheckedContinuation<Void, Never>?
     private var gateEnable = true
+    private var released = false
     func setSleepDisabled(_ disabled: Bool) async throws -> ClosedLidReadback {
       sleepDisabled = disabled
       if disabled, gateEnable {
         gateEnable = false
-        await withCheckedContinuation { continuation in
-          held = continuation
-          waiter?.resume()
-          waiter = nil
+        // A release that came first is latched, so the enable doesn't park behind it.
+        if !released {
+          await withCheckedContinuation { continuation in
+            held = continuation
+            waiter?.resume()
+            waiter = nil
+          }
         }
       }
       return ClosedLidReadback(effectiveDisabled: disabled, storedDisabled: disabled)
@@ -147,6 +151,7 @@
       waiter = nil
     }
     func release() {
+      released = true
       held?.resume()
       held = nil
     }
