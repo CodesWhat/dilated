@@ -136,9 +136,15 @@
       ClosedLidReadback(effectiveDisabled: sleepDisabled, storedDisabled: sleepDisabled)
     }
     func sleep() async throws {}
+    var isParked: Bool { held != nil }
     func waitUntilParked() async {
       guard held == nil else { return }
       await withCheckedContinuation { waiter = $0 }
+    }
+    /// Lets a `waitUntilParked()` that will never be satisfied return.
+    func abandonWait() {
+      waiter?.resume()
+      waiter = nil
     }
     func release() {
       held?.resume()
@@ -150,8 +156,12 @@
     permission: ClosedLidPermissionModel, directory: URL,
     power: any ClosedLidPowerControlling = IdlePower()
   ) -> AppModel {
+    // A fixed reading, so a runner with no AppleClamshellState (a CI VM) still reaches the power.
     let controller = ClosedLidController(
-      transport: LocalClosedLidTransport(power: power, tickInterval: .seconds(3600)),
+      transport: LocalClosedLidTransport(
+        power: power,
+        environment: { .init(powerSource: .ac, thermal: .nominal, lidClosed: false) },
+        tickInterval: .seconds(3600)),
       expectedBuild: { LocalClosedLidTransport.buildIdentity })
     return AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() },
@@ -450,7 +460,28 @@
       model.start(duration: 120)
       let id = try #require(model.engine.holds.first?.id)
       let enabling = Task { @MainActor in try await model.setClosedLid(id: id, enabled: true) }
+      // Stop waiting if the enable finishes without reaching the gate, or never gets there at all.
+      let watchEarlyExit = Task { @MainActor in
+        _ = await enabling.result
+        await power.abandonWait()
+      }
+      let watchTimeout = Task { @MainActor in
+        try? await Task.sleep(for: .seconds(10))
+        await power.abandonWait()
+      }
+      defer {
+        watchEarlyExit.cancel()
+        watchTimeout.cancel()
+      }
       await power.waitUntilParked()
+      guard await power.isParked else {
+        Issue.record(
+          "The closed-lid enable never reached the power gate. It was rejected or timed out before the pmset call."
+        )
+        await power.release()
+        _ = await enabling.result
+        return
+      }
       // The permission removal succeeds: the rule is gone once the script has run.
       world.set(info: .some(nil), content: .some(nil), probe: false)
       let removal = Task { @MainActor in await model.control(.init(action: .lidPermissionRemove)) }
