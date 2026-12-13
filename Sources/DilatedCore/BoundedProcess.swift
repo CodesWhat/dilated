@@ -98,12 +98,26 @@ public enum SupervisedProcess {
   static let terminationGrace: Duration = .milliseconds(150)
   static let reapGrace: Duration = .seconds(1)
   static let drainGrace: Duration = .milliseconds(200)
+  /// The most the final nonblocking read after a stop will keep, counting what was already read.
+  static let finalDrainLimit = 1 << 20
 
   /// Returns nil when nothing was launched: the task was already cancelled, or the executable
   /// couldn't start.
   public static func run(
     executable: URL, arguments: [String], environment: [String: String], capture: Capture,
     timeout: TimeInterval
+  ) async -> SupervisedProcessResult? {
+    await run(
+      executable: executable, arguments: arguments, environment: environment, capture: capture,
+      timeout: timeout, readerGate: nil)
+  }
+
+  /// `readerGate` runs on the reader's queue before its first read and is handed a way to ask
+  /// whether the drain has been told to stop. Tests use it to hold the reader back so output the
+  /// child wrote before exiting is still sitting in the pipe when the stop arrives.
+  static func run(
+    executable: URL, arguments: [String], environment: [String: String], capture: Capture,
+    timeout: TimeInterval, readerGate: (@Sendable (_ stopRequested: () -> Bool) -> Void)?
   ) async -> SupervisedProcessResult? {
     let control = Control()
     return await withTaskCancellationHandler {
@@ -113,7 +127,7 @@ public enum SupervisedProcess {
           continuation.resume(
             returning: execute(
               executable: executable, arguments: arguments, environment: environment,
-              capture: capture, timeout: timeout, control: control))
+              capture: capture, timeout: timeout, control: control, readerGate: readerGate))
         }
       }
     } onCancel: {
@@ -123,7 +137,8 @@ public enum SupervisedProcess {
 
   private static func execute(
     executable: URL, arguments: [String], environment: [String: String], capture: Capture,
-    timeout: TimeInterval, control: Control
+    timeout: TimeInterval, control: Control,
+    readerGate: (@Sendable (_ stopRequested: () -> Bool) -> Void)?
   ) -> SupervisedProcessResult? {
     let process = Process()
     process.executableURL = executable
@@ -140,7 +155,9 @@ public enum SupervisedProcess {
       try? pipe?.fileHandleForWriting.close()
       return nil
     }
-    let drain = pipe.map { PipeDrain(fileDescriptor: $0.fileHandleForReading.fileDescriptor) }
+    let drain = pipe.map {
+      PipeDrain(fileDescriptor: $0.fileHandleForReading.fileDescriptor, readerGate: readerGate)
+    }
     drain?.start()
     let clock = ContinuousClock()
     let deadline = clock.now.advanced(by: .seconds(max(timeout, 0)))
@@ -197,12 +214,18 @@ public enum SupervisedProcess {
   /// while a descendant holds the write end open. The descriptor stays owned by the pipe.
   private final class PipeDrain: @unchecked Sendable {
     private let fileDescriptor: Int32
+    private let readerGate: (@Sendable (_ stopRequested: () -> Bool) -> Void)?
     private let lock = NSLock()
     private var collected = Data()
     private var stopRequested = false
     private let finished = DispatchSemaphore(value: 0)
 
-    init(fileDescriptor: Int32) { self.fileDescriptor = fileDescriptor }
+    init(
+      fileDescriptor: Int32, readerGate: (@Sendable (_ stopRequested: () -> Bool) -> Void)? = nil
+    ) {
+      self.fileDescriptor = fileDescriptor
+      self.readerGate = readerGate
+    }
 
     func start() {
       let flags = fcntl(fileDescriptor, F_GETFL)
@@ -222,6 +245,7 @@ public enum SupervisedProcess {
 
     private func loop() {
       defer { finished.signal() }
+      readerGate?({ self.lock.withLock { self.stopRequested } })
       var buffer = [UInt8](repeating: 0, count: 4096)
       while !lock.withLock({ stopRequested }) {
         var descriptor = pollfd(fd: fileDescriptor, events: Int16(POLLIN), revents: 0)
@@ -237,6 +261,26 @@ public enum SupervisedProcess {
         } else if count == 0 {
           return
         } else if errno != EINTR && errno != EAGAIN {
+          return
+        }
+      }
+      readBuffered(into: &buffer)
+    }
+
+    /// Once told to stop, takes whatever the child wrote before it exited and the pipe is still
+    /// holding, even when a descendant keeps the write end open so no end of file ever comes. Reads
+    /// until the pipe is empty (EAGAIN) or at end of file, never past `finalDrainLimit`.
+    private func readBuffered(into buffer: inout [UInt8]) {
+      var total = lock.withLock { collected.count }
+      while total < SupervisedProcess.finalDrainLimit {
+        let count = read(
+          fileDescriptor, &buffer, min(buffer.count, SupervisedProcess.finalDrainLimit - total))
+        if count > 0 {
+          lock.withLock { collected.append(buffer, count: count) }
+          total += count
+        } else if count < 0 && errno == EINTR {
+          continue
+        } else {
           return
         }
       }
