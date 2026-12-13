@@ -1544,9 +1544,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
       commit()
       throw error
     }
+    let original = engine
     engine = candidate
     guard commit(saveState: false) else {
-      throw InputError(message ?? "Couldn't apply awake state.")
+      let failure = message ?? "Couldn't apply awake state."
+      engine = original
+      try? store.save(engine.snapshot)
+      commit()
+      message = failure
+      onChange?()
+      throw InputError(failure)
     }
     try await synchronizeClosedLid()
     return hold.id
