@@ -238,11 +238,34 @@ public struct HistoryStore: Sendable {
         exportedAt: now, completed: history.records, active: history.active,
         awakeSeconds: history.statistics(now: now).awakeSeconds))
   }
+  /// Opens without blocking and checks the descriptor it opened, so a FIFO or device left at the
+  /// path can't stall the launch and a swap between check and open can't slip through.
   private func read(_ file: URL, limit: Int) throws -> Data? {
-    guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-    let handle = try FileHandle(forReadingFrom: file)
-    defer { try? handle.close() }
-    let data = try handle.read(upToCount: limit + 1) ?? Data()
+    let descriptor = Darwin.open(file.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+    if descriptor < 0 {
+      if errno == ENOENT { return nil }
+      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+    defer { Darwin.close(descriptor) }
+    var info = stat()
+    guard fstat(descriptor, &info) == 0 else {
+      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+    guard info.st_mode & S_IFMT == S_IFREG else {
+      throw HistoryError("Saved history isn't a regular file.")
+    }
+    var data = Data()
+    var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+    while data.count < limit + 1 {
+      let count = Darwin.read(descriptor, &buffer, min(buffer.count, limit + 1 - data.count))
+      if count > 0 {
+        data.append(buffer, count: count)
+      } else if count == 0 {
+        break
+      } else if errno != EINTR {
+        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+      }
+    }
     guard data.count <= limit else { throw HistoryError("Saved history exceeds its size limit.") }
     return data
   }

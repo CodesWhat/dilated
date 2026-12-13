@@ -1182,6 +1182,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func removeClosedLidPermission() async -> ClosedLidPermissionModel.Result {
     guard allowNewWork(allowSettingsRecovery: true) else { return .failed }
     resetTriggerLidArming()
+    // An enable still in flight must fail its post-enable check and re-synchronize, not re-arm.
+    pendingLidRequest = nil
     engine.clearClosedLidRequests()
     commit()
     do { try await synchronizeClosedLid() } catch {
@@ -1539,14 +1541,39 @@ public struct AppSettings: Codable, Equatable, Sendable {
         displayAwake: !(options.displaySleepAllowed ?? settings.allowDisplaySleep),
         lowPowerOverride: settings.overrideLowPower)
       for id in previous { candidate.stop(id: id, reason: .reconfigured) }
+    } catch {
+      commit()
+      throw error
+    }
+    // The assertions are the step most likely to fail, so check them before the store, the engine or
+    // history see the replacement. A failed create releases everything, so put the current holds'
+    // assertions back.
+    do {
+      try assertions.synchronize(holds: candidate.holds, now: Date())
+    } catch {
+      // applyPower ran on the live engine earlier and may have ended holds, so commit them too.
+      commit()
+      let failure = error.localizedDescription
+      message = failure
+      onChange?()
+      throw InputError(failure)
+    }
+    do {
       try store.save(candidate.snapshot)
     } catch {
       commit()
       throw error
     }
+    let original = engine
     engine = candidate
     guard commit(saveState: false) else {
-      throw InputError(message ?? "Couldn't apply awake state.")
+      let failure = message ?? "Couldn't apply awake state."
+      engine = original
+      try? store.save(engine.snapshot)
+      commit()
+      message = failure
+      onChange?()
+      throw InputError(failure)
     }
     try await synchronizeClosedLid()
     return hold.id
