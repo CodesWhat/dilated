@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Dilated uses less energy while it keeps your Mac awake. A hold with no end time now checks in every 20 seconds instead of every second, and the menu bar animation only wakes up when its frame changes and pauses while the screen is asleep.
+
 ### Fixed
 
 - Closed-lid setup and administrator commands that ignore a timeout are now stopped instead of leaving Dilated waiting on them.
