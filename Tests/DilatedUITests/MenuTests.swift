@@ -234,6 +234,28 @@ import Testing
     #expect(log.timers.suffix(from: started).contains { $0.repeats && $0.timer.isValid })
   }
 
+  @Test func aRefreshResumesTheAnimationWhenNoWakeNotificationArrives() throws {
+    _ = NSApplication.shared
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = canModel(directory)
+    defer { model.shutdown() }
+    let log = TimerLog()
+    var asleep = true
+    let controller = sleepingController(
+      model: model, workspace: NotificationCenter(), app: NotificationCenter(), log: log,
+      displayAsleep: { asleep })
+    defer { controller.stop() }
+    #expect(log.live == 0)
+    let started = log.timers.count
+    controller.refresh()
+    #expect(log.timers.count == started && log.live == 0)
+    asleep = false
+    controller.refresh()
+    #expect(log.timers.count > started)
+    #expect(log.timers.suffix(from: started).contains { $0.repeats && $0.timer.isValid })
+  }
+
   @Test func aScreenParametersChangeResumesTheAnimationOnlyWithAScreen() throws {
     _ = NSApplication.shared
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

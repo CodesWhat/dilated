@@ -182,6 +182,8 @@ import AppKit
     }
   }
   func refresh() {
+    // A missed screensDidWake leaves the flag set; the maintenance tick lands here, so check the display.
+    wakeIfDisplayAwake()
     if let openMenu { AwakeMenu.refreshStatus(in: openMenu, model: model) }
     let awake = !model.engine.holds.isEmpty
     if lastGlyphIdentity != model.glyphSelectionID {
