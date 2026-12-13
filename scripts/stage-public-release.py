@@ -448,6 +448,7 @@ def main():
     if (info.get('SUPublicEDKey') != public_key or info.get('SURequireSignedFeed') is not True
             or info.get('SUVerifyUpdateBeforeExtraction') is not True
             or info.get('DilatedUpdatesEnabled') is not True
+            or info.get('SUSignedFeedFailureExpirationInterval') != 0
             or info.get('SUFeedURL') != 'https://dilated.app/updates/appcast.xml'):
         raise RuntimeError('The app must require the feed signing key used for publication')
     release.verify_disk_image(directory / manifest['dmg'], directory, 'public-dmg')

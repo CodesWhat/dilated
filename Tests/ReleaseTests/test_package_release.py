@@ -117,6 +117,7 @@ class ReleaseGuardsTests(unittest.TestCase):
         self.assertEqual(info['SUPublicEDKey'], 'ehOxBirzN5y9MqUzYKsrYwgn4MAle82Z3rQIvYpZlhY=')
         self.assertEqual(info['SUFeedURL'], 'https://dilated.app/updates/appcast.xml')
         self.assertTrue(info['SURequireSignedFeed'])
+        self.assertEqual(info['SUSignedFeedFailureExpirationInterval'], 0)
         self.assertTrue(info['SUVerifyUpdateBeforeExtraction'])
         self.assertTrue(info['DilatedUpdatesEnabled'])
         self.assertNotIn('SUEnableAutomaticChecks', info)
