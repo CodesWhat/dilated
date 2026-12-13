@@ -29,7 +29,13 @@ import AppKit
   private var lastFrame = ""
   private var lastGlyphIdentity: String?
   private var lastMotion: Motion?
-  private var reducedMotion = false
+  // Cached so the animation ticks don't read NSWorkspace; displayOptionsDidChange() refreshes it.
+  private var reducedMotion: Bool
+  private let readReduceMotion: @MainActor () -> Bool
+  private var appliedReducedMotion = false
+  private var screenAsleep = false
+  private var screenObservers: [NSObjectProtocol] = []
+  private let screenCenter: NotificationCenter
   private weak var openMenu: NSMenu?
   // Strongly owns the presented menu (and so its MenuCommand targets, which items only hold weakly)
   // until AppKit has dispatched the chosen item's action after menuDidClose.
@@ -48,6 +54,10 @@ import AppKit
       timer.tolerance = min(1, interval / 5)
       RunLoop.main.add(timer, forMode: .common)
       return timer
+    },
+    screenCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
+    reduceMotion: @escaping @MainActor () -> Bool = {
+      NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
   ) {
     self.model = model
@@ -57,7 +67,18 @@ import AppKit
     self.openTriggers = openTriggers
     self.presentMenu = presentMenu
     self.makeTimer = makeTimer
+    self.screenCenter = screenCenter
+    readReduceMotion = reduceMotion
+    reducedMotion = reduceMotion()
     super.init()
+    screenObservers = [
+      screenCenter.addObserver(
+        forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: nil
+      ) { [weak self] _ in MainActor.assumeIsolated { self?.screensDidSleep() } },
+      screenCenter.addObserver(
+        forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: nil
+      ) { [weak self] _ in MainActor.assumeIsolated { self?.screensDidWake() } },
+    ]
     statusItem.button?.target = self
     statusItem.button?.action = #selector(clicked)
     statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -84,43 +105,63 @@ import AppKit
     statusItem.menu = menu
     presentMenu(statusItem)
   }
+  /// Re-reads the system Reduce Motion setting, then applies it.
+  func displayOptionsDidChange() {
+    reducedMotion = readReduceMotion()
+    refresh()
+  }
+  private func screensDidSleep() {
+    screenAsleep = true
+    stopAnimation()
+  }
+  private func screensDidWake() {
+    guard screenAsleep else { return }
+    screenAsleep = false
+    began = ProcessInfo.processInfo.systemUptime
+    startAnimation()
+    updateImage()
+  }
+  private func stopAnimation() {
+    burst?.invalidate()
+    burst = nil
+    microMotion?.invalidate()
+    microMotion = nil
+  }
+  private func startAnimation() {
+    stopAnimation()
+    guard !screenAsleep, !model.engine.holds.isEmpty, !model.settings.useCustomGlyph,
+      model.settings.glyph.animates(motion: model.settings.motion, reduceMotion: reducedMotion)
+    else { return }
+    animateBurst()
+    let period: TimeInterval =
+      switch model.settings.glyph {
+      case .can: 8
+      case .spiralEyes: model.settings.motion == .subtle ? 12 : 6
+      default: model.settings.motion == .subtle ? 10 : 5
+      }
+    microMotion = makeTimer(period, true) { [weak self] in
+      guard let self else { return false }
+      self.animateBurst()
+      return true
+    }
+  }
   func refresh() {
     if let openMenu { AwakeMenu.refreshStatus(in: openMenu, model: model) }
     let awake = !model.engine.holds.isEmpty
-    let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     if lastGlyphIdentity != model.glyphSelectionID {
       cache.removeAll(keepingCapacity: true)
       lastFrame = ""
     }
     if awake != wasAwake || lastGlyphIdentity != model.glyphSelectionID
       || lastMotion != model.settings.motion
-      || reducedMotion != reduce
+      || appliedReducedMotion != reducedMotion
     {
       wasAwake = awake
       lastGlyphIdentity = model.glyphSelectionID
       lastMotion = model.settings.motion
-      reducedMotion = reduce
+      appliedReducedMotion = reducedMotion
       began = ProcessInfo.processInfo.systemUptime
-      burst?.invalidate()
-      microMotion?.invalidate()
-      microMotion = nil
-      if awake && !reduce && model.settings.motion != .off && !model.settings.useCustomGlyph
-        && model.settings.glyph != .catCans
-      {
-        animateBurst()
-        let period: TimeInterval =
-          switch model.settings.glyph {
-          case .can: 8
-          case .spiralEyes: model.settings.motion == .subtle ? 12 : 6
-          default: model.settings.motion == .subtle ? 10 : 5
-          }
-        let timer = makeTimer(period, true) { [weak self] in
-          guard let self else { return false }
-          self.animateBurst()
-          return true
-        }
-        microMotion = timer
-      }
+      startAnimation()
     }
     updateImage()
     let expiry = model.engine.holds.compactMap(\.expiry).max()
@@ -185,9 +226,17 @@ import AppKit
   }
   private func animateBurst() {
     burst?.invalidate()
-    eyeMotionBegan = ProcessInfo.processInfo.systemUptime
-    let end = ProcessInfo.processInfo.systemUptime + 2
-    let timer = makeTimer(0.125, true) { [weak self] in
+    burst = nil
+    let now = ProcessInfo.processInfo.systemUptime
+    eyeMotionBegan = now
+    let end = now + 2
+    if model.settings.glyph.nextFrameChange(after: 0) != nil {
+      // The frames only change at known boundaries, so wake at those instead of polling.
+      updateImage()
+      scheduleNextFrame(until: end)
+      return
+    }
+    burst = makeTimer(0.125, true) { [weak self] in
       guard let self else { return false }
       guard ProcessInfo.processInfo.systemUptime < end else {
         self.updateImage()
@@ -196,7 +245,18 @@ import AppKit
       self.updateImage()
       return true
     }
-    burst = timer
+  }
+  private func scheduleNextFrame(until end: TimeInterval) {
+    let now = ProcessInfo.processInfo.systemUptime
+    guard let change = model.settings.glyph.nextFrameChange(after: now - began),
+      began + change < end
+    else { return }
+    burst = makeTimer(max(0.001, began + change - now), false) { [weak self] in
+      guard let self else { return false }
+      self.updateImage()
+      self.scheduleNextFrame(until: end)
+      return false
+    }
   }
   private func updateImage() {
     let glyph = model.settings.glyph
@@ -208,7 +268,7 @@ import AppKit
         elapsed: ProcessInfo.processInfo.systemUptime
           - (glyph == .bugEyes ? eyeMotionBegan : began),
         motion: model.settings.motion,
-        reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        reduceMotion: reducedMotion)
     let mark = model.closedLid.active ? "armed" : ""
     let key = model.glyphSelectionID + frame + mark
     guard key != lastFrame else { return }
@@ -239,8 +299,9 @@ import AppKit
   func stop() {
     openMenu = nil
     presentedMenu = nil
-    burst?.invalidate()
-    microMotion?.invalidate()
+    stopAnimation()
+    for observer in screenObservers { screenCenter.removeObserver(observer) }
+    screenObservers = []
     NSStatusBar.system.removeStatusItem(statusItem)
   }
 }

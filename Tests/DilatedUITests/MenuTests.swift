@@ -141,6 +141,72 @@ import Testing
     #expect(button.action == action && button.target === target)
   }
 
+  private final class TimerLog {
+    var timers: [(interval: TimeInterval, repeats: Bool, timer: Timer)] = []
+    var live: Int { timers.filter { $0.timer.isValid }.count }
+  }
+
+  @Test func screenSleepPausesTheAnimationTimersAndWakeResumesThem() throws {
+    _ = NSApplication.shared
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    model.settings.glyph = .can
+    model.settings.motion = .subtle
+    model.settings.useCustomGlyph = false
+    model.start(duration: 600)
+    let center = NotificationCenter()
+    let log = TimerLog()
+    let controller = MenuBarController(
+      model: model, openSettings: {},
+      makeTimer: { interval, repeats, _ in
+        let timer = Timer(timeInterval: interval, repeats: repeats) { _ in }
+        log.timers.append((interval, repeats, timer))
+        return timer
+      }, screenCenter: center, reduceMotion: { false })
+    defer { controller.stop() }
+    // The 8 s micro-motion timer is the only repeating one for the can; bursts are one-shot.
+    #expect(log.timers.contains { $0.interval == 8 && $0.repeats && $0.timer.isValid })
+    #expect(log.timers.allSatisfy { $0.interval == 8 || !$0.repeats })
+
+    center.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+    #expect(log.live == 0)
+    let started = log.timers.count
+    controller.refresh()
+    model.settings.motion = .lively
+    controller.refresh()
+    #expect(log.timers.count == started && log.live == 0)
+
+    center.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+    #expect(log.timers.count > started)
+    #expect(log.timers.suffix(from: started).contains { $0.repeats && $0.timer.isValid })
+  }
+
+  @Test func wakeStaysIdleWhenNothingAnimates() throws {
+    _ = NSApplication.shared
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    model.settings.glyph = .can
+    model.settings.useCustomGlyph = false
+    model.stopAll()
+    let center = NotificationCenter()
+    let log = TimerLog()
+    let controller = MenuBarController(
+      model: model, openSettings: {},
+      makeTimer: { interval, repeats, _ in
+        let timer = Timer(timeInterval: interval, repeats: repeats) { _ in }
+        log.timers.append((interval, repeats, timer))
+        return timer
+      }, screenCenter: center, reduceMotion: { false })
+    defer { controller.stop() }
+    center.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+    center.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+    #expect(log.timers.isEmpty)
+  }
+
   private func flushMainQueue() async {
     await withCheckedContinuation { continuation in
       DispatchQueue.main.async { continuation.resume() }

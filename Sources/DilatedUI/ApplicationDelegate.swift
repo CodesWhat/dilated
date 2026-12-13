@@ -157,7 +157,7 @@ import os
     observe(
       NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
       center: NSWorkspace.shared.notificationCenter
-    ) { [weak self] in self?.menu?.refresh() }
+    ) { [weak self] in self?.menu?.displayOptionsDidChange() }
     model.begin()
     AutomationService.shared.bind(model)
     awakeControlPublisher?.publish(model.engine.snapshot)
