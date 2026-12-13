@@ -249,7 +249,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private var downloads: [UUID: DownloadMonitor] = [:]
   @ObservationIgnored private var appRuns: [UUID: AppRunWatch] = [:]
   @ObservationIgnored var runningApps = RunningAppSource.live
-  @ObservationIgnored private var timer: Timer?
+  @ObservationIgnored private(set) var timer: Timer?
   /// Seconds the current tick timer was scheduled for, or nil while none is scheduled.
   @ObservationIgnored private(set) var scheduledTickInterval: TimeInterval?
   /// True while the Settings window is on screen. Its statistics and reasons list read `now` live,
@@ -1088,15 +1088,23 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if let timer, timer.isValid {
       if interval <= 1 {
         if timer.timeInterval == 1 { return }
-      } else if timer.timeInterval == 0, timer.fireDate <= Date().addingTimeInterval(interval + 0.5)
+      } else if timer.timeInterval == 0, timer.fireDate > Date(),
+        timer.fireDate <= Date().addingTimeInterval(interval + 0.5)
       {
         return
       }
     }
     timer?.invalidate()
     let next = Timer(timeInterval: interval <= 1 ? 1 : interval, repeats: interval <= 1) {
-      [weak self] _ in
-      MainActor.assumeIsolated { self?.tick() }
+      [weak self] fired in
+      let firedID = ObjectIdentifier(fired)
+      let oneShot = fired.timeInterval == 0
+      MainActor.assumeIsolated {
+        // A one-shot timer is still valid while its own callback runs, and Foundation invalidates it
+        // when the callback returns. Drop it first so the reschedule in `tick()` always makes a successor.
+        if let self, oneShot, self.timer.map(ObjectIdentifier.init) == firedID { self.timer = nil }
+        self?.tick()
+      }
     }
     next.tolerance = interval <= 1 ? 0.1 : min(2, interval / 10)
     RunLoop.main.add(next, forMode: .common)

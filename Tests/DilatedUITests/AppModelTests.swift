@@ -241,6 +241,48 @@ import Testing
     #expect(model.nextTickInterval() == 20)
   }
 
+  @Test func maintenanceTickAlwaysSchedulesItsSuccessor() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let counter = CountingAssertions()
+    var clock: TimeInterval = 1000
+    let model = AppModel(
+      endpoint: SocketEndpoint(stateDirectory: directory), power: { PowerState() },
+      assertions: counter, leavingClock: { clock })
+    defer { model.shutdown() }
+    model.start()
+    for _ in 0..<4 {
+      let fired = try #require(model.timer)
+      #expect(fired.timeInterval == 0)
+      let before = counter.calls
+      clock += AppModel.maintenanceInterval
+      // The same path the run loop takes: the callback runs while the one-shot timer is still valid.
+      fired.fire()
+      #expect(counter.calls == before + 1)
+      let successor = try #require(model.timer)
+      #expect(successor !== fired)
+      #expect(successor.isValid)
+      #expect(successor.fireDate > Date())
+      #expect(model.scheduledTickInterval == 20)
+    }
+  }
+
+  @Test func rescheduleReplacesAOneShotTimerWhoseFireDateHasPassed() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: SocketEndpoint(stateDirectory: directory), power: { PowerState() },
+      assertions: CountingAssertions(), leavingClock: { 1000 })
+    defer { model.shutdown() }
+    model.start()
+    let stale = try #require(model.timer)
+    stale.fireDate = Date().addingTimeInterval(-1)
+    model.tick()
+    let replacement = try #require(model.timer)
+    #expect(replacement !== stale)
+    #expect(replacement.fireDate > Date())
+  }
+
   @Test func overdueMaintenanceRetriesEverySecond() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
