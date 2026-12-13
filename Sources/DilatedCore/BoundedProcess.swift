@@ -7,6 +7,23 @@ struct ProcessOutcome: Sendable {
   let processID: Int32
 }
 
+/// Records a child's exit from its termination handler so a SIGKILL can check it right before it
+/// goes out, under the same lock the handler takes. That narrows the window in which the pid could
+/// have been reused but doesn't close it: Foundation reaps the child before it calls the handler,
+/// so an exit in between is still seen only after the reap.
+final class ChildExit: @unchecked Sendable {
+  private let lock = NSLock()
+  private var exited = false
+
+  func markExited() { lock.withLock { exited = true } }
+
+  func killIfRunning(_ process: Process) {
+    lock.withLock {
+      if !exited, process.isRunning { kill(process.processIdentifier, SIGKILL) }
+    }
+  }
+}
+
 enum BoundedProcess {
   static func run(
     executable: URL, arguments: [String], timeout: TimeInterval, standardError: FileHandle? = nil,
@@ -23,9 +40,11 @@ enum BoundedProcess {
       process.standardInput = FileHandle.nullDevice
       process.standardOutput = FileHandle.nullDevice
       process.standardError = standardError ?? FileHandle.nullDevice
+      let childExit = ChildExit()
+      process.terminationHandler = { _ in childExit.markExited() }
       try process.run()
       let id = process.processIdentifier
-      defer { if process.isRunning { kill(id, SIGKILL) } }
+      defer { childExit.killIfRunning(process) }
       let deadline = ContinuousClock.now.advanced(by: .seconds(timeout))
       var timedOut = false
       while process.isRunning {
@@ -36,7 +55,7 @@ enum BoundedProcess {
           while process.isRunning && ContinuousClock.now < grace {
             try await Task.sleep(for: .milliseconds(10))
           }
-          if process.isRunning { kill(id, SIGKILL) }
+          childExit.killIfRunning(process)
           let reapDeadline = ContinuousClock.now.advanced(by: .seconds(1))
           while process.isRunning && ContinuousClock.now < reapDeadline {
             try await Task.sleep(for: .milliseconds(10))
@@ -114,6 +133,8 @@ public enum SupervisedProcess {
     let pipe = capture == .discard ? nil : Pipe()
     process.standardOutput = capture == .combined ? pipe : FileHandle.nullDevice
     process.standardError = pipe ?? FileHandle.nullDevice
+    let childExit = ChildExit()
+    process.terminationHandler = { _ in childExit.markExited() }
     guard control.launch(process) else {
       try? pipe?.fileHandleForReading.close()
       try? pipe?.fileHandleForWriting.close()
@@ -121,7 +142,6 @@ public enum SupervisedProcess {
     }
     let drain = pipe.map { PipeDrain(fileDescriptor: $0.fileHandleForReading.fileDescriptor) }
     drain?.start()
-    let id = process.processIdentifier
     let clock = ContinuousClock()
     let deadline = clock.now.advanced(by: .seconds(max(timeout, 0)))
     var timedOut = false
@@ -133,7 +153,7 @@ public enum SupervisedProcess {
         if now >= killedAt.advanced(by: reapGrace) { break }
       } else if let terminatedAt {
         if now >= terminatedAt.advanced(by: terminationGrace) {
-          kill(id, SIGKILL)
+          childExit.killIfRunning(process)
           killedAt = now
         }
       } else if control.isCancelled || now >= deadline {
