@@ -18,6 +18,7 @@
 <key>SUFeedURL</key><string>https://dilated.app/updates/appcast.xml</string>
 <key>SUPublicEDKey</key><string>ehOxBirzN5y9MqUzYKsrYwgn4MAle82Z3rQIvYpZlhY=</string>
 <key>SURequireSignedFeed</key><true/>
+<key>SUSignedFeedFailureExpirationInterval</key><real>0</real>
 <key>SUVerifyUpdateBeforeExtraction</key><true/>
 <key>SUAutomaticallyUpdate</key><false/>
 <key>SUAllowsAutomaticUpdates</key><false/>

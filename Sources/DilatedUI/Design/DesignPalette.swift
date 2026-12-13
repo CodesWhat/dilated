@@ -90,9 +90,6 @@ enum DesignPalette {
   /// Chart marks that are not the highlight: grey, so the accent only ever marks the peak or the current item.
   static let neutralMark = ink3.opacity(0.55)
 
-  /// The card drop shadow (`--shadow`).
-  static func shadowColor(dark: Bool) -> Color { Color.black.opacity(dark ? 0.3 : 0.05) }
-
   // MARK: Builders
 
   private typealias RGBA = (CGFloat, CGFloat, CGFloat, CGFloat)

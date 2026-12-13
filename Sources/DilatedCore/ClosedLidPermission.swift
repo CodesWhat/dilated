@@ -300,68 +300,16 @@ public struct OsascriptAdminRunner: PrivilegedScriptRunning {
   static func execute(executable: URL, arguments: [String], timeout: TimeInterval) async
     -> PrivilegedScriptOutcome
   {
-    let process = Process()
-    process.executableURL = executable
-    process.arguments = arguments
-    process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"]
-    let errors = Pipe()
-    process.standardInput = FileHandle.nullDevice
-    process.standardOutput = FileHandle.nullDevice
-    process.standardError = errors
-    let state = ExecutionState()
-    return await withTaskCancellationHandler {
-      await withCheckedContinuation {
-        (continuation: CheckedContinuation<PrivilegedScriptOutcome, Never>) in
-        DispatchQueue.global(qos: .userInitiated).async {
-          do { try process.run() } catch {
-            continuation.resume(returning: .failed("The administrator command couldn't start."))
-            return
-          }
-          state.attach(process)
-          let watchdog = DispatchWorkItem {
-            state.markTimedOut()
-            state.terminate()
-          }
-          DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog)
-          let data = errors.fileHandleForReading.readDataToEndOfFile()
-          // Foundation's waitUntilExit can spin its run loop after the child is gone; poll instead.
-          while process.isRunning { usleep(10_000) }
-          watchdog.cancel()
-          continuation.resume(
-            returning: ClosedLidPermission.outcome(
-              status: process.terminationStatus, stderr: String(decoding: data, as: UTF8.self),
-              timedOut: state.timedOut))
-        }
-      }
-    } onCancel: {
-      state.terminate()
+    guard
+      let result = await SupervisedProcess.run(
+        executable: executable, arguments: arguments,
+        environment: ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"],
+        capture: .standardError, timeout: timeout)
+    else {
+      return Task.isCancelled ? .cancelled : .failed("The administrator command couldn't start.")
     }
-  }
-
-  private final class ExecutionState: @unchecked Sendable {
-    private let lock = NSLock()
-    private var process: Process?
-    private var cancelled = false
-    private(set) var timedOutFlag = false
-
-    var timedOut: Bool { lock.withLock { timedOutFlag } }
-
-    func attach(_ process: Process) {
-      let stopNow = lock.withLock {
-        self.process = process
-        return cancelled
-      }
-      if stopNow, process.isRunning { process.terminate() }
-    }
-
-    func markTimedOut() { lock.withLock { timedOutFlag = true } }
-
-    func terminate() {
-      let held = lock.withLock {
-        cancelled = true
-        return process
-      }
-      if let held, held.isRunning { held.terminate() }
-    }
+    return ClosedLidPermission.outcome(
+      status: result.status, stderr: String(decoding: result.output, as: UTF8.self),
+      timedOut: result.timedOut)
   }
 }

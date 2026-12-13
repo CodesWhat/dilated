@@ -76,6 +76,54 @@ import Testing
     #expect(!updater.blocksNewWork)
   }
 
+  @Test func driverStartFailureIsShownAndCanBeRetried() {
+    let driver = UpdateDriverFixture()
+    driver.startError = NSError(
+      domain: "Fixture", code: 7,
+      userInfo: [NSLocalizedDescriptionKey: "Couldn't start the updater."])
+    let updater = AppUpdater(driver: driver, activity: { .idle })
+    updater.start()
+    #expect(driver.starts == 1)
+    #expect(updater.errorMessage == "Couldn't start the updater.")
+    #expect(updater.statusText == "Couldn't start the updater.")
+    driver.startError = nil
+    updater.start()
+    #expect(driver.starts == 2)
+    #expect(updater.errorMessage == nil)
+  }
+
+  @Test func failedUpdateCycleShowsErrorAndUnblocksWork() {
+    let updater = AppUpdater(driver: UpdateDriverFixture(), activity: { .idle })
+    updater.start()
+    #expect(!updater.postponeInstallation {})
+    #expect(updater.blocksNewWork)
+    let failure = NSError(
+      domain: "Fixture", code: 9, userInfo: [NSLocalizedDescriptionKey: "The download failed."])
+    updater.updateFinished(error: failure)
+    #expect(!updater.blocksNewWork)
+    #expect(updater.canCheckForUpdates)
+    #expect(updater.errorMessage == "The download failed.")
+    #expect(updater.statusText == "The download failed.")
+  }
+
+  @Test func closedLidCheckErrorIsSuppressedAfterCompletion() throws {
+    let activity = UpdateActivityFixture()
+    let updater = AppUpdater(driver: UpdateDriverFixture(), activity: { activity.value })
+    updater.start()
+    let idleText = updater.statusText
+    activity.value = .closedLid
+    updater.refreshActivity()
+    let blocked = #expect(throws: NSError.self) { try updater.mayCheckForUpdates() }
+    let error = try #require(blocked)
+    #expect(error.domain == "DilatedUpdates")
+    #expect(error.code == 1)
+    updater.updateFinished(error: error)
+    #expect(updater.errorMessage == nil)
+    activity.value = .idle
+    updater.refreshActivity()
+    #expect(updater.statusText == idleText)
+  }
+
   @Test func launchPolicyRequiresAReleaseBundleWithSignedFeedConfiguration() {
     let info: [String: Any] = [
       "SUFeedURL": "https://dilated.app/updates/appcast.xml",
@@ -113,6 +161,10 @@ import Testing
   var canCheckForUpdates = true
   var automaticallyChecksForUpdates = false
   var starts = 0
-  func start() throws { starts += 1 }
+  var startError: (any Error)?
+  func start() throws {
+    starts += 1
+    if let startError { throw startError }
+  }
   func checkForUpdates() {}
 }
