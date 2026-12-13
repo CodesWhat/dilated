@@ -1182,6 +1182,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func removeClosedLidPermission() async -> ClosedLidPermissionModel.Result {
     guard allowNewWork(allowSettingsRecovery: true) else { return .failed }
     resetTriggerLidArming()
+    // An enable still in flight must fail its post-enable check and re-synchronize, not re-arm.
+    pendingLidRequest = nil
     engine.clearClosedLidRequests()
     commit()
     do { try await synchronizeClosedLid() } catch {

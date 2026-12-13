@@ -113,11 +113,45 @@
       acknowledgeRestore: { world.acknowledged })
   }
 
+  /// Applies the first enable, then holds its reply until `release()`, as a slow pmset would. Later
+  /// calls run straight through, and `sleepDisabled` is whatever the last one set.
+  private actor GatedLidPower: ClosedLidPowerControlling {
+    private(set) var sleepDisabled = false
+    private var held: CheckedContinuation<Void, Never>?
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var gateEnable = true
+    func setSleepDisabled(_ disabled: Bool) async throws -> ClosedLidReadback {
+      sleepDisabled = disabled
+      if disabled, gateEnable {
+        gateEnable = false
+        await withCheckedContinuation { continuation in
+          held = continuation
+          waiter?.resume()
+          waiter = nil
+        }
+      }
+      return ClosedLidReadback(effectiveDisabled: disabled, storedDisabled: disabled)
+    }
+    func readback() async -> ClosedLidReadback {
+      ClosedLidReadback(effectiveDisabled: sleepDisabled, storedDisabled: sleepDisabled)
+    }
+    func sleep() async throws {}
+    func waitUntilParked() async {
+      guard held == nil else { return }
+      await withCheckedContinuation { waiter = $0 }
+    }
+    func release() {
+      held?.resume()
+      held = nil
+    }
+  }
+
   @MainActor private func makeAppModel(
-    permission: ClosedLidPermissionModel, directory: URL
+    permission: ClosedLidPermissionModel, directory: URL,
+    power: any ClosedLidPowerControlling = IdlePower()
   ) -> AppModel {
     let controller = ClosedLidController(
-      transport: LocalClosedLidTransport(power: IdlePower(), tickInterval: .seconds(3600)),
+      transport: LocalClosedLidTransport(power: power, tickInterval: .seconds(3600)),
       expectedBuild: { LocalClosedLidTransport.buildIdentity })
     return AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() },
@@ -403,6 +437,32 @@
       world.set(info: .some(nil), content: .some(nil), probe: false)
       response = await model.control(.init(action: .lidPermissionRemove))
       #expect(response.ok && response.lidPermission == "notInstalled")
+    }
+
+    @Test func removeDuringPendingClosedLidEnableCancelsTheEnable() async throws {
+      let directory = scratch()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let world = makeWorld(.ready)
+      let power = GatedLidPower()
+      let model = makeAppModel(
+        permission: makePermissionModel(world), directory: directory, power: power)
+      defer { model.shutdown() }
+      model.start(duration: 120)
+      let id = try #require(model.engine.holds.first?.id)
+      let enabling = Task { @MainActor in try await model.setClosedLid(id: id, enabled: true) }
+      await power.waitUntilParked()
+      // The permission removal succeeds: the rule is gone once the script has run.
+      world.set(info: .some(nil), content: .some(nil), probe: false)
+      let removal = Task { @MainActor in await model.control(.init(action: .lidPermissionRemove)) }
+      try await Task.sleep(for: .milliseconds(100))
+      await power.release()
+      await #expect(throws: (any Error).self) { try await enabling.value }
+      let response = await removal.value
+      #expect(response.ok && response.lidPermission == "notInstalled")
+      try await model.synchronizeClosedLid()
+      #expect(!model.closedLid.hasLease)
+      #expect(!model.engine.desiredState.closedLid)
+      #expect(await power.sleepDisabled == false)
     }
 
     @Test func helperStatusMapsToThePermissionStateWithADeprecationNote() async {
