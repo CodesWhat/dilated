@@ -817,6 +817,38 @@ struct ClosedLidSetupLiveFileSystemTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
+  func setupProcessKillsAChildThatIgnoresTerm() async {
+    let clock = ContinuousClock()
+    var result: SetupProcess.Result?
+    let elapsed = await clock.measure {
+      result = await SetupProcess.run(
+        "/bin/sh", ["-c", "trap '' TERM; sleep 8"], timeout: 0.3)
+    }
+    #expect(result?.timedOut == true)
+    #expect(elapsed < .milliseconds(300 + 150 + 1000))
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func setupProcessStopsReadingWhenADescendantKeepsTheOutputOpen() async {
+    let clock = ContinuousClock()
+    var exited: SetupProcess.Result?
+    let afterExit = await clock.measure {
+      exited = await SetupProcess.run(
+        "/bin/sh", ["-c", "echo hi; sleep 8 &"], timeout: 5)
+    }
+    #expect(exited?.status == 0)
+    #expect(exited?.timedOut == false)
+    #expect(exited?.output == "hi\n")
+    #expect(afterExit < .seconds(2))
+    var running: SetupProcess.Result?
+    let afterTimeout = await clock.measure {
+      running = await SetupProcess.run("/bin/sh", ["-c", "sleep 8 & wait"], timeout: 0.3)
+    }
+    #expect(running?.timedOut == true)
+    #expect(afterTimeout < .milliseconds(300 + 150 + 1000))
+  }
+
+  @Test(.timeLimit(.minutes(1)))
   func setupProcessTerminatesTheChildWhenTheTaskIsCancelled() async throws {
     let marker = FileManager.default.temporaryDirectory
       .appendingPathComponent("setup-started-\(UUID().uuidString)")
