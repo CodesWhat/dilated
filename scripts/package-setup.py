@@ -135,6 +135,8 @@ def check_packaged_app(app, root=ROOT):
 
 def verify_app(app, output, label):
     release.run(['codesign', '--verify', '--deep', '--strict', '-vv', str(app)])
+    release.verify_requirement(
+        app, f'identifier "{BUNDLE_ID}" and anchor apple generic and certificate leaf[subject.OU] = "{TEAM_ID}"')
     release.run(['xcrun', 'stapler', 'validate', str(app)], log=output / f'{label}-staple.log')
     release.run(['spctl', '--assess', '--type', 'execute', '-vv', str(app)], log=output / f'{label}-gatekeeper.log')
     if 'Notarized Developer ID' not in (output / f'{label}-gatekeeper.log').read_text():
