@@ -279,6 +279,57 @@ import Testing
     #expect(log.timers.contains { $0.repeats && $0.timer.isValid })
   }
 
+  /// An uptime clock that answers from a script first, then holds its last value.
+  private final class ScriptedUptime {
+    var value: TimeInterval
+    var script: [TimeInterval] = []
+    init(_ value: TimeInterval) { self.value = value }
+    func read() -> TimeInterval {
+      if !script.isEmpty { value = script.removeFirst() }
+      return value
+    }
+  }
+
+  @Test func aLateFrameCallbackRendersItsFrameAndSchedulesTheBoundaryItMissed() throws {
+    _ = NSApplication.shared
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = canModel(directory)
+    defer { model.shutdown() }
+    let clock = ScriptedUptime(1000)
+    var scheduled: [(interval: TimeInterval, fire: @MainActor @Sendable () -> Bool)] = []
+    let controller = MenuBarController(
+      model: model, openSettings: {},
+      makeTimer: { interval, repeats, fire in
+        if !repeats { scheduled.append((interval, fire)) }
+        return Timer(timeInterval: interval, repeats: repeats) { _ in }
+      }, screenCenter: NotificationCenter(), appCenter: NotificationCenter(),
+      displayAsleep: { false }, uptime: { clock.read() }, reduceMotion: { false })
+    defer { controller.stop() }
+    let button = try #require(controller.statusItem.button)
+    func image(at elapsed: TimeInterval) -> Data? {
+      let frame = Glyph.can.frame(
+        awake: true, elapsed: elapsed, motion: .subtle, reduceMotion: false)
+      return model.menuGlyphImage(frame: frame)?.tiffRepresentation
+    }
+    try #require(image(at: 0.28) != image(at: 0.31))
+    // The first wake is for the 0.15 s boundary.
+    let first = try #require(scheduled.first)
+    #expect(abs(first.interval - 0.15) < 0.001)
+    // It runs at 0.28 s, and the clock reads 0.31 s by the time the next wake is scheduled.
+    clock.script = [1000.28, 1000.31]
+    #expect(!first.fire())
+    #expect(button.image?.tiffRepresentation == image(at: 0.28))
+    let second = try #require(scheduled.dropFirst().first)
+    // The 0.3 s boundary has already passed, so it wakes at once rather than waiting for 0.45 s.
+    #expect(second.interval == 0)
+    clock.script = [1000.31, 1000.31]
+    #expect(!second.fire())
+    #expect(button.image?.tiffRepresentation == image(at: 0.31))
+    let third = try #require(scheduled.dropFirst(2).first)
+    #expect(abs(third.interval - 0.14) < 0.001)
+  }
+
   @Test func wakeStaysIdleWhenNothingAnimates() throws {
     _ = NSApplication.shared
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

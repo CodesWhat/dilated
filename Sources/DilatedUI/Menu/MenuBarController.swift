@@ -13,8 +13,9 @@ import AppKit
   private let openTriggers: () -> Void
   private let presentMenu: @MainActor (NSStatusItem) -> Void
   private var wasAwake = false
-  private var began = ProcessInfo.processInfo.systemUptime
-  private var eyeMotionBegan = ProcessInfo.processInfo.systemUptime
+  private let uptime: @MainActor () -> TimeInterval
+  private var began: TimeInterval
+  private var eyeMotionBegan: TimeInterval
   private struct TitleKey: Equatable {
     var countdown: String
     var attention: Bool
@@ -63,6 +64,7 @@ import AppKit
     appCenter: NotificationCenter = .default,
     displayAsleep: @escaping @MainActor () -> Bool = { CGDisplayIsAsleep(CGMainDisplayID()) != 0 },
     hasScreens: @escaping @MainActor () -> Bool = { !NSScreen.screens.isEmpty },
+    uptime: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
     reduceMotion: @escaping @MainActor () -> Bool = {
       NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
@@ -78,6 +80,9 @@ import AppKit
     self.appCenter = appCenter
     self.displayAsleep = displayAsleep
     self.hasScreens = hasScreens
+    self.uptime = uptime
+    began = uptime()
+    eyeMotionBegan = began
     readReduceMotion = reduceMotion
     reducedMotion = reduceMotion()
     super.init()
@@ -141,7 +146,7 @@ import AppKit
   private func screensDidWake() {
     guard screenAsleep else { return }
     screenAsleep = false
-    began = ProcessInfo.processInfo.systemUptime
+    began = uptime()
     startAnimation()
     updateImage()
   }
@@ -191,7 +196,7 @@ import AppKit
       lastGlyphIdentity = model.glyphSelectionID
       lastMotion = model.settings.motion
       appliedReducedMotion = reducedMotion
-      began = ProcessInfo.processInfo.systemUptime
+      began = uptime()
       startAnimation()
     }
     updateImage()
@@ -258,18 +263,18 @@ import AppKit
   private func animateBurst() {
     burst?.invalidate()
     burst = nil
-    let now = ProcessInfo.processInfo.systemUptime
+    let now = uptime()
     eyeMotionBegan = now
     let end = now + 2
     if model.settings.glyph.nextFrameChange(after: 0) != nil {
       // The frames only change at known boundaries, so wake at those instead of polling.
-      updateImage()
-      scheduleNextFrame(until: end)
+      updateImage(at: now)
+      scheduleNextFrame(until: end, after: now)
       return
     }
     burst = makeTimer(0.125, true) { [weak self] in
       guard let self else { return false }
-      guard ProcessInfo.processInfo.systemUptime < end else {
+      guard self.uptime() < end else {
         self.updateImage()
         return false
       }
@@ -277,26 +282,30 @@ import AppKit
       return true
     }
   }
-  private func scheduleNextFrame(until end: TimeInterval) {
-    let now = ProcessInfo.processInfo.systemUptime
-    guard let change = model.settings.glyph.nextFrameChange(after: now - began),
+  /// Schedules the wake for the first frame boundary after `sampled`, the uptime the caller rendered at.
+  /// The boundary comes from that same sample, so a callback that runs late still gets the frame it
+  /// skipped, immediately, instead of the one after it.
+  private func scheduleNextFrame(until end: TimeInterval, after sampled: TimeInterval? = nil) {
+    let sampled = sampled ?? uptime()
+    guard let change = model.settings.glyph.nextFrameChange(after: sampled - began),
       began + change < end
     else { return }
-    burst = makeTimer(max(0.001, began + change - now), false) { [weak self] in
+    burst = makeTimer(max(0, began + change - uptime()), false) { [weak self] in
       guard let self else { return false }
-      self.updateImage()
-      self.scheduleNextFrame(until: end)
+      let rendered = self.uptime()
+      self.updateImage(at: rendered)
+      self.scheduleNextFrame(until: end, after: rendered)
       return false
     }
   }
-  private func updateImage() {
+  private func updateImage(at sampled: TimeInterval? = nil) {
     let glyph = model.settings.glyph
     let frame =
       model.settings.useCustomGlyph
       ? (model.engine.holds.isEmpty ? "off" : "on")
       : glyph.frame(
         awake: !model.engine.holds.isEmpty,
-        elapsed: ProcessInfo.processInfo.systemUptime
+        elapsed: (sampled ?? uptime())
           - (glyph == .bugEyes ? eyeMotionBegan : began),
         motion: model.settings.motion,
         reduceMotion: reducedMotion)
