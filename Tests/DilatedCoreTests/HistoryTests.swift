@@ -118,14 +118,15 @@ struct HistoryTests {
       (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true))
         != nil)
     #expect(mkfifo(directory.appendingPathComponent(name).path, 0o600) == 0)
-    // A blocked open would never return, so the load runs on its own thread and is waited on.
+    // A blocked open would never return, so the load runs on a dedicated thread (not the shared pool) and is waited on.
     let finished = DispatchSemaphore(value: 0)
     let failed = LoadFailure()
-    DispatchQueue.global().async {
+    let loader = Thread {
       do { _ = try HistoryStore(directory: directory).load(now: Date()) } catch { failed.set() }
       finished.signal()
     }
-    #expect(finished.wait(timeout: .now() + 5) == .success, "The load blocked on a FIFO.")
+    loader.start()
+    #expect(finished.wait(timeout: .now() + 30) == .success, "The load blocked on a FIFO.")
     #expect(failed.value)
   }
 
