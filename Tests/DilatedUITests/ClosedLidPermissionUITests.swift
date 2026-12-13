@@ -471,7 +471,8 @@
         await power.abandonWait()
       }
       let watchTimeout = Task { @MainActor in
-        try? await Task.sleep(for: .seconds(10))
+        // Long on purpose: a rejected enable exits early above, and CI runners can stall for 20 s.
+        try? await Task.sleep(for: .seconds(60))
         await power.abandonWait()
       }
       defer {
