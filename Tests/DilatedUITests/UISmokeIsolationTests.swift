@@ -19,6 +19,13 @@ import Testing
         environment: ["DILATED_UI_SMOKE": "1", "DILATED_STATE_DIR": "/tmp/x"]))
   }
 
+  private final class Calls: @unchecked Sendable {
+    private let lock = NSLock()
+    private var names: [String] = []
+    func add(_ name: String) { lock.withLock { names.append(name) } }
+    var all: [String] { lock.withLock { names } }
+  }
+
   @MainActor private final class Counter { var value = 0 }
 
   private func launch(isolated: Bool, directory: URL, counter: Counter) -> AppModel {
@@ -33,16 +40,26 @@ import Testing
       }), isolatedForUISmoke: isolated)
   }
 
-  @Test func isolatedStartupSkipsTheSystemProbes() async throws {
+  @Test func isolatedModelReachesNoSystemCommandThroughLaunchOrActivation() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let counter = Counter()
-    let model = launch(isolated: true, directory: directory, counter: counter)
+    let calls = Calls()
+    let model = UISmokeIsolation.makeModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: QuietAssertions(), onSystemCall: { calls.add($0) })
     defer { model.shutdown() }
+    #expect(model.isolatedForUISmoke)
+    #expect(!model.updater.isAvailable)
     model.begin()
+    model.refreshClosedLidPermission()
     try await Task.sleep(for: .milliseconds(500))
-    #expect(counter.value == 0)
-    #expect(model.closedLidPermission.state == nil)
+    // No tick loop, no admin prompt, no sleep change. The permission probe sees an empty system.
+    let reached = Set(calls.all)
+    #expect(!reached.contains("power.readback"))
+    #expect(!reached.contains("power.set"))
+    #expect(!reached.contains("admin.run"))
+    #expect(model.closedLidPermission.state == .notInstalled)
+    #expect(model.helperMigration.record == nil)
   }
 
   @Test func normalStartupStillProbes() async throws {

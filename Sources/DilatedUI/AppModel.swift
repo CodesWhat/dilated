@@ -463,7 +463,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
   public func begin() {
     hasBegun = true
-    closedLid.startService()
+    // The smoke run's closed-lid service has nothing to revert, so it doesn't start a tick loop.
+    if !isolatedForUISmoke { closedLid.startService() }
     let handoff = PackageHandoffStore(directory: endpoint.stateDirectory)
     let helperWasApproved = handoff.peek()?.helperWasApproved == true
     do { try handoff.clear() } catch {

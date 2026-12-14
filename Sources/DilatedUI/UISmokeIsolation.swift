@@ -1,7 +1,13 @@
+import DilatedControl
+import DilatedCore
 import Foundation
+import ServiceManagement
 
 /// The CI UI smoke run's isolation switch. `DILATED_UI_SMOKE=1` counts only together with
 /// `DILATED_STATE_DIR`, so a stray variable can't switch off the real app's system checks.
+///
+/// When it's on, the app is composed from the types below. They have no path to sudo, pmset,
+/// osascript, launchd or the update framework, so a later call site can't leak into the real system.
 enum UISmokeIsolation {
   static let key = "DILATED_UI_SMOKE"
 
@@ -13,4 +19,88 @@ enum UISmokeIsolation {
     else { return false }
     return true
   }
+
+  /// Builds the model for a smoke run. `onSystemCall` hears every call that reaches an isolated
+  /// stand-in, which lets a test prove how little of it a launch touches.
+  @MainActor static func makeModel(
+    endpoint: SocketEndpoint = .current,
+    power: @escaping () -> PowerState = SystemPower.read,
+    assertions: any AssertionControlling = NativeAssertions(),
+    onSystemCall: @escaping @Sendable (String) -> Void = { _ in }
+  ) -> AppModel {
+    let lidPower = IsolatedClosedLidPower(onCall: onSystemCall)
+    let permission = ClosedLidPermissionModel(
+      permission: ClosedLidPermission(
+        seams: .init(
+          stat: { _ in
+            onSystemCall("permission.stat")
+            return nil
+          },
+          readFile: { _ in
+            onSystemCall("permission.read")
+            return nil
+          },
+          probe: {
+            onSystemCall("permission.probe")
+            return false
+          },
+          isAdmin: { true }),
+        runner: IsolatedAdminRunner(onCall: onSystemCall)),
+      scriptPermission: ClosedLidScriptPermission(launcher: IsolatedScriptLauncher()))
+    #if MAS_CHANNEL
+      let migration: HelperMigrationInjection? = nil
+    #else
+      let migration: HelperMigrationInjection? = HelperMigration(
+        service: IsolatedHelperRegistration(), stateDirectory: endpoint.stateDirectory,
+        jobState: { .absent },
+        readPower: { ClosedLidReadback(effectiveDisabled: false, storedDisabled: false) },
+        revertSleep: { true })
+    #endif
+    return AppModel(
+      endpoint: endpoint, power: power, assertions: assertions,
+      closedLid: ClosedLidController.configured(
+        stateDirectory: endpoint.stateDirectory, power: lidPower),
+      helperMigration: migration, closedLidPermission: permission,
+      updater: AppUpdater(driver: nil, activity: { .starting }),
+      isolatedForUISmoke: true)
+  }
 }
+
+/// Reports sleep as normal and refuses to change it. Nothing here spawns a process.
+struct IsolatedClosedLidPower: ClosedLidPowerControlling {
+  let onCall: @Sendable (String) -> Void
+  private static let normal = ClosedLidReadback(effectiveDisabled: false, storedDisabled: false)
+
+  func setSleepDisabled(_ disabled: Bool) async throws -> ClosedLidReadback {
+    onCall("power.set")
+    if disabled { throw ClosedLidPowerError.permissionUnavailable }
+    return Self.normal
+  }
+  func readback() async -> ClosedLidReadback {
+    onCall("power.readback")
+    return Self.normal
+  }
+  func sleep() async throws {
+    onCall("power.sleep")
+    throw ClosedLidPowerError.permissionUnavailable
+  }
+}
+
+struct IsolatedAdminRunner: PrivilegedScriptRunning {
+  let onCall: @Sendable (String) -> Void
+  func run(script: String) async -> PrivilegedScriptOutcome {
+    onCall("admin.run")
+    return .failed("Closed-lid setup is off in the UI smoke run.")
+  }
+}
+
+struct IsolatedScriptLauncher: UserScriptLaunching {
+  func run(arguments: [String]) async -> UserScriptRun { .missing }
+}
+
+#if !MAS_CHANNEL
+  @MainActor final class IsolatedHelperRegistration: HelperUnregistering {
+    var status: SMAppService.Status { .notRegistered }
+    func unregister() async throws {}
+  }
+#endif

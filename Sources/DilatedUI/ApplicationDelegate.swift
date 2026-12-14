@@ -35,7 +35,7 @@ import os
     installMainMenu()
     FontRegistry.registerBundledFonts()
     let isolated = UISmokeIsolation.isActive()
-    let model = AppModel(isolatedForUISmoke: isolated)
+    let model = isolated ? UISmokeIsolation.makeModel() : AppModel()
     self.model = model
     do {
       server = try Self.makeControlServer(endpoint: model.endpoint) { [weak self] request in
@@ -133,8 +133,10 @@ import os
     observe(.NSProcessInfoPowerStateDidChange, center: .default) { model.refreshPower() }
     observe(.NSSystemClockDidChange, center: .default) { model.tick() }
     observe(.NSSystemTimeZoneDidChange, center: .default) { model.tick() }
-    observe(NSApplication.didBecomeActiveNotification, center: .default) {
-      model.refreshClosedLidPermission()
+    if !isolated {
+      observe(NSApplication.didBecomeActiveNotification, center: .default) {
+        model.refreshClosedLidPermission()
+      }
     }
     observe(NSWorkspace.willSleepNotification, center: NSWorkspace.shared.notificationCenter) {
       model.handleSystemTransition(.sleep)
