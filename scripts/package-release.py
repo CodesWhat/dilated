@@ -13,6 +13,9 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+# Developer ID Application certificate for team 3524374A2S, expires 2028-01-13; selected by SHA-1 because two certificates share the name.
+DEVELOPER_ID = 'F94F47D1E6B11FEC23F1DDFCE8542CD84D895128'
+
 
 def run(args, *, cwd=None, timeout=60, log=None):
     if log:
@@ -256,7 +259,7 @@ def main():
     parser.add_argument('--notary-profile', help='Keychain profile; overrides the default App Store Connect API key')
     parser.add_argument('--output-dir', type=Path)
     parser.add_argument('--check-automation', type=Path, help='Validate local app automation payload only')
-    parser.add_argument('--identity', default='Developer ID Application: Scott Benson (3524374A2S)')
+    parser.add_argument('--identity', default=DEVELOPER_ID)
     parser.add_argument('--candidate', action='store_true', help='Build a clean local test candidate without a release tag; it cannot be published')
     args = parser.parse_args()
     if args.check_automation:
