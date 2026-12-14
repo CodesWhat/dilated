@@ -507,3 +507,62 @@ class PublicationGuardsTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class UpdatePolicyTests(unittest.TestCase):
+    KEY = 'public-key'
+
+    def info(self):
+        return {
+            'SUPublicEDKey': self.KEY, 'SURequireSignedFeed': True,
+            'SUVerifyUpdateBeforeExtraction': True, 'SURequireFeedBundleIdentifier': True,
+            'SUAllowsPackageUpdates': False, 'SUAllowsKeyRotationBeforeExtraction': False,
+            'DilatedUpdatesEnabled': True, 'SUSignedFeedFailureExpirationInterval': 0,
+            'SUFeedURL': 'https://dilated.app/updates/appcast.xml',
+        }
+
+    def test_accepts_hardened_info(self):
+        stage.validate_update_policy(self.info(), self.KEY)
+
+    def test_rejects_missing_or_wrong_hardening_keys(self):
+        for key, wrong in [
+            ('SURequireFeedBundleIdentifier', False), ('SUAllowsPackageUpdates', True),
+            ('SUAllowsKeyRotationBeforeExtraction', True),
+        ]:
+            with self.subTest(key=key, case='missing'):
+                info = self.info()
+                del info[key]
+                with self.assertRaises(RuntimeError):
+                    stage.validate_update_policy(info, self.KEY)
+            with self.subTest(key=key, case='wrong'):
+                info = self.info()
+                info[key] = wrong
+                with self.assertRaises(RuntimeError):
+                    stage.validate_update_policy(info, self.KEY)
+
+
+class FeedBundleIdentifierTests(unittest.TestCase):
+    FEED = ('<?xml version="1.0"?><rss version="2.0" '
+            'xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>'
+            '<title>Dilated</title>{element}<item><sparkle:version>2</sparkle:version></item>'
+            '</channel></rss>')
+
+    def feed(self, element):
+        temp = tempfile.TemporaryDirectory(prefix='dilated-feed-test-')
+        self.addCleanup(temp.cleanup)
+        path = Path(temp.name) / 'appcast.xml'
+        path.write_text(self.FEED.format(element=element))
+        return path
+
+    def test_matching_identifier_passes(self):
+        feed = self.feed('<sparkle:bundleIdentifier>com.codeswhat.dilated</sparkle:bundleIdentifier>')
+        stage.validate_feed_bundle_identifier(feed, 'com.codeswhat.dilated')
+
+    def test_missing_element_fails(self):
+        with self.assertRaises(RuntimeError):
+            stage.validate_feed_bundle_identifier(self.feed(''), 'com.codeswhat.dilated')
+
+    def test_wrong_identifier_fails(self):
+        feed = self.feed('<sparkle:bundleIdentifier>com.example.other</sparkle:bundleIdentifier>')
+        with self.assertRaises(RuntimeError):
+            stage.validate_feed_bundle_identifier(feed, 'com.codeswhat.dilated')
