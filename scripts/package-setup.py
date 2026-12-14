@@ -147,7 +147,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--notary-profile', help='Keychain profile; overrides the default App Store Connect API key')
     parser.add_argument('--output-dir', type=Path, required=True)
-    parser.add_argument('--identity', default='Developer ID Application: Scott Benson (3524374A2S)')
+    parser.add_argument('--identity', default=release.DEVELOPER_ID)
     parser.add_argument('--candidate', action='store_true',
                         help='Build from a clean tree without a release tag; it cannot be published')
     args = parser.parse_args()

@@ -25,6 +25,9 @@ ICON_SIZE = 128
 spec = importlib.util.spec_from_file_location('dmg_background', ROOT / 'scripts/dmg/background.py')
 background = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(background)
+spec = importlib.util.spec_from_file_location('package_release', ROOT / 'scripts/package-release.py')
+package_release = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(package_release)
 
 
 def ensure_dmgbuild():
@@ -90,12 +93,16 @@ def build_dmg(app, output, identity=None, timestamp=True):
 
 
 def default_identity():
+    """SHA-1 of a keychain Developer ID Application identity; the name is ambiguous when two certificates share it."""
     listing = subprocess.run(['security', 'find-identity', '-v', '-p', 'codesigning'],
                              capture_output=True, text=True).stdout
+    hashes = []
     for line in listing.splitlines():
         if 'Developer ID Application:' in line:
-            return line.split('"')[1]
-    return None
+            hashes.append(line.split('"')[0].split()[-1])
+    if package_release.DEVELOPER_ID in hashes:
+        return package_release.DEVELOPER_ID
+    return hashes[0] if hashes else None
 
 
 def main():

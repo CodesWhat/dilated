@@ -22,6 +22,8 @@ python3 scripts/package-release.py --output-dir /absolute/path/to/release-output
 
 This builds, signs and notarizes the app, makes the ZIP, then builds, signs and notarizes the DMG. Each is stapled and checked with Gatekeeper. Notarization uses the App Store Connect key in `~/.appstoreconnect` (`config.env` plus `private_keys/AuthKey_<ASC_KEY_ID>.p8`). The script never prints the key, key ID or issuer. Pass `--notary-profile <name>` to use a Keychain profile instead. If Apple rejects a submission, read the saved log. Don't force it.
 
+Releases sign by the SHA-1 of the Developer ID Application certificate (`DEVELOPER_ID` in `scripts/package-release.py`, shared by `package-setup.py` and `build-dmg.py`), not by name, because the login Keychain holds two certificates with the same name and `codesign -s "<name>"` fails as ambiguous. When the current certificate expires (2028-01-13) or a new one is made, update that constant.
+
 ## 4. Write the acceptance record
 
 For a GA release, skip this step. Dilated carries a standing owner waiver (decided 2026-11-29): direct releases ship without the hardware acceptance checks. When `--acceptance` is omitted, the stage script builds the record from the release manifest. All 14 checks are `notRun`, the `ownerWaiver` block names Scott Benson and today's date, and the record is saved as `acceptance.json` in the release directory next to the artifacts (staging regenerates its own waiver record on a retry, but refuses to overwrite any other existing `acceptance.json`). The public manifest and `latest.json` still list the checks as unverified, and `acceptanceVerified` stays `false`. A prerelease has no standing waiver, so it always needs an explicit record.
