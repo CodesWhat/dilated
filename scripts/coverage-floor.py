@@ -8,34 +8,27 @@ FLOOR = 80.0
 
 
 def totals(text):
-    """Return (found, hit) summed across records, using DA: lines when LF/LH are absent."""
-    found = hit = 0
-    record_lf = record_lh = None
-    da_found = da_hit = 0
+    """Return (found, hit) over unique (source file, line) keys using DA: lines only.
 
-    def close_record():
-        nonlocal found, hit, record_lf, record_lh, da_found, da_hit
-        found += record_lf if record_lf is not None else da_found
-        hit += record_lh if record_lh is not None else da_hit
-        record_lf = record_lh = None
-        da_found = da_hit = 0
-
+    llvm-cov emits one record per source file per object, and its LF/LH summaries can
+    count a line more than once, so they are ignored. A line counts once per file, and
+    is covered if any record hit it.
+    """
+    hits = {}
+    source = None
     for line in text.splitlines():
         line = line.strip()
-        if line.startswith('LF:'):
-            record_lf = int(line[3:])
-        elif line.startswith('LH:'):
-            record_lh = int(line[3:])
+        if line.startswith('SF:'):
+            source = line[3:]
         elif line.startswith('DA:'):
-            da_found += 1
             fields = line[3:].split(',')
-            if len(fields) > 1 and int(fields[1]) > 0:
-                da_hit += 1
+            if len(fields) < 2:
+                raise ValueError(f'bad DA line: {line}')
+            key = (source, int(fields[0]))
+            hits[key] = max(hits.get(key, 0), int(fields[1]))
         elif line == 'end_of_record':
-            close_record()
-    if record_lf is not None or record_lh is not None or da_found:
-        close_record()
-    return found, hit
+            source = None
+    return len(hits), sum(1 for count in hits.values() if count > 0)
 
 
 def main(argv=None):
