@@ -151,6 +151,22 @@ brew install lefthook gitleaks && lefthook install
 
 Run the checks with `bash scripts/verify.sh`. You need Xcode, XcodeGen, Python 3, Ruby and Node.js 24. It runs Swift tests, release packaging checks (including an isolated app build and launch), website tests, and formatting and syntax checks. CI uses the same entry point. After building the bundle, `python3 scripts/smoke-test.py` runs the bounded app and CLI integration check with disposable state.
 
+### Mutation testing
+
+[Muter](https://github.com/muter-mutation-testing/muter) mutates `Sources/DilatedCore` and `Sources/DilatedControl` and reruns their test targets once per mutant, so it is slow. The `Mutation Testing` workflow runs it weekly and on demand in eight shards, writes the score and a per-file survivor list to the run summary, and uploads each shard's JSON report. The score is advisory and gates nothing. The pinned version and sha256 live in `.github/workflows/mutation.yml`.
+
+To try it locally on one file, install the pinned release and run it from the repository root:
+
+```sh
+./scripts/install-muter.sh 17 77d8fd147fadb25d838e8673cfc78747bf6f17c1b73727197b77c20e3ab54210 "$HOME/.local/bin"
+mkdir -p .muter
+"$HOME/.local/bin/muter" run --skip-update-check --format json --output .muter/report.json \
+  --files-to-mutate Sources/DilatedCore/DurationPhrase.swift
+python3 -I scripts/muter_shards.py summary .muter/report.json
+```
+
+`muter.conf.yml` holds the `swift test` command. It runs only `DilatedCoreTests` and `DilatedControlTests` and skips the process suites, which spawn the real CLI and hook binaries. Muter works in a copy of the package next to the checkout, so delete that copy when you're done. `--files-to-mutate` skips the config's `exclude` list; `scripts/muter_shards.py` applies the same exclusions for the CI shards.
+
 The package app product and internal executable are named `DilatedApp` so they don't collide with the `dilated` CLI on case-insensitive macOS filesystems. The app users see is Dilated.
 
 <hr>

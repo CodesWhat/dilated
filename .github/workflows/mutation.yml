@@ -1,0 +1,123 @@
+name: Mutation Testing
+run-name: >-
+  ${{ github.event_name == 'schedule' && 'Mutation Testing - Weekly schedule' || format('Mutation Testing - {0}', github.ref_name) }}
+# Muter against Sources/DilatedCore and Sources/DilatedControl, split into shards.
+# Weekly and on demand only, never on a pull request. Reports and survivor lists are
+# advisory: nothing here gates a merge.
+on:
+  schedule:
+    - cron: '23 6 * * 0'
+  workflow_dispatch:
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  MUTER_VERSION: '17'
+  # sha256 of muter-17-macos-universal.tar.gz, published with the release.
+  MUTER_SHA256: 77d8fd147fadb25d838e8673cfc78747bf6f17c1b73727197b77c20e3ab54210
+  MUTER_SHARDS: '8'
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Plan the shards
+        id: matrix
+        run: |
+          matrix="$(python3 -I ./scripts/muter_shards.py matrix --shards "$MUTER_SHARDS")"
+          echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
+          jq -r '.include[] | "shard \(.shard): \(.files)"' <<<"$matrix"
+  mutate:
+    name: mutate (shard ${{ matrix.shard }})
+    needs: plan
+    runs-on: macos-26
+    # Under the 6 hour hosted-runner limit.
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      # The org shares one runner pool.
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Muter
+        run: ./scripts/install-muter.sh "$MUTER_VERSION" "$MUTER_SHA256"
+      - name: Run Muter on shard ${{ matrix.shard }}
+        env:
+          SHARD: ${{ matrix.shard }}
+          FILES: ${{ matrix.files }}
+        run: |
+          set -o pipefail
+          report_dir="$RUNNER_TEMP/muter-report"
+          mkdir -p "$report_dir"
+          muter run \
+            --configuration muter.conf.yml \
+            --files-to-mutate "$FILES" \
+            --skip-update-check \
+            --format json \
+            --output "$report_dir/shard-$SHARD.json" 2>&1 | tee "$report_dir/shard-$SHARD.log"
+          [[ -s "$report_dir/shard-$SHARD.json" ]]
+      - name: Summarize shard ${{ matrix.shard }}
+        if: ${{ !cancelled() }}
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          report="$RUNNER_TEMP/muter-report/shard-$SHARD.json"
+          if [[ -s "$report" ]]; then
+            python3 -I ./scripts/muter_shards.py summary "$report" >>"$GITHUB_STEP_SUMMARY"
+          else
+            echo "Shard $SHARD produced no report." >>"$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload shard reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: muter-report-${{ matrix.shard }}
+          path: ${{ runner.temp }}/muter-report/
+          if-no-files-found: warn
+          retention-days: 30
+  combine:
+    needs: mutate
+    # Runs after a failed shard too, so the surviving reports still land. The
+    # script fails closed on a missing report, which fails this job.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download shard reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: muter-report-*
+          path: ${{ runner.temp }}/muter-reports
+          merge-multiple: true
+      - name: Combine shard scores
+        env:
+          NEEDS_RESULT: ${{ needs.mutate.result }}
+        run: |
+          reports=("$RUNNER_TEMP"/muter-reports/shard-*.json)
+          [[ -e "${reports[0]}" ]] || { echo "::error::no shard reports were downloaded"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/muter-combined"
+          python3 -I ./scripts/muter_shards.py summary "${reports[@]}" >"$RUNNER_TEMP/muter-combined/summary.md"
+          cat "$RUNNER_TEMP/muter-combined/summary.md" >>"$GITHUB_STEP_SUMMARY"
+          echo "Shards combined: ${#reports[@]}. Mutate jobs finished as: $NEEDS_RESULT." >>"$GITHUB_STEP_SUMMARY"
+          [[ "$NEEDS_RESULT" == success ]]
+      - name: Upload combined report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: muter-combined
+          path: ${{ runner.temp }}/muter-combined/
+          if-no-files-found: warn
+          retention-days: 30

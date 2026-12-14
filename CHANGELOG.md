@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Add mutation testing for `DilatedCore` and `DilatedControl` with Muter 17. A weekly `Mutation Testing` workflow mutates both targets in eight shards and posts the combined score and the surviving mutants per file to the run summary. The score is advisory.
+
 ### Changed
 
 - Dilated uses less energy while it keeps your Mac awake. A hold with no end time now checks in every 20 seconds instead of every second, and the menu bar animation only wakes up when its frame changes and pauses while the screen is asleep.
