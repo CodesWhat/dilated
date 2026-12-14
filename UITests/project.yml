@@ -1,0 +1,30 @@
+name: DilatedUITests
+options:
+  deploymentTarget:
+    macOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: YES
+    CODE_SIGNING_ALLOWED: NO
+schemes:
+  DilatedSmokeUITests:
+    build:
+      targets:
+        DilatedSmokeUITests: all
+    test:
+      targets:
+        - DilatedSmokeUITests
+targets:
+  # No host app: the tests launch the already built build/Dilated.app by URL, so the bundle
+  # under test is the one scripts/build-app.sh packaged and signed.
+  DilatedSmokeUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: DilatedSmokeUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.codeswhat.dilated.smoke-uitests
+        GENERATE_INFOPLIST_FILE: YES
