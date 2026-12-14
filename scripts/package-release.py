@@ -131,13 +131,6 @@ def verify_app(app, output, label):
     run(['spctl', '--assess', '--type', 'execute', '--verbose=2', str(app)], log=output / f'{label}-gatekeeper.log')
 
 
-def dmg_identity(codesign_output):
-    for line in codesign_output.splitlines():
-        if line.startswith('Authority=Developer ID Application:'):
-            return line.split('=', 1)[1]
-    raise RuntimeError('A CodesWhat Developer ID signature is required')
-
-
 def create_update_archive(app, archive):
     run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(app), str(archive)], timeout=180)
 
@@ -307,7 +300,8 @@ def main():
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     print('Building the DMG installer from the stapled app', flush=True)
     image_name = f'Dilated-{version}-macos-arm64.dmg'
-    image = create_disk_image(app, output / image_name, dmg_identity(identity))
+    # Sign the DMG with the same SHA-1 as the app; the certificate name is ambiguous.
+    image = create_disk_image(app, output / image_name, args.identity)
     print('Submitting the signed DMG to Apple', flush=True)
     image_submission_id, image_status = notarize(image, auth, output, 'dmg-')
     run(['xcrun', 'stapler', 'staple', str(image)], log=output / 'dmg-stapling.log')
