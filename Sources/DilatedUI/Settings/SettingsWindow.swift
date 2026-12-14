@@ -84,6 +84,7 @@ import SwiftUI
 
   func present() {
     navigation.didPresent()
+    model.settingsWindowOpen = true
     showWindow(nil)
     NSApp.activate()
     window?.makeKeyAndOrderFront(nil)
@@ -93,6 +94,7 @@ import SwiftUI
     present()
   }
   func windowWillClose(_ notification: Notification) {
+    model.settingsWindowOpen = false
     if !model.settings.onboardingComplete { model.settings.onboardingComplete = true }
     onClose?()
   }

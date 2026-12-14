@@ -166,6 +166,25 @@ import Testing
     #expect(engine.automationPaused)
   }
 
+  @Test func nextReminderUptimeReportsThePendingDeadlineOnly() async throws {
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.reminderMinutes = 1
+    #expect(controller.nextReminderUptime == nil)
+    var engine = WakeEngine()
+    _ = try engine.start(source: .manual, label: "Timer")
+    controller.update(
+      settings: settings, events: [], holds: engine.holds, uptime: 10, baseline: true)
+    #expect(controller.nextReminderUptime == 70)
+    engine.stopAll()
+    controller.update(
+      settings: settings, events: engine.takeHistoryEvents(), holds: [], uptime: 20)
+    #expect(controller.nextReminderUptime == nil)
+  }
+
   @Test func triggerAndAutomationScopesCoalesceEachBatch() async throws {
     let fixture = FeedbackFixture()
     let controller = fixture.controller()
