@@ -505,10 +505,6 @@ class PublicationGuardsTests(unittest.TestCase):
         stage.validate_build_monotonic(self.root / 'fresh', '2.1.1', '25', live)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class UpdatePolicyTests(unittest.TestCase):
     KEY = 'public-key'
 
@@ -566,3 +562,7 @@ class FeedBundleIdentifierTests(unittest.TestCase):
         feed = self.feed('<sparkle:bundleIdentifier>com.example.other</sparkle:bundleIdentifier>')
         with self.assertRaises(RuntimeError):
             stage.validate_feed_bundle_identifier(feed, 'com.codeswhat.dilated')
+
+
+if __name__ == '__main__':
+    unittest.main()
