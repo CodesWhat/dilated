@@ -10,6 +10,10 @@ All notable changes to Dilated are documented here. The format follows
 
 - Dilated uses less energy while it keeps your Mac awake. A hold with no end time now checks in every 20 seconds instead of every second, and the menu bar animation only wakes up when its frame changes and pauses while the screen is asleep.
 
+### Security
+
+- Updated Sparkle to 2.11.0 and turned on its new update checks: the app only accepts an update feed that names Dilated's bundle ID, and refuses installer-package updates and key rotation before extraction.
+
 ### Fixed
 
 - Closed-lid setup and administrator commands that ignore a timeout are now stopped instead of leaving Dilated waiting on them.
