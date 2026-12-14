@@ -8,7 +8,7 @@
 set -euo pipefail
 
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
-# shellcheck source=../Fuzz/toolchain.pin
+# shellcheck source=Fuzz/toolchain.pin
 source "$project_root/Fuzz/toolchain.pin"
 version="${1:-$SWIFT_TOOLCHAIN_VERSION}"
 sha256="${2:-$SWIFT_TOOLCHAIN_SHA256}"

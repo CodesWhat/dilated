@@ -24,7 +24,7 @@ targets=(
 
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$project_root"
-# shellcheck source=../Fuzz/toolchain.pin
+# shellcheck source=Fuzz/toolchain.pin
 source "$project_root/Fuzz/toolchain.pin"
 
 selection="${1:-all}"
