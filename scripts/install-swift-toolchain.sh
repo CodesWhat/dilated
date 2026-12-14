@@ -18,6 +18,11 @@ sha256="${2:-$SWIFT_TOOLCHAIN_SHA256}"
 
 toolchain="$HOME/Library/Developer/Toolchains/swift-$version-RELEASE.xctoolchain"
 if [[ -x "$toolchain/usr/bin/swiftc" ]]; then
+  existing="$("$toolchain/usr/bin/swiftc" --version 2>&1 | head -n 1)"
+  [[ "$existing" == *"Swift version $version "* ]] || {
+    echo "::error::$toolchain reports '$existing', expected Swift $version; move it aside and rerun" >&2
+    exit 1
+  }
   echo "Swift $version toolchain already installed at $toolchain"
   exit 0
 fi

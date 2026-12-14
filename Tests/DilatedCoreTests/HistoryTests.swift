@@ -96,6 +96,29 @@ struct HistoryTests {
     #expect(engine.holds.count == 1030)
   }
 
+  @Test func recoveryKeepsOneRecordWhenTwoUnfinishedEntriesShareAnID() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var engine = WakeEngine()
+    var history = SessionHistory()
+    try engine.start(source: .manual, label: "A", now: origin)
+    history.receive(engine.takeHistoryEvents(), now: origin)
+    var older = history.active[0]
+    var newer = older
+    older.lastObservedAt = origin.addingTimeInterval(10)
+    newer.lastObservedAt = origin.addingTimeInterval(50)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try JSONEncoder().encode([newer, older]).write(
+      to: directory.appendingPathComponent("history-active.json"))
+    let store = HistoryStore(directory: directory)
+    let loaded = try store.load(now: origin.addingTimeInterval(60))
+    #expect(loaded.records.count == 1)
+    #expect(loaded.records[0].lastObservedAt == origin.addingTimeInterval(50))
+    #expect(loaded.records[0].endReason == .interrupted)
+    try store.save(loaded, now: origin.addingTimeInterval(60))
+    #expect(try store.load(now: origin.addingTimeInterval(60)).records.count == 1)
+  }
+
   @Test func completedFileCannotContainAnUnfinishedRecord() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }

@@ -25,6 +25,8 @@ on:
     branches: [main, "dev/**"]
     paths:
       - "Fuzz/**"
+      - "Sources/DilatedCore/**"
+      - "Sources/DilatedControl/**"
       - "scripts/run-fuzz.sh"
       - "scripts/install-swift-toolchain.sh"
       - ".github/workflows/fuzz.yml"

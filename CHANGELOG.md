@@ -17,6 +17,7 @@ All notable changes to Dilated are documented here. The format follows
 - Removing Closed-Lid Setup no longer deletes the shared sudoers rule while a closed-lid session from the direct download is still running.
 - An AppleScript `start` that fails now keeps your previous script hold instead of dropping it and starting the failed one later.
 - Dilated no longer hangs at launch if its saved history file has been replaced by something other than a regular file.
+- Session history no longer fails to load after a crash left two unfinished entries with the same ID.
 
 ### Security
 
