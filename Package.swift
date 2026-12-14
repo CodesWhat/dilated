@@ -23,7 +23,7 @@ let package = Package(
     .executable(name: "DilatedSetup", targets: ["DilatedSetup"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
+    .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
     .package(url: "https://github.com/nalexn/ViewInspector", exact: "0.10.5"),
   ],
   targets: [
