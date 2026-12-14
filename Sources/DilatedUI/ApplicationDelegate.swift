@@ -34,7 +34,8 @@ import os
   public func applicationDidFinishLaunching(_ notification: Notification) {
     installMainMenu()
     FontRegistry.registerBundledFonts()
-    let model = AppModel()
+    let isolated = UISmokeIsolation.isActive()
+    let model = AppModel(isolatedForUISmoke: isolated)
     self.model = model
     do {
       server = try Self.makeControlServer(endpoint: model.endpoint) { [weak self] request in
@@ -68,7 +69,8 @@ import os
       DockIconMode(rawValue: model.settings.dockMode) ?? .whileWindowOpen
     })
     dock?.start()
-    awakeControlPublisher = AwakeControlPublisher.live()
+    // The smoke run never touches the app group, so it can't prompt or overwrite the installed app's state.
+    awakeControlPublisher = isolated ? nil : AwakeControlPublisher.live()
     model.onChange = { [weak self, weak model] in
       self?.menu?.refresh()
       self?.dock?.refresh()

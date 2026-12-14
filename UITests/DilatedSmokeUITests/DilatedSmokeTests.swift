@@ -37,6 +37,8 @@ final class DilatedSmokeTests: XCTestCase {
       FileManager.default.fileExists(atPath: url.path), "No built app at \(url.path)")
     app = XCUIApplication(url: url)
     app.launchEnvironment["DILATED_STATE_DIR"] = stateDirectory.path
+    // Skips the helper migration and permission probe, and never opens the app group.
+    app.launchEnvironment["DILATED_UI_SMOKE"] = "1"
     app.launch()
   }
 

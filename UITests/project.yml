@@ -7,7 +7,6 @@ settings:
     SWIFT_VERSION: "6.0"
     ARCHS: arm64
     ONLY_ACTIVE_ARCH: YES
-    CODE_SIGNING_ALLOWED: NO
 schemes:
   DilatedSmokeUITests:
     build:
@@ -28,3 +27,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.codeswhat.dilated.smoke-uitests
         GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
