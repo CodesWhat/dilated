@@ -122,6 +122,16 @@ class CoverageFloorTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('malformed', err)
 
+    def test_da_before_any_sf_fails(self):
+        code, _, err = self.run_floor('DA:1,1\nSF:Sources/A.swift\nDA:2,1\nend_of_record\n')
+        self.assertEqual(code, 1)
+        self.assertIn('malformed', err)
+
+    def test_da_after_end_of_record_without_sf_fails(self):
+        code, _, err = self.run_floor('SF:Sources/A.swift\nDA:1,1\nend_of_record\nDA:2,1\n')
+        self.assertEqual(code, 1)
+        self.assertIn('malformed', err)
+
 
 if __name__ == '__main__':
     unittest.main()

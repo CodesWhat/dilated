@@ -21,6 +21,8 @@ def totals(text):
         if line.startswith('SF:'):
             source = line[3:]
         elif line.startswith('DA:'):
+            if source is None:
+                raise ValueError(f'DA line outside an SF record: {line}')
             fields = line[3:].split(',')
             if len(fields) < 2:
                 raise ValueError(f'bad DA line: {line}')
