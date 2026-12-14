@@ -12,6 +12,7 @@ unreadable or malformed report fails closed.
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -25,6 +26,10 @@ EXCLUDED_FILES = {
 
 KILLED = {"failed", "runtimeError"}
 SURVIVED = {"passed"}
+# Muter 17 emits a synthetic record for a file no test covers. Every shard that
+# lists the file reports it, and it is not a mutant that was built or run.
+NO_COVERAGE = "noCoverage"
+SHARD_REPORT = re.compile(r"^shard-(\d+)\.json$")
 
 
 class ReportError(ValueError):
@@ -86,9 +91,30 @@ def score(killed, build_errors, total):
     return 0.0 if built <= 0 else 100.0 * killed / built
 
 
-def summarize(report_paths):
+def check_shards(report_paths, expected):
+    """Require exactly shard-1.json .. shard-N.json, each given once."""
+    found = []
+    for path in report_paths:
+        match = SHARD_REPORT.match(Path(path).name)
+        if not match:
+            raise ReportError(f"{path}: not named shard-<n>.json")
+        found.append(int(match.group(1)))
+    wanted = set(range(1, expected + 1))
+    missing = sorted(wanted - set(found))
+    extra = sorted(set(found) - wanted)
+    duplicate = sorted({n for n in found if found.count(n) > 1})
+    if missing or extra or duplicate:
+        raise ReportError(
+            f"expected shards 1..{expected}: missing {missing}, unexpected {extra}, "
+            f"duplicated {duplicate}"
+        )
+
+
+def summarize(report_paths, expected_shards=None):
     if not report_paths:
         raise ReportError("no Muter reports were given")
+    if expected_shards is not None:
+        check_shards(report_paths, expected_shards)
     files = {}
     for path in report_paths:
         for file_report in load_report(path):
@@ -98,9 +124,23 @@ def summarize(report_paths):
 
     rows = []
     survivors = {}
+    uncovered = {}
     totals = {"total": 0, "killed": 0, "survived": 0, "build": 0, "other": 0}
     for name in sorted(files):
-        applied = files[name]
+        # Deduplicate the synthetic records, which repeat across shards.
+        uncovered_records = {
+            (
+                item["mutationPoint"]["position"]["line"],
+                item["mutationPoint"].get("mutationOperatorId", "?"),
+            )
+            for item in files[name]
+            if item["testSuiteOutcome"] == NO_COVERAGE
+        }
+        if uncovered_records:
+            uncovered[name] = len(uncovered_records)
+        applied = [item for item in files[name] if item["testSuiteOutcome"] != NO_COVERAGE]
+        if not applied:
+            continue
         outcomes = [item["testSuiteOutcome"] for item in applied]
         row = {
             "file": name,
@@ -125,14 +165,15 @@ def summarize(report_paths):
             if item["testSuiteOutcome"] in SURVIVED
         )
     totals["score"] = score(totals["killed"], totals["build"], totals["total"])
-    return rows, survivors, totals
+    totals["uncovered"] = sum(uncovered.values())
+    return rows, survivors, totals, uncovered
 
 
 def code(text):
     return "`" + text.replace("`", "'").replace("\n", " ").strip() + "`"
 
 
-def render(rows, survivors, totals):
+def render(rows, survivors, totals, uncovered):
     lines = [
         "## Muter mutation score",
         "",
@@ -162,6 +203,15 @@ def render(rows, survivors, totals):
         lines += ["", "</details>", ""]
     if not any_survivor:
         lines += ["No mutant survived.", ""]
+    if uncovered:
+        lines += [
+            "### No test coverage",
+            "",
+            "Muter found no test that reaches these files, so they are not in the score.",
+            "",
+        ]
+        lines += [f"- {name} ({uncovered[name]})" for name in sorted(uncovered)]
+        lines.append("")
     return "\n".join(lines)
 
 
@@ -173,6 +223,11 @@ def main(argv=None):
     matrix.add_argument("--root", type=Path, default=Path("."))
     summary = commands.add_parser("summary")
     summary.add_argument("reports", nargs="+", type=Path)
+    summary.add_argument(
+        "--expect-shards",
+        type=int,
+        help="fail unless exactly shard-1.json .. shard-N.json are given",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -182,7 +237,7 @@ def main(argv=None):
                 raise ValueError(f"no Swift files under {args.root}")
             print(json.dumps({"include": split(files, args.shards)}, separators=(",", ":")))
         else:
-            print(render(*summarize(args.reports)))
+            print(render(*summarize(args.reports, args.expect_shards)))
     except (ValueError, ReportError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1

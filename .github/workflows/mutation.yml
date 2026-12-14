@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
+      shards: ${{ steps.matrix.outputs.shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,6 +34,7 @@ jobs:
         run: |
           matrix="$(python3 -I ./scripts/muter_shards.py matrix --shards "$MUTER_SHARDS")"
           echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
+          echo "shards=$(jq '.include | length' <<<"$matrix")" >>"$GITHUB_OUTPUT"
           jq -r '.include[] | "shard \(.shard): \(.files)"' <<<"$matrix"
   mutate:
     name: mutate (shard ${{ matrix.shard }})
@@ -86,9 +88,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   combine:
-    needs: mutate
+    needs: [plan, mutate]
     # Runs after a failed shard too, so the surviving reports still land. The
-    # script fails closed on a missing report, which fails this job.
+    # script requires every planned shard report, so a cancelled or failed shard
+    # fails this job instead of publishing a partial score.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -105,11 +108,12 @@ jobs:
       - name: Combine shard scores
         env:
           NEEDS_RESULT: ${{ needs.mutate.result }}
+          SHARDS: ${{ needs.plan.outputs.shards }}
         run: |
           reports=("$RUNNER_TEMP"/muter-reports/shard-*.json)
           [[ -e "${reports[0]}" ]] || { echo "::error::no shard reports were downloaded"; exit 1; }
           mkdir -p "$RUNNER_TEMP/muter-combined"
-          python3 -I ./scripts/muter_shards.py summary "${reports[@]}" >"$RUNNER_TEMP/muter-combined/summary.md"
+          python3 -I ./scripts/muter_shards.py summary --expect-shards "$SHARDS" "${reports[@]}" >"$RUNNER_TEMP/muter-combined/summary.md"
           cat "$RUNNER_TEMP/muter-combined/summary.md" >>"$GITHUB_STEP_SUMMARY"
           echo "Shards combined: ${#reports[@]}. Mutate jobs finished as: $NEEDS_RESULT." >>"$GITHUB_STEP_SUMMARY"
           [[ "$NEEDS_RESULT" == success ]]

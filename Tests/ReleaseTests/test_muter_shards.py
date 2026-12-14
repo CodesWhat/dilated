@@ -110,6 +110,60 @@ class MuterShardTests(unittest.TestCase):
         self.assertIn("| B.swift | 3 | 2 | 0 | 0 | 1 | 66.7% |", result.stdout)
         self.assertIn("- line 2, RelationalOperatorReplacement: `a < b` to `a > b`", result.stdout)
 
+    def test_summary_excludes_no_coverage_and_dedupes_it_across_shards(self):
+        paths = []
+        for shard in range(1, 9):
+            path = self.root / f"shard-{shard}.json"
+            body = report("A.swift", ["failed"])
+            body["fileReports"].append(
+                {
+                    "fileName": "Uncovered.swift",
+                    "mutationScore": 0,
+                    "appliedOperators": [applied(7, "noCoverage")],
+                }
+            )
+            path.write_text(json.dumps(body))
+            paths.append(str(path))
+        result = self.run_script("summary", "--expect-shards", "8", *paths)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("**100.0%** killed 8 of 8 built mutants", result.stdout)
+        self.assertIn("| A.swift | 8 | 8 | 0 | 0 | 0 | 100.0% |", result.stdout)
+        self.assertNotIn("| Uncovered.swift", result.stdout)
+        self.assertIn("### No test coverage", result.stdout)
+        self.assertEqual(result.stdout.count("- Uncovered.swift (1)"), 1)
+
+    def test_summary_no_coverage_mixed_with_real_mutants_stays_out_of_the_score(self):
+        path = self.root / "shard-1.json"
+        path.write_text(json.dumps(report("A.swift", ["failed", "noCoverage", "passed"])))
+        result = self.run_script("summary", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("| A.swift | 2 | 1 | 1 | 0 | 0 | 50.0% |", result.stdout)
+        self.assertIn("- A.swift (1)", result.stdout)
+
+    def test_summary_requires_every_planned_shard(self):
+        paths = []
+        for shard in (1, 3):
+            path = self.root / f"shard-{shard}.json"
+            path.write_text(json.dumps(report("A.swift", ["failed"])))
+            paths.append(str(path))
+        result = self.run_script("summary", "--expect-shards", "3", *paths)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing [2]", result.stderr)
+        ok = self.run_script("summary", "--expect-shards", "2", *paths)
+        self.assertNotEqual(ok.returncode, 0)
+        self.assertIn("unexpected [3]", ok.stderr)
+
+    def test_summary_rejects_duplicate_and_misnamed_shard_reports(self):
+        first = self.root / "shard-1.json"
+        first.write_text(json.dumps(report("A.swift", ["failed"])))
+        duplicate = self.run_script("summary", "--expect-shards", "1", str(first), str(first))
+        self.assertNotEqual(duplicate.returncode, 0)
+        self.assertIn("duplicated [1]", duplicate.stderr)
+        other = self.root / "other.json"
+        other.write_text(json.dumps(report("A.swift", ["failed"])))
+        misnamed = self.run_script("summary", "--expect-shards", "1", str(other))
+        self.assertNotEqual(misnamed.returncode, 0)
+
     def test_summary_fails_closed_on_bad_input(self):
         bad = self.root / "bad.json"
         bad.write_text("{")
