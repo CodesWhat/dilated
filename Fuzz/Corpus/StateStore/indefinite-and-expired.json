@@ -1,0 +1,1 @@
+{"holds":[{"id":"3F2504E0-4F89-41D3-9A0C-0305E82C3301","source":"manual","label":"No end","createdAt":818690000,"displayAwake":false,"lowPowerOverride":false},{"id":"6BA7B810-9DAD-11D1-80B4-00C04FD430C8","source":"cli","label":"Old","createdAt":800000000,"expiry":800000100,"displayAwake":false,"lowPowerOverride":false}],"automationPaused":false}

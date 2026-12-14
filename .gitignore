@@ -18,3 +18,6 @@ xcuserdata/
 /website/test-results/
 /website/playwright-report/
 .build-mas/
+
+# libFuzzer build output, work corpora and scratch
+/Fuzz/.build/
