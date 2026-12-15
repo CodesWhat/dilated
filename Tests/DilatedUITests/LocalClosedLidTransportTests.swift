@@ -19,20 +19,6 @@ import Testing
     #expect(calls.suffix(2) == [.setSleepDisabled(true), .setSleepDisabled(false)])
   }
 
-  @Test func theLeaseExpiresAndRevertsWhileTheMainActorIsBlocked() async throws {
-    let fixture = await LocalFixture()
-    let controller = fixture.controller()
-    defer { controller.invalidate() }
-    try await controller.enable(policy: .init())
-    #expect(await fixture.runner.readback().confirmedEnabled)
-    fixture.clock.advance(by: ClosedLidGovernor.leaseSeconds + 1)
-    // Nothing on the main actor runs here: no heartbeat, no refresh, no await.
-    blockMainActor(seconds: 0.4)
-    #expect(await fixture.runner.readback().confirmedDisabled)
-    try await controller.refresh()
-    #expect(!controller.active)
-  }
-
   @Test func aGuardTriggersARevertWithoutAnyAppRequest() async throws {
     let fixture = await LocalFixture()
     let controller = fixture.controller()
@@ -292,39 +278,6 @@ import Testing
     }
   #endif
 
-  @Test func aBlockedMainActorNeverStallsAnOwnedRestoreRetry() async throws {
-    let runner = FakeSudoRunner()
-    await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
-    await runner.deny()
-    // Allowed once the first restore has failed, however long the fixture takes to start.
-    Task.detached {
-      let deadline = ContinuousClock.now.advanced(by: .seconds(90))
-      while await runner.disableAttempts == 0, ContinuousClock.now < deadline {
-        try? await Task.sleep(for: .milliseconds(5))
-      }
-      await runner.allow()
-    }
-    // A stale marker after a reboot: the first restore fails and its state is pushed to a main
-    // actor that never gets to run it.
-    let fixture = GuardedFixture(
-      runner: runner, tickInterval: .milliseconds(5),
-      backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)), staleMarker: true)
-    defer { fixture.controller.invalidate() }
-    // Keep the main actor blocked until the retry lands off it, rather than for a fixed time that a
-    // loaded runner can overrun.
-    let restored = MainActorBlockRelease()
-    Task.detached {
-      let deadline = ContinuousClock.now.advanced(by: .seconds(60))
-      while await !runner.readback().confirmedDisabled, ContinuousClock.now < deadline {
-        try? await Task.sleep(for: .milliseconds(5))
-      }
-      restored.release()
-    }
-    #expect(blockMainActor(until: restored, timeout: 60))
-    #expect(await runner.readback().confirmedDisabled)
-    #expect(await runner.calls.count > 1)
-  }
-
   @Test func aForeignDisableThatClearsAllowsAnEnableAfterAStatusRequest() async throws {
     let runner = FakeSudoRunner()
     await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
@@ -492,20 +445,7 @@ import Testing
   }
 }
 
-private func blockMainActor(seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
-
-/// Blocks the calling thread until `release` fires or the timeout passes. Returns whether it fired.
-private func blockMainActor(until release: MainActorBlockRelease, timeout: TimeInterval) -> Bool {
-  release.wait(timeout: timeout)
-}
-
-private final class MainActorBlockRelease: @unchecked Sendable {
-  private let semaphore = DispatchSemaphore(value: 0)
-  func release() { semaphore.signal() }
-  func wait(timeout: TimeInterval) -> Bool { semaphore.wait(timeout: .now() + timeout) == .success }
-}
-
-private func waitUntil(_ condition: @escaping @Sendable () async -> Bool) async {
+func waitUntil(_ condition: @escaping @Sendable () async -> Bool) async {
   // Generous: the full suite keeps the main actor busy for seconds at a time.
   let deadline = ContinuousClock.now.advanced(by: .seconds(90))
   while ContinuousClock.now < deadline {
@@ -515,14 +455,14 @@ private func waitUntil(_ condition: @escaping @Sendable () async -> Bool) async 
   Issue.record("condition not met in time")
 }
 
-private final class SleepLog: @unchecked Sendable {
+final class SleepLog: @unchecked Sendable {
   private let lock = NSLock()
   private var log: [Duration] = []
   var values: [Duration] { lock.withLock { log } }
   func record(_ duration: Duration) { lock.withLock { log.append(duration) } }
 }
 
-@MainActor private struct LocalFixture {
+@MainActor struct LocalFixture {
   let runner = FakeSudoRunner()
   let inputs = LocalInputs()
   let clock = LocalClock()
@@ -593,7 +533,7 @@ private final class CountingLauncher: UserScriptLaunching, @unchecked Sendable {
 }
 
 /// The real session guard over a fake runner, behind the local transport.
-@MainActor private struct GuardedFixture {
+@MainActor struct GuardedFixture {
   let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
     "lid-guarded-\(UUID().uuidString)")
   let controller: ClosedLidController
@@ -620,7 +560,7 @@ private final class CountingLauncher: UserScriptLaunching, @unchecked Sendable {
   }
 }
 
-private actor FakeSudoRunner: PowerCommandRunning {
+actor FakeSudoRunner: PowerCommandRunning {
   private(set) var calls: [PowerCommand] = []
   private(set) var everEnabled = false
   private(set) var disableAttempts = 0
@@ -679,14 +619,14 @@ private final class PushedStates: @unchecked Sendable {
   func record(_ state: HelperState) { lock.withLock { all.append(state) } }
 }
 
-private final class LocalClock: @unchecked Sendable {
+final class LocalClock: @unchecked Sendable {
   private let lock = NSLock()
   private var value: TimeInterval = 0
   func now() -> TimeInterval { lock.withLock { value } }
   func advance(by seconds: TimeInterval) { lock.withLock { value += seconds } }
 }
 
-private final class LocalInputs: @unchecked Sendable {
+final class LocalInputs: @unchecked Sendable {
   private let lock = NSLock()
   private var thermal = ClosedLidThermal.nominal
   func read() -> ClosedLidEnvironment {
