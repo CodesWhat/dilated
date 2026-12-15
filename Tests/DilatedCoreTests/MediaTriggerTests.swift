@@ -30,23 +30,26 @@ struct MediaTriggerTests {
     }
   }
 
-  @Test func outputOnlyRunningDevicesDoNotCountAsAMicrophone() {
-    let speakers = MediaDeviceSnapshot(hasInput: false, isRunning: true)
-    let idleMic = MediaDeviceSnapshot(hasInput: true, isRunning: false)
-    let liveMic = MediaDeviceSnapshot(hasInput: true, isRunning: true)
-    #expect(!MediaUsage(audioDevices: [speakers, idleMic], cameras: []).microphoneInUse)
-    #expect(MediaUsage(audioDevices: [speakers, liveMic], cameras: []).microphoneInUse)
+  @Test func playbackWithoutInputDoesNotCountAsAMicrophone() {
+    let playing = MediaProcessSnapshot(isRunningInput: false, isRunningOutput: true)
+    let idle = MediaProcessSnapshot(isRunningInput: false, isRunningOutput: false)
+    let capturing = MediaProcessSnapshot(isRunningInput: true, isRunningOutput: false)
+    #expect(!MediaUsage(audioProcesses: [playing, idle], cameras: []).microphoneInUse)
+    #expect(!MediaUsage(audioProcesses: [], cameras: []).microphoneInUse)
+    #expect(MediaUsage(audioProcesses: [playing, capturing], cameras: []).microphoneInUse)
     var input = TriggerInputs()
-    input.mediaUsage = MediaUsage(audioDevices: [speakers], cameras: [])
-    let rule = TriggerRule(name: "Mic", criteria: [.mediaInUse(source: .microphone)])
-    #expect(!rule.matches(input, now: now))
+    input.mediaUsage = MediaUsage(audioProcesses: [playing], cameras: [])
+    for source in [MediaSource.microphone, .either] {
+      let rule = TriggerRule(name: "Mic", criteria: [.mediaInUse(source: source)])
+      #expect(!rule.matches(input, now: now))
+    }
   }
 
   @Test func anyRunningCameraCountsAsCameraUse() {
-    let off = MediaDeviceSnapshot(hasInput: true, isRunning: false)
-    let on = MediaDeviceSnapshot(hasInput: true, isRunning: true)
-    #expect(!MediaUsage(audioDevices: [], cameras: [off]).cameraInUse)
-    #expect(MediaUsage(audioDevices: [], cameras: [off, on]).cameraInUse)
+    let off = MediaDeviceSnapshot(isRunning: false)
+    let on = MediaDeviceSnapshot(isRunning: true)
+    #expect(!MediaUsage(audioProcesses: [], cameras: [off]).cameraInUse)
+    #expect(MediaUsage(audioProcesses: [], cameras: [off, on]).cameraInUse)
   }
 
   @Test(arguments: MediaSource.allCases)

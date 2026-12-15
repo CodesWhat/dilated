@@ -50,12 +50,16 @@ import Testing
     #expect(monitor.read().mediaUsage == nil && source.reads == reads && source.stops >= 1)
   }
 
-  @Test func nativeReaderReturnsASnapshotWithoutRegisteringListeners() {
+  @Test func nativeReaderRegistersListenersOnStartOnceAndRemovesThemOnStop() {
     let native = NativeMediaActivity()
-    _ = native.read()
+    defer { native.stop() }
+    #expect(native.listenerCount == 0)
     native.start {}
+    let registered = native.listenerCount
+    #expect(registered > 0)
     native.start {}
+    #expect(native.listenerCount == registered)
     native.stop()
-    native.stop()
+    #expect(native.listenerCount == 0)
   }
 }

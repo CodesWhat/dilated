@@ -94,17 +94,24 @@ public enum MediaSource: String, Codable, CaseIterable, Equatable, Sendable {
   case microphone
 }
 
-/// One capture-capable or output device as the readers report it.
+/// One camera as the reader reports it.
 public struct MediaDeviceSnapshot: Equatable, Sendable {
-  public var hasInput: Bool
   public var isRunning: Bool
-  public init(hasInput: Bool, isRunning: Bool) {
-    self.hasInput = hasInput
-    self.isRunning = isRunning
+  public init(isRunning: Bool) { self.isRunning = isRunning }
+}
+
+/// One audio client process. Input and output are separate, so a process that only plays sound
+/// never counts as using the microphone, even through a headset that has a mic.
+public struct MediaProcessSnapshot: Equatable, Sendable {
+  public var isRunningInput: Bool
+  public var isRunningOutput: Bool
+  public init(isRunningInput: Bool, isRunningOutput: Bool) {
+    self.isRunningInput = isRunningInput
+    self.isRunningOutput = isRunningOutput
   }
 }
 
-/// Whether any camera or microphone is running somewhere on the system right now.
+/// Whether any camera is running, or any process is capturing audio input, right now.
 public struct MediaUsage: Equatable, Sendable {
   public var cameraInUse: Bool
   public var microphoneInUse: Bool
@@ -112,9 +119,8 @@ public struct MediaUsage: Equatable, Sendable {
     self.cameraInUse = cameraInUse
     self.microphoneInUse = microphoneInUse
   }
-  /// Output-only audio devices never count, so playing music can't match the microphone.
-  public init(audioDevices: [MediaDeviceSnapshot], cameras: [MediaDeviceSnapshot]) {
-    microphoneInUse = audioDevices.contains { $0.hasInput && $0.isRunning }
+  public init(audioProcesses: [MediaProcessSnapshot], cameras: [MediaDeviceSnapshot]) {
+    microphoneInUse = audioProcesses.contains { $0.isRunningInput }
     cameraInUse = cameras.contains { $0.isRunning }
   }
 }

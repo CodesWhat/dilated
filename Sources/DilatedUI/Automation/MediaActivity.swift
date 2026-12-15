@@ -12,7 +12,7 @@ import Foundation
   func read() -> MediaUsage?
 }
 
-/// Reads CoreAudio and CoreMediaIO "running somewhere" flags. Neither needs a permission prompt
+/// Reads CoreAudio per-process input state and CoreMediaIO "running somewhere" flags. Neither needs a permission prompt
 /// because nothing opens a device or touches its data.
 @MainActor final class NativeMediaActivity: MediaActivitySource {
   private struct AudioListener {
@@ -30,6 +30,8 @@ import Foundation
   private var audioListeners: [AudioListener] = []
   private var cameraListeners: [CameraListener] = []
   private var generation = UUID()
+  /// Registered property listeners, for tests.
+  var listenerCount: Int { audioListeners.count + cameraListeners.count }
 
   isolated deinit { stop() }
 
@@ -46,8 +48,8 @@ import Foundation
   }
 
   func read() -> MediaUsage? {
-    guard let audio = Self.audioDevices(), let cameras = Self.cameraDevices() else { return nil }
-    return MediaUsage(audioDevices: audio, cameras: cameras)
+    guard let audio = Self.audioProcesses(), let cameras = Self.cameraDevices() else { return nil }
+    return MediaUsage(audioProcesses: audio, cameras: cameras)
   }
 
   // MARK: Listeners
@@ -68,10 +70,10 @@ import Foundation
       self.changed?()
     }
     addAudio(
-      AudioObjectID(kAudioObjectSystemObject), Self.audioAddress(kAudioHardwarePropertyDevices),
-      refresh)
-    for device in Self.audioDeviceIDs() where Self.hasInput(device) {
-      addAudio(device, Self.audioAddress(kAudioDevicePropertyDeviceIsRunningSomewhere), notify)
+      AudioObjectID(kAudioObjectSystemObject),
+      Self.audioAddress(kAudioHardwarePropertyProcessObjectList), refresh)
+    for process in Self.audioProcessIDs() {
+      addAudio(process, Self.audioAddress(kAudioProcessPropertyIsRunningInput), notify)
     }
     addCamera(
       CMIOObjectID(kCMIOObjectSystemObject),
@@ -137,43 +139,40 @@ import Foundation
     .init(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
   }
 
-  private static func audioDeviceIDs() -> [AudioObjectID] {
-    var address = audioAddress(kAudioHardwarePropertyDevices)
+  private static func audioProcessIDs() -> [AudioObjectID] {
+    var address = audioAddress(kAudioHardwarePropertyProcessObjectList)
     var size: UInt32 = 0
     let system = AudioObjectID(kAudioObjectSystemObject)
     guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0
     else { return [] }
-    var devices = [AudioObjectID](
+    var processes = [AudioObjectID](
       repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else {
-      return []
-    }
-    return Array(devices.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
+    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &processes) == noErr
+    else { return [] }
+    return Array(processes.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
   }
 
-  private static func hasInput(_ device: AudioObjectID) -> Bool {
-    var address = audioAddress(kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeInput)
-    var size: UInt32 = 0
-    return AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr && size > 0
-  }
-
-  private static func audioRunning(_ device: AudioObjectID) -> Bool {
-    var address = audioAddress(kAudioDevicePropertyDeviceIsRunningSomewhere)
+  private static func audioFlag(
+    _ process: AudioObjectID, _ selector: AudioObjectPropertySelector
+  ) -> Bool {
+    var address = audioAddress(selector)
     var value: UInt32 = 0
     var size = UInt32(MemoryLayout<UInt32>.size)
-    return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr
+    return AudioObjectGetPropertyData(process, &address, 0, nil, &size, &value) == noErr
       && value != 0
   }
 
-  static func audioDevices() -> [MediaDeviceSnapshot]? {
-    var address = audioAddress(kAudioHardwarePropertyDevices)
+  static func audioProcesses() -> [MediaProcessSnapshot]? {
+    var address = audioAddress(kAudioHardwarePropertyProcessObjectList)
     var size: UInt32 = 0
     guard
       AudioObjectGetPropertyDataSize(
         AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr
     else { return nil }
-    return audioDeviceIDs().map {
-      MediaDeviceSnapshot(hasInput: hasInput($0), isRunning: audioRunning($0))
+    return audioProcessIDs().map {
+      MediaProcessSnapshot(
+        isRunningInput: audioFlag($0, kAudioProcessPropertyIsRunningInput),
+        isRunningOutput: audioFlag($0, kAudioProcessPropertyIsRunningOutput))
     }
   }
 
@@ -214,6 +213,6 @@ import Foundation
   }
 
   static func cameraDevices() -> [MediaDeviceSnapshot]? {
-    cameraDeviceIDs().map { MediaDeviceSnapshot(hasInput: true, isRunning: cameraRunning($0)) }
+    cameraDeviceIDs().map { MediaDeviceSnapshot(isRunning: cameraRunning($0)) }
   }
 }
