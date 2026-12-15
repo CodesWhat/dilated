@@ -22,7 +22,9 @@ jobs:
       - name: Build the app
         run: bash scripts/build-app.sh debug
       - name: Generate the UI test project
-        run: xcodegen generate --spec UITests/project.yml --project "$RUNNER_TEMP/ui-smoke-project"
+        run: |
+          mkdir -p "$RUNNER_TEMP/ui-smoke-project"
+          xcodegen generate --spec UITests/project.yml --project "$RUNNER_TEMP/ui-smoke-project"
       - name: Run the UI smoke tests
         env:
           TEST_RUNNER_DILATED_APP_PATH: ${{ github.workspace }}/build/Dilated.app

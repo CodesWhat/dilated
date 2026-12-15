@@ -56,7 +56,12 @@ import Testing
       #expect(!model.updater.isAvailable)
       model.begin()
       model.refreshClosedLidPermission()
-      try await Task.sleep(for: .milliseconds(500))
+      // The probe is asynchronous; wait for it to settle rather than a fixed delay, which a loaded
+      // CI runner can outlast.
+      let deadline = ContinuousClock.now + .seconds(20)
+      while model.closedLidPermission.state != .notInstalled, ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(100))
+      }
       // No tick loop, no admin prompt, no sleep change. The permission probe sees an empty system.
       let reached = Set(calls.all)
       #expect(!reached.contains("power.readback"))
