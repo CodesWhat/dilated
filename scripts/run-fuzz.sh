@@ -20,6 +20,10 @@ targets=(
   SessionHistory
   StateStore
   TriggerStore
+  ClosedLidMarker
+  AgentHooks
+  PackageHandoff
+  RunSafetySettings
 )
 
 project_root="$(cd "$(dirname "$0")/.." && pwd)"

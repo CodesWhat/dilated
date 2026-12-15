@@ -18,6 +18,10 @@ let decoderTargets = [
   "SessionHistory",
   "StateStore",
   "TriggerStore",
+  "ClosedLidMarker",
+  "AgentHooks",
+  "PackageHandoff",
+  "RunSafetySettings",
 ]
 
 let package = Package(

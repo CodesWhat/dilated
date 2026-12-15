@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       seconds:
-        description: Seconds to fuzz each target (1 to 480, blank uses 300)
+        description: Seconds to fuzz each target (1 to 360, blank uses 300)
         required: false
         default: "300"
         type: string
@@ -42,7 +42,7 @@ jobs:
   fuzz:
     name: fuzz
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
@@ -50,15 +50,15 @@ jobs:
         with:
           persist-credentials: false
 
-      # 7 targets at 480 s is 56 min of fuzzing, which leaves roughly 34 min of the
-      # 90 min job timeout for the toolchain install and the release build. Anything
+      # 11 targets at 360 s is 66 min of fuzzing, which leaves roughly 54 min of the
+      # 120 min job timeout for the toolchain install and the release build. Anything
       # above the cap is rejected before the build starts.
       - name: Validate the fuzz duration
         env:
           FUZZ_SECONDS: ${{ inputs.seconds || (github.event_name == 'pull_request' && '30' || '300') }}
         run: |
-          if [[ ! "$FUZZ_SECONDS" =~ ^[1-9][0-9]{0,2}$ ]] || (( FUZZ_SECONDS > 480 )); then
-            echo "::error::seconds must be a whole number from 1 to 480 with no leading zeros (got '$FUZZ_SECONDS'): longer runs leave too little of the 90 minute job timeout for the build"
+          if [[ ! "$FUZZ_SECONDS" =~ ^[1-9][0-9]{0,2}$ ]] || (( FUZZ_SECONDS > 360 )); then
+            echo "::error::seconds must be a whole number from 1 to 360 with no leading zeros (got '$FUZZ_SECONDS'): longer runs leave too little of the 120 minute job timeout for the build"
             exit 1
           fi
 
