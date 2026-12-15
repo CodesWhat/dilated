@@ -22,9 +22,13 @@ public enum PackageHelperCheck {
   /// service" answer counts as absent.
   public static func helperJobState() async -> JobState {
     guard let job = try? await probeHelperJob() else { return .unknown }
-    if job.timedOut { return .unknown }
-    if job.status == 0 { return .loaded }
-    return job.status == 113 && job.detail.contains("Could not find service") ? .absent : .unknown
+    return jobState(status: job.status, timedOut: job.timedOut, detail: job.detail)
+  }
+
+  static func jobState(status: Int32, timedOut: Bool, detail: String) -> JobState {
+    if timedOut { return .unknown }
+    if status == 0 { return .loaded }
+    return status == 113 && detail.contains("Could not find service") ? .absent : .unknown
   }
 
   /// One `launchctl print` of the retired helper's job, with stderr captured for the verdict.
