@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fail when total Sources/ line coverage in an lcov file is below the floor."""
 import argparse
+from fractions import Fraction
 from pathlib import Path
 import sys
 
@@ -54,8 +55,10 @@ def main(argv=None):
         return 1
 
     percent = hit / found * 100
+    # Compare exactly: 29/50 against a 58 floor is 58 on paper but 57.999... as a float.
+    below = Fraction(hit * 100, found) < Fraction(str(args.minimum))
     print(f'coverage-floor: {percent:.2f}% of {found} lines (floor {args.minimum:.2f}%)')
-    if percent < args.minimum:
+    if below:
         print(
             f'coverage-floor: line coverage {percent:.2f}% is below the {args.minimum:.2f}% floor',
             file=sys.stderr,
