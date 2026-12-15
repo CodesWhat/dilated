@@ -132,7 +132,7 @@ public struct ClosedLidSetup: Sendable {
       files.exists(paths.directSessionMarkerFile), !(await power.confirmsNormalSleep())
     {
       return .failed(
-        "A closed-lid session from the direct build is still active, so the sudoers rule was kept. Stop it and remove again."
+        "Setup couldn't confirm that normal sleep is back, so the sudoers rule was kept for the direct build. Remove again once sleep is back to normal."
       )
     }
     var installed = files.read(paths.scriptPath)

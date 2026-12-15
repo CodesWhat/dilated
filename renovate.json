@@ -4,6 +4,8 @@
   "baseBranchPatterns": ["dev/m2"],
   "schedule": ["before 6am on monday"],
   "timezone": "America/New_York",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": { "labels": ["security"] },
   "packageRules": [
     {
       "matchUpdateTypes": ["minor", "patch"],
