@@ -1397,8 +1397,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return error as? WakeError
     }
   }
+  /// `recordAfterApplying` holds the history and feedback update back until the assertions are in
+  /// place, and returns `false` without touching either when they aren't. A caller that can roll the
+  /// engine back uses it so a rejected replacement never reaches history.
   @discardableResult private func commit(
-    resetClosedLid: Bool = true, saveState: Bool = true
+    resetClosedLid: Bool = true, saveState: Bool = true, recordAfterApplying: Bool = false
   ) -> Bool {
     now = Date()
     if engine.automationPaused || !settings.triggersEnabled {
@@ -1424,8 +1427,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
         saved = false
       }
     }
-    recordHistory()
+    if !recordAfterApplying { recordHistory() }
     let applied = synchronizeAssertions()
+    if recordAfterApplying {
+      guard applied else { return false }
+      recordHistory()
+    }
     driveAlive.configure(
       settings.driveAlive, awake: applied && !engine.holds.isEmpty, paused: engine.automationPaused)
     configureScreenSaver(applied: applied)
@@ -1633,7 +1640,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     let original = engine
     engine = candidate
-    guard commit(saveState: false) else {
+    guard commit(saveState: false, recordAfterApplying: true) else {
       let failure = message ?? "Couldn't apply awake state."
       engine = original
       try? store.save(engine.snapshot)

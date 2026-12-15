@@ -12,6 +12,9 @@ enum UpdateLaunchPolicy {
       && (info["SUPublicEDKey"] as? String).flatMap { Data(base64Encoded: $0) }?.count == 32
       && info["SURequireSignedFeed"] as? Bool == true
       && info["SUVerifyUpdateBeforeExtraction"] as? Bool == true
+      && info["SURequireFeedBundleIdentifier"] as? Bool == true
+      && info["SUAllowsPackageUpdates"] as? Bool == false
+      && info["SUAllowsKeyRotationBeforeExtraction"] as? Bool == false
       && info["DilatedUpdatesEnabled"] as? Bool == true
   }
 }

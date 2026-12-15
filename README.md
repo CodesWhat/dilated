@@ -11,7 +11,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 </div>
 
 <p align="center">
-  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.1.1-2ea44f" alt="Version 2.1.1"></a>
+  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.1.2-2ea44f" alt="Version 2.1.2"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&amp;logoColor=white" alt="macOS 26 or later"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/Apple_Silicon-arm64-000000?logo=apple&amp;logoColor=white" alt="Apple Silicon"></a>
   <a href="https://github.com/CodesWhat/dilated/releases"><img src="https://img.shields.io/github/v/release/CodesWhat/dilated?include_prereleases" alt="Latest release"></a>
@@ -54,7 +54,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 
 <h2 align="center" id="quick-start">Quick Start</h2>
 
-Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.1.1.
+Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.1.2.
 
 1. Download the signed, notarized DMG from [dilated.app](https://dilated.app/download/file).
 2. Open the DMG, drag Dilated to Applications and open it.
@@ -158,6 +158,22 @@ xcodegen generate --spec UITests/project.yml --project /tmp/dilated-ui-smoke
 xcodebuild test -project /tmp/dilated-ui-smoke/DilatedUITests.xcodeproj -scheme DilatedSmokeUITests \
   -destination 'platform=macOS' CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
 ```
+
+### Mutation testing
+
+[Muter](https://github.com/muter-mutation-testing/muter) mutates `Sources/DilatedCore` and `Sources/DilatedControl` and reruns their test targets once per mutant, so it is slow. The `Mutation Testing` workflow runs it weekly and on demand in eight shards, writes the score and a per-file survivor list to the run summary, and uploads each shard's JSON report. The score is advisory and gates nothing. The pinned version and sha256 live in `.github/workflows/mutation.yml`.
+
+To try it locally on one file, install the pinned release and run it from the repository root:
+
+```sh
+./scripts/install-muter.sh 17 77d8fd147fadb25d838e8673cfc78747bf6f17c1b73727197b77c20e3ab54210 "$HOME/.local/bin"
+mkdir -p .muter
+"$HOME/.local/bin/muter" run --skip-update-check --format json --output .muter/report.json \
+  --files-to-mutate Sources/DilatedCore/DurationPhrase.swift
+python3 -I scripts/muter_shards.py summary .muter/report.json
+```
+
+`muter.conf.yml` holds the `swift test` command. It runs only `DilatedCoreTests` and `DilatedControlTests` and skips the process suites, which spawn the real CLI and hook binaries. Muter works in a copy of the package next to the checkout, so delete that copy when you're done. `--files-to-mutate` skips the config's `exclude` list; `scripts/muter_shards.py` applies the same exclusions for the CI shards.
 
 The package app product and internal executable are named `DilatedApp` so they don't collide with the `dilated` CLI on case-insensitive macOS filesystems. The app users see is Dilated.
 

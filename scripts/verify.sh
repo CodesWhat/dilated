@@ -21,12 +21,13 @@ bash scripts/swift-test.sh --jobs 4 ${coverage_args[@]+"${coverage_args[@]}"} --
 if [ -n "${DILATED_COVERAGE:-}" ]; then
   bash scripts/coverage-lcov.sh save
   bash scripts/coverage-lcov.sh export
+  python3 -I scripts/coverage-floor.py .build/coverage/lcov.info
 fi
 python3 -m unittest discover -s Tests/ReleaseTests
 node --test website/tests/*.test.mjs
 for module in website/dist/*.mjs website/dist/analytics/*.mjs; do node --check "$module"; done
 swift format lint --strict --recursive Sources Tests Package.swift design/menubar/generate.swift design/app-icon/generate.swift scripts/dmg/background.swift scripts/dmg/volume-icon.swift
-for script in scripts/build-app.sh scripts/swift-test.sh scripts/verify.sh scripts/verify-website-browsers.sh scripts/coverage-lcov.sh scripts/check-commit-msg.sh; do bash -n "$script"; done
+for script in scripts/install-muter.sh scripts/build-app.sh scripts/swift-test.sh scripts/verify.sh scripts/verify-website-browsers.sh scripts/coverage-lcov.sh scripts/check-commit-msg.sh; do bash -n "$script"; done
 bash -n packaging/mas/dilated-power
 bash -n scripts/build-mas.sh
 bash -n scripts/build-lib.sh

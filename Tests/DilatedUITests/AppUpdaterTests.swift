@@ -129,16 +129,28 @@ import Testing
       "SUFeedURL": "https://dilated.app/updates/appcast.xml",
       "SUPublicEDKey": "ehOxBirzN5y9MqUzYKsrYwgn4MAle82Z3rQIvYpZlhY=",
       "SURequireSignedFeed": true, "SUVerifyUpdateBeforeExtraction": true,
+      "SURequireFeedBundleIdentifier": true, "SUAllowsPackageUpdates": false,
+      "SUAllowsKeyRotationBeforeExtraction": false,
       "DilatedUpdatesEnabled": true,
     ]
     let bundle = URL(fileURLWithPath: "/Applications/Dilated.app")
     #expect(UpdateLaunchPolicy.allows(arguments: ["DilatedApp"], bundleURL: bundle, info: info))
     for key in [
       "SUPublicEDKey", "SURequireSignedFeed", "SUVerifyUpdateBeforeExtraction",
-      "DilatedUpdatesEnabled",
+      "SURequireFeedBundleIdentifier", "SUAllowsPackageUpdates",
+      "SUAllowsKeyRotationBeforeExtraction", "DilatedUpdatesEnabled",
     ] {
       var invalid = info
       invalid.removeValue(forKey: key)
+      #expect(
+        !UpdateLaunchPolicy.allows(arguments: ["DilatedApp"], bundleURL: bundle, info: invalid))
+    }
+    for (key, value) in [
+      ("SURequireFeedBundleIdentifier", false), ("SUAllowsPackageUpdates", true),
+      ("SUAllowsKeyRotationBeforeExtraction", true),
+    ] {
+      var invalid = info
+      invalid[key] = value
       #expect(
         !UpdateLaunchPolicy.allows(arguments: ["DilatedApp"], bundleURL: bundle, info: invalid))
     }

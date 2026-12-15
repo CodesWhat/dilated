@@ -6,6 +6,12 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Add mutation testing for `DilatedCore` and `DilatedControl` with Muter 17. A weekly `Mutation Testing` workflow mutates both targets in eight shards and posts the combined score and the surviving mutants per file to the run summary. The score is advisory.
+
+## [2.1.2] - 2026-12-14
+
 ### Changed
 
 - Dilated uses less energy while it keeps your Mac awake. A hold with no end time now checks in every 20 seconds instead of every second, and the menu bar animation only wakes up when its frame changes and pauses while the screen is asleep.
@@ -20,6 +26,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Security
 
+- Updated Sparkle to 2.11.0 and turned on its new update checks: the app only accepts an update feed that names Dilated's bundle ID, and refuses installer-package updates and key rotation before extraction.
 - Updates now always require a signed update feed. Sparkle no longer falls back to an unsigned feed after 20 days of failed checks.
 
 ## [2.1.1] - 2026-12-10
@@ -146,7 +153,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.1.2...HEAD
+[2.1.2]: https://github.com/CodesWhat/dilated/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/CodesWhat/dilated/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/CodesWhat/dilated/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/CodesWhat/dilated/compare/v2.0.0...v2.0.1

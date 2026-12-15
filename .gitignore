@@ -18,3 +18,9 @@ xcuserdata/
 /website/test-results/
 /website/playwright-report/
 .build-mas/
+
+# Muter mutation testing output (muter.conf.yml, scripts/muter_shards.py)
+/muter_logs/
+/muter_derived/
+/muter-mappings.json
+/.muter/
