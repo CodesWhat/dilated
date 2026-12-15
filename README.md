@@ -151,6 +151,14 @@ brew install lefthook gitleaks && lefthook install
 
 Run the checks with `bash scripts/verify.sh`. You need Xcode, XcodeGen, Python 3, Ruby and Node.js 24. It runs Swift tests, release packaging checks (including an isolated app build and launch), website tests, and formatting and syntax checks. CI uses the same entry point. After building the bundle, `python3 scripts/smoke-test.py` runs the bounded app and CLI integration check with disposable state.
 
+The `UI Smoke` workflow builds the app and drives it with XCUITest (`UITests/`): the status item, its menu, the Settings window and Quit. It runs on pull requests to `main` and `dev/m2` and on manual dispatch, and isn't a required check. The tests launch `build/Dilated.app` with a disposable `DILATED_STATE_DIR` and onboarding marked complete, so they don't reach the closed-lid permission, login-item or update prompts. They take over the menu bar, so they run in CI only. To run them by hand on a machine you aren't using, build the app, then:
+
+```sh
+xcodegen generate --spec UITests/project.yml --project /tmp/dilated-ui-smoke
+xcodebuild test -project /tmp/dilated-ui-smoke/DilatedUITests.xcodeproj -scheme DilatedSmokeUITests \
+  -destination 'platform=macOS' CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+```
+
 `Fuzz/` is a standalone SwiftPM package of libFuzzer harnesses over the decoders that read untrusted bytes: control socket requests, `dilated` command line arguments, `dilated://` links, duration phrases, session history, saved holds and trigger rules. Its `Sources/DilatedCore` and `Sources/DilatedControl` are symlinks to the app's real sources, so the harnesses compile exactly what ships. Each one must never trap on bad input and checks the invariants the decoder promises, such as a decoded value surviving encode and decode. Xcode's Swift can't link `-sanitize=fuzzer` on macOS, so the harnesses build with the swift.org toolchain pinned in `Fuzz/toolchain.pin`. Run `./scripts/install-swift-toolchain.sh` once (no sudo, checks the pinned sha256), then `./scripts/run-fuzz.sh ControlRequest 60` or `./scripts/run-fuzz.sh all 120`. Findings land in `Fuzz/.build/artifacts`, seed inputs live in `Fuzz/Corpus/<Target>/`, and grown corpora stay in the ignored `Fuzz/.build/corpus`. The `Fuzz` workflow runs every target nightly (300 seconds each) and on demand (1 to 480 seconds each), and runs a 30 second smoke on pull requests that touch `Fuzz/`. It isn't a required check. `SettingsProfile` lives in `DilatedUI`, which needs SwiftUI and resource bundles, so it has no harness.
 
 ### Mutation testing

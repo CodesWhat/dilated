@@ -235,6 +235,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public let closedLidPermission: ClosedLidPermissionModel
   public let updater: AppUpdater
   @ObservationIgnored public let endpoint: SocketEndpoint
+  /// The CI UI smoke run skips the launch-time helper migration and closed-lid permission probe.
+  @ObservationIgnored let isolatedForUISmoke: Bool
   @ObservationIgnored private let store: StateStore
   @ObservationIgnored private let readPower: () -> PowerState
   @ObservationIgnored private let assertions: any AssertionControlling
@@ -349,8 +351,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     updater: AppUpdater? = nil,
     leavingClock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
     requestSleep: @escaping () throws -> Void = { try NativePowerRunner.requestSystemSleep() },
-    agentHooksRemover: (() -> Void)? = nil
+    agentHooksRemover: (() -> Void)? = nil,
+    isolatedForUISmoke: Bool = false
   ) {
+    self.isolatedForUISmoke = isolatedForUISmoke
     self.endpoint = endpoint
     self.store = StateStore(directory: endpoint.stateDirectory)
     self.historyStore = HistoryStore(directory: endpoint.stateDirectory)
@@ -459,7 +463,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
   public func begin() {
     hasBegun = true
-    closedLid.startService()
+    // The smoke run's closed-lid service has nothing to revert, so it doesn't start a tick loop.
+    if !isolatedForUISmoke { closedLid.startService() }
     let handoff = PackageHandoffStore(directory: endpoint.stateDirectory)
     let helperWasApproved = handoff.peek()?.helperWasApproved == true
     do { try handoff.clear() } catch {
@@ -472,7 +477,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     commit()
     if settings.startAtLaunch { automaticStart(label: "At launch") }
     Task { [weak self] in
-      guard let self else { return }
+      guard let self, !self.isolatedForUISmoke else { return }
       #if !MAS_CHANNEL
         await self.helperMigration.run()
         if let record = self.helperMigration.record, record.needsAttention {

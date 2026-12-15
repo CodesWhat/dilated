@@ -1,0 +1,92 @@
+import DilatedCore
+import Foundation
+import Testing
+
+@testable import DilatedUI
+
+// The smoke suite drives the direct build only; the MAS model has no helper migration.
+#if !MAS_CHANNEL
+
+  @MainActor struct UISmokeIsolationTests {
+    @Test func switchNeedsTheStateDirectory() {
+      #expect(!UISmokeIsolation.isActive(environment: [:]))
+      #expect(!UISmokeIsolation.isActive(environment: ["DILATED_UI_SMOKE": "1"]))
+      #expect(
+        !UISmokeIsolation.isActive(environment: ["DILATED_UI_SMOKE": "1", "DILATED_STATE_DIR": ""]))
+      #expect(!UISmokeIsolation.isActive(environment: ["DILATED_STATE_DIR": "/tmp/x"]))
+      #expect(
+        !UISmokeIsolation.isActive(
+          environment: ["DILATED_UI_SMOKE": "0", "DILATED_STATE_DIR": "/tmp/x"]))
+      #expect(
+        UISmokeIsolation.isActive(
+          environment: ["DILATED_UI_SMOKE": "1", "DILATED_STATE_DIR": "/tmp/x"]))
+    }
+
+    private final class Calls: @unchecked Sendable {
+      private let lock = NSLock()
+      private var names: [String] = []
+      func add(_ name: String) { lock.withLock { names.append(name) } }
+      var all: [String] { lock.withLock { names } }
+    }
+
+    @MainActor private final class Counter { var value = 0 }
+
+    private func launch(isolated: Bool, directory: URL, counter: Counter) -> AppModel {
+      let migration = inertMigration(directory)
+      return AppModel(
+        endpoint: .init(stateDirectory: directory), power: { .init() },
+        assertions: QuietAssertions(), closedLid: inertClosedLid(),
+        helperMigration: migration,
+        closedLidPermission: readyPermissionModel(recovery: {
+          counter.value += 1
+          return .notChecked
+        }), isolatedForUISmoke: isolated)
+    }
+
+    @Test func isolatedModelReachesNoSystemCommandThroughLaunchOrActivation() async throws {
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let calls = Calls()
+      let model = UISmokeIsolation.makeModel(
+        endpoint: .init(stateDirectory: directory), power: { .init() },
+        assertions: QuietAssertions(), onSystemCall: { calls.add($0) })
+      defer { model.shutdown() }
+      #expect(model.isolatedForUISmoke)
+      #expect(!model.updater.isAvailable)
+      model.begin()
+      model.refreshClosedLidPermission()
+      // The probe is asynchronous; wait for it to settle rather than a fixed delay, which a loaded
+      // CI runner can outlast.
+      let deadline = ContinuousClock.now + .seconds(20)
+      while model.closedLidPermission.state != .notInstalled, ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(100))
+      }
+      // No tick loop, no admin prompt, no sleep change. The permission probe sees an empty system.
+      let reached = Set(calls.all)
+      #expect(!reached.contains("power.readback"))
+      #expect(!reached.contains("power.set"))
+      #expect(!reached.contains("admin.run"))
+      #expect(model.closedLidPermission.state == .notInstalled)
+      #expect(model.helperMigration.record == nil)
+    }
+
+    @Test func normalStartupStillProbes() async throws {
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let counter = Counter()
+      let model = launch(isolated: false, directory: directory, counter: counter)
+      defer { model.shutdown() }
+      model.begin()
+      for _ in 0..<50 where counter.value == 0 { try await Task.sleep(for: .milliseconds(100)) }
+      #expect(counter.value == 1)
+    }
+  }
+
+  @MainActor private final class QuietAssertions: AssertionControlling {
+    var activeTypes: Set<String> { [] }
+    func synchronize(holds: [Hold], now: Date) throws {}
+    func releaseAll() {}
+  }
+#endif
