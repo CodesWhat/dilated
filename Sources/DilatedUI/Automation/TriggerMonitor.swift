@@ -65,6 +65,7 @@ struct TriggerRequirements: Equatable {
   var usb = false
   var wifi = false
   var bluetooth = false
+  var media = false
 
   init() {}
 
@@ -82,6 +83,7 @@ struct TriggerRequirements: Equatable {
       case .usb: usb = true
       case .wifi: wifi = true
       case .bluetooth: bluetooth = true
+      case .mediaInUse: media = true
       default: break
       }
     }
@@ -111,6 +113,7 @@ func observeWorkspaceRunningApplications(
   private let usb: USBDeviceObserver
   private let wifi: WiFiObserver
   private let bluetooth: BluetoothObserver
+  private let media: any MediaActivitySource
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
   private var pollTimer: Timer?
   private var boundaryTimer: Timer?
@@ -149,6 +152,7 @@ func observeWorkspaceRunningApplications(
     readPower: @escaping () -> PowerState, wifiAccess: WiFiAccess? = nil,
     readWiFi: (() -> Set<Data>?)? = nil, bluetoothAccess: BluetoothAccess? = nil,
     makeBluetoothSession: (() -> any BluetoothSession)? = nil,
+    mediaSource: (any MediaActivitySource)? = nil,
     readNetworkCounters: @escaping () -> [String: ThroughputCounters]? = NetworkThroughputSource
       .read,
     readDiskCounters: @escaping () -> [String: ThroughputCounters]? = DiskThroughputSource.read,
@@ -171,6 +175,7 @@ func observeWorkspaceRunningApplications(
     wifi = WiFiObserver(access: wifiAccess, readSSIDs: readWiFi, changed: changed)
     bluetooth = BluetoothObserver(
       access: bluetoothAccess, makeSession: makeBluetoothSession, changed: changed)
+    media = mediaSource ?? NativeMediaActivity()
     let workspace = workspaceNotifications ?? NSWorkspace.shared.notificationCenter
     for name in [
       NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
@@ -234,6 +239,7 @@ func observeWorkspaceRunningApplications(
     usb.setEnabled(needs.usb)
     wifi.setEnabled(needs.wifi)
     bluetooth.setEnabled(needs.bluetooth)
+    if needs.media { media.start(changed: changed) } else { media.stop() }
     if !requirements.cpu {
       cpuSampler = CPUUsageSampler()
       lastCPUReading = nil
@@ -353,6 +359,7 @@ func observeWorkspaceRunningApplications(
     if requirements.volumes { input.mountedVolumes = NativeActivityInputs.mountedVolumes() }
     if requirements.wifi { input.wifiSSIDs = wifi.read() }
     if requirements.bluetooth { input.connectedBluetoothDevices = bluetooth.read() }
+    if requirements.media { input.mediaUsage = media.read() }
     if requirements.audioOutput && audioOutput.isMonitoring {
       input.audioOutputUID = AudioOutputCatalog.defaultUID()
     }
@@ -434,6 +441,7 @@ func observeWorkspaceRunningApplications(
     usb.stop()
     wifi.stop()
     bluetooth.stop()
+    media.stop()
     stopObservingRunningApplications?()
     stopObservingRunningApplications = nil
     pollTimer?.invalidate()
