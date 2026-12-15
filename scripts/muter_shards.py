@@ -110,6 +110,31 @@ def check_shards(report_paths, expected):
         )
 
 
+def file_key(file_report):
+    """Identify a file by its full path, not the basename Muter puts in fileName.
+
+    The path is cut at the last Sources directory so shards built on different
+    checkouts agree. A report with no mutants has no path and keeps its fileName.
+    """
+    for item in file_report["appliedOperators"]:
+        path = item["mutationPoint"].get("filePath")
+        if isinstance(path, str) and path:
+            parts = Path(path).parts
+            if "Sources" in parts:
+                index = len(parts) - 1 - parts[::-1].index("Sources")
+                return "/".join(parts[index:])
+            return path
+    return file_report["fileName"]
+
+
+def display_names(keys):
+    """Basename when it is unique, the repo-relative path when two files share one."""
+    counts = {}
+    for key in keys:
+        counts[Path(key).name] = counts.get(Path(key).name, 0) + 1
+    return {key: Path(key).name if counts[Path(key).name] == 1 else key for key in keys}
+
+
 def summarize(report_paths, expected_shards=None):
     if not report_paths:
         raise ReportError("no Muter reports were given")
@@ -118,7 +143,7 @@ def summarize(report_paths, expected_shards=None):
     files = {}
     for path in report_paths:
         for file_report in load_report(path):
-            files.setdefault(file_report["fileName"], []).extend(
+            files.setdefault(file_key(file_report), []).extend(
                 file_report["appliedOperators"]
             )
 
@@ -126,19 +151,21 @@ def summarize(report_paths, expected_shards=None):
     survivors = {}
     uncovered = {}
     totals = {"total": 0, "killed": 0, "survived": 0, "build": 0, "other": 0}
-    for name in sorted(files):
+    names = display_names(files)
+    for key in sorted(files):
+        name = names[key]
         # Deduplicate the synthetic records, which repeat across shards.
         uncovered_records = {
             (
                 item["mutationPoint"]["position"]["line"],
                 item["mutationPoint"].get("mutationOperatorId", "?"),
             )
-            for item in files[name]
+            for item in files[key]
             if item["testSuiteOutcome"] == NO_COVERAGE
         }
         if uncovered_records:
             uncovered[name] = len(uncovered_records)
-        applied = [item for item in files[name] if item["testSuiteOutcome"] != NO_COVERAGE]
+        applied = [item for item in files[key] if item["testSuiteOutcome"] != NO_COVERAGE]
         if not applied:
             continue
         outcomes = [item["testSuiteOutcome"] for item in applied]
@@ -207,7 +234,8 @@ def render(rows, survivors, totals, uncovered):
         lines += [
             "### No test coverage",
             "",
-            "Muter found no test that reaches these files, so they are not in the score.",
+            "These mutants have no test coverage, so they are not counted in the score. "
+            "The number is how many each file has.",
             "",
         ]
         lines += [f"- {name} ({uncovered[name]})" for name in sorted(uncovered)]
