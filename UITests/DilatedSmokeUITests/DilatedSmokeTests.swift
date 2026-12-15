@@ -53,11 +53,18 @@ final class DilatedSmokeTests: XCTestCase {
     app.descendants(matching: .statusItem).firstMatch
   }
 
+  /// The app menu bar carries its own Settings… and Quit Dilated, so a bare `app.menuItems[title]`
+  /// matches twice. Take the one in the open status item menu, which is the hittable copy.
+  private func statusMenuItem(_ title: String) -> XCUIElement {
+    let matches = app.menuItems.matching(NSPredicate(format: "title == %@", title))
+    return matches.allElementsBoundByIndex.first(where: \.isHittable) ?? matches.firstMatch
+  }
+
   private func openMenu() {
     XCTAssertTrue(statusItem.waitForExistence(timeout: 30), "The status item never appeared")
     statusItem.click()
     XCTAssertTrue(
-      app.menuItems["Quit Dilated"].waitForExistence(timeout: 10), "The menu never opened")
+      statusMenuItem("Quit Dilated").waitForExistence(timeout: 10), "The menu never opened")
   }
 
   func testStatusItemAppearsAndAppStaysRunning() {
@@ -68,13 +75,13 @@ final class DilatedSmokeTests: XCTestCase {
   func testMenuShowsItsMainItems() {
     openMenu()
     for title in Self.menuItems {
-      XCTAssertTrue(app.menuItems[title].exists, "Menu item \(title) is missing")
+      XCTAssertTrue(statusMenuItem(title).exists, "Menu item \(title) is missing")
     }
   }
 
   func testSettingsWindowOpensFromTheMenu() {
     openMenu()
-    app.menuItems["Settings…"].click()
+    statusMenuItem("Settings…").click()
     XCTAssertTrue(
       app.windows["Dilated Settings"].waitForExistence(timeout: 15),
       "The Settings window never appeared")
@@ -82,7 +89,7 @@ final class DilatedSmokeTests: XCTestCase {
 
   func testQuitFromTheMenuEndsTheApp() {
     openMenu()
-    app.menuItems["Quit Dilated"].click()
+    statusMenuItem("Quit Dilated").click()
     XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "Dilated didn't quit")
   }
 }
