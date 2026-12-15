@@ -78,7 +78,12 @@ import Testing
       let calls = Calls()
       let model = UISmokeIsolation.makeModel(
         endpoint: .init(stateDirectory: directory), power: { .init() },
-        assertions: QuietAssertions(), onSystemCall: { calls.add($0) })
+        assertions: QuietAssertions(), onSystemCall: { calls.add($0) },
+        // Fixed readings, so the safety veto never depends on the host (CI VMs report none).
+        closedLidEnvironment: {
+          ClosedLidEnvironment(
+            powerSource: .ac, batteryPercent: 100, thermal: .nominal, lidClosed: false)
+        })
       defer { model.shutdown() }
       // The session guard launches the watchdog before it asks power to disable sleep, so a live
       // launcher would spawn a process here. The stand-in hears it; the isolated power refuses.

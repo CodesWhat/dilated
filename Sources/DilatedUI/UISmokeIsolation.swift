@@ -26,7 +26,8 @@ enum UISmokeIsolation {
     endpoint: SocketEndpoint = .current,
     power: @escaping () -> PowerState = SystemPower.read,
     assertions: any AssertionControlling = NativeAssertions(),
-    onSystemCall: @escaping @Sendable (String) -> Void = { _ in }
+    onSystemCall: @escaping @Sendable (String) -> Void = { _ in },
+    closedLidEnvironment: (@Sendable () -> ClosedLidEnvironment)? = nil
   ) -> AppModel {
     let lidPower = IsolatedClosedLidPower(onCall: onSystemCall)
     let permission = ClosedLidPermissionModel(
@@ -62,7 +63,7 @@ enum UISmokeIsolation {
       closedLid: ClosedLidController.configured(
         stateDirectory: endpoint.stateDirectory, power: lidPower,
         launchWatchdog: { _ in onSystemCall("watchdog.launch") },
-        scriptBeat: { onSystemCall("script.beat") }),
+        scriptBeat: { onSystemCall("script.beat") }, environment: closedLidEnvironment),
       helperMigration: migration, closedLidPermission: permission,
       updater: AppUpdater(driver: nil, activity: { .starting }),
       isolatedForUISmoke: true)

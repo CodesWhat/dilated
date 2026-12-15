@@ -278,12 +278,14 @@ private final class TickLoop: Sendable {
 extension ClosedLidController {
   /// The app's closed-lid controller: the in-process service behind the sudo rule, with the
   /// session marker and watchdog. `launchWatchdog` (direct build) and `scriptBeat` (Mac App Store
-  /// build) default to the live ones; the UI smoke run swaps in stand-ins.
+  /// build) default to the live ones; the UI smoke run swaps in stand-ins. `environment` defaults to
+  /// the live power and thermal readings.
   public static func configured(
     stateDirectory: URL = SocketEndpoint.current.stateDirectory,
     power: (any ClosedLidPowerControlling)? = nil,
     launchWatchdog: (@Sendable (ClosedLidWatchdogLaunch) throws -> Void)? = nil,
-    scriptBeat: (@Sendable () -> Void)? = nil
+    scriptBeat: (@Sendable () -> Void)? = nil,
+    environment: (@Sendable () -> ClosedLidEnvironment)? = nil
   ) -> ClosedLidController {
     #if MAS_CHANNEL
       // No watchdog process in the sandboxed build. The script's LaunchAgent reverts after a
@@ -301,7 +303,9 @@ extension ClosedLidController {
         launchWatchdog: launchWatchdog ?? ClosedLidWatchdogSpawner.launcher())
     #endif
     return ClosedLidController(
-      transport: LocalClosedLidTransport(sessionGuard: session, power: session, autostart: false),
+      transport: LocalClosedLidTransport(
+        sessionGuard: session, power: session,
+        environment: environment ?? NativeClosedLidPower.environment, autostart: false),
       expectedBuild: { LocalClosedLidTransport.buildIdentity })
   }
 }
