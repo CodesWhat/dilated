@@ -26,18 +26,11 @@
       monitor.configure(rules: [
         TriggerRule(name: "Sleep test", criteria: [.process(name: "/bin/sleep")])
       ])
-      let scanDeadline = ContinuousClock.now.advanced(by: .seconds(30))
-      while !monitor.read().processNames.contains("/bin/sleep"), ContinuousClock.now < scanDeadline
-      {
-        try await Task.sleep(for: .milliseconds(20))
-      }
+      try await settle { monitor.read().processNames.contains("/bin/sleep") }
       #expect(monitor.read().processNames.contains("/bin/sleep"))
       changes = 0
       process.terminate()
-      let deadline = ContinuousClock.now.advanced(by: .seconds(3))
-      while changes == 0, ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(20))
-      }
+      try await settle { changes > 0 }
       #expect(changes > 0)
       #expect(waitForExit(process), "The child did not exit.")
       #expect(!ProcessCatalog.read().contains { $0.id == process.processIdentifier })
@@ -67,10 +60,18 @@
         identity: ProcessIdentity(pid: pid, startedAtMicroseconds: UInt64(pid)))
     }
 
+    /// Waits for `condition` on a budget of 30 seconds of main actor time. Every test in this process
+    /// shares the main actor, and others block it for seconds at a time, so a wall-clock deadline can
+    /// expire during one stall before a finished scan has had a turn. A tick that overshoots the
+    /// sleep by more than `maxTick` was a stall, so only `maxTick` of it comes off the budget.
     private func settle(_ condition: () -> Bool) async throws {
-      let deadline = ContinuousClock.now.advanced(by: .seconds(30))
-      while !condition(), ContinuousClock.now < deadline {
+      let clock = ContinuousClock()
+      let maxTick = Duration.milliseconds(250)
+      var remaining = Duration.seconds(30)
+      while !condition(), remaining > .zero {
+        let start = clock.now
         try await Task.sleep(for: .milliseconds(10))
+        remaining -= min(start.duration(to: clock.now), maxTick)
       }
       if !condition() { Issue.record("condition not met within 30 seconds") }
     }
