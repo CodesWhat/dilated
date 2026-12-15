@@ -9,16 +9,20 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/muter_shards.py"
 
 
-def applied(line, outcome):
+def applied(line, outcome, path="/tmp/x/Sources/DilatedCore/A.swift"):
     return {
         "mutationPoint": {
             "mutationOperatorId": "RelationalOperatorReplacement",
-            "filePath": "/tmp/x/Sources/DilatedCore/A.swift",
+            "filePath": path,
             "position": {"line": line, "column": 1, "utf8Offset": 0},
         },
         "mutationSnapshot": {"before": "a < b", "after": "a > b", "description": "x"},
         "testSuiteOutcome": outcome,
     }
+
+
+def source_path(name):
+    return f"/tmp/x/Sources/DilatedCore/{name}"
 
 
 def report(name, outcomes):
@@ -28,7 +32,9 @@ def report(name, outcomes):
             {
                 "fileName": name,
                 "mutationScore": 0,
-                "appliedOperators": [applied(i + 1, o) for i, o in enumerate(outcomes)],
+                "appliedOperators": [
+                    applied(i + 1, o, source_path(name)) for i, o in enumerate(outcomes)
+                ],
             }
         ],
     }
@@ -119,7 +125,7 @@ class MuterShardTests(unittest.TestCase):
                 {
                     "fileName": "Uncovered.swift",
                     "mutationScore": 0,
-                    "appliedOperators": [applied(7, "noCoverage")],
+                    "appliedOperators": [applied(7, "noCoverage", source_path("Uncovered.swift"))],
                 }
             )
             path.write_text(json.dumps(body))
@@ -139,6 +145,68 @@ class MuterShardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("| A.swift | 2 | 1 | 1 | 0 | 0 | 50.0% |", result.stdout)
         self.assertIn("- A.swift (1)", result.stdout)
+
+    def test_summary_keeps_same_basename_files_in_different_directories_apart(self):
+        core = "/tmp/x/Sources/DilatedCore/Foo.swift"
+        control = "/runner/work/Sources/DilatedControl/Foo.swift"
+        body = {
+            "fileReports": [
+                {
+                    "fileName": "Foo.swift",
+                    "appliedOperators": [
+                        applied(1, "failed", core),
+                        applied(2, "passed", core),
+                        applied(3, "noCoverage", core),
+                    ],
+                },
+                {
+                    "fileName": "Foo.swift",
+                    "appliedOperators": [
+                        applied(1, "failed", control),
+                        applied(2, "noCoverage", control),
+                        applied(3, "noCoverage", control),
+                    ],
+                },
+            ]
+        }
+        path = self.root / "shard-1.json"
+        path.write_text(json.dumps(body))
+        result = self.run_script("summary", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out = result.stdout
+        self.assertIn("| Sources/DilatedCore/Foo.swift | 2 | 1 | 1 | 0 | 0 | 50.0% |", out)
+        self.assertIn("| Sources/DilatedControl/Foo.swift | 1 | 1 | 0 | 0 | 0 | 100.0% |", out)
+        self.assertIn("<summary>Sources/DilatedCore/Foo.swift (1)</summary>", out)
+        self.assertNotIn("<summary>Sources/DilatedControl/Foo.swift", out)
+        self.assertIn("- Sources/DilatedCore/Foo.swift (1)", out)
+        self.assertIn("- Sources/DilatedControl/Foo.swift (2)", out)
+
+    def test_summary_same_file_from_different_checkouts_merges(self):
+        for shard, root in ((1, "/home/a"), (2, "/Users/b")):
+            body = {
+                "fileReports": [
+                    {
+                        "fileName": "A.swift",
+                        "appliedOperators": [
+                            applied(shard, "failed", f"{root}/Sources/DilatedCore/A.swift")
+                        ],
+                    }
+                ]
+            }
+            (self.root / f"shard-{shard}.json").write_text(json.dumps(body))
+        result = self.run_script(
+            "summary", str(self.root / "shard-1.json"), str(self.root / "shard-2.json")
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("| A.swift | 2 | 2 | 0 | 0 | 0 | 100.0% |", result.stdout)
+
+    def test_summary_coverage_note_does_not_claim_whole_files_are_unscored(self):
+        path = self.root / "shard-1.json"
+        path.write_text(json.dumps(report("A.swift", ["failed", "noCoverage"])))
+        result = self.run_script("summary", str(path))
+        self.assertIn("These mutants have no test coverage, so they are not counted", result.stdout)
+        self.assertNotIn("not in the score", result.stdout)
+        self.assertNotIn("reaches these files", result.stdout)
 
     def test_summary_requires_every_planned_shard(self):
         paths = []
