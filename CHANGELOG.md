@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Add mutation testing for `DilatedCore` and `DilatedControl` with Muter 17. A weekly `Mutation Testing` workflow mutates both targets in eight shards and posts the combined score and the surviving mutants per file to the run summary. The score is advisory.
+
 ## [2.1.2] - 2026-12-14
 
 ### Changed
