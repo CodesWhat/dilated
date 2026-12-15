@@ -73,12 +73,6 @@ enum FontRegistry {
     return found
   }
 
-  /// Starts registration on a utility queue so launch doesn't wait for it. Anything that draws with a bundled font
-  /// calls `registerBundledFonts()` (or `ensureRegistered()`) first and waits for this if it is still running.
-  nonisolated static func registerInBackground() {
-    DispatchQueue.global(qos: .utility).async { registerBundledFonts() }
-  }
-
   /// Cheap gate for draw paths: returns immediately once registered, otherwise registers (or waits) first.
   nonisolated static func ensureRegistered() {
     if registered == nil { registerBundledFonts() }

@@ -95,6 +95,22 @@ class PackageSetupTests(unittest.TestCase):
         self.assertEqual([call[0] for call in calls], ['codesign'] * 4)
         self.assertEqual(calls[-1][1:4], ['--verify', '--deep', '--strict'])
 
+    def test_verify_app_enforces_the_team_requirement(self):
+        app = self.root / 'Dilated Setup.app'
+        output = self.root / 'logs'
+        output.mkdir()
+        (output / 'x-gatekeeper.log').write_text('Notarized Developer ID')
+        expected = ('identifier "com.codeswhat.dilated.closed-lid-setup" and anchor apple generic '
+                    'and certificate leaf[subject.OU] = "3524374A2S"')
+        with mock.patch.object(setup.release, 'run', return_value=''), \
+                mock.patch.object(setup.release, 'verify_requirement') as verify:
+            setup.verify_app(app, output, 'x')
+        verify.assert_called_once_with(app, expected)
+        with mock.patch.object(setup.release, 'run', return_value=''), \
+                mock.patch.object(setup.release, 'verify_requirement', side_effect=RuntimeError('bad')):
+            with self.assertRaisesRegex(RuntimeError, 'bad'):
+                setup.verify_app(app, output, 'x')
+
     def test_expected_script_hash_is_read_from_the_sources(self):
         digest = setup.expected_script_sha256(setup.ROOT)
         self.assertRegex(digest, r'^[0-9a-f]{64}$')

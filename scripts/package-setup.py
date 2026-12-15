@@ -135,6 +135,8 @@ def check_packaged_app(app, root=ROOT):
 
 def verify_app(app, output, label):
     release.run(['codesign', '--verify', '--deep', '--strict', '-vv', str(app)])
+    release.verify_requirement(
+        app, f'identifier "{BUNDLE_ID}" and anchor apple generic and certificate leaf[subject.OU] = "{TEAM_ID}"')
     release.run(['xcrun', 'stapler', 'validate', str(app)], log=output / f'{label}-staple.log')
     release.run(['spctl', '--assess', '--type', 'execute', '-vv', str(app)], log=output / f'{label}-gatekeeper.log')
     if 'Notarized Developer ID' not in (output / f'{label}-gatekeeper.log').read_text():
@@ -145,7 +147,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--notary-profile', help='Keychain profile; overrides the default App Store Connect API key')
     parser.add_argument('--output-dir', type=Path, required=True)
-    parser.add_argument('--identity', default='Developer ID Application: Scott Benson (3524374A2S)')
+    parser.add_argument('--identity', default=release.DEVELOPER_ID)
     parser.add_argument('--candidate', action='store_true',
                         help='Build from a clean tree without a release tag; it cannot be published')
     args = parser.parse_args()

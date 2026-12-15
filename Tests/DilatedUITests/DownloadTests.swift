@@ -349,6 +349,26 @@ import Testing
     #expect(fixture.cancellations == 1)
   }
 
+  @Test func aDownloadWatchForcesPerSecondTicksUntilItEnds() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, leavingClock: { 1000 })
+    defer { model.shutdown() }
+    model.start()
+    #expect(model.nextTickInterval() == 20)
+    let fixture = DownloadFixture()
+    _ = try model.startDownload(fixture.target, quietSeconds: 30, makeMonitor: fixture.monitor)
+    await fixture.drain()
+    #expect(model.nextTickInterval() == 1)
+    #expect(model.scheduledTickInterval == 1)
+    fixture.snapshot.files = [:]
+    fixture.event?()
+    await fixture.drain()
+    #expect(model.nextTickInterval() == 20)
+    #expect(model.scheduledTickInterval == 20)
+  }
+
   @Test func shutdownAndSafetyEndDownloadsAndLateReadsCannotRecreateHolds() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }

@@ -80,7 +80,7 @@ jobs:
     timeout-minutes: 15
     # Browsers and their system packages come preinstalled; apt installs on the bare runner can hang.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

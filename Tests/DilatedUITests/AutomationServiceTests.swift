@@ -253,13 +253,76 @@ import Testing
     #expect(model.settings.triggersEnabled)
     #expect(model.engine.holds == original)
   }
+
+  @Test func scriptStartRollsBackWhenAssertionsFail() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let assertions = AutomationAssertions()
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: assertions)
+    let service = AutomationService()
+    service.bind(model)
+    defer {
+      model.shutdown()
+      try? FileManager.default.removeItem(at: directory)
+    }
+    let first = try await service.startScript(.init(duration: 60))
+    func scriptHolds(_ model: AppModel) -> [UUID] {
+      model.engine.holds.filter { $0.source == .appleScript }.map(\.id)
+    }
+    #expect(scriptHolds(model) == [first])
+    assertions.fails = true
+    await #expect(throws: (any Error).self) { try await service.startScript(.init(duration: 90)) }
+    #expect(scriptHolds(model) == [first])
+    #expect(model.history.active.map(\.holdID) == [first])
+    #expect(model.history.records.isEmpty)
+    assertions.fails = false
+    model.tick()
+    #expect(scriptHolds(model) == [first])
+    #expect(model.history.active.map(\.holdID) == [first])
+    #expect(model.history.records.isEmpty)
+    let restored = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: AutomationAssertions())
+    defer { restored.shutdown() }
+    #expect(scriptHolds(restored) == [first])
+  }
+
+  @Test func scriptStartKeepsHistoryWhenFinalAssertionSyncFails() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let assertions = AutomationAssertions()
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: assertions)
+    let service = AutomationService()
+    service.bind(model)
+    defer {
+      model.shutdown()
+      try? FileManager.default.removeItem(at: directory)
+    }
+    let first = try await service.startScript(.init(duration: 60))
+    // The preflight sync passes, the commit sync fails, and the rollback sync passes again.
+    assertions.failsAfter = 1
+    await #expect(throws: (any Error).self) { try await service.startScript(.init(duration: 90)) }
+    #expect(assertions.failsAfter == nil)
+    #expect(model.engine.holds.map(\.id) == [first])
+    #expect(model.history.active.map(\.holdID) == [first])
+    #expect(model.history.records.isEmpty)
+  }
 }
 
 @MainActor private final class AutomationAssertions: AssertionControlling {
   var fails = false
+  /// Succeeds this many more times, then fails once.
+  var failsAfter: Int?
   init(fails: Bool = false) { self.fails = fails }
   var activeTypes: Set<String> { [] }
   func synchronize(holds: [Hold], now: Date) throws {
+    if let remaining = failsAfter {
+      if remaining == 0 {
+        failsAfter = nil
+        throw InputError("Fixture assertion failure")
+      }
+      failsAfter = remaining - 1
+    }
     if fails { throw InputError("Fixture assertion failure") }
   }
   func releaseAll() {}

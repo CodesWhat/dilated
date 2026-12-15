@@ -16,6 +16,51 @@ import Testing
     }
   }
 
+  @Test func canFrameChangesAreBoundedByNextFrameChange() {
+    let glyph = Glyph.can
+    let expected: [(after: TimeInterval, next: TimeInterval)] = [
+      (0, 0.15), (0.1, 0.15), (0.15, 0.3), (0.3, 0.45), (0.45, 8), (4, 8), (7.99, 8),
+      (8, 8.25), (8.1, 8.25), (8.25, 16), (15.9, 16), (16.1, 16.25),
+    ]
+    for (after, next) in expected {
+      let change = glyph.nextFrameChange(after: after)
+      #expect(change != nil && abs(change! - next) < 1e-9, "after \(after)")
+    }
+    for other in Glyph.allCases where other != .can {
+      #expect(other.nextFrameChange(after: 0) == nil)
+    }
+    #expect(glyph.nextFrameChange(after: .infinity) == nil)
+  }
+
+  @Test func canFramesSampledAtBoundariesMatchTheOldFixedCadence() {
+    let glyph = Glyph.can
+    func frame(_ elapsed: TimeInterval) -> String {
+      glyph.frame(awake: true, elapsed: elapsed, motion: .subtle, reduceMotion: false)
+    }
+    // Every burst starts at a multiple of the 8 s period and runs 2 s.
+    for start in stride(from: 0.0, through: 40, by: 8) {
+      var sampled: [TimeInterval: String] = [:]
+      var elapsed = start
+      while elapsed < start + 2 {
+        sampled[elapsed] = frame(elapsed)
+        elapsed += 0.125
+      }
+      var shown = frame(start)
+      var cursor = start
+      var boundaries: [(TimeInterval, String)] = []
+      while let next = glyph.nextFrameChange(after: cursor), next < start + 2 {
+        boundaries.append((next, frame(next)))
+        cursor = next
+      }
+      // The frame in force at each 0.125 s step is the latest boundary frame at or before it.
+      for (time, frame) in sampled.sorted(by: { $0.key < $1.key }) {
+        let latest = boundaries.last { $0.0 <= time }?.1 ?? shown
+        #expect(frame == latest, "burst \(start) at \(time)")
+        shown = latest
+      }
+    }
+  }
+
   @Test func awakeEyesGlanceBothWaysThenRest() {
     let glyph = Glyph.bugEyes
     func frame(_ elapsed: TimeInterval, _ motion: Motion = .subtle) -> String {

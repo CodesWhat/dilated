@@ -110,6 +110,26 @@ struct HistoryTests {
     #expect(throws: (any Error).self) { try HistoryStore(directory: directory).load(now: origin) }
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: ["history.jsonl", "history-active.json"])
+  func aFifoAtAHistoryPathFailsTheLoadWithoutBlocking(name: String) {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    #expect(
+      (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true))
+        != nil)
+    #expect(mkfifo(directory.appendingPathComponent(name).path, 0o600) == 0)
+    // A blocked open would never return, so the load runs on a dedicated thread (not the shared pool) and is waited on.
+    let finished = DispatchSemaphore(value: 0)
+    let failed = LoadFailure()
+    let loader = Thread {
+      do { _ = try HistoryStore(directory: directory).load(now: Date()) } catch { failed.set() }
+      finished.signal()
+    }
+    loader.start()
+    #expect(finished.wait(timeout: .now() + 30) == .success, "The load blocked on a FIFO.")
+    #expect(failed.value)
+  }
+
   @Test func exportIncludesReasonsAndClearDoesNotFabricateNewStarts() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -129,4 +149,11 @@ struct HistoryTests {
     #expect(String(decoding: data, as: UTF8.self).contains("conditionEnded"))
     #expect(history.records[0].duration == 10)
   }
+}
+
+private final class LoadFailure: @unchecked Sendable {
+  private let lock = NSLock()
+  private var flag = false
+  var value: Bool { lock.withLock { flag } }
+  func set() { lock.withLock { flag = true } }
 }

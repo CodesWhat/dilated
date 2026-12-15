@@ -10,13 +10,8 @@ enum DesignFont {
   static let body: CGFloat = 13
   static let detail: CGFloat = 12
   static let caption: CGFloat = 11.5
-  /// Eyebrows and readouts, mono.
-  static let eyebrow: CGFloat = 10
   /// Smallest size anywhere. 9 is for chart axis labels only.
   static let axis: CGFloat = 9
-
-  /// Eyebrow tracking, .12em at 10 pt.
-  static let eyebrowTracking: CGFloat = 1.2
 
   enum Weight { case regular, medium, semibold }
 
@@ -46,14 +41,5 @@ enum DesignFont {
   static func mono(_ size: CGFloat) -> Font {
     installed("JetBrains Mono")
       ? .custom(FontRegistry.monoName, size: size) : .system(size: size, design: .monospaced)
-  }
-}
-
-extension View {
-  /// Mono 10 uppercase, .12em tracking, the third ink. Pass the text as written; the uppercase is applied here.
-  func designEyebrow() -> some View {
-    font(DesignFont.mono(DesignFont.eyebrow)).tracking(DesignFont.eyebrowTracking).textCase(
-      .uppercase
-    ).foregroundStyle(DesignPalette.ink3)
   }
 }

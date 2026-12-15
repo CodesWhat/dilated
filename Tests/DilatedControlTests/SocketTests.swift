@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
 @testable import DilatedControl
@@ -163,5 +164,107 @@ struct SocketTests {
     defer { second.stop() }
     let response = try await send(ControlRequest(action: .status), to: endpoint)
     #expect(response.ok)
+  }
+
+  /// Sends raw bytes over a fresh connection and reads the reply until EOF, bounded by a 3 s timeout.
+  /// `toleratesSendFailure` is for payloads the server rejects and closes on before the last byte is
+  /// written: a failed send then ends the write and the reply it sent first is still read.
+  private func rawExchange(
+    _ payload: Data, to endpoint: SocketEndpoint, halfClose: Bool = false,
+    toleratesSendFailure: Bool = false
+  ) async throws -> ControlResponse {
+    try await withCheckedThrowingContinuation { continuation in
+      DispatchQueue.global().async {
+        continuation.resume(
+          with: Result {
+            let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+            guard fd >= 0 else { throw InputError("socket() failed") }
+            defer { close(fd) }
+            var enabled: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size))
+            var timeout = timeval(tv_sec: 3, tv_usec: 0)
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+            var address = sockaddr_un()
+            address.sun_family = sa_family_t(AF_UNIX)
+            let path = endpoint.path
+            withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+              for (index, byte) in path.utf8.enumerated() { buffer[index] = byte }
+            }
+            let connected = withUnsafePointer(to: &address) {
+              $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+              }
+            }
+            guard connected == 0 else { throw InputError("connect() failed") }
+            var sent = 0
+            try payload.withUnsafeBytes { bytes in
+              while sent < payload.count {
+                let count = Darwin.send(fd, bytes.baseAddress! + sent, payload.count - sent, 0)
+                if count < 0 && errno == EINTR { continue }
+                guard count > 0 else {
+                  if toleratesSendFailure { break }
+                  throw InputError("send() failed")
+                }
+                sent += count
+              }
+            }
+            if halfClose { shutdown(fd, SHUT_WR) }
+            var reply = Data()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while true {
+              let count = recv(fd, &buffer, buffer.count, 0)
+              if count < 0 && errno == EINTR { continue }
+              guard count > 0 else { break }
+              reply.append(contentsOf: buffer.prefix(count))
+              if reply.last == 10 { break }
+            }
+            guard !reply.isEmpty else { throw InputError("No reply") }
+            return try WireJSON.decode(ControlResponse.self, from: reply)
+          })
+      }
+    }
+  }
+
+  private func paddedStatusRequest(totalLineBytes: Int) throws -> Data {
+    var line = try WireJSON.encode(ControlRequest(action: .status))
+    #expect(line.count <= totalLineBytes)
+    line.append(Data(repeating: 0x20, count: totalLineBytes - line.count))
+    return line + Data([10])
+  }
+
+  @Test func malformedControlFramesAreRejected() async throws {
+    let state = scratch()
+    defer { try? FileManager.default.removeItem(at: state) }
+    let endpoint = SocketEndpoint(stateDirectory: state)
+    let calls = Mutex(0)
+    let server = try LocalSocketServer(endpoint: endpoint) { _ in
+      calls.withLock { $0 += 1 }
+      return ControlResponse(ok: true, message: "handled")
+    }
+    defer { server.stop() }
+
+    let status = try WireJSON.encode(ControlRequest(action: .status))
+    // The server answers an oversized line as soon as it passes the limit and closes, so the tail of
+    // the payload can hit a closed socket. The reply sent before the close is still there to read.
+    let rejected: [(String, Data, Bool, Bool)] = [
+      ("not json", Data("this is not json\n".utf8), false, false),
+      ("empty object", Data("{}\n".utf8), false, false),
+      ("oversized line", try paddedStatusRequest(totalLineBytes: 65537), false, true),
+      ("no newline then EOF", status, true, false),
+    ]
+    for (name, payload, halfClose, toleratesSendFailure) in rejected {
+      let response = try await rawExchange(
+        payload, to: endpoint, halfClose: halfClose, toleratesSendFailure: toleratesSendFailure)
+      #expect(!response.ok, "\(name)")
+      #expect(response.code == "invalidRequest", "\(name)")
+    }
+    #expect(calls.withLock { $0 } == 0)
+
+    let atLimit = try await rawExchange(
+      try paddedStatusRequest(totalLineBytes: 65536), to: endpoint)
+    #expect(atLimit.ok)
+    #expect(atLimit.message == "handled")
+    #expect(calls.withLock { $0 } == 1)
   }
 }

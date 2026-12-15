@@ -198,7 +198,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private var historyAvailable = true
   @ObservationIgnored private var historyWasEnabled = true
   @ObservationIgnored private var historyNeedsCompaction = true
-  @ObservationIgnored private var lastHistoryCheckpoint = Date.distantPast
+  @ObservationIgnored var lastHistoryCheckpoint = Date.distantPast
   @ObservationIgnored private let historyStore: HistoryStore
   public private(set) var triggerRules: [TriggerRule] = []
   /// Set when the trigger files won't load and an earlier backup would.
@@ -249,7 +249,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private var downloads: [UUID: DownloadMonitor] = [:]
   @ObservationIgnored private var appRuns: [UUID: AppRunWatch] = [:]
   @ObservationIgnored var runningApps = RunningAppSource.live
-  @ObservationIgnored private var timer: Timer?
+  @ObservationIgnored private(set) var timer: Timer?
+  /// Seconds the current tick timer was scheduled for, or nil while none is scheduled.
+  @ObservationIgnored private(set) var scheduledTickInterval: TimeInterval?
+  /// True while the Settings window is on screen. Its statistics and reasons list read `now` live,
+  /// so it needs the per-second tick a quiet indefinite hold otherwise skips.
+  @ObservationIgnored public var settingsWindowOpen = false {
+    didSet {
+      guard settingsWindowOpen != oldValue else { return }
+      if settingsWindowOpen { now = Date() }
+      rescheduleTick()
+    }
+  }
   @ObservationIgnored private var lastAssertionRefresh: TimeInterval?
   @ObservationIgnored private var stopped = false
   @ObservationIgnored private var preparingToQuit = false
@@ -1033,12 +1044,72 @@ public struct AppSettings: Codable, Equatable, Sendable {
     feedback.tick(uptime: ProcessInfo.processInfo.systemUptime)
     if engine.holds != previous {
       commit()
-    } else if lastAssertionRefresh.map({ leavingClock() - $0 >= 20 }) ?? true {
+    } else if lastAssertionRefresh.map({ leavingClock() - $0 >= Self.maintenanceInterval }) ?? true
+    {
       configureScreenSaver(applied: synchronizeAssertions())
       recordHistory()
     }
     if engine.leavingSleepReady(uptime: leavingClock()) { queueLeavingSleep() }
     onChange?()
+    rescheduleTick()
+  }
+  /// How often assertions are renewed and the active history is checkpointed.
+  static let maintenanceInterval: TimeInterval = 20
+  /// Seconds until the next `tick()` has work to do. One second whenever anything needs per-second
+  /// work, otherwise the time to the next maintenance deadline or feedback reminder, so a quiet
+  /// indefinite hold wakes every 20 s instead of every second.
+  ///
+  /// Per-second work is a timed hold (expiry, agent lease or runner renewal, countdown), a download
+  /// watch (quiet deadline and stall check), a pending leaving action (5 s grace), the Settings window
+  /// (live statistics and remaining times), and a failed assertion sync (retried every tick).
+  func nextTickInterval() -> TimeInterval {
+    if engine.holds.contains(where: { $0.expiry != nil }) || !downloads.isEmpty
+      || engine.leavingPending || settingsWindowOpen
+    {
+      return 1
+    }
+    guard let last = lastAssertionRefresh else { return 1 }
+    var wait = last + Self.maintenanceInterval - leavingClock()
+    if let reminder = feedback.nextReminderUptime {
+      wait = min(wait, reminder - ProcessInfo.processInfo.systemUptime)
+    }
+    return min(Self.maintenanceInterval, max(1, wait))
+  }
+  /// Schedules the next tick for `nextTickInterval()`. A timer that will fire sooner is kept, since an
+  /// early tick only recomputes; one that would fire too late is replaced.
+  private func rescheduleTick() {
+    guard !stopped, !engine.holds.isEmpty || engine.leavingPending else {
+      timer?.invalidate()
+      timer = nil
+      scheduledTickInterval = nil
+      return
+    }
+    let interval = nextTickInterval()
+    if let timer, timer.isValid {
+      if interval <= 1 {
+        if timer.timeInterval == 1 { return }
+      } else if timer.timeInterval == 0, timer.fireDate > Date(),
+        timer.fireDate <= Date().addingTimeInterval(interval + 0.5)
+      {
+        return
+      }
+    }
+    timer?.invalidate()
+    let next = Timer(timeInterval: interval <= 1 ? 1 : interval, repeats: interval <= 1) {
+      [weak self] fired in
+      let firedID = ObjectIdentifier(fired)
+      let oneShot = fired.timeInterval == 0
+      MainActor.assumeIsolated {
+        // A one-shot timer is still valid while its own callback runs, and Foundation invalidates it
+        // when the callback returns. Drop it first so the reschedule in `tick()` always makes a successor.
+        if let self, oneShot, self.timer.map(ObjectIdentifier.init) == firedID { self.timer = nil }
+        self?.tick()
+      }
+    }
+    next.tolerance = interval <= 1 ? 0.1 : min(2, interval / 10)
+    RunLoop.main.add(next, forMode: .common)
+    timer = next
+    scheduledTickInterval = interval
   }
   public func control(
     _ request: ControlRequest, origin: ControlOrigin = .commandLine
@@ -1182,6 +1253,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func removeClosedLidPermission() async -> ClosedLidPermissionModel.Result {
     guard allowNewWork(allowSettingsRecovery: true) else { return .failed }
     resetTriggerLidArming()
+    // An enable still in flight must fail its post-enable check and re-synchronize, not re-arm.
+    pendingLidRequest = nil
     engine.clearClosedLidRequests()
     commit()
     do { try await synchronizeClosedLid() } catch {
@@ -1267,6 +1340,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     triggerMonitor = nil
     timer?.invalidate()
     timer = nil
+    scheduledTickInterval = nil
     closedLid.invalidate()
     feedback.stop()
     driveAlive.stop()
@@ -1318,8 +1392,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return error as? WakeError
     }
   }
+  /// `recordAfterApplying` holds the history and feedback update back until the assertions are in
+  /// place, and returns `false` without touching either when they aren't. A caller that can roll the
+  /// engine back uses it so a rejected replacement never reaches history.
   @discardableResult private func commit(
-    resetClosedLid: Bool = true, saveState: Bool = true
+    resetClosedLid: Bool = true, saveState: Bool = true, recordAfterApplying: Bool = false
   ) -> Bool {
     now = Date()
     if engine.automationPaused || !settings.triggersEnabled {
@@ -1345,23 +1422,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
         saved = false
       }
     }
-    recordHistory()
+    if !recordAfterApplying { recordHistory() }
     let applied = synchronizeAssertions()
+    if recordAfterApplying {
+      guard applied else { return false }
+      recordHistory()
+    }
     driveAlive.configure(
       settings.driveAlive, awake: applied && !engine.holds.isEmpty, paused: engine.automationPaused)
     configureScreenSaver(applied: applied)
     if resetClosedLid { queueClosedLidReset() }
-    if (!engine.holds.isEmpty || engine.leavingPending) && timer == nil && !stopped {
-      let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-        MainActor.assumeIsolated { self?.tick() }
-      }
-      timer.tolerance = 0.1
-      RunLoop.main.add(timer, forMode: .common)
-      self.timer = timer
-    } else if engine.holds.isEmpty && !engine.leavingPending {
-      timer?.invalidate()
-      timer = nil
-    }
+    rescheduleTick()
     updateTriggerLidStatuses()
     if saved && applied { queueTriggerClosedLid() }
     onChange?()
@@ -1539,14 +1610,39 @@ public struct AppSettings: Codable, Equatable, Sendable {
         displayAwake: !(options.displaySleepAllowed ?? settings.allowDisplaySleep),
         lowPowerOverride: settings.overrideLowPower)
       for id in previous { candidate.stop(id: id, reason: .reconfigured) }
+    } catch {
+      commit()
+      throw error
+    }
+    // The assertions are the step most likely to fail, so check them before the store, the engine or
+    // history see the replacement. A failed create releases everything, so put the current holds'
+    // assertions back.
+    do {
+      try assertions.synchronize(holds: candidate.holds, now: Date())
+    } catch {
+      // applyPower ran on the live engine earlier and may have ended holds, so commit them too.
+      commit()
+      let failure = error.localizedDescription
+      message = failure
+      onChange?()
+      throw InputError(failure)
+    }
+    do {
       try store.save(candidate.snapshot)
     } catch {
       commit()
       throw error
     }
+    let original = engine
     engine = candidate
-    guard commit(saveState: false) else {
-      throw InputError(message ?? "Couldn't apply awake state.")
+    guard commit(saveState: false, recordAfterApplying: true) else {
+      let failure = message ?? "Couldn't apply awake state."
+      engine = original
+      try? store.save(engine.snapshot)
+      commit()
+      message = failure
+      onChange?()
+      throw InputError(failure)
     }
     try await synchronizeClosedLid()
     return hold.id

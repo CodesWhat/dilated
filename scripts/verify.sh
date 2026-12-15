@@ -21,6 +21,7 @@ bash scripts/swift-test.sh --jobs 4 ${coverage_args[@]+"${coverage_args[@]}"} --
 if [ -n "${DILATED_COVERAGE:-}" ]; then
   bash scripts/coverage-lcov.sh save
   bash scripts/coverage-lcov.sh export
+  python3 -I scripts/coverage-floor.py .build/coverage/lcov.info
 fi
 python3 -m unittest discover -s Tests/ReleaseTests
 node --test website/tests/*.test.mjs

@@ -137,6 +137,9 @@ struct FeedbackNotice: Sendable {
     if !extensions.isEmpty && valid.extendSound { play(valid.extendChoice) }
   }
 
+  /// Uptime of the next reminder, or nil when none is pending.
+  var nextReminderUptime: TimeInterval? { stopped || known.isEmpty ? nil : nextReminder }
+
   func tick(uptime: TimeInterval) {
     guard !stopped, !known.isEmpty, let deadline = nextReminder, uptime >= deadline else { return }
     resetReminder(uptime)

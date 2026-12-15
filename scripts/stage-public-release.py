@@ -329,6 +329,57 @@ def validate_feed_build(feed, build):
         raise RuntimeError('The advertised download must be the newest build in the signed feed')
 
 
+def validate_update_policy(info, public_key):
+    if (info.get('SUPublicEDKey') != public_key or info.get('SURequireSignedFeed') is not True
+            or info.get('SUVerifyUpdateBeforeExtraction') is not True
+            or info.get('SURequireFeedBundleIdentifier') is not True
+            or info.get('SUAllowsPackageUpdates') is not False
+            or info.get('SUAllowsKeyRotationBeforeExtraction') is not False
+            or info.get('DilatedUpdatesEnabled') is not True
+            or info.get('SUSignedFeedFailureExpirationInterval') != 0
+            or info.get('SUFeedURL') != 'https://dilated.app/updates/appcast.xml'):
+        raise RuntimeError('The app must require the feed signing key used for publication')
+
+
+def validate_feed_bundle_identifier(feed, bundle_id):
+    namespace = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
+    channel = ET.parse(feed).getroot().find('channel')
+    elements = [] if channel is None else channel.findall(namespace + 'bundleIdentifier')
+    if not elements or any((item.text or '').strip() != bundle_id for item in elements):
+        raise RuntimeError('The signed feed must name the app bundle identifier')
+
+
+def _check_build_above(version, build, other_version, other_build):
+    try:
+        published = int(other_build)
+    except (TypeError, ValueError):
+        return
+    if other_version == version:
+        if published != int(build):
+            raise RuntimeError(f'Release {version} was published with build {published}; it cannot be restaged as {build}')
+    elif int(build) <= published:
+        raise RuntimeError(f'Release build number must be greater than every published build ({other_version} has {other_build})')
+
+
+def validate_build_monotonic(public_dir, version, build, fetch=fetch_live):
+    """Fail when the build is not above every published build, so Sparkle never sees a non-upgrade."""
+    releases = Path(public_dir) / 'releases'
+    if releases.is_dir():
+        for path in sorted(releases.glob('*/release-manifest.json')):
+            try:
+                published = json.loads(path.read_text())
+                other_version, other_build = published['version'], published['build']
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            _check_build_above(version, build, other_version, other_build)
+    try:
+        live = json.loads(fetch('/releases/latest.json'))
+        other_version, other_build = live['version'], live['build']
+    except Exception:
+        return
+    _check_build_above(version, build, other_version, other_build)
+
+
 def cask_text(manifest):
     version = manifest.get('version')
     digest = manifest.get('dmgSHA256')
@@ -407,17 +458,14 @@ def main():
         raise RuntimeError('Release archive and checked source must agree')
     if metadata['CFBundleVersion'] != manifest['build']:
         raise RuntimeError('Release build numbers must agree')
+    validate_build_monotonic(args.public_dir.resolve(), version, manifest['build'])
     tools = ROOT / '.build/artifacts/sparkle/Sparkle/bin'
     if not (tools / 'generate_appcast').is_file():
         raise RuntimeError('Resolve the pinned Sparkle package before staging')
     public_key = release.run([str(tools / 'generate_keys'), '--account', args.sparkle_account, '-p']).strip()
     with (directory / 'Dilated.app/Contents/Info.plist').open('rb') as file:
         info = plistlib.load(file)
-    if (info.get('SUPublicEDKey') != public_key or info.get('SURequireSignedFeed') is not True
-            or info.get('SUVerifyUpdateBeforeExtraction') is not True
-            or info.get('DilatedUpdatesEnabled') is not True
-            or info.get('SUFeedURL') != 'https://dilated.app/updates/appcast.xml'):
-        raise RuntimeError('The app must require the feed signing key used for publication')
+    validate_update_policy(info, public_key)
     release.verify_disk_image(directory / manifest['dmg'], directory, 'public-dmg')
     with tempfile.TemporaryDirectory(prefix='dilated-public-check-') as temporary:
         extracted = Path(temporary)
@@ -466,6 +514,7 @@ def main():
         feed = feed_directory / 'appcast.xml'
         release.run([str(tools / 'sign_update'), '--account', args.sparkle_account, '--verify', str(feed)])
         validate_feed_build(feed, manifest['build'])
+        validate_feed_bundle_identifier(feed, info['CFBundleIdentifier'])
         shutil.copy2(feed, updates / 'appcast.xml')
     retain_public_assets(output, args.public_dir.resolve())
     print(json.dumps({'publicDirectory': str(args.public_dir.resolve()), 'version': version,

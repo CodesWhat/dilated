@@ -62,6 +62,34 @@ public enum Glyph: String, Codable, CaseIterable, Sendable {
   public func animates(motion: Motion, reduceMotion: Bool) -> Bool {
     motion != .off && !reduceMotion && self != .catCans
   }
+  // The can's frame boundaries. `frame` and `nextFrameChange` both read these, so they can't drift.
+  private static let canWakeStep: TimeInterval = 0.15
+  private static let canWakeFrames = 3
+  private static let canBlinkAfter: TimeInterval = 4
+  private static let canBlinkPeriod: TimeInterval = 8
+  private static let canBlinkWidth: TimeInterval = 0.25
+  /// The first elapsed time after `elapsed` at which `frame` can return a different frame while
+  /// awake and animating, or nil when the glyph's frames aren't bounded by fixed boundaries
+  /// (every glyph but the can, which keep a fixed sampling cadence).
+  public func nextFrameChange(after elapsed: TimeInterval) -> TimeInterval? {
+    guard self == .can, elapsed.isFinite else { return nil }
+    let elapsed = max(0, elapsed)
+    let wakeEnd = Self.canWakeStep * Double(Self.canWakeFrames)
+    if elapsed < wakeEnd {
+      return (Self.canWakeStep * (floor(elapsed / Self.canWakeStep) + 1)).clamped(upTo: wakeEnd)
+    }
+    // Blink windows are [k * period, k * period + width) for every k whose window starts after
+    // `canBlinkAfter`.
+    let cycle = floor(elapsed / Self.canBlinkPeriod)
+    var candidates: [TimeInterval] = []
+    for k in [cycle, cycle + 1] {
+      let start = k * Self.canBlinkPeriod
+      guard start > Self.canBlinkAfter else { continue }
+      candidates.append(start)
+      candidates.append(start + Self.canBlinkWidth)
+    }
+    return candidates.first { $0 > elapsed }
+  }
   public func frame(awake: Bool, elapsed: TimeInterval, motion: Motion, reduceMotion: Bool)
     -> String
   {
@@ -70,8 +98,12 @@ public enum Glyph: String, Codable, CaseIterable, Sendable {
     let elapsed = max(0, elapsed)
     switch self {
     case .can:
-      if elapsed < 0.45 { return "wake\(min(2, Int(elapsed / 0.15)))" }
-      return elapsed > 4 && elapsed.truncatingRemainder(dividingBy: 8) < 0.25 ? "blink" : "on"
+      if elapsed < Self.canWakeStep * Double(Self.canWakeFrames) {
+        return "wake\(min(Self.canWakeFrames - 1, Int(elapsed / Self.canWakeStep)))"
+      }
+      return elapsed > Self.canBlinkAfter
+        && elapsed.truncatingRemainder(dividingBy: Self.canBlinkPeriod) < Self.canBlinkWidth
+        ? "blink" : "on"
     case .bugEyes:
       let phase = elapsed.truncatingRemainder(dividingBy: motion == .subtle ? 10 : 5)
       if (0.25..<0.75).contains(phase) { return "look-left" }
@@ -83,4 +115,8 @@ public enum Glyph: String, Codable, CaseIterable, Sendable {
     case .catCans: return "on"
     }
   }
+}
+
+extension Comparable {
+  fileprivate func clamped(upTo limit: Self) -> Self { min(self, limit) }
 }
