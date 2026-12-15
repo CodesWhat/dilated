@@ -379,7 +379,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     self.store = StateStore(directory: endpoint.stateDirectory)
     self.historyStore = HistoryStore(directory: endpoint.stateDirectory)
     self.readPower = power
-    self.batteryTransition = BatteryTransitionDetector(initial: power().onBattery)
+    let initialPower = power()
+    self.batteryTransition = BatteryTransitionDetector(
+      initial: initialPower.sourceUnavailable == true ? nil : initialPower.onBattery)
     self.assertions = assertions
     self.leavingClock = leavingClock
     self.requestSleep = requestSleep
@@ -646,10 +648,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
       mutate { $0.stopAll(reason: .sleep) }
     case .screenLock:
-      guard settings.stopOnScreenLock else { return }
+      // Mid-quit or after shutdown, the quit or update owns the end reason.
+      guard settings.stopOnScreenLock, !stopped, !preparingToQuit else { return }
       mutate { $0.stopAll(reason: .screenLocked) }
     case .batteryPower:
-      guard settings.stopOnBattery else { return }
+      guard settings.stopOnBattery, !stopped, !preparingToQuit else { return }
       mutate { $0.stopAll(reason: .onBattery) }
     case .userSwitch:
       guard settings.stopOnUserSwitch else { return }
@@ -1068,7 +1071,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     applyPower(power)
     commit()
     refreshTriggers()
-    if batteryTransition.update(onBattery: power.onBattery) {
+    // A failed read defaults onBattery to false; it isn't AC, so it mustn't become the baseline.
+    if power.sourceUnavailable != true, batteryTransition.update(onBattery: power.onBattery) {
       handleSystemTransition(.batteryPower)
     }
   }

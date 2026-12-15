@@ -4,10 +4,15 @@ import IOKit.ps
 public enum SystemPower {
   public static func read() -> PowerState {
     var state = PowerState(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
-    guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else { return state }
-    state.onBattery =
-      IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String?
-      == kIOPSBatteryPowerValue
+    guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else {
+      state.sourceUnavailable = true
+      return state
+    }
+    if let providing = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String? {
+      state.onBattery = providing == kIOPSBatteryPowerValue
+    } else {
+      state.sourceUnavailable = true
+    }
     let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] ?? []
     for source in sources {
       guard

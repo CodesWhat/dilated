@@ -272,6 +272,7 @@ import Testing
     power.onBattery = true
     model.refreshPower()
     #expect(model.engine.holds.isEmpty)
+    #expect(!model.history.records.isEmpty)
     #expect(model.history.records.allSatisfy { $0.endReason == .onBattery })
     model.resumeAutomation()
     model.start(duration: 60)
@@ -289,6 +290,38 @@ import Testing
     model.start(duration: 60)
     model.refreshPower()
     #expect(model.engine.holds.count == 1)
+  }
+
+  @Test func aFailedPowerReadIsNotTakenAsACBeforeABatteryReading() {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    // A battery-only session where one IOKit read fails: the failure defaults onBattery to false.
+    var power = PowerState(onBattery: true, batteryPercent: 80)
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { power })
+    defer { model.shutdown() }
+    model.settings.stopOnBattery = true
+    model.start(duration: 60)
+    power = PowerState(onBattery: false, sourceUnavailable: true)
+    model.refreshPower()
+    power = PowerState(onBattery: true, batteryPercent: 80)
+    model.refreshPower()
+    #expect(model.engine.holds.count == 1)
+  }
+
+  @Test func endConditionsDoNothingOnceTheModelHasShutDown() {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    model.settings.stopOnScreenLock = true
+    model.settings.stopOnBattery = true
+    model.start(duration: 60)
+    model.shutdown()
+    let recorded = model.history.records
+    model.handleSystemTransition(.screenLock)
+    model.handleSystemTransition(.batteryPower)
+    #expect(model.history.records == recorded)
+    #expect(!model.history.records.contains { $0.endReason == .screenLocked })
+    #expect(!model.history.records.contains { $0.endReason == .onBattery })
   }
 
   @Test func batteryDetectorFiresOnlyOnACToBattery() {
