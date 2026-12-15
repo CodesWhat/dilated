@@ -277,25 +277,28 @@ private final class TickLoop: Sendable {
 
 extension ClosedLidController {
   /// The app's closed-lid controller: the in-process service behind the sudo rule, with the
-  /// session marker and watchdog.
+  /// session marker and watchdog. `launchWatchdog` (direct build) and `scriptBeat` (Mac App Store
+  /// build) default to the live ones; the UI smoke run swaps in stand-ins.
   public static func configured(
     stateDirectory: URL = SocketEndpoint.current.stateDirectory,
-    power: (any ClosedLidPowerControlling)? = nil
+    power: (any ClosedLidPowerControlling)? = nil,
+    launchWatchdog: (@Sendable (ClosedLidWatchdogLaunch) throws -> Void)? = nil,
+    scriptBeat: (@Sendable () -> Void)? = nil
   ) -> ClosedLidController {
     #if MAS_CHANNEL
       // No watchdog process in the sandboxed build. The script's LaunchAgent reverts after a
       // crash or hang; the in-app lease and the relaunch revert still run.
-      let beat = ClosedLidScriptBeat()
+      let liveBeat = ClosedLidScriptBeat()
       let session = ClosedLidSessionGuard(
         power: power ?? SerialPowerDriver(runner: LocalClosedLidTransport.powerRunner),
         store: ClosedLidMarkerStore(directory: stateDirectory),
         heartbeatInterval: ClosedLidSessionGuard.scriptHeartbeatInterval,
-        scriptBeat: { beat.send() })
+        scriptBeat: scriptBeat ?? { liveBeat.send() })
     #else
       let session = ClosedLidSessionGuard(
         power: power ?? SerialPowerDriver(runner: SudoPowerRunner()),
         store: ClosedLidMarkerStore(directory: stateDirectory),
-        launchWatchdog: ClosedLidWatchdogSpawner.launcher())
+        launchWatchdog: launchWatchdog ?? ClosedLidWatchdogSpawner.launcher())
     #endif
     return ClosedLidController(
       transport: LocalClosedLidTransport(sessionGuard: session, power: session, autostart: false),

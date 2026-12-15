@@ -71,6 +71,34 @@ import Testing
       #expect(model.helperMigration.record == nil)
     }
 
+    @Test func isolatedModelStartsNoLiveWatchdogAndRestoresThroughTheStandIn() async throws {
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let calls = Calls()
+      let model = UISmokeIsolation.makeModel(
+        endpoint: .init(stateDirectory: directory), power: { .init() },
+        assertions: QuietAssertions(), onSystemCall: { calls.add($0) })
+      defer { model.shutdown() }
+      // The session guard launches the watchdog before it asks power to disable sleep, so a live
+      // launcher would spawn a process here. The stand-in hears it; the isolated power refuses.
+      await #expect(throws: (any Error).self) {
+        try await model.closedLid.enable(policy: .init())
+      }
+      #expect(calls.all.contains("watchdog.launch"))
+      #expect(!calls.all.contains("script.beat"))
+      await model.restoreNormalSleep()
+      #expect(calls.all.contains("admin.run"))
+      #expect(model.closedLidPermission.state != .ready)
+    }
+
+    @Test func theMASRestoreRunnerStandInRefusesAndReports() async {
+      let calls = Calls()
+      let runner = IsolatedPowerRunner(onCall: { calls.add($0) })
+      await #expect(throws: (any Error).self) { try await runner.run(.setSleepDisabled(false)) }
+      #expect(calls.all == ["restore.run"])
+    }
+
     @Test func normalStartupStillProbes() async throws {
       let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
         UUID().uuidString)
