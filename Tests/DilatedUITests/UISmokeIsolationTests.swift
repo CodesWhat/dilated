@@ -56,10 +56,10 @@ import Testing
       #expect(!model.updater.isAvailable)
       model.begin()
       model.refreshClosedLidPermission()
-      // The probe is asynchronous; wait for it to settle rather than a fixed delay, which a loaded
-      // CI runner can outlast.
-      let deadline = ContinuousClock.now + .seconds(20)
-      while model.closedLidPermission.state != .notInstalled, ContinuousClock.now < deadline {
+      // The probe is asynchronous; wait for it to settle. Count yields rather than wall time: if
+      // another suite stalls the main actor past a deadline, the queued refresh hasn't run yet,
+      // and each yield here gives it the chance to.
+      for _ in 0..<200 where model.closedLidPermission.state != .notInstalled {
         try await Task.sleep(for: .milliseconds(100))
       }
       // No tick loop, no admin prompt, no sleep change. The permission probe sees an empty system.
