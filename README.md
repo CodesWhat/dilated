@@ -153,6 +153,22 @@ Run the checks with `bash scripts/verify.sh`. You need Xcode, XcodeGen, Python 3
 
 `Fuzz/` is a standalone SwiftPM package of libFuzzer harnesses over the decoders that read untrusted bytes: control socket requests, `dilated` command line arguments, `dilated://` links, duration phrases, session history, saved holds and trigger rules. Its `Sources/DilatedCore` and `Sources/DilatedControl` are symlinks to the app's real sources, so the harnesses compile exactly what ships. Each one must never trap on bad input and checks the invariants the decoder promises, such as a decoded value surviving encode and decode. Xcode's Swift can't link `-sanitize=fuzzer` on macOS, so the harnesses build with the swift.org toolchain pinned in `Fuzz/toolchain.pin`. Run `./scripts/install-swift-toolchain.sh` once (no sudo, checks the pinned sha256), then `./scripts/run-fuzz.sh ControlRequest 60` or `./scripts/run-fuzz.sh all 120`. Findings land in `Fuzz/.build/artifacts`, seed inputs live in `Fuzz/Corpus/<Target>/`, and grown corpora stay in the ignored `Fuzz/.build/corpus`. The `Fuzz` workflow runs every target nightly (300 seconds each) and on demand (1 to 480 seconds each), and runs a 30 second smoke on pull requests that touch `Fuzz/`. It isn't a required check. `SettingsProfile` lives in `DilatedUI`, which needs SwiftUI and resource bundles, so it has no harness.
 
+### Mutation testing
+
+[Muter](https://github.com/muter-mutation-testing/muter) mutates `Sources/DilatedCore` and `Sources/DilatedControl` and reruns their test targets once per mutant, so it is slow. The `Mutation Testing` workflow runs it weekly and on demand in eight shards, writes the score and a per-file survivor list to the run summary, and uploads each shard's JSON report. The score is advisory and gates nothing. The pinned version and sha256 live in `.github/workflows/mutation.yml`.
+
+To try it locally on one file, install the pinned release and run it from the repository root:
+
+```sh
+./scripts/install-muter.sh 17 77d8fd147fadb25d838e8673cfc78747bf6f17c1b73727197b77c20e3ab54210 "$HOME/.local/bin"
+mkdir -p .muter
+"$HOME/.local/bin/muter" run --skip-update-check --format json --output .muter/report.json \
+  --files-to-mutate Sources/DilatedCore/DurationPhrase.swift
+python3 -I scripts/muter_shards.py summary .muter/report.json
+```
+
+`muter.conf.yml` holds the `swift test` command. It runs only `DilatedCoreTests` and `DilatedControlTests` and skips the process suites, which spawn the real CLI and hook binaries. Muter works in a copy of the package next to the checkout, so delete that copy when you're done. `--files-to-mutate` skips the config's `exclude` list; `scripts/muter_shards.py` applies the same exclusions for the CI shards.
+
 The package app product and internal executable are named `DilatedApp` so they don't collide with the `dilated` CLI on case-insensitive macOS filesystems. The app users see is Dilated.
 
 <hr>
