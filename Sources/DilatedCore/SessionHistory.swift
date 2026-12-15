@@ -2,7 +2,8 @@ import Foundation
 
 public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
   case stopped, expired, lowBattery, lowPowerMode, conditionEnded, reconfigured
-  case sleep, userSwitch, quit, update, packageRemoval, helperFailure, interrupted,
+  case sleep, userSwitch, screenLocked, onBattery, quit, update, packageRemoval, helperFailure,
+    interrupted,
     recordingDisabled
 
   public var title: String {
@@ -15,6 +16,8 @@ public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
     case .reconfigured: "Trigger changed or paused"
     case .sleep: "Mac went to sleep"
     case .userSwitch: "Switched users"
+    case .screenLocked: "Screen locked"
+    case .onBattery: "Switched to battery"
     case .quit: "Quit"
     case .update: "App update"
     case .packageRemoval: "Prepared for removal"

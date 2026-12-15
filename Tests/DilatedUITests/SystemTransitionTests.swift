@@ -220,6 +220,111 @@ import Testing
     #expect(model.engine.automationPaused)
   }
 
+  @Test func screenLockAndBatteryTransitionsStopWorkOnlyWhenEnabled() {
+    for (transition, reason) in [
+      (SystemTransition.screenLock, HoldEndReason.screenLocked),
+      (.batteryPower, .onBattery),
+    ] {
+      let (off, offDirectory) = makeModel { _ in }
+      defer { try? FileManager.default.removeItem(at: offDirectory) }
+      defer { off.shutdown() }
+      off.start(duration: 60)
+      off.handleSystemTransition(transition)
+      #expect(off.engine.holds.count == 1)
+      #expect(!off.engine.automationPaused)
+
+      let (on, onDirectory) = makeModel {
+        $0.stopOnScreenLock = true
+        $0.stopOnBattery = true
+      }
+      defer { try? FileManager.default.removeItem(at: onDirectory) }
+      defer { on.shutdown() }
+      on.start(duration: 60)
+      on.handleSystemTransition(transition)
+      #expect(on.engine.holds.isEmpty)
+      #expect(on.engine.automationPaused)
+      #expect(on.history.records.allSatisfy { $0.endReason == reason })
+      #expect(!on.history.records.isEmpty)
+    }
+  }
+
+  @Test func eachEndConditionOnlyRespondsToItsOwnSetting() {
+    let (model, directory) = makeModel { $0.stopOnScreenLock = true }
+    defer { try? FileManager.default.removeItem(at: directory) }
+    defer { model.shutdown() }
+    model.start(duration: 60)
+    model.handleSystemTransition(.batteryPower)
+    #expect(model.engine.holds.count == 1)
+    model.handleSystemTransition(.screenLock)
+    #expect(model.engine.holds.isEmpty)
+  }
+
+  @Test func switchingToBatteryThroughRefreshPowerStopsOnlyOnTheTransition() {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var power = PowerState(onBattery: false, batteryPercent: 90)
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { power })
+    defer { model.shutdown() }
+    model.settings.stopOnBattery = true
+    model.start(duration: 60)
+    model.refreshPower()
+    #expect(model.engine.holds.count == 1)
+    power.onBattery = true
+    model.refreshPower()
+    #expect(model.engine.holds.isEmpty)
+    #expect(model.history.records.allSatisfy { $0.endReason == .onBattery })
+    model.resumeAutomation()
+    model.start(duration: 60)
+    model.refreshPower()
+    #expect(model.engine.holds.count == 1)
+  }
+
+  @Test func startingOnBatteryDoesNotCountAsASwitch() {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init(onBattery: true) })
+    defer { model.shutdown() }
+    model.settings.stopOnBattery = true
+    model.start(duration: 60)
+    model.refreshPower()
+    #expect(model.engine.holds.count == 1)
+  }
+
+  @Test func batteryDetectorFiresOnlyOnACToBattery() {
+    func fires(_ readings: [Bool], initial: Bool? = nil) -> [Bool] {
+      var detector = BatteryTransitionDetector(initial: initial)
+      return readings.map { detector.update(onBattery: $0) }
+    }
+    #expect(
+      fires([true, true, false, false, true, true, false]) == [
+        false, false, false, false, true, false, false,
+      ])
+    #expect(fires([true], initial: false) == [true])
+    #expect(fires([true], initial: true) == [false])
+  }
+
+  @Test func newEndConditionsRoundTripAndDefaultOff() throws {
+    var settings = AppSettings()
+    #expect(!settings.stopOnScreenLock && !settings.stopOnBattery)
+    settings.stopOnScreenLock = true
+    settings.stopOnBattery = true
+    let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+    #expect(decoded == settings && decoded.stopOnScreenLock && decoded.stopOnBattery)
+    let legacy = try JSONDecoder().decode(
+      AppSettings.self, from: Data(#"{"stopOnSystemSleep":true}"#.utf8))
+    #expect(!legacy.stopOnScreenLock && !legacy.stopOnBattery)
+  }
+
+  @Test func newEndReasonsHavePlainTitlesAndRoundTrip() throws {
+    #expect(HoldEndReason.screenLocked.title == "Screen locked")
+    #expect(HoldEndReason.onBattery.title == "Switched to battery")
+    for reason in [HoldEndReason.screenLocked, .onBattery] {
+      let data = try JSONEncoder().encode([reason])
+      #expect(try JSONDecoder().decode([HoldEndReason].self, from: data) == [reason])
+    }
+  }
+
   @Test func resumeOnUserReturnRoundTripsAndDefaultsOff() throws {
     var settings = AppSettings()
     #expect(!settings.resumeOnUserReturn)

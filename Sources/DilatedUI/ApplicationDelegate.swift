@@ -151,6 +151,9 @@ import os
     ) {
       model.handleSystemTransition(.userReturn)
     }
+    observe(.init("com.apple.screenIsLocked"), center: DistributedNotificationCenter.default()) {
+      model.handleSystemTransition(.screenLock)
+    }
     observe(NSWorkspace.didWakeNotification, center: NSWorkspace.shared.notificationCenter) {
       model.resetScreenSaverForWake()
       model.refreshPower()
