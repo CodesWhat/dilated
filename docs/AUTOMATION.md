@@ -322,6 +322,15 @@ condition unavailable; matching resumes from current state when access and
 Bluetooth return, subject to Stop's durable pause. Disabled/paused rules remove
 their monitoring. Saved unavailable selections remain editable.
 
+Camera or microphone in use conditions match while the system reports a camera,
+a microphone or either as running, so a call in any app holds the Mac awake.
+Only input-capable audio devices count, so playing music doesn't match the
+microphone option. Dilated reads the devices' on/off state through CoreAudio and
+CoreMediaIO and never opens a device or its data, so there is no permission
+prompt. Device and running-state notifications drive re-evaluation without
+polling. Rules using this condition are kept out of the older-version
+compatibility file.
+
 Configuration survives app restarts, but matching holds are rebuilt from current
 conditions. A saved process/app hold is never treated as evidence the work is
 still running.

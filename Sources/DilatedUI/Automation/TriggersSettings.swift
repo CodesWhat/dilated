@@ -309,6 +309,7 @@ private enum TriggerKind: String, CaseIterable {
   case networkThroughput = "Network throughput"
   case diskThroughput = "Disk throughput"
   case idle = "Idle time"
+  case mediaInUse = "Camera or microphone in use"
   /// The kinds the picker lists. The Mac App Store build can't read the process list, so it offers neither process kind.
   static var offered: [TriggerKind] {
     #if MAS_CHANNEL
@@ -339,6 +340,7 @@ private enum TriggerKind: String, CaseIterable {
     case .networkThroughput: .networkThroughput(kilobytesPerSecond: 100, atLeast: true)
     case .diskThroughput: .diskThroughput(kilobytesPerSecond: 1_000, atLeast: true)
     case .idle: .idle(seconds: 300, atLeast: false)
+    case .mediaInUse: .mediaInUse(source: .either)
     }
   }
 }
@@ -375,6 +377,7 @@ private enum TriggerKind: String, CaseIterable {
     case .networkThroughput: .networkThroughput
     case .diskThroughput: .diskThroughput
     case .idle: .idle
+    case .mediaInUse: .mediaInUse
     }
   }
   var body: some View {
@@ -583,6 +586,19 @@ private enum TriggerKind: String, CaseIterable {
         Text(
           "Quartz session idle time, checked every five seconds. This reads elapsed time without recording input or changing presence."
         ).font(.caption).foregroundStyle(.secondary)
+      case .mediaInUse(let source):
+        Picker(
+          "Watch",
+          selection: Binding(
+            get: { source }, set: { criterion = .mediaInUse(source: $0) })
+        ) {
+          Text("Camera or microphone").tag(MediaSource.either)
+          Text("Camera").tag(MediaSource.camera)
+          Text("Microphone").tag(MediaSource.microphone)
+        }
+        Text(
+          "Matches while any app is using the camera or an input device, such as during a call. Playing audio doesn't count. This reads on/off state only and never opens the camera or microphone."
+        ).font(.caption).foregroundStyle(.secondary)
       case .schedule(let schedule):
         scheduleEditor(schedule)
       case .wifi(let ssid):
@@ -718,6 +734,12 @@ extension TriggerCriterion {
       "Disk \(atLeast ? "at least" : "at most") \(kilobytes) KB/s"
     case .idle(let seconds, let atLeast):
       "Idle \(atLeast ? "at least" : "at most") \(seconds / 60) minutes"
+    case .mediaInUse(let source):
+      switch source {
+      case .either: "Camera or microphone in use"
+      case .camera: "Camera in use"
+      case .microphone: "Microphone in use"
+      }
     }
   }
   private static func time(_ minute: Int) -> String {

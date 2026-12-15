@@ -84,6 +84,50 @@ public enum TriggerCriterion: Codable, Equatable, Sendable {
   case networkThroughput(kilobytesPerSecond: Int, atLeast: Bool)
   case diskThroughput(kilobytesPerSecond: Int, atLeast: Bool)
   case idle(seconds: TimeInterval, atLeast: Bool)
+  case mediaInUse(source: MediaSource)
+}
+
+/// Which capture hardware a "camera or microphone in use" condition watches.
+public enum MediaSource: String, Codable, CaseIterable, Equatable, Sendable {
+  case either
+  case camera
+  case microphone
+}
+
+/// One capture-capable or output device as the readers report it.
+public struct MediaDeviceSnapshot: Equatable, Sendable {
+  public var hasInput: Bool
+  public var isRunning: Bool
+  public init(hasInput: Bool, isRunning: Bool) {
+    self.hasInput = hasInput
+    self.isRunning = isRunning
+  }
+}
+
+/// Whether any camera or microphone is running somewhere on the system right now.
+public struct MediaUsage: Equatable, Sendable {
+  public var cameraInUse: Bool
+  public var microphoneInUse: Bool
+  public init(cameraInUse: Bool, microphoneInUse: Bool) {
+    self.cameraInUse = cameraInUse
+    self.microphoneInUse = microphoneInUse
+  }
+  /// Output-only audio devices never count, so playing music can't match the microphone.
+  public init(audioDevices: [MediaDeviceSnapshot], cameras: [MediaDeviceSnapshot]) {
+    microphoneInUse = audioDevices.contains { $0.hasInput && $0.isRunning }
+    cameraInUse = cameras.contains { $0.isRunning }
+  }
+}
+
+extension MediaSource {
+  public func matches(_ usage: MediaUsage?) -> Bool {
+    guard let usage else { return false }
+    switch self {
+    case .either: return usage.cameraInUse || usage.microphoneInUse
+    case .camera: return usage.cameraInUse
+    case .microphone: return usage.microphoneInUse
+    }
+  }
 }
 
 public struct TriggerInputs: Sendable {
@@ -107,6 +151,7 @@ public struct TriggerInputs: Sendable {
   public var networkBytesPerSecond: Double?
   public var diskBytesPerSecond: Double?
   public var idleSeconds: TimeInterval?
+  public var mediaUsage: MediaUsage?
   public init() {}
 }
 
@@ -205,6 +250,7 @@ public struct TriggerRule: Codable, Equatable, Identifiable, Sendable {
         guard let value = input.idleSeconds, value.isFinite, (0...315_576_000).contains(value)
         else { return false }
         return atLeast ? value >= seconds : value <= seconds
+      case .mediaInUse(let source): return source.matches(input.mediaUsage)
       }
     }
   }
@@ -242,6 +288,7 @@ extension TriggerCriterion {
     case .networkThroughput(let kilobytes, _): return (0...10_000_000).contains(kilobytes)
     case .diskThroughput(let kilobytes, _): return (0...10_000_000).contains(kilobytes)
     case .idle(let seconds, _): return seconds.isFinite && (0...315_576_000).contains(seconds)
+    case .mediaInUse: return true
     }
   }
 }
