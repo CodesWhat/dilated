@@ -10,7 +10,6 @@ All notable changes to Dilated are documented here. The format follows
 
 - Add a trigger condition, "Camera or microphone in use", so a call keeps your Mac awake without naming the app. Pick camera, microphone or either. It reads which apps are capturing audio and whether each camera is running, so it needs no permission, and playing audio doesn't count as a microphone.
 - Add two end conditions in Settings. "Stop when the screen locks" and "Stop when switching to battery" end all holds and pause automation, like "Stop when the Mac sleeps". Both are off by default. The battery one only fires when the Mac moves from AC to battery, not when Dilated starts on battery.
-- Add mutation testing for `DilatedCore` and `DilatedControl` with Muter 17. A weekly `Mutation Testing` workflow mutates both targets in eight shards and posts the combined score and the surviving mutants per file to the run summary. The score is advisory.
 
 ### Fixed
 

@@ -19,11 +19,4 @@ xcuserdata/
 /website/playwright-report/
 .build-mas/
 
-# libFuzzer build output, work corpora and scratch
-/Fuzz/.build/
 
-# Muter mutation testing output (muter.conf.yml, scripts/muter_shards.py)
-/muter_logs/
-/muter_derived/
-/muter-mappings.json
-/.muter/
