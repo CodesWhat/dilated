@@ -167,9 +167,12 @@ struct SocketTests {
   }
 
   /// Sends raw bytes over a fresh connection and reads the reply until EOF, bounded by a 3 s timeout.
-  private func rawExchange(_ payload: Data, to endpoint: SocketEndpoint, halfClose: Bool = false)
-    async throws -> ControlResponse
-  {
+  /// `toleratesSendFailure` is for payloads the server rejects and closes on before the last byte is
+  /// written: a failed send then ends the write and the reply it sent first is still read.
+  private func rawExchange(
+    _ payload: Data, to endpoint: SocketEndpoint, halfClose: Bool = false,
+    toleratesSendFailure: Bool = false
+  ) async throws -> ControlResponse {
     try await withCheckedThrowingContinuation { continuation in
       DispatchQueue.global().async {
         continuation.resume(
@@ -199,7 +202,10 @@ struct SocketTests {
               while sent < payload.count {
                 let count = Darwin.send(fd, bytes.baseAddress! + sent, payload.count - sent, 0)
                 if count < 0 && errno == EINTR { continue }
-                guard count > 0 else { throw InputError("send() failed") }
+                guard count > 0 else {
+                  if toleratesSendFailure { break }
+                  throw InputError("send() failed")
+                }
                 sent += count
               }
             }
@@ -239,14 +245,17 @@ struct SocketTests {
     defer { server.stop() }
 
     let status = try WireJSON.encode(ControlRequest(action: .status))
-    let rejected: [(String, Data, Bool)] = [
-      ("not json", Data("this is not json\n".utf8), false),
-      ("empty object", Data("{}\n".utf8), false),
-      ("oversized line", try paddedStatusRequest(totalLineBytes: 65537), false),
-      ("no newline then EOF", status, true),
+    // The server answers an oversized line as soon as it passes the limit and closes, so the tail of
+    // the payload can hit a closed socket. The reply sent before the close is still there to read.
+    let rejected: [(String, Data, Bool, Bool)] = [
+      ("not json", Data("this is not json\n".utf8), false, false),
+      ("empty object", Data("{}\n".utf8), false, false),
+      ("oversized line", try paddedStatusRequest(totalLineBytes: 65537), false, true),
+      ("no newline then EOF", status, true, false),
     ]
-    for (name, payload, halfClose) in rejected {
-      let response = try await rawExchange(payload, to: endpoint, halfClose: halfClose)
+    for (name, payload, halfClose, toleratesSendFailure) in rejected {
+      let response = try await rawExchange(
+        payload, to: endpoint, halfClose: halfClose, toleratesSendFailure: toleratesSendFailure)
       #expect(!response.ok, "\(name)")
       #expect(response.code == "invalidRequest", "\(name)")
     }

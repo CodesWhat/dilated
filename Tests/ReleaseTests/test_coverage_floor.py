@@ -52,6 +52,11 @@ class CoverageFloorTests(unittest.TestCase):
         code, _, _ = self.run_floor(spread('Sources/A.swift', 100, 80))
         self.assertEqual(code, 0)
 
+    def test_exactly_at_fractional_boundary_passes(self):
+        # 29/50 is exactly 58%, but 29 / 50 * 100 is 57.999... as a float.
+        code, _, _ = self.run_floor(spread('Sources/A.swift', 50, 29), '--minimum', '58')
+        self.assertEqual(code, 0)
+
     def test_minimum_override(self):
         content = spread('Sources/A.swift', 100, 85)
         self.assertEqual(self.run_floor(content, '--minimum', '90')[0], 1)
