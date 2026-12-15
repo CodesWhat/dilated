@@ -26,7 +26,8 @@ enum UISmokeIsolation {
     endpoint: SocketEndpoint = .current,
     power: @escaping () -> PowerState = SystemPower.read,
     assertions: any AssertionControlling = NativeAssertions(),
-    onSystemCall: @escaping @Sendable (String) -> Void = { _ in }
+    onSystemCall: @escaping @Sendable (String) -> Void = { _ in },
+    closedLidEnvironment: (@Sendable () -> ClosedLidEnvironment)? = nil
   ) -> AppModel {
     let lidPower = IsolatedClosedLidPower(onCall: onSystemCall)
     let permission = ClosedLidPermissionModel(
@@ -46,7 +47,8 @@ enum UISmokeIsolation {
           },
           isAdmin: { true }),
         runner: IsolatedAdminRunner(onCall: onSystemCall)),
-      scriptPermission: ClosedLidScriptPermission(launcher: IsolatedScriptLauncher()))
+      scriptPermission: ClosedLidScriptPermission(launcher: IsolatedScriptLauncher()),
+      masRestoreRunner: IsolatedPowerRunner(onCall: onSystemCall))
     #if MAS_CHANNEL
       let migration: HelperMigrationInjection? = nil
     #else
@@ -59,7 +61,9 @@ enum UISmokeIsolation {
     return AppModel(
       endpoint: endpoint, power: power, assertions: assertions,
       closedLid: ClosedLidController.configured(
-        stateDirectory: endpoint.stateDirectory, power: lidPower),
+        stateDirectory: endpoint.stateDirectory, power: lidPower,
+        launchWatchdog: { _ in onSystemCall("watchdog.launch") },
+        scriptBeat: { onSystemCall("script.beat") }, environment: closedLidEnvironment),
       helperMigration: migration, closedLidPermission: permission,
       updater: AppUpdater(driver: nil, activity: { .starting }),
       isolatedForUISmoke: true)
@@ -91,6 +95,16 @@ struct IsolatedAdminRunner: PrivilegedScriptRunning {
   func run(script: String) async -> PrivilegedScriptOutcome {
     onCall("admin.run")
     return .failed("Closed-lid setup is off in the UI smoke run.")
+  }
+}
+
+/// Stands in for the Mac App Store build's script runner, which restore-normal-sleep would
+/// otherwise reach. Refuses, like the other stand-ins.
+struct IsolatedPowerRunner: PowerCommandRunning {
+  let onCall: @Sendable (String) -> Void
+  func run(_ command: PowerCommand) async throws {
+    onCall("restore.run")
+    throw ClosedLidPowerError.permissionUnavailable
   }
 }
 
