@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 swift build --arch arm64 --jobs 4
 # Mounted views render synchronously on the main actor; keep deadline tests in a separate run.
 # MainActorBlockingTests block the main thread on purpose, so they run here too, apart from the parallel suites.
-process_suites='AgentRenewerProcessTests|ClaudeHookProcessTests|AgentAdapterProcessTests'
+process_suites='AgentRenewerProcessTests|ClaudeHookProcessTests|AgentAdapterProcessTests|CLI(Run)?CommandProcessTests'
 mounted_suites='AwakeInspectorTests|Settings(ContentInteraction|GroupLayout|Render|Scroll)Tests|MountedSettingsTests|FirstRunCardTests|TriggerEditorInteractionTests|PackageSheetDismissalTests|MainActorBlockingTests'
 # DILATED_COVERAGE=1 (set by CI) instruments all three runs and exports Sources/ coverage to .build/coverage/lcov.info.
 coverage_args=()

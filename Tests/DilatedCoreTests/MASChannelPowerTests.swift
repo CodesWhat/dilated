@@ -2288,3 +2288,31 @@ struct MASChannelLateOnTests {
     #expect(await guardian.recovery != .foreignSleepDisabled)
   }
 }
+
+struct MASChannelLiveLauncherTests {
+  @Test func aMissingScriptReadsAsMissingWithoutRunningAnything() async {
+    // The test host has no dilated-power in its Application Scripts folder.
+    let result = await LiveUserScriptLauncher().run(arguments: ["probe"])
+    #expect(result == .missing)
+  }
+
+  @Test func theLauncherNamesTheScriptTheCompanionInstalls() {
+    #expect(LiveUserScriptLauncher.scriptName == "dilated-power")
+    #expect(LiveUserScriptLauncher.timeout == .seconds(3))
+  }
+
+  @Test func onlyAFinishedRunHasAFirstWord() {
+    #expect(UserScriptRun.missing.firstWord == nil)
+    #expect(UserScriptRun.timedOut.firstWord == nil)
+    #expect(finished("").firstWord == nil)
+    #expect(finished("  \n").firstWord == nil)
+    #expect(finished("\n ok later words\n").firstWord == "ok")
+  }
+
+  @Test func theLivePermissionAndRunnerDefaultsFailClosedWithoutAScript() async {
+    #expect(await ClosedLidScriptPermission().state() == .scriptMissing)
+    await #expect(throws: ClosedLidPowerError.self) {
+      try await UserScriptPowerRunner().run(.setSleepDisabled(false))
+    }
+  }
+}
