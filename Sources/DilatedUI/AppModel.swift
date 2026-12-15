@@ -6,7 +6,21 @@ import IOKit.ps
 import Observation
 import os
 
-public enum SystemTransition: Sendable { case sleep, userSwitch, userReturn }
+public enum SystemTransition: Sendable {
+  case sleep, userSwitch, userReturn, screenLock, batteryPower
+}
+
+/// Reports the moment the Mac moves from AC to battery. The first reading only sets the baseline, so
+/// launching on battery, or a repeated battery reading, never reports a transition.
+struct BatteryTransitionDetector: Equatable, Sendable {
+  private var wasOnBattery: Bool?
+  init(initial: Bool? = nil) { wasOnBattery = initial }
+  /// Records `onBattery` and returns true only when the previous reading was AC and this one is battery.
+  mutating func update(onBattery: Bool) -> Bool {
+    defer { wasOnBattery = onBattery }
+    return wasOnBattery == false && onBattery
+  }
+}
 
 /// The `helperMigration:` argument of `AppModel.init`. The Mac App Store build never had the helper, so it carries no
 /// migration type and the argument can only be nil.
@@ -41,6 +55,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var startAfterWake = false
   public var stopOnSystemSleep = false
   public var stopOnUserSwitch = false
+  public var stopOnScreenLock = false
+  public var stopOnBattery = false
   public var resumeOnUserReturn = false
   public var triggersEnabled = true
   public var feedback = FeedbackSettings()
@@ -107,6 +123,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       try values.decodeIfPresent(Bool.self, forKey: .stopOnSystemSleep) ?? stopOnSystemSleep
     stopOnUserSwitch =
       try values.decodeIfPresent(Bool.self, forKey: .stopOnUserSwitch) ?? stopOnUserSwitch
+    stopOnScreenLock =
+      try values.decodeIfPresent(Bool.self, forKey: .stopOnScreenLock) ?? stopOnScreenLock
+    stopOnBattery = try values.decodeIfPresent(Bool.self, forKey: .stopOnBattery) ?? stopOnBattery
     resumeOnUserReturn =
       try values.decodeIfPresent(Bool.self, forKey: .resumeOnUserReturn) ?? resumeOnUserReturn
     triggersEnabled =
@@ -239,6 +258,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored let isolatedForUISmoke: Bool
   @ObservationIgnored private let store: StateStore
   @ObservationIgnored private let readPower: () -> PowerState
+  @ObservationIgnored private var batteryTransition = BatteryTransitionDetector()
   @ObservationIgnored private let assertions: any AssertionControlling
   @ObservationIgnored private let leavingClock: () -> TimeInterval
   @ObservationIgnored private let requestSleep: () throws -> Void
@@ -359,6 +379,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     self.store = StateStore(directory: endpoint.stateDirectory)
     self.historyStore = HistoryStore(directory: endpoint.stateDirectory)
     self.readPower = power
+    let initialPower = power()
+    self.batteryTransition = BatteryTransitionDetector(
+      initial: initialPower.sourceUnavailable == true ? nil : initialPower.onBattery)
     self.assertions = assertions
     self.leavingClock = leavingClock
     self.requestSleep = requestSleep
@@ -624,6 +647,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
         return
       }
       mutate { $0.stopAll(reason: .sleep) }
+    case .screenLock:
+      // Mid-quit or after shutdown, the quit or update owns the end reason.
+      guard settings.stopOnScreenLock, !stopped, !preparingToQuit else { return }
+      mutate { $0.stopAll(reason: .screenLocked) }
+    case .batteryPower:
+      guard settings.stopOnBattery, !stopped, !preparingToQuit else { return }
+      mutate { $0.stopAll(reason: .onBattery) }
     case .userSwitch:
       guard settings.stopOnUserSwitch else { return }
       mutate {
@@ -1037,9 +1067,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public func toggle() { engine.holds.isEmpty ? startDefault() : stopAll() }
   public func refreshPower() {
-    applyPower(readPower())
+    let power = readPower()
+    applyPower(power)
     commit()
     refreshTriggers()
+    // A failed read defaults onBattery to false; it isn't AC, so it mustn't become the baseline.
+    if power.sourceUnavailable != true, batteryTransition.update(onBattery: power.onBattery) {
+      handleSystemTransition(.batteryPower)
+    }
   }
   public func tick() {
     now = Date()

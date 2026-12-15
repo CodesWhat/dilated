@@ -505,6 +505,23 @@ struct PageIdentity: Hashable {
             )
             .disabled(!model.settings.stopOnUserSwitch)
         }
+        SettingsRow(
+          title: "Stop when the screen locks",
+          detail: "Ends all holds and pauses automation."
+        ) {
+          Toggle("Stop when the screen locks", isOn: $model.settings.stopOnScreenLock)
+            .labelsHidden()
+            .accessibilityHint("Ends all holds and pauses automation.")
+        }
+        SettingsRow(
+          title: "Stop when switching to battery",
+          detail: "Ends all holds and pauses automation when the Mac stops using AC power."
+        ) {
+          Toggle("Stop when switching to battery", isOn: $model.settings.stopOnBattery)
+            .labelsHidden()
+            .accessibilityHint(
+              "Ends all holds and pauses automation when the Mac stops using AC power.")
+        }
       }
       #if !MAS_CHANNEL
         SettingsGroup(eyebrow: "UPDATES") {

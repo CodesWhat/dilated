@@ -22,10 +22,16 @@ public struct PowerState: Codable, Equatable, Sendable {
   public var onBattery: Bool
   public var batteryPercent: Int?
   public var lowPowerMode: Bool
-  public init(onBattery: Bool = false, batteryPercent: Int? = nil, lowPowerMode: Bool = false) {
+  /// True when IOKit gave no providing power source, so `onBattery` is a default, not a reading.
+  public var sourceUnavailable: Bool?
+  public init(
+    onBattery: Bool = false, batteryPercent: Int? = nil, lowPowerMode: Bool = false,
+    sourceUnavailable: Bool? = nil
+  ) {
     self.onBattery = onBattery
     self.batteryPercent = batteryPercent
     self.lowPowerMode = lowPowerMode
+    self.sourceUnavailable = sourceUnavailable
   }
 }
 /// A hold the user stopped, kept so a late renew can be told apart from a lost hold.
