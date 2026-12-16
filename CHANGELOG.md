@@ -6,6 +6,8 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-16
+
 ### Added
 
 - Add a trigger condition, "Camera or microphone in use", so a call keeps your Mac awake without naming the app. Pick camera, microphone or either. It reads which apps are capturing audio and whether each camera is running, so it needs no permission, and playing audio doesn't count as a microphone.
@@ -158,7 +160,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.1.2...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/CodesWhat/dilated/compare/v2.1.2...v2.2.0
 [2.1.2]: https://github.com/CodesWhat/dilated/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/CodesWhat/dilated/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/CodesWhat/dilated/compare/v2.0.1...v2.1.0
