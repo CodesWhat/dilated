@@ -146,6 +146,8 @@ func observeWorkspaceRunningApplications(
     private(set) var scansStarted = 0
     /// Scans whose result was accepted and applied, whether or not the list changed. Tests wait on it.
     private(set) var scansApplied = 0
+    /// Exit watcher events handled. The periodic poll also calls `changed`, so tests wait on this.
+    private(set) var exitEventsHandled = 0
   #endif
 
   init(
@@ -412,6 +414,7 @@ func observeWorkspaceRunningApplications(
               self.exits.removeValue(forKey: pid)?.cancel()
               self.processSnapshot?.removeAll { $0.id == pid }
               self.exitedPIDs[pid] = self.scansStarted
+              self.exitEventsHandled += 1
               self.changed()
             }
           }

@@ -29,8 +29,11 @@
       try await settle { monitor.read().processNames.contains("/bin/sleep") }
       #expect(monitor.read().processNames.contains("/bin/sleep"))
       changes = 0
+      let exitsBefore = monitor.exitEventsHandled
       process.terminate()
-      try await settle { changes > 0 }
+      // The 5 second poll timer also calls `changed`, so wait on the exit watcher itself.
+      try await settle { monitor.exitEventsHandled > exitsBefore }
+      #expect(monitor.exitEventsHandled > exitsBefore)
       #expect(changes > 0)
       #expect(waitForExit(process), "The child did not exit.")
       #expect(!ProcessCatalog.read().contains { $0.id == process.processIdentifier })

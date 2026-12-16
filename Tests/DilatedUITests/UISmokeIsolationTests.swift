@@ -1,3 +1,4 @@
+import DilatedControl
 import DilatedCore
 import Foundation
 import Testing
@@ -95,6 +96,22 @@ import Testing
       await model.restoreNormalSleep()
       #expect(calls.all.contains("admin.run"))
       #expect(model.closedLidPermission.state != .ready)
+    }
+
+    @Test func isolatedModelRefusesPackagePreparation() async {
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = UISmokeIsolation.makeModel(
+        endpoint: .init(stateDirectory: directory), power: { .init() },
+        assertions: QuietAssertions())
+      defer { model.shutdown() }
+      for action in [ControlAction.prepareUpdate, .prepareUninstall] {
+        let response = await model.control(ControlRequest(action: action))
+        #expect(!response.ok)
+        #expect(response.code == "unavailable")
+        #expect(response.appPID == nil)
+      }
     }
 
     @Test func theMASRestoreRunnerStandInRefusesAndReports() async {

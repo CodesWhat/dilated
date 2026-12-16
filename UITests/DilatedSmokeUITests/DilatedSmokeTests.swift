@@ -53,18 +53,25 @@ final class DilatedSmokeTests: XCTestCase {
     app.descendants(matching: .statusItem).firstMatch
   }
 
-  /// The app menu bar carries its own Settings… and Quit Dilated, so a bare `app.menuItems[title]`
-  /// matches twice. Take the one in the open status item menu, which is the hittable copy.
+  /// The open status item menu. The app menu bar carries its own About Dilated, Settings… and
+  /// Quit Dilated, so a query over `app.menuItems` can land on the wrong copy. "Keep Awake" and
+  /// "Why is my Mac awake?" exist only in the status menu, so the menu that contains "Keep Awake"
+  /// is the status menu, and every lookup is scoped to it.
+  private var statusMenu: XCUIElement {
+    app.menus.containing(NSPredicate(format: "title == %@", "Keep Awake")).firstMatch
+  }
+
+  /// A descendant of the status menu with this title. There's no fallback: if the status menu lost
+  /// the item, the returned element doesn't exist and the assertion fails.
   private func statusMenuItem(_ title: String) -> XCUIElement {
-    let matches = app.menuItems.matching(NSPredicate(format: "title == %@", title))
-    return matches.allElementsBoundByIndex.first(where: \.isHittable) ?? matches.firstMatch
+    statusMenu.menuItems.matching(NSPredicate(format: "title == %@", title)).firstMatch
   }
 
   private func openMenu() {
     XCTAssertTrue(statusItem.waitForExistence(timeout: 30), "The status item never appeared")
     statusItem.click()
     XCTAssertTrue(
-      statusMenuItem("Quit Dilated").waitForExistence(timeout: 10), "The menu never opened")
+      statusMenuItem("Keep Awake").waitForExistence(timeout: 10), "The status menu never opened")
   }
 
   func testStatusItemAppearsAndAppStaysRunning() {

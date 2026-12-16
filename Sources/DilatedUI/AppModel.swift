@@ -450,7 +450,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
     }
     engine = WakeEngine(
-      snapshot: snapshot, power: power(),
+      snapshot: snapshot, power: initialPower,
       batteryFloor: loadedSettings.batteryFloor > 0 ? loadedSettings.batteryFloor : nil,
       batteryFloorIgnoresAC: loadedSettings.batteryFloorIgnoresAC)
     settingsRecoveryIssue = recoveryIssue
@@ -1174,6 +1174,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
         ok: false, snapshot: engine.snapshot, message: attention, code: "settingsRecovery")
     }
     if request.action == .prepareUpdate || request.action == .prepareUninstall {
+      guard !isolatedForUISmoke else {
+        return ControlResponse(
+          ok: false, message: "Package preparation is off in the UI smoke run.",
+          code: "unavailable")
+      }
       let ready = await prepareForPackage(
         request.action == .prepareUpdate ? .update : .uninstall,
         removeLidPermission: request.action == .prepareUninstall && request.removeLidPermission)
