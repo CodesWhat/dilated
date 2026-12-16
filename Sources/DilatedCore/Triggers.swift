@@ -84,6 +84,56 @@ public enum TriggerCriterion: Codable, Equatable, Sendable {
   case networkThroughput(kilobytesPerSecond: Int, atLeast: Bool)
   case diskThroughput(kilobytesPerSecond: Int, atLeast: Bool)
   case idle(seconds: TimeInterval, atLeast: Bool)
+  case mediaInUse(source: MediaSource)
+}
+
+/// Which capture hardware a "camera or microphone in use" condition watches.
+public enum MediaSource: String, Codable, CaseIterable, Equatable, Sendable {
+  case either
+  case camera
+  case microphone
+}
+
+/// One camera as the reader reports it.
+public struct MediaDeviceSnapshot: Equatable, Sendable {
+  public var isRunning: Bool
+  public init(isRunning: Bool) { self.isRunning = isRunning }
+}
+
+/// One audio client process. Input and output are separate, so a process that only plays sound
+/// never counts as using the microphone, even through a headset that has a mic.
+public struct MediaProcessSnapshot: Equatable, Sendable {
+  public var isRunningInput: Bool
+  public var isRunningOutput: Bool
+  public init(isRunningInput: Bool, isRunningOutput: Bool) {
+    self.isRunningInput = isRunningInput
+    self.isRunningOutput = isRunningOutput
+  }
+}
+
+/// Whether any camera is running, or any process is capturing audio input, right now.
+public struct MediaUsage: Equatable, Sendable {
+  public var cameraInUse: Bool
+  public var microphoneInUse: Bool
+  public init(cameraInUse: Bool, microphoneInUse: Bool) {
+    self.cameraInUse = cameraInUse
+    self.microphoneInUse = microphoneInUse
+  }
+  public init(audioProcesses: [MediaProcessSnapshot], cameras: [MediaDeviceSnapshot]) {
+    microphoneInUse = audioProcesses.contains { $0.isRunningInput }
+    cameraInUse = cameras.contains { $0.isRunning }
+  }
+}
+
+extension MediaSource {
+  public func matches(_ usage: MediaUsage?) -> Bool {
+    guard let usage else { return false }
+    switch self {
+    case .either: return usage.cameraInUse || usage.microphoneInUse
+    case .camera: return usage.cameraInUse
+    case .microphone: return usage.microphoneInUse
+    }
+  }
 }
 
 public struct TriggerInputs: Sendable {
@@ -107,6 +157,7 @@ public struct TriggerInputs: Sendable {
   public var networkBytesPerSecond: Double?
   public var diskBytesPerSecond: Double?
   public var idleSeconds: TimeInterval?
+  public var mediaUsage: MediaUsage?
   public init() {}
 }
 
@@ -205,6 +256,7 @@ public struct TriggerRule: Codable, Equatable, Identifiable, Sendable {
         guard let value = input.idleSeconds, value.isFinite, (0...315_576_000).contains(value)
         else { return false }
         return atLeast ? value >= seconds : value <= seconds
+      case .mediaInUse(let source): return source.matches(input.mediaUsage)
       }
     }
   }
@@ -242,6 +294,7 @@ extension TriggerCriterion {
     case .networkThroughput(let kilobytes, _): return (0...10_000_000).contains(kilobytes)
     case .diskThroughput(let kilobytes, _): return (0...10_000_000).contains(kilobytes)
     case .idle(let seconds, _): return seconds.isFinite && (0...315_576_000).contains(seconds)
+    case .mediaInUse: return true
     }
   }
 }

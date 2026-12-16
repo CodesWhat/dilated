@@ -511,6 +511,9 @@ import os
     var message = ""
     do { _ = try await model.resetAllSettings() } catch { message = error.localizedDescription }
 
+    // The reset reached the power layer, but macOS gave no reading back.
+    #expect(await fixture.power.readback().effectiveDisabled == nil)
+    #expect(model.closedLid.state?.readback.effectiveDisabled == nil)
     #expect(message.hasPrefix("Settings were not reset."))
     #expect(!message.contains("turned off"))
   }
@@ -1138,7 +1141,10 @@ private actor ControllerPower: ClosedLidPowerControlling {
   private var readbackUnavailable = false
   func setSleepDisabled(_ disabled: Bool) throws -> ClosedLidReadback {
     if !disabled && resetDenied { throw ClosedLidPowerError.commandFailed(1) }
-    if !disabled && readbackUnavailable { return ClosedLidReadback() }
+    if !disabled && readbackUnavailable {
+      value = ClosedLidReadback()
+      return value
+    }
     value = ClosedLidReadback(effectiveDisabled: disabled, storedDisabled: disabled)
     return value
   }

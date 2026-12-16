@@ -6,7 +6,21 @@ import IOKit.ps
 import Observation
 import os
 
-public enum SystemTransition: Sendable { case sleep, userSwitch, userReturn }
+public enum SystemTransition: Sendable {
+  case sleep, userSwitch, userReturn, screenLock, batteryPower
+}
+
+/// Reports the moment the Mac moves from AC to battery. The first reading only sets the baseline, so
+/// launching on battery, or a repeated battery reading, never reports a transition.
+struct BatteryTransitionDetector: Equatable, Sendable {
+  private var wasOnBattery: Bool?
+  init(initial: Bool? = nil) { wasOnBattery = initial }
+  /// Records `onBattery` and returns true only when the previous reading was AC and this one is battery.
+  mutating func update(onBattery: Bool) -> Bool {
+    defer { wasOnBattery = onBattery }
+    return wasOnBattery == false && onBattery
+  }
+}
 
 /// The `helperMigration:` argument of `AppModel.init`. The Mac App Store build never had the helper, so it carries no
 /// migration type and the argument can only be nil.
@@ -41,6 +55,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var startAfterWake = false
   public var stopOnSystemSleep = false
   public var stopOnUserSwitch = false
+  public var stopOnScreenLock = false
+  public var stopOnBattery = false
   public var resumeOnUserReturn = false
   public var triggersEnabled = true
   public var feedback = FeedbackSettings()
@@ -107,6 +123,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       try values.decodeIfPresent(Bool.self, forKey: .stopOnSystemSleep) ?? stopOnSystemSleep
     stopOnUserSwitch =
       try values.decodeIfPresent(Bool.self, forKey: .stopOnUserSwitch) ?? stopOnUserSwitch
+    stopOnScreenLock =
+      try values.decodeIfPresent(Bool.self, forKey: .stopOnScreenLock) ?? stopOnScreenLock
+    stopOnBattery = try values.decodeIfPresent(Bool.self, forKey: .stopOnBattery) ?? stopOnBattery
     resumeOnUserReturn =
       try values.decodeIfPresent(Bool.self, forKey: .resumeOnUserReturn) ?? resumeOnUserReturn
     triggersEnabled =
@@ -235,8 +254,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public let closedLidPermission: ClosedLidPermissionModel
   public let updater: AppUpdater
   @ObservationIgnored public let endpoint: SocketEndpoint
+  /// The CI UI smoke run skips the launch-time helper migration and closed-lid permission probe.
+  @ObservationIgnored let isolatedForUISmoke: Bool
   @ObservationIgnored private let store: StateStore
   @ObservationIgnored private let readPower: () -> PowerState
+  @ObservationIgnored private var batteryTransition = BatteryTransitionDetector()
   @ObservationIgnored private let assertions: any AssertionControlling
   @ObservationIgnored private let leavingClock: () -> TimeInterval
   @ObservationIgnored private let requestSleep: () throws -> Void
@@ -349,12 +371,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
     updater: AppUpdater? = nil,
     leavingClock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
     requestSleep: @escaping () throws -> Void = { try NativePowerRunner.requestSystemSleep() },
-    agentHooksRemover: (() -> Void)? = nil
+    agentHooksRemover: (() -> Void)? = nil,
+    isolatedForUISmoke: Bool = false
   ) {
+    self.isolatedForUISmoke = isolatedForUISmoke
     self.endpoint = endpoint
     self.store = StateStore(directory: endpoint.stateDirectory)
     self.historyStore = HistoryStore(directory: endpoint.stateDirectory)
     self.readPower = power
+    let initialPower = power()
+    self.batteryTransition = BatteryTransitionDetector(
+      initial: initialPower.sourceUnavailable == true ? nil : initialPower.onBattery)
     self.assertions = assertions
     self.leavingClock = leavingClock
     self.requestSleep = requestSleep
@@ -423,7 +450,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
     }
     engine = WakeEngine(
-      snapshot: snapshot, power: power(),
+      snapshot: snapshot, power: initialPower,
       batteryFloor: loadedSettings.batteryFloor > 0 ? loadedSettings.batteryFloor : nil,
       batteryFloorIgnoresAC: loadedSettings.batteryFloorIgnoresAC)
     settingsRecoveryIssue = recoveryIssue
@@ -459,7 +486,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
   public func begin() {
     hasBegun = true
-    closedLid.startService()
+    // The smoke run's closed-lid service has nothing to revert, so it doesn't start a tick loop.
+    if !isolatedForUISmoke { closedLid.startService() }
     let handoff = PackageHandoffStore(directory: endpoint.stateDirectory)
     let helperWasApproved = handoff.peek()?.helperWasApproved == true
     do { try handoff.clear() } catch {
@@ -472,7 +500,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     commit()
     if settings.startAtLaunch { automaticStart(label: "At launch") }
     Task { [weak self] in
-      guard let self else { return }
+      guard let self, !self.isolatedForUISmoke else { return }
       #if !MAS_CHANNEL
         await self.helperMigration.run()
         if let record = self.helperMigration.record, record.needsAttention {
@@ -619,6 +647,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
         return
       }
       mutate { $0.stopAll(reason: .sleep) }
+    case .screenLock:
+      // Mid-quit or after shutdown, the quit or update owns the end reason.
+      guard settings.stopOnScreenLock, !stopped, !preparingToQuit else { return }
+      mutate { $0.stopAll(reason: .screenLocked) }
+    case .batteryPower:
+      guard settings.stopOnBattery, !stopped, !preparingToQuit else { return }
+      mutate { $0.stopAll(reason: .onBattery) }
     case .userSwitch:
       guard settings.stopOnUserSwitch else { return }
       mutate {
@@ -1032,9 +1067,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public func toggle() { engine.holds.isEmpty ? startDefault() : stopAll() }
   public func refreshPower() {
-    applyPower(readPower())
+    let power = readPower()
+    applyPower(power)
     commit()
     refreshTriggers()
+    // A failed read defaults onBattery to false; it isn't AC, so it mustn't become the baseline.
+    if power.sourceUnavailable != true, batteryTransition.update(onBattery: power.onBattery) {
+      handleSystemTransition(.batteryPower)
+    }
   }
   public func tick() {
     now = Date()
@@ -1134,6 +1174,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
         ok: false, snapshot: engine.snapshot, message: attention, code: "settingsRecovery")
     }
     if request.action == .prepareUpdate || request.action == .prepareUninstall {
+      guard !isolatedForUISmoke else {
+        return ControlResponse(
+          ok: false, message: "Package preparation is off in the UI smoke run.",
+          code: "unavailable")
+      }
       let ready = await prepareForPackage(
         request.action == .prepareUpdate ? .update : .uninstall,
         removeLidPermission: request.action == .prepareUninstall && request.removeLidPermission)

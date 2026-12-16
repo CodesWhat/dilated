@@ -2,7 +2,8 @@ import Foundation
 
 public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
   case stopped, expired, lowBattery, lowPowerMode, conditionEnded, reconfigured
-  case sleep, userSwitch, quit, update, packageRemoval, helperFailure, interrupted,
+  case sleep, userSwitch, screenLocked, onBattery, quit, update, packageRemoval, helperFailure,
+    interrupted,
     recordingDisabled
 
   public var title: String {
@@ -15,6 +16,8 @@ public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
     case .reconfigured: "Trigger changed or paused"
     case .sleep: "Mac went to sleep"
     case .userSwitch: "Switched users"
+    case .screenLocked: "Screen locked"
+    case .onBattery: "Switched to battery"
     case .quit: "Quit"
     case .update: "App update"
     case .packageRemoval: "Prepared for removal"
@@ -146,7 +149,21 @@ public struct SessionHistory: Sendable {
     var result = Self()
     result.records = records
     let finished = Set(records.map(\.id))
-    for var record in active where !finished.contains(record.id) {
+    // A crash can leave two unfinished entries with one ID. Keep the most recently observed one.
+    var latest: [UUID: SessionRecord] = [:]
+    var order: [UUID] = []
+    for record in active where !finished.contains(record.id) {
+      guard let existing = latest[record.id] else {
+        latest[record.id] = record
+        order.append(record.id)
+        continue
+      }
+      if (record.lastObservedAt, record.startedAt) > (existing.lastObservedAt, existing.startedAt) {
+        latest[record.id] = record
+      }
+    }
+    for id in order {
+      guard var record = latest[id] else { continue }
       record.finish(at: record.lastObservedAt, reason: .interrupted)
       result.records.append(record)
     }
