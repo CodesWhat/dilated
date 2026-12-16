@@ -66,6 +66,7 @@ enum UISmokeIsolation {
         scriptBeat: { onSystemCall("script.beat") }, environment: closedLidEnvironment),
       helperMigration: migration, closedLidPermission: permission,
       updater: AppUpdater(driver: nil, activity: { .starting }),
+      requestSleep: { onSystemCall("power.sleepRequest") },
       isolatedForUISmoke: true)
   }
 }

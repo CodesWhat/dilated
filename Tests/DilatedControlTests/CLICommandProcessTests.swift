@@ -41,10 +41,13 @@ private struct CLIWorkspace {
   var app: FakeControlApp?
   private var server: LocalSocketServer?
 
-  static func make(withApp: Bool = true) throws -> CLIWorkspace {
+  static func make(withApp: Bool = true, settings: String? = nil) throws -> CLIWorkspace {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       "cli-command-\(UUID().uuidString.prefix(8))")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    if let settings {
+      try Data(settings.utf8).write(to: directory.appendingPathComponent("settings.json"))
+    }
     var workspace = CLIWorkspace(directory: directory)
     if withApp {
       let app = FakeControlApp()
@@ -421,8 +424,14 @@ struct CLICommandProcessTests {
 }
 
 struct CLIRunCommandProcessTests {
+  /// `dilated run` reads the real power state, and with Low Power Mode on it refuses to start a hold
+  /// unless settings.json overrides it. The override keeps these tests off the host's power mode.
+  private static func workspace(withApp: Bool = true) throws -> CLIWorkspace {
+    try CLIWorkspace.make(withApp: withApp, settings: #"{"overrideLowPower":true}"#)
+  }
+
   @Test func runPassesThroughOutputAndTheChildsExitStatus() async throws {
-    let workspace = try CLIWorkspace.make()
+    let workspace = try Self.workspace()
     defer { workspace.finish() }
     let ok = try await workspace.run(["run", "--label", "job", "--", "echo", "hello"])
     #expect(ok.status == 0)
@@ -433,14 +442,14 @@ struct CLIRunCommandProcessTests {
   }
 
   @Test func runReportsASignalDeathAs128PlusTheSignal() async throws {
-    let workspace = try CLIWorkspace.make()
+    let workspace = try Self.workspace()
     defer { workspace.finish() }
     let result = try await workspace.run(["run", "--", "sh", "-c", "kill -TERM $$"])
     #expect(result.status == 128 + SIGTERM)
   }
 
   @Test func runHoldsAwakeThroughTheAppAndReleasesWhenTheChildEnds() async throws {
-    let workspace = try CLIWorkspace.make()
+    let workspace = try Self.workspace()
     defer { workspace.finish() }
     let app = try #require(workspace.app)
     let result = try await workspace.run(["run", "--label", "tracked", "--", "true"])
@@ -453,7 +462,7 @@ struct CLIRunCommandProcessTests {
   }
 
   @Test func runWorksWithoutTheAppAndStillReportsTheChildStatus() async throws {
-    let workspace = try CLIWorkspace.make(withApp: false)
+    let workspace = try Self.workspace(withApp: false)
     defer { workspace.finish() }
     let result = try await workspace.run(["run", "--", "sh", "-c", "echo local; exit 3"])
     #expect(result.status == 3)
@@ -461,7 +470,7 @@ struct CLIRunCommandProcessTests {
   }
 
   @Test func runRefusesWhenAutomationIsPausedAndTheAppIsAbsent() async throws {
-    let workspace = try CLIWorkspace.make(withApp: false)
+    let workspace = try Self.workspace(withApp: false)
     defer { workspace.finish() }
     var snapshot = EngineSnapshot()
     snapshot.automationPaused = true
@@ -473,7 +482,7 @@ struct CLIRunCommandProcessTests {
   }
 
   @Test func runSurfacesAnAppRejectionAsAnError() async throws {
-    let workspace = try CLIWorkspace.make()
+    let workspace = try Self.workspace()
     defer { workspace.finish() }
     try #require(workspace.app).answer(
       .runner, with: ControlResponse(ok: false, message: "Low Power Mode is on."))
@@ -484,7 +493,7 @@ struct CLIRunCommandProcessTests {
   }
 
   @Test func runAbandonsAnUnknownCommandWithEnvsStatus() async throws {
-    let workspace = try CLIWorkspace.make()
+    let workspace = try Self.workspace()
     defer { workspace.finish() }
     let result = try await workspace.run(["run", "--", "dilated-no-such-command-xyz"])
     #expect(result.status == 127)
