@@ -286,6 +286,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private var lastAssertionRefresh: TimeInterval?
   @ObservationIgnored private var stopped = false
   @ObservationIgnored private var preparingToQuit = false
+  @ObservationIgnored private var deferredEndReason: HoldEndReason?
   @ObservationIgnored private var savedForUpdate = false
   @ObservationIgnored private var historyShutdownReason = HoldEndReason.quit
   @ObservationIgnored private var lidChange: Task<Void, any Error>?
@@ -648,12 +649,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
       mutate { $0.stopAll(reason: .sleep) }
     case .screenLock:
-      // Mid-quit or after shutdown, the quit or update owns the end reason.
-      guard settings.stopOnScreenLock, !stopped, !preparingToQuit else { return }
-      mutate { $0.stopAll(reason: .screenLocked) }
+      guard settings.stopOnScreenLock else { return }
+      stopForEndCondition(.screenLocked)
     case .batteryPower:
-      guard settings.stopOnBattery, !stopped, !preparingToQuit else { return }
-      mutate { $0.stopAll(reason: .onBattery) }
+      guard settings.stopOnBattery else { return }
+      stopForEndCondition(.onBattery)
     case .userSwitch:
       guard settings.stopOnUserSwitch else { return }
       mutate {
@@ -671,6 +671,34 @@ public struct AppSettings: Codable, Equatable, Sendable {
         triggerEvaluator = TriggerEvaluator()
         refreshTriggers()
       }
+    }
+  }
+  private func stopForEndCondition(_ reason: HoldEndReason) {
+    guard !stopped else { return }
+    if preparingToQuit {
+      // The first transition would have ended the holds if preparation hadn't started.
+      deferredEndReason = deferredEndReason ?? reason
+      return
+    }
+    mutate { $0.stopAll(reason: reason) }
+  }
+  private func finishShutdownPreparation(failureMessage: String?) {
+    preparingToQuit = false
+    let reason = deferredEndReason
+    deferredEndReason = nil
+    var replayFailure: String?
+    if !stopped, let reason {
+      engine.stopAll(reason: reason)
+      if !commit() { replayFailure = message }
+    }
+    if let failureMessage {
+      message =
+        if let replayFailure, replayFailure != failureMessage {
+          "\(failureMessage) \(replayFailure)"
+        } else {
+          failureMessage
+        }
+      onChange?()
     }
   }
   public func stop(id: UUID) { mutate { $0.stop(id: id) } }
@@ -884,7 +912,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     preparingToQuit = true
     engine.cancelLeaving()
     resetTriggerLidArming()
-    defer { preparingToQuit = false }
+    var failureMessage: String?
+    defer { finishShutdownPreparation(failureMessage: failureMessage) }
     engine.clearClosedLidRequests()
     commit()
     do {
@@ -893,9 +922,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       shutdown()
       return true
     } catch {
-      message =
+      failureMessage =
         "Couldn't confirm closed-lid is off. Dilated is staying open: \(error.localizedDescription)"
-      onChange?()
       return false
     }
   }
@@ -909,7 +937,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     preparingToQuit = true
     engine.cancelLeaving()
     resetTriggerLidArming()
-    defer { preparingToQuit = false }
+    var failureMessage: String?
+    defer { finishShutdownPreparation(failureMessage: failureMessage) }
     do {
       try await synchronizeClosedLid()
       try await ensureClosedLidOff()
@@ -922,9 +951,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       shutdown()
       return true
     } catch {
-      message =
+      failureMessage =
         "Couldn't prepare the update. Dilated is staying open: \(error.localizedDescription)"
-      onChange?()
       return false
     }
   }
@@ -970,7 +998,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     preparingToQuit = true
     engine.cancelLeaving()
     resetTriggerLidArming()
-    defer { preparingToQuit = false }
+    var failureMessage: String?
+    defer { finishShutdownPreparation(failureMessage: failureMessage) }
     let handoff = PackageHandoffStore(directory: endpoint.stateDirectory)
     do {
       try handoff.clear()
@@ -1059,9 +1088,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return true
     } catch {
       try? handoff.clear()
-      message =
+      failureMessage =
         "Couldn't prepare the package. Dilated is staying open: \(error.localizedDescription)"
-      onChange?()
       return false
     }
   }

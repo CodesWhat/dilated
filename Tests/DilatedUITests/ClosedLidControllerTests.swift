@@ -382,6 +382,39 @@ import os
     #expect(condition())
   }
 
+  @Test(arguments: [false, true])
+  func quitPreparationReplaysTheFirstEndConditionOnlyIfItFails(fails: Bool) async throws {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(), closedLid: fixture.controller(),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    model.settings.stopOnScreenLock = true
+    model.settings.stopOnBattery = true
+    model.start(duration: 120)
+    let hold = try #require(model.engine.holds.first)
+    try await model.setClosedLid(id: hold.id, enabled: true)
+    if fails { await fixture.power.denyReset() }
+    fixture.transport.beforeDisable = { [weak model] in
+      guard let model else { return }
+      model.handleSystemTransition(.screenLock)
+      model.handleSystemTransition(.batteryPower)
+      #expect(model.engine.holds.map(\.id) == [hold.id])
+    }
+
+    #expect(await model.prepareToQuit() != fails)
+    #expect(model.history.records.map(\.endReason) == [fails ? .screenLocked : .quit])
+    #expect(model.engine.holds.isEmpty)
+    if fails {
+      #expect(model.engine.automationPaused)
+      #expect(model.message?.contains("staying open") == true)
+      await fixture.power.allowReset()
+    }
+  }
+
   @Test func anUpdateCannotEndAnActiveClosedLidSession() async throws {
     let fixture = await ControllerFixture()
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -1059,6 +1092,7 @@ import os
   private var waiting: CheckedContinuation<Void, Never>?
   /// Runs after the controller sent `enable` and before the service handles it.
   var duringEnable: (() async -> Void)?
+  var beforeDisable: (() -> Void)?
   /// Holds the next status reply after the service built it, until `releaseHeldStatus`.
   var holdNextStatus = false
   var zeroSequence = false
@@ -1073,6 +1107,10 @@ import os
       throw error
     }
     if request.action == .enable, let duringEnable { await duringEnable() }
+    if request.action == .disable, let beforeDisable {
+      self.beforeDisable = nil
+      beforeDisable()
+    }
     var response = await service.handle(request, owner: owner)
     if zeroSequence { response.state?.sequence = 0 }
     if request.action == .status && holdNextStatus {

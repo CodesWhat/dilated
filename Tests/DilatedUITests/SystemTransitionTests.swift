@@ -308,6 +308,47 @@ import Testing
     #expect(model.engine.holds.count == 1)
   }
 
+  @Test(arguments: [false, true])
+  func updatePreparationReplaysTheBatteryEndConditionOnlyIfItFails(fails: Bool) async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var power = PowerState(onBattery: false, batteryPercent: 90)
+    var duringPowerRead: (() -> Void)?
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory),
+      power: {
+        let read = duringPowerRead
+        duringPowerRead = nil
+        read?()
+        return power
+      },
+      assertions: TransitionAssertions(), closedLid: inertClosedLid())
+    defer { model.shutdown() }
+    model.settings.stopOnBattery = true
+    model.start(duration: 60)
+    let hold = try #require(model.engine.holds.first)
+    if fails {
+      let file = StateStore(directory: directory).file
+      try FileManager.default.removeItem(at: file)
+      try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+    }
+    duringPowerRead = { [weak model] in
+      guard let model else { return }
+      power.onBattery = true
+      model.refreshPower()
+      #expect(model.engine.holds.map(\.id) == [hold.id])
+    }
+
+    #expect(await model.prepareToUpdate() != fails)
+    #expect(model.history.records.map(\.endReason) == [fails ? .onBattery : .update])
+    #expect(model.engine.holds.isEmpty)
+    if fails {
+      #expect(model.engine.automationPaused)
+      #expect(model.message?.contains("Couldn't prepare the update") == true)
+      #expect(model.message?.contains("Couldn't save awake state") == true)
+    }
+  }
+
   @Test func endConditionsDoNothingOnceTheModelHasShutDown() {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
