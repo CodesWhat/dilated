@@ -35,7 +35,7 @@ import Testing
     #expect(monitor.read().mediaUsage == nil && source.reads == 0)
     let rule = TriggerRule(name: "Call", criteria: [.mediaInUse(source: .either)])
     monitor.configure(rules: [rule])
-    #expect(source.starts == 1 && monitor.pollingInterval == nil)
+    #expect(source.starts == 1 && monitor.pollingInterval == 30)
     #expect(!rule.matches(monitor.read(), now: Date()))
     source.usage = MediaUsage(cameraInUse: true, microphoneInUse: false)
     source.changed?()
@@ -48,6 +48,35 @@ import Testing
     monitor.configure(rules: [paused])
     let reads = source.reads
     #expect(monitor.read().mediaUsage == nil && source.reads == reads && source.stops >= 1)
+  }
+
+  @Test func pollingSeesMediaStopWithoutAListenerCallback() throws {
+    let source = FakeMediaSource()
+    var timer: Timer?
+    var notified = 0
+    let monitor = TriggerMonitor(
+      readPower: { .init() }, mediaSource: source, workspaceNotifications: NotificationCenter(),
+      installPollTimer: { timer = $0 }, changed: { notified += 1 })
+    defer { monitor.stop() }
+    let rule = TriggerRule(name: "Call", criteria: [.mediaInUse(source: .either)])
+    monitor.configure(rules: [rule])
+    let fallback = try #require(timer)
+    source.usage = MediaUsage(cameraInUse: false, microphoneInUse: true)
+    #expect(rule.matches(monitor.read(), now: Date()))
+
+    source.usage = MediaUsage(cameraInUse: false, microphoneInUse: false)
+    fallback.fire()
+    #expect(notified == 1)
+    #expect(!rule.matches(monitor.read(), now: Date()))
+
+    let idle = TriggerRule(name: "Idle", criteria: [.idle(seconds: 30, atLeast: true)])
+    monitor.configure(rules: [rule, idle])
+    #expect(!fallback.isValid && monitor.pollingInterval == 5)
+    monitor.configure(rules: [rule])
+    #expect(monitor.pollingInterval == 30)
+    let mediaOnly = try #require(timer)
+    monitor.configure(rules: [])
+    #expect(!mediaOnly.isValid && monitor.pollingInterval == nil)
   }
 
   @Test func nativeReaderRegistersListenersOnStartOnceAndRemovesThemOnStop() {

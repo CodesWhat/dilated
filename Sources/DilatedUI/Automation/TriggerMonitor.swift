@@ -115,6 +115,7 @@ func observeWorkspaceRunningApplications(
   private let bluetooth: BluetoothObserver
   private let media: any MediaActivitySource
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+  private let installPollTimer: (Timer) -> Void
   private var pollTimer: Timer?
   private var boundaryTimer: Timer?
   private var exits: [Int32: any DispatchSourceProcess] = [:]
@@ -163,9 +164,11 @@ func observeWorkspaceRunningApplications(
     workspaceNotifications: NotificationCenter? = nil,
     observeRunningApplications: @escaping RunningApplicationsObserver =
       observeWorkspaceRunningApplications,
+    installPollTimer: @escaping (Timer) -> Void = { RunLoop.main.add($0, forMode: .common) },
     changed: @escaping () -> Void
   ) {
     self.changed = changed
+    self.installPollTimer = installPollTimer
     self.observeRunningApplications = observeRunningApplications
     self.readPower = readPower
     self.readNetworkCounters = readNetworkCounters
@@ -258,16 +261,18 @@ func observeWorkspaceRunningApplications(
       requirements.processes || requirements.cpu || requirements.networkThroughput
       || requirements.diskThroughput || requirements.idle
       || (requirements.wifi && wifi.isAuthorized)
-    if needsPolling && pollTimer == nil {
-      let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
-        MainActor.assumeIsolated { self?.changed() }
-      }
-      timer.tolerance = 1
-      RunLoop.main.add(timer, forMode: .common)
-      pollTimer = timer
-    } else if !needsPolling {
+    // Media callbacks are best-effort. A slow re-read also picks up changes on unwatched devices.
+    let interval: TimeInterval? = needsPolling ? 5 : (requirements.media ? 30 : nil)
+    if pollingInterval != interval {
       pollTimer?.invalidate()
-      pollTimer = nil
+      pollTimer = interval.map { interval in
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+          MainActor.assumeIsolated { self?.changed() }
+        }
+        timer.tolerance = interval / 5
+        installPollTimer(timer)
+        return timer
+      }
     }
     if !requirements.processes {
       for source in exits.values { source.cancel() }
