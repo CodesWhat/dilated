@@ -686,12 +686,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
     preparingToQuit = false
     let reason = deferredEndReason
     deferredEndReason = nil
+    var replayFailure: String?
     if !stopped, let reason {
       engine.stopAll(reason: reason)
-      commit()
+      if !commit() { replayFailure = message }
     }
     if let failureMessage {
-      message = failureMessage
+      message =
+        if let replayFailure, replayFailure != failureMessage {
+          "\(failureMessage) \(replayFailure)"
+        } else {
+          failureMessage
+        }
       onChange?()
     }
   }

@@ -50,24 +50,31 @@ import Testing
     #expect(monitor.read().mediaUsage == nil && source.reads == reads && source.stops >= 1)
   }
 
-  @Test func pollingSeesMediaStopWithoutAListenerCallback() throws {
+  @Test func pollingEndsAMediaHoldWithoutAListenerCallback() throws {
     let source = FakeMediaSource()
     var timer: Timer?
-    var notified = 0
+    var evaluator = TriggerEvaluator()
+    var engine = WakeEngine()
+    let rule = TriggerRule(name: "Call", criteria: [.mediaInUse(source: .either)])
+    weak var activeMonitor: TriggerMonitor?
+    func reconcile() {
+      guard let activeMonitor else { return }
+      evaluator.reconcile(rules: [rule], inputs: activeMonitor.read(), engine: &engine)
+    }
     let monitor = TriggerMonitor(
       readPower: { .init() }, mediaSource: source, workspaceNotifications: NotificationCenter(),
-      installPollTimer: { timer = $0 }, changed: { notified += 1 })
+      installPollTimer: { timer = $0 }, changed: reconcile)
+    activeMonitor = monitor
     defer { monitor.stop() }
-    let rule = TriggerRule(name: "Call", criteria: [.mediaInUse(source: .either)])
     monitor.configure(rules: [rule])
     let fallback = try #require(timer)
     source.usage = MediaUsage(cameraInUse: false, microphoneInUse: true)
-    #expect(rule.matches(monitor.read(), now: Date()))
+    source.changed?()
+    #expect(engine.holds.map(\.label) == [rule.name])
 
     source.usage = MediaUsage(cameraInUse: false, microphoneInUse: false)
     fallback.fire()
-    #expect(notified == 1)
-    #expect(!rule.matches(monitor.read(), now: Date()))
+    #expect(engine.holds.isEmpty)
 
     let idle = TriggerRule(name: "Idle", criteria: [.idle(seconds: 30, atLeast: true)])
     monitor.configure(rules: [rule, idle])

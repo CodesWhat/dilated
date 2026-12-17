@@ -312,6 +312,7 @@ import Testing
   func updatePreparationReplaysTheBatteryEndConditionOnlyIfItFails(fails: Bool) async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
+    var power = PowerState(onBattery: false, batteryPercent: 90)
     var duringPowerRead: (() -> Void)?
     let model = AppModel(
       endpoint: .init(stateDirectory: directory),
@@ -319,7 +320,7 @@ import Testing
         let read = duringPowerRead
         duringPowerRead = nil
         read?()
-        return .init()
+        return power
       },
       assertions: TransitionAssertions(), closedLid: inertClosedLid())
     defer { model.shutdown() }
@@ -333,7 +334,8 @@ import Testing
     }
     duringPowerRead = { [weak model] in
       guard let model else { return }
-      model.handleSystemTransition(.batteryPower)
+      power.onBattery = true
+      model.refreshPower()
       #expect(model.engine.holds.map(\.id) == [hold.id])
     }
 
@@ -343,6 +345,7 @@ import Testing
     if fails {
       #expect(model.engine.automationPaused)
       #expect(model.message?.contains("Couldn't prepare the update") == true)
+      #expect(model.message?.contains("Couldn't save awake state") == true)
     }
   }
 
