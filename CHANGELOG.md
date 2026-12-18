@@ -6,6 +6,13 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-17
+
+### Fixed
+
+- Screen-lock and battery stop settings now take effect if the change happens during a quit or update that fails.
+- Camera and microphone triggers can end a hold even when macOS misses a change notification.
+
 ## [2.2.0] - 2026-12-16
 
 ### Added
@@ -160,7 +167,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/CodesWhat/dilated/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/CodesWhat/dilated/compare/v2.1.2...v2.2.0
 [2.1.2]: https://github.com/CodesWhat/dilated/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/CodesWhat/dilated/compare/v2.1.0...v2.1.1
