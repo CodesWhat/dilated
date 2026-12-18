@@ -29,7 +29,7 @@ test('Stop ends every hold and pauses automation until Resume', () => {
   const started = run(demo.initialState(), [{ type: 'start' }, 0], [{ type: 'start', minutes: 15 }, 0]);
   const idle = demo.menuModel(demo.initialState(), 0);
   assert.equal(find(idle, 'toggle').label, 'Keep Awake');
-  assert.equal(find(demo.menuModel(started, 0), 'toggle').label, 'Stop');
+  assert.equal(find(demo.menuModel(started, 0), 'toggle').label, 'Stop all & pause automation');
   const stopped = run(started, [{ type: 'stop' }, 1]);
   assert.deepEqual(stopped.holds, []);
   assert.equal(stopped.automationPaused, true);
@@ -67,12 +67,12 @@ test('Awake reasons stops one hold at a time and only appears with holds', () =>
   assert.equal(find(demo.menuModel(demo.initialState(), 0), 'reasons'), undefined);
   const state = run(demo.initialState(), [{ type: 'start' }, 0], [{ type: 'start', minutes: 90 }, 0]);
   const reasons = find(demo.menuModel(state, 0), 'reasons');
-  assert.deepEqual(labels(reasons.items), ['Stop Keep awake (Indefinite)', 'Stop Manual timer (1h 30m left)']);
+  assert.deepEqual(labels(reasons.items), ['End Keep awake (Indefinite)', 'End Manual timer (1h 30m left)']);
   const [keep, timer] = state.holds;
   const left = run(state, [reasons.items[0].action, 1]);
   assert.deepEqual(left.holds.map(hold => hold.id), [timer.id]);
   assert.equal(left.automationPaused, false);
-  assert.equal(find(demo.menuModel(left, 1), 'reasons').items[0].label, 'Stop Manual timer (1h 30m left)');
+  assert.equal(find(demo.menuModel(left, 1), 'reasons').items[0].label, 'End Manual timer (1h 30m left)');
   assert.notEqual(keep.id, timer.id);
 });
 

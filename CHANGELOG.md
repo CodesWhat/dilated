@@ -6,7 +6,20 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
-## [2.2.1] - 2026-12-17
+## [2.3.0] - 2026-12-18
+
+### Changed
+
+- Settings groups the 15 panes by task. Find stop conditions in Battery & Safety and recent holds in History.
+- End releases one hold. Stop all & pause automation ends every hold. The paused state explains which links can still end a timer.
+- Choose a condition when creating a trigger. Keep Drives Awake groups system mounts under Other volumes.
+- Preview menu bar icons and timer choices, refresh Why Awake, copy CLI examples and version details, and reveal exported diagnostics in Finder.
+
+### Fixed
+
+- Overview shows the current closed-lid permission when no hold is armed. First-run instructions apply to every icon.
+
+## [2.2.1] - 2026-12-18
 
 ### Fixed
 
@@ -167,7 +180,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/CodesWhat/dilated/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/CodesWhat/dilated/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/CodesWhat/dilated/compare/v2.1.2...v2.2.0
 [2.1.2]: https://github.com/CodesWhat/dilated/compare/v2.1.1...v2.1.2

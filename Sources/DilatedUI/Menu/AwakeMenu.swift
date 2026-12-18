@@ -9,6 +9,13 @@ import DilatedCore
 }
 
 @MainActor enum AwakeMenu {
+  static func durationTitle(_ minutes: Int) -> String {
+    if minutes >= 60 && minutes % 60 == 0 {
+      return "\(minutes / 60) hour\(minutes == 60 ? "" : "s")"
+    }
+    return "\(minutes) minute\(minutes == 1 ? "" : "s")"
+  }
+
   static func action(
     _ title: String, key: String = "", state: Bool = false, body: @escaping () -> Void
   ) -> NSMenuItem {
@@ -34,16 +41,16 @@ import DilatedCore
     if let attention = model.attention { menu.addItem(information(attention)) }
     menu.addItem(.separator())
     menu.addItem(
-      action(model.engine.holds.isEmpty ? "Keep Awake" : "Stop", key: "d") { model.toggle() })
+      action(model.engine.holds.isEmpty ? "Keep Awake" : ShortcutAction.stop.label, key: "d") {
+        model.toggle()
+      })
     if model.engine.automationPaused {
       menu.addItem(action("Resume automation") { model.resumeAutomation() })
     }
     let durations = NSMenu()
     durations.autoenablesItems = false
     for minutes in model.settings.presets {
-      let title =
-        minutes >= 60 && minutes % 60 == 0
-        ? "\(minutes / 60) hour\(minutes == 60 ? "" : "s")" : "\(minutes) minutes"
+      let title = durationTitle(minutes)
       durations.addItem(action(title) { model.start(duration: Double(minutes * 60)) })
     }
     durations.addItem(.separator())
@@ -66,7 +73,7 @@ import DilatedCore
         let remaining =
           hold.expiry.map { AppModel.remaining(until: $0, now: model.now) + " left" }
           ?? "Indefinite"
-        reasons.addItem(action("Stop \(hold.label) (\(remaining))") { model.stop(id: hold.id) })
+        reasons.addItem(action("End \(hold.label) (\(remaining))") { model.stop(id: hold.id) })
       }
       if model.engine.holds.count > 6 {
         reasons.addItem(
@@ -265,7 +272,7 @@ import DilatedCore
   static func refreshStatus(in menu: NSMenu, model: AppModel) {
     menu.items.first?.title = model.statusText
     menu.items.first { $0.keyEquivalent == "d" }?.title =
-      model.engine.holds.isEmpty ? "Keep Awake" : "Stop"
+      model.engine.holds.isEmpty ? "Keep Awake" : ShortcutAction.stop.label
     #if !MAS_CHANNEL
       if let updates = menu.items.first(where: { $0.identifier == updatesIdentifier }) {
         updates.title = updatesTitle(model)

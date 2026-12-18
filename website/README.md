@@ -28,7 +28,7 @@ analytics.
 ## Release availability
 
 The checked-in page has no app download. The published site gets one from the
-release metadata for the stable 2.2.1 release (not a prerelease).
+release metadata for the stable 2.3.0 release (not a prerelease).
 The interactive timer is an illustration and doesn't change Mac power settings.
 
 `app.mjs` fetches `./releases/latest.json` without caching. That file isn't checked in. The
@@ -114,7 +114,7 @@ and JavaScript syntax checks pass. The replacement menu was checked at 390×844 
 
 The preview menu now copies the app's real menu (`AwakeMenu.make`) instead of a
 branded card: a status header, "Automation paused" when it applies, Keep Awake or
-Stop (⌘ D), Resume automation while paused, and "Keep awake for", "Awake reasons"
+Stop all & pause automation (⌘ D), Resume automation while paused, and "Keep awake for", "Awake reasons"
 and "Extend" submenus. "Allow display sleep for" and "Work with lid closed for"
 checkboxes follow the newest hold, and Settings…, About and Quit close out the
 list. It uses the system font and follows the light or dark appearance. Submenus

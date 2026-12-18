@@ -294,6 +294,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     (operation: UUID, id: UUID, policy: ClosedLidPolicy, automated: Bool)?
   private var settingsFile: URL { endpoint.stateDirectory.appendingPathComponent("settings.json") }
   public private(set) var customGlyphIssue: String?
+  private(set) var customGlyphCleanupIssue: String?
   public private(set) var settingsRecoveryIssue: String?
   var glyphSelectionID: String {
     settings.useCustomGlyph
@@ -354,6 +355,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
         "Couldn't load the custom icon. Using \(settings.glyph.label) until you import or select another icon."
       return settings.glyph.image(frame: engine.holds.isEmpty ? "off" : settings.glyph.stillFrame)
     }
+  }
+  var closedLidOverview: String {
+    let permission = closedLidPermission
+    if let error = permission.liveRevertFailure ?? permission.lastError ?? closedLid.lastError {
+      return error
+    }
+    if permission.busy || closedLid.busy { return "Updating closed-lid mode…" }
+    if closedLid.active { return "Closed-lid mode is armed for this run." }
+    return permission.summary
   }
   public var statusText: String {
     guard !engine.holds.isEmpty else { return "Sleeping normally" }
@@ -1747,22 +1757,26 @@ public struct AppSettings: Codable, Equatable, Sendable {
   static func presetsText(_ presets: [Int]) -> String {
     presets.map(String.init).joined(separator: ", ")
   }
-  private static let presetsError = "Use up to 10 durations between 1 and 10080 minutes."
+  static let presetsError = "Use up to 10 durations between 1 and 10080 minutes."
   @ObservationIgnored private var messageIsPresetSaveError = false
   func clearPresetsError() {
     if message == Self.presetsError { message = nil }
   }
-  @discardableResult func applyPresets(text: String) -> Bool {
+  static func presetValues(_ text: String) -> [Int]? {
     let parts = text.split(separator: ",", omittingEmptySubsequences: false)
     let values = parts.compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
     guard !values.isEmpty, values.count == parts.count, values.count <= 10,
       values.allSatisfy({ (1...10080).contains($0) })
-    else {
+    else { return nil }
+    return Array(Set(values)).sorted()
+  }
+  @discardableResult func applyPresets(text: String) -> Bool {
+    guard let values = Self.presetValues(text) else {
       message = Self.presetsError
       return false
     }
     var value = settings
-    value.presets = Array(Set(values)).sorted()
+    value.presets = values
     if value.defaultMinutes != 0 && !value.presets.contains(value.defaultMinutes) {
       value.defaultMinutes = 0
     }
@@ -1823,6 +1837,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       throw error
     }
     customGlyphIssue = nil
+    customGlyphCleanupIssue = nil
     do { try removeUnusedCustomGlyphs([old]) } catch {
       message =
         "The new icon is saved, but its previous file couldn't be removed: \(error.localizedDescription)"
@@ -1855,8 +1870,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     value.useCustomGlyph = false
     try applySettings(value)
     customGlyphIssue = nil
-    try removeUnusedCustomGlyphs(old)
-    onChange?()
+    defer { onChange?() }
+    do {
+      try removeUnusedCustomGlyphs(old)
+      customGlyphCleanupIssue = nil
+    } catch {
+      customGlyphCleanupIssue =
+        "Switched to built-in icons, but a PNG file couldn't be removed: \(error.localizedDescription)"
+      throw error
+    }
   }
   func enableFeedbackNotifications() async -> Bool {
     guard allowNewWork(), await feedback.requestPermission(), allowNewWork() else { return false }

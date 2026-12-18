@@ -1,7 +1,7 @@
 import DilatedCore
 
 extension HoldSource {
-  /// The name the Overview and Statistics pages show for where a hold came from.
+  /// The name the Overview and History pages show for where a hold came from.
   var displayName: String {
     switch self {
     case .manual: "Manual"

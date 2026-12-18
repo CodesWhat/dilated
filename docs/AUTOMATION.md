@@ -82,8 +82,8 @@ obtain a new ID after their previous hold ends; expired IDs are not resurrected.
 
 ## Keyboard shortcuts
 
-Settings → Hot Keys assigns global shortcuts for start/stop, default duration,
-15 minutes, one hour, stopping all work, toggling display sleep for current holds,
+Settings → Keyboard Shortcuts assigns global shortcuts for start/stop, default duration,
+15 minutes, one hour, ending all holds, toggling display sleep for current holds,
 and opening the menu bar menu. The original Control-Option-Command-D toggle is
 the only default assignment. Extra actions stay unassigned until configured.
 
@@ -209,8 +209,8 @@ receive success only after state/assertion work and any closed-lid operation com
 
 ## Sleep and user switching
 
-Settings → General can stop all holds when the Mac sleeps or when switching
-users. Both options start off. Enabling either uses the same durable pause as
+Settings → Battery & Safety can stop all holds on sleep, screen lock, user switch
+or a change from AC power to battery. All four options start off. Each uses the same durable pause as
 Stop, so waking or returning to the session cannot restart matching triggers
 until Resume automation. The sleep option applies to all system sleep events.
 Manual timers remain available while paused.
@@ -442,7 +442,7 @@ resetting them keeps automation paused and doesn't restore saved timers.
 
 ## Local history
 
-Settings → Statistics shows recent app-managed awake reasons, sources, durations
+Settings → History shows recent app-managed awake reasons, sources, durations
 and end causes. Overlapping holds count once in Hold time. These totals describe
 requests made through Dilated, rather than physical Mac uptime. A standalone
 `dilated run` without the app isn't included. Automation links retain their own
@@ -491,7 +491,7 @@ Supported links are `dilated://awake?for=90m&display=allow`,
 The additional `lid=closed` option requires Allow closed-lid links in Settings →
 Closed Lid, which is off by default, plus the closed-lid sudo rule. Any website can
 open these links, so this gate is separate from ordinary URL automation. Stop
-still pauses link starts. Trigger and safety-setting changes aren't supported
+still pauses link starts. With links enabled, stop and toggle can end a manual timer during a pause. Trigger and safety-setting changes aren't supported
 by the URL interface.
 
 ## Local control protocol

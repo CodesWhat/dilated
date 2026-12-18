@@ -22,12 +22,14 @@ import UniformTypeIdentifiers
         }
         SettingsRow(
           title: model.engine.automationPaused ? "Automation paused" : "Automation running",
-          detail: "Stop pauses all automation across relaunch and reboot. Manual timers still work."
+          detail: model.engine.automationPaused
+            ? "Resume to allow rules, links and agents to start new holds."
+            : "Stops every hold, including manual timers. Automation stays paused across restarts. You can start a new manual timer."
         ) {
           if model.engine.automationPaused {
             Button("Resume automation") { model.resumeAutomation() }
           } else {
-            Button("Stop") { model.stopAll() }
+            Button(ShortcutAction.stop.label) { model.stopAll() }
           }
         }
       }
@@ -101,16 +103,27 @@ import UniformTypeIdentifiers
           if rule.closedLid { TriggerClosedLidControls(model: model, rule: rule) }
         }
       }
-      Button("Add trigger…") {
-        editing = TriggerRule(name: "New trigger", criteria: [.power(onBattery: false)])
+      if model.triggerRules.isEmpty {
+        SettingsNote(text: "Try a schedule to keep your Mac awake on weekdays during work hours.")
       }
-      .buttonStyle(.borderedProminent)
-      #if !MAS_CHANNEL
-        Menu("Agent preset…") {
-          ForEach(AgentHookTool.allCases, id: \.rawValue) { tool in
-            Button(tool.title + " CLI") { editing = AgentPreset.rule(process: tool.rawValue) }
+      HStack {
+        Menu("Add trigger…") {
+          ForEach(TriggerKind.offered, id: \.rawValue) { kind in
+            Button(kind.rawValue) {
+              editing = Self.newRule(kind.initial)
+            }
           }
         }
+        .fixedSize()
+        #if !MAS_CHANNEL
+          Menu("Agent preset…") {
+            ForEach(AgentHookTool.allCases, id: \.rawValue) { tool in
+              Button(tool.title + " CLI") { editing = AgentPreset.rule(process: tool.rawValue) }
+            }
+          }
+        #endif
+      }.fixedSize()
+      #if !MAS_CHANNEL
         SettingsNote(
           text:
             "Agent presets combine a CLI process name with total Mac CPU load. Other work can raise that load while the agent is idle. Older npm installs of Claude Code may run as node, so the claude preset will not match. Matching node includes other Node.js processes. Review the conditions before saving; Stop still pauses automation."
@@ -129,6 +142,12 @@ import UniformTypeIdentifiers
       }
     }
   }
+  static func newRule(_ criterion: TriggerCriterion) -> TriggerRule {
+    var rule = TriggerRule(name: "New trigger", criteria: [criterion])
+    if criterion.needsLoadDwell { rule.dwellSeconds = 30 }
+    return rule
+  }
+
   private func change(_ id: UUID, _ update: (inout TriggerRule) -> Void) {
     do { try model.updateTrigger(id: id, update) } catch {
       model.message = error.localizedDescription
@@ -205,6 +224,7 @@ import UniformTypeIdentifiers
     VStack(alignment: .leading, spacing: 16) {
       Text("EDIT TRIGGER").font(DesignFont.heading(28))
       TextField("Name", text: $rule.name)
+      SettingsNote(text: "All conditions must match.")
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
           ForEach($criteria.rows) { $row in
@@ -214,7 +234,11 @@ import UniformTypeIdentifiers
                 .accessibilityLabel("Remove condition: \(row.value.summary)")
             }.padding(14).background(DesignPalette.surface, in: RoundedRectangle(cornerRadius: 6))
           }
-          Button("Add condition") { criteria.append(.power(onBattery: false)) }
+          Menu("Add condition") {
+            ForEach(TriggerKind.offered, id: \.rawValue) { kind in
+              Button(kind.rawValue) { criteria.append(kind.initial) }
+            }
+          }.fixedSize()
             .disabled(!criteria.canAdd)
           Toggle("Keep the display awake", isOn: $rule.displayAwake)
           Toggle("Work with the lid closed", isOn: $rule.closedLid)
@@ -266,18 +290,8 @@ import UniformTypeIdentifiers
     }
     .onChange(of: criteria.values) { old, new in
       rule.criteria = new
-      let hadLoad = old.contains {
-        switch $0 {
-        case .cpu, .networkThroughput, .diskThroughput: true
-        default: false
-        }
-      }
-      let hasLoad = new.contains {
-        switch $0 {
-        case .cpu, .networkThroughput, .diskThroughput: true
-        default: false
-        }
-      }
+      let hadLoad = old.contains(where: \.needsLoadDwell)
+      let hasLoad = new.contains(where: \.needsLoadDwell)
       if hasLoad && !hadLoad && rule.dwellSeconds == 0 { rule.dwellSeconds = 30 }
     }
     .padding(24).frame(width: 560, height: 600)
@@ -285,6 +299,15 @@ import UniformTypeIdentifiers
     #if DEBUG
       .onAppear { didAppear?(self) }
     #endif
+  }
+}
+
+extension TriggerCriterion {
+  fileprivate var needsLoadDwell: Bool {
+    switch self {
+    case .cpu, .networkThroughput, .diskThroughput: true
+    default: false
+    }
   }
 }
 
