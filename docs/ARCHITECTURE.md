@@ -203,7 +203,7 @@ are retained without limiting the hold engine. Files use 0600 within the private
 application-support directory. On recovery, old entries end at the last checkpoint
 with an interrupted cause; restored timers begin new segments. Corrupt history is
 preserved until explicit Clear and never prevents stopping or starting awake work.
-Statistics provides local JSON export, source filtering, recording and clear controls.
+History provides local JSON export, source filtering, recording and clear controls.
 
 No runtime, build or test depends on `.planning/`. The private roadmap owns phase
 tracking; shipped documentation and CI use tracked files only.

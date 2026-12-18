@@ -165,7 +165,7 @@ test.describe('menu preview', () => {
 
     await trigger.click();
     await expect(menu.locator('.sample-header')).toHaveText('Awake indefinitely');
-    await row('Stop').click();
+    await row('Stop all & pause automation').click();
     await expect(demo).toHaveAttribute('data-awake', 'false');
     await expect(countdown).toHaveText('');
 

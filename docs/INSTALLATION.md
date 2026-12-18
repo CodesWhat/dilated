@@ -18,7 +18,7 @@ Local builds have updates disabled.
 
 Open the app bundle to review ordinary keep-awake behavior. The first Keep Awake
 starts an indefinite system hold, allows display sleep and leaves closed-lid off.
-Stop ends app holds and pauses automation until Resume automation is chosen.
+**End** releases one hold. **Stop all & pause automation** ends every hold and keeps automation paused until you choose **Resume automation**.
 That pause survives relaunch and reboot. A manual hold remains available while
 automation is paused.
 
