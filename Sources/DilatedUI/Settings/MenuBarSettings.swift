@@ -54,6 +54,9 @@ import SwiftUI
       } else {
         DisclosureGroup("Use custom PNGs") { CustomGlyphSettingsView(model: model) }
       }
+      if let issue = model.customGlyphCleanupIssue {
+        SettingsNote(text: issue, tone: DesignPalette.danger)
+      }
       SettingsGroup(eyebrow: "APPEARANCE") {
         SettingsRow(
           title: "Animation",
