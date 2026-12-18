@@ -14,6 +14,36 @@ import ViewInspector
     func releaseAll() {}
   }
 
+  @Test func menuBarShowsClockOptionsOnlyForVisibleEndTimes() throws {
+    _ = NSApplication.shared
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = UISmokeIsolation.makeModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: Quiet())
+    defer { model.shutdown() }
+
+    func labels() throws -> Set<String> {
+      let view = MenuBarSettings(model: model)
+      return Set(try view.inspect().findAll(ViewType.Text.self).compactMap { try? $0.string() })
+    }
+
+    model.settings.countdownFormat = .endTime
+    model.settings.countdown = false
+    let hidden = try labels()
+    #expect(hidden.isSuperset(of: ["Idle", "Active", "Show session time"]))
+    #expect(
+      hidden.isDisjoint(with: ["Time format", "Seconds", "End-time clock", "Time text size"]))
+
+    model.settings.countdown = true
+    let visible = try labels()
+    #expect(visible.isSuperset(of: ["Time format", "Seconds", "End-time clock", "Time text size"]))
+
+    model.settings.countdownFormat = .clock
+    let duration = try labels()
+    #expect(duration.contains("Seconds"))
+    #expect(!duration.contains("End-time clock"))
+  }
+
   @Test(arguments: [true, false])
   func pausedLinksRespectTheLinkSwitch(enabled: Bool) async throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
