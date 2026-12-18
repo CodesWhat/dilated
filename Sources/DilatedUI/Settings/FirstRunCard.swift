@@ -172,15 +172,17 @@ struct FirstRunCard: View {
             })
         ).labelsHidden()
       }
-      #if !MAS_CHANNEL
-        SettingsRow(title: "Using coding agents?", detail: agentDetail) {
-          Button("Install hooks") { installHooks() }.disabled((agents ?? []).isEmpty)
+      DisclosureGroup("More setup options") {
+        #if !MAS_CHANNEL
+          SettingsRow(title: "Using coding agents?", detail: agentDetail) {
+            Button("Install hooks") { installHooks() }.disabled((agents ?? []).isEmpty)
+          }
+        #endif
+        SettingsRow(title: "Keep working with the lid closed", detail: closedLidDetail) {
+          Button("Set up closed-lid…") { navigation.show(.closedLid) }
         }
-      #endif
-      SettingsRow(title: "Keep working with the lid closed", detail: closedLidDetail) {
-        Button("Set up closed-lid…") { navigation.show(.closedLid) }
       }
-      Button("Get started") {
+      Button("Done") {
         model.settings.onboardingComplete = true
         close()
       }.buttonStyle(.borderedProminent)
@@ -205,8 +207,8 @@ struct FirstRunCard: View {
   private var introText: String {
     let clicks =
       model.settings.swapClicks
-      ? "Click the eyes in the menu bar to start or stop. Right-click to open Dilated."
-      : "Click the eyes in the menu bar to open Dilated. Right-click to start or stop."
+      ? "Click the Dilated icon in the menu bar to start or stop. Right-click to open Dilated."
+      : "Click the Dilated icon in the menu bar to open Dilated. Right-click to start or stop."
     return
       "\(clicks) Everything below is optional, and you can change it later in Settings."
   }

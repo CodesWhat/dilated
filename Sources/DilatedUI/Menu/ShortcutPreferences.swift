@@ -8,7 +8,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Sendabl
     switch self {
     case .toggle: "Start or stop"
     case .startDefault: "Start with default duration"
-    case .stop: "Stop all and pause automation"
+    case .stop: "Stop all & pause automation"
     case .start15: "Keep awake for 15 minutes"
     case .start60: "Keep awake for 1 hour"
     case .toggleDisplay: "Toggle display sleep for active holds"

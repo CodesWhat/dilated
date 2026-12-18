@@ -6,6 +6,39 @@ import SwiftUI
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       permissionGroup
+      SettingsNote(
+        text:
+          "Keep your Mac ventilated. Don't put it in a bag while it works. Dilated checks battery, temperature and its 90-second lease on its own. If Dilated quits or crashes, it restores normal sleep the next time it opens."
+      )
+      if !model.engine.holds.isEmpty {
+        SettingsNote(
+          text: model.closedLid.busy || model.closedLidPermission.busy
+            ? "Wait for the current closed-lid change to finish."
+            : "Choose which holds can keep working with the lid closed. Arm them again after relaunch."
+        )
+        SettingsGroup(eyebrow: "AWAKE REASONS") {
+          ForEach(model.engine.holds) { hold in
+            SettingsRow(title: hold.label, detail: "Keep working with the lid closed") {
+              Toggle(
+                "Work with lid closed for \(hold.label)",
+                isOn: Binding(
+                  get: { hold.closedLid == true },
+                  set: { enabled in
+                    Task {
+                      do { try await model.setClosedLid(id: hold.id, enabled: enabled) } catch {
+                        model.message = error.localizedDescription
+                        model.onChange?()
+                      }
+                    }
+                  }
+                )
+              ).labelsHidden().accessibilityHint("Keep working with the lid closed")
+                .disabled(
+                  model.closedLid.busy || model.closedLidPermission.busy)
+            }
+          }
+        }
+      }
       SettingsGroup(eyebrow: "LIMITS") {
         SettingsRow(
           title: "Closed-lid battery floor",
@@ -50,34 +83,6 @@ import SwiftUI
             "Dilated stops closed-lid when macOS reports serious thermal pressure. Low Power Mode stops it unless you've enabled the override in Battery & Safety. Changing these limits stops active closed-lid requests."
         )
       }
-      if !model.engine.holds.isEmpty {
-        SettingsGroup(eyebrow: "AWAKE REASONS") {
-          ForEach(model.engine.holds) { hold in
-            SettingsRow(title: hold.label, detail: "Keep working with the lid closed") {
-              Toggle(
-                "Work with lid closed for \(hold.label)",
-                isOn: Binding(
-                  get: { hold.closedLid == true },
-                  set: { enabled in
-                    Task {
-                      do { try await model.setClosedLid(id: hold.id, enabled: enabled) } catch {
-                        model.message = error.localizedDescription
-                        model.onChange?()
-                      }
-                    }
-                  }
-                )
-              ).labelsHidden().accessibilityHint("Keep working with the lid closed")
-                .disabled(
-                  model.closedLid.busy || model.closedLidPermission.busy)
-            }
-          }
-        }
-      }
-      SettingsNote(
-        text:
-          "Keep your Mac ventilated. Don't put it in a bag while it works. Dilated checks battery, temperature and its 90-second lease on its own. If Dilated quits or crashes, it restores normal sleep the next time it opens."
-      )
       SettingsGroup(eyebrow: "AUTOMATION") {
         SettingsRow(
           title: "Allow closed-lid automation links",

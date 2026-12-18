@@ -105,7 +105,7 @@ import ViewInspector
       #expect(navigation.requested == .closedLid)
 
       #expect(!closed && !model.settings.onboardingComplete)
-      try inspected.find(button: "Get started").tap()
+      try inspected.find(button: "Done").tap()
       #expect(closed && model.settings.onboardingComplete)
     }
 
@@ -155,19 +155,25 @@ import ViewInspector
       #expect(model.message?.hasPrefix("Couldn’t update launch at login") == true)
     }
 
-    @Test func introClickInstructionsFollowTheClickPicker() throws {
+    @Test(arguments: Glyph.allCases) func introClickInstructionsFollowTheClickPicker(glyph: Glyph)
+      throws
+    {
       let directory = directory()
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = freshModel(directory)
       defer { model.shutdown() }
+      model.settings.glyph = glyph
       let mounted = try mount(model: model)
       let inspected = try mounted.card.inspect()
       let left = try shownStrings(mounted.card).joined(separator: "\n")
-      #expect(left.contains("Click the eyes in the menu bar to open Dilated. Right-click to start"))
+      #expect(
+        left.contains(
+          "Click the Dilated icon in the menu bar to open Dilated. Right-click to start"))
       try inspected.find(ViewType.Picker.self).select(value: true)
       let right = try shownStrings(mounted.card).joined(separator: "\n")
       #expect(
-        right.contains("Click the eyes in the menu bar to start or stop. Right-click to open"))
+        right.contains(
+          "Click the Dilated icon in the menu bar to start or stop. Right-click to open"))
     }
 
     @Test func loginDetailRefreshesWhenTheAppBecomesActive() throws {
@@ -278,7 +284,7 @@ import ViewInspector
       #expect(!model.settings.onboardingComplete)
       let shown = try settingsStrings(on: .overview, model: model)
       #expect(shown.contains("Meet your awake button"))
-      #expect(shown.contains("Get started"))
+      #expect(shown.contains("Done"))
       let elsewhere = try settingsStrings(on: .general, model: model)
       #expect(!elsewhere.contains("Meet your awake button"))
       model.settings.onboardingComplete = true

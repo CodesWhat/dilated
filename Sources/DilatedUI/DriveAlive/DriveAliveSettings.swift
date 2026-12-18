@@ -5,6 +5,7 @@ import SwiftUI
   @Bindable var model: AppModel
   @State private var mounted: [MountedDrive] = []
   @State private var issue: String?
+  @State private var primaryPaths: Set<String> = []
   @State private var refreshing = false
 
   var body: some View {
@@ -62,22 +63,9 @@ import SwiftUI
         if mounted.isEmpty && issue == nil {
           SettingsNote(text: refreshing ? "Reading volumes…" : "No volumes available.")
         }
-        ForEach(mounted, id: \.volume.path) { drive in
-          SettingsRow(
-            title: drive.volume.name,
-            detail: drive.volume.path + "\n" + status(for: drive)
-          ) {
-            if selected(drive.volume.id) {
-              if needsGrant(drive.volume.id) {
-                Button("Grant access…") { grantAccess(to: drive) }
-              }
-              modePicker(for: drive.volume)
-            }
-            Toggle("Use \(drive.volume.name)", isOn: binding(for: drive))
-              .labelsHidden().disabled(
-                (drive.readOnly || ambiguous(drive.volume.id)) && !selected(drive.volume.id))
-          }
-        }
+        let selectedDrives = mounted.filter { selected($0.volume.id) }
+        let remaining = mounted.filter { !selected($0.volume.id) }
+        driveRows(selectedDrives)
         ForEach(
           model.settings.driveAlive.volumes.filter { saved in
             !mounted.contains { $0.volume.id == saved.id }
@@ -88,10 +76,35 @@ import SwiftUI
             Toggle("Use \(saved.name)", isOn: binding(for: saved)).labelsHidden()
           }
         }
+        driveRows(remaining.filter { primaryPaths.contains($0.volume.path) })
+        let other = remaining.filter { !primaryPaths.contains($0.volume.path) }
+        if !other.isEmpty {
+          DisclosureGroup("Other volumes (\(other.count))") {
+            driveRows(other)
+          }
+        }
       }
     }.task { await refresh() }
   }
 
+  private func driveRows(_ drives: [MountedDrive]) -> some View {
+    ForEach(drives, id: \.volume.path) { drive in
+      SettingsRow(
+        title: drive.volume.name,
+        detail: drive.volume.path + "\n" + status(for: drive)
+      ) {
+        if selected(drive.volume.id) {
+          if needsGrant(drive.volume.id) {
+            Button("Grant access…") { grantAccess(to: drive) }
+          }
+          modePicker(for: drive.volume)
+        }
+        Toggle("Use \(drive.volume.name)", isOn: binding(for: drive))
+          .labelsHidden().disabled(
+            (drive.readOnly || ambiguous(drive.volume.id)) && !selected(drive.volume.id))
+      }
+    }
+  }
   private func selected(_ id: String) -> Bool {
     model.settings.driveAlive.volumes.contains { $0.id == id }
   }
@@ -174,14 +187,32 @@ import SwiftUI
     }
     return model.driveAlive.statuses[drive.volume.id] ?? "Waiting"
   }
+  nonisolated static func isPrimary(
+    path: String, internalDisk: Bool?, removable: Bool?, local: Bool?
+  ) -> Bool {
+    guard path.hasPrefix("/Volumes/") || path.hasPrefix("/Network/") else { return false }
+    return local == false || removable == true || internalDisk == false
+  }
+
   private func refresh() async {
     guard !refreshing else { return }
     refreshing = true
     defer { refreshing = false }
     do {
-      let drives = try await Task.detached(priority: .utility) { try NativeDriveAlive.mounted() }
-        .value
+      let (drives, paths) = try await Task.detached(priority: .utility) {
+        let drives = try NativeDriveAlive.mounted()
+        let paths = drives.map(\.volume.path).filter { path in
+          let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [
+            .volumeIsInternalKey, .volumeIsRemovableKey, .volumeIsLocalKey,
+          ])
+          return Self.isPrimary(
+            path: path, internalDisk: values?.volumeIsInternal,
+            removable: values?.volumeIsRemovable, local: values?.volumeIsLocal)
+        }
+        return (drives, Set(paths))
+      }.value
       guard !Task.isCancelled else { return }
+      primaryPaths = paths
       mounted = drives
       issue = nil
     } catch {
