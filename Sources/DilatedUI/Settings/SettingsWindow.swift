@@ -2,7 +2,6 @@
 import AppKit
 import DilatedControl
 import DilatedCore
-import ServiceManagement
 import SwiftUI
 
 @MainActor final class SettingsWindow: NSWindowController, NSWindowDelegate {
@@ -31,7 +30,8 @@ import SwiftUI
     super.init(window: window)
     window.delegate = self
     applyContent(solid: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
-    window.setContentSize(SettingsTheme.windowSize)
+    window.setContentSize(
+      model.isolatedForUISmoke ? SettingsTheme.minimumSize : SettingsTheme.windowSize)
     window.center()
     accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil,
@@ -121,20 +121,30 @@ final class SettingsNSWindow: NSWindow {
 
 enum SettingsPage: String, CaseIterable, Identifiable {
   case overview = "Overview"
+  case inspector = "Why Awake"
+  case statistics = "History"
   case general = "General"
   case menuBar = "Menu Bar"
   case keepAwake = "Keep Awake"
   case safety = "Battery & Safety"
   case closedLid = "Closed Lid"
-  case hotKeys = "Hot Keys"
+  case hotKeys = "Keyboard Shortcuts"
+  case notifications = "Notifications & Sounds"
   case triggers = "Triggers"
   case driveAlive = "Keep Drives Awake"
-  case notifications = "Notifications & Sounds"
-  case inspector = "Why Awake"
-  case statistics = "Statistics"
   case automation = "Automation"
   case advanced = "Advanced"
   case about = "About"
+  var section: String? {
+    switch self {
+    case .overview: "Activity"
+    case .general: "Preferences"
+    case .triggers: "Automation"
+    case .advanced: "Support"
+    default: nil
+    }
+  }
+  var sidebarTitle: String { self == .notifications ? "Notifications" : rawValue }
   var id: String { rawValue }
   var symbol: String {
     switch self {
@@ -207,20 +217,13 @@ struct PageIdentity: Hashable {
   @State private var presets = ""
   @State private var presetsLoaded = false
   @FocusState private var presetsFocused: Bool
-  @State private var loginRefresh = 0
-  #if !MAS_CHANNEL
-    @State private var cliRefresh = 0
-  #endif
   @State private var confirmSettingsReset = false
   @State private var recoveryError: String?
   @State private var recoveryNote: String?
   @State private var confirmFullReset = false
+  @State private var exportedReport: URL?
   @State private var advancedNote: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  private let loginItem = LoginItem()
-  #if !MAS_CHANNEL
-    private let cliInstallation = CommandLineInstallation()
-  #endif
 
   var body: some View {
     HStack(spacing: 0) {
@@ -234,47 +237,7 @@ struct PageIdentity: Hashable {
         }
         .foregroundStyle(DesignPalette.sideSelection)
         .padding(.horizontal, 22).padding(.top, 8)
-        ScrollView {
-          VStack(spacing: 4) {
-            ForEach(SettingsPage.allCases) { item in
-              Button {
-                page = item
-                focusedPage = item
-              } label: {
-                HStack(spacing: 10) {
-                  Image(systemName: item.symbol).frame(width: 18).accessibilityHidden(true)
-                  Text(item.rawValue).font(DesignFont.sans(13, .semibold))
-                  Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 10)
-                .foregroundStyle(page == item ? Color.primary : DesignPalette.sideInk)
-                .background(
-                  page == item ? Color.primary.opacity(0.10) : .clear,
-                  in: RoundedRectangle(cornerRadius: 4)
-                )
-                .overlay {
-                  RoundedRectangle(cornerRadius: 4)
-                    .strokeBorder(
-                      focusedPage == item && page != item
-                        ? Color.primary.opacity(0.35) : .clear, lineWidth: 1)
-                }
-                .contentShape(Rectangle())
-              }
-              .buttonStyle(.plain).focusEffectDisabled().help(item.detail)
-              .focused($focusedPage, equals: item)
-              .accessibilityLabel(item.rawValue)
-              .accessibilityAddTraits(page == item ? .isSelected : [])
-            }
-          }.padding(.horizontal, 12)
-            .onMoveCommand { direction in
-              guard direction == .up || direction == .down else { return }
-              let pages = SettingsPage.allCases
-              let index = pages.firstIndex(of: focusedPage ?? page ?? .overview) ?? 0
-              let next = pages[max(0, min(pages.count - 1, index + (direction == .down ? 1 : -1)))]
-              page = next
-              focusedPage = next
-            }
-        }
+        sidebar
         Spacer(minLength: 0).frame(height: 14)
       }
       .frame(width: SettingsTheme.sidebarWidth).background(DesignSidebarBackground(solid: solid))
@@ -287,6 +250,8 @@ struct PageIdentity: Hashable {
             welcome
           }
           Text((page ?? .overview).rawValue.uppercased()).font(DesignFont.heading(34))
+            .accessibilityAddTraits(.isHeader).accessibilityIdentifier(
+              "pane." + (page ?? .overview).rawValue)
           Text((page ?? .overview).detail).foregroundStyle(DesignPalette.ink2).padding(.top, -14)
           if model.settingsRecoveryIssue != nil {
             settingsRecovery
@@ -329,6 +294,65 @@ struct PageIdentity: Hashable {
         commitPresets()
       } else {
         model.clearPresetsError()
+      }
+    }
+  }
+  private var sidebar: some View {
+    ScrollViewReader { reader in
+      ScrollView {
+        VStack(spacing: 2) {
+          ForEach(SettingsPage.allCases) { item in
+            if let section = item.section {
+              Text(section.uppercased()).font(SettingsFont.mono(10)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(
+                  .top, 8
+                )
+                .accessibilityAddTraits(.isHeader)
+            }
+            Button {
+              page = item
+              focusedPage = item
+            } label: {
+              HStack(spacing: 10) {
+                Image(systemName: item.symbol).frame(width: 18).accessibilityHidden(true)
+                Text(item.sidebarTitle).font(DesignFont.sans(13, .semibold))
+                Spacer(minLength: 0)
+              }
+              .padding(.horizontal, 10).padding(.vertical, 4)
+              .foregroundStyle(page == item ? Color.primary : DesignPalette.sideInk)
+              .background(
+                page == item ? Color.primary.opacity(0.10) : .clear,
+                in: RoundedRectangle(cornerRadius: 4)
+              )
+              .overlay {
+                RoundedRectangle(cornerRadius: 4)
+                  .strokeBorder(
+                    focusedPage == item
+                      ? Color.primary.opacity(0.75) : .clear, lineWidth: 1)
+              }
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).focusable(true, interactions: [.activate, .edit])
+            .focusEffectDisabled()
+            .help(item.detail)
+            .focused($focusedPage, equals: item)
+            .accessibilityLabel(item.rawValue)
+            .accessibilityIdentifier("settings." + item.rawValue)
+            .id(item)
+            .accessibilityAddTraits(page == item ? .isSelected : [])
+          }
+        }.padding(.horizontal, 12)
+          .onMoveCommand { direction in
+            guard direction == .up || direction == .down else { return }
+            let pages = SettingsPage.allCases
+            let index = pages.firstIndex(of: focusedPage ?? page ?? .overview) ?? 0
+            let next = pages[
+              max(0, min(pages.count - 1, index + (direction == .down ? 1 : -1)))]
+            page = next
+            focusedPage = next
+          }
+      }.onChange(of: page, initial: true) { _, selected in
+        if let selected { reader.scrollTo(selected) }
       }
     }
   }
@@ -378,249 +402,22 @@ struct PageIdentity: Hashable {
   }
   @ViewBuilder private var pageContent: some View {
     switch page ?? .overview {
-    case .overview: overview
-    case .general: general
-    case .menuBar: menuBar
+    case .overview: OverviewSettings(model: model, navigation: navigation)
+    case .general: GeneralSettings(model: model, navigation: navigation)
+    case .menuBar: MenuBarSettings(model: model)
     case .keepAwake: keepAwake
-    case .safety: safety
+    case .safety: SafetySettings(model: model, navigation: navigation)
     case .closedLid: ClosedLidSettings(model: model)
-    case .hotKeys: ShortcutsSettings(model: model)
+    case .hotKeys: ShortcutsSettings(model: model) { focusedPage = .hotKeys }
     case .triggers: TriggersSettings(model: model)
     case .driveAlive: DriveAliveSettingsView(model: model)
     case .notifications: FeedbackSettingsView(model: model)
     case .inspector:
       AwakeInspectorView(reasons: model.engine.holds.map(\.label)).id(navigation.presentationEpoch)
     case .statistics: HistorySettings(model: model)
-    case .automation: automation
+    case .automation: AutomationSettings(model: model)
     case .advanced: advanced
     case .about: AboutSettings(model: model)
-    }
-  }
-  private var overview: some View {
-    VStack(alignment: .leading, spacing: 18) {
-      SettingsGroup(eyebrow: "RIGHT NOW") {
-        SettingsRow(
-          title: model.statusText,
-          detail: model.engine.automationPaused
-            ? "Automation is paused. Manual awake holds still work."
-            : "Agents and scripts can request awake holds."
-        ) {
-          Button(model.engine.holds.isEmpty ? "Keep Awake" : "Stop") { model.toggle() }.buttonStyle(
-            .borderedProminent)
-        }
-        if model.engine.automationPaused {
-          SettingsRow(
-            title: "Automation paused", detail: "This stays paused across relaunch and reboot."
-          ) {
-            Button("Resume automation") { model.resumeAutomation() }
-          }
-        }
-      }
-      if !model.engine.holds.isEmpty {
-        SettingsGroup(eyebrow: "AWAKE REASONS") {
-          ForEach(model.engine.holds) { hold in
-            SettingsRow(
-              title: hold.label,
-              detail:
-                "\(hold.source.displayName) · \(hold.expiry.map { AppModel.remaining(until: $0, now: model.now) + " left" } ?? "Indefinite")"
-            ) {
-              Button("Stop") { model.stop(id: hold.id) }
-            }
-          }
-        }
-      }
-      Text(
-        model.closedLid.active
-          ? "Closed-lid is armed. Your Mac will keep working with its lid shut."
-          : "Set up closed-lid permission in Closed Lid, then enable it for an awake reason."
-      )
-      .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    }
-  }
-  private var general: some View {
-    VStack(spacing: 18) {
-      SettingsTransferSection(model: model)
-      SettingsGroup(eyebrow: "STARTUP") {
-        SettingsRow(title: "Launch at login", detail: loginDescription) {
-          Button(
-            loginItem.menuState == .on
-              ? "Turn off" : loginItem.menuState == .mixed ? "Open Login Items" : "Turn on"
-          ) {
-            loginItem.toggle()
-            if let error = loginItem.lastError { model.message = error }
-            loginRefresh += 1
-          }.id(loginRefresh)
-        }
-        SettingsRow(title: "Keep awake at launch") {
-          Toggle("Keep awake at launch", isOn: $model.settings.startAtLaunch).labelsHidden()
-        }
-        SettingsRow(
-          title: "Keep awake after wake",
-          detail: "Respects your automation pause and safety limits."
-        ) {
-          Toggle("Keep awake after wake", isOn: $model.settings.startAfterWake).labelsHidden()
-            .accessibilityHint("Respects your automation pause and safety limits.")
-        }
-      }
-      SettingsGroup(eyebrow: "BEHAVIOR") {
-        SettingsRow(title: "Show in Dock") {
-          Picker("Show in Dock", selection: $model.settings.dockMode) {
-            ForEach(DockIconMode.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
-          }.labelsHidden().fixedSize()
-        }
-        SettingsRow(title: "Menu bar clicks") { ClickBehaviorPicker(model: model) }
-        SettingsRow(
-          title: "Global shortcut",
-          detail: "Starts with your default duration, or stops every hold. Change it in Hot Keys."
-        ) {
-          Text(model.settings.shortcuts[.toggle]?.displayName ?? "Not assigned").font(
-            DesignFont.mono(13))
-        }
-      }
-      SettingsGroup(eyebrow: "SLEEP & USER SWITCHING") {
-        SettingsRow(
-          title: "Stop when the Mac sleeps",
-          detail:
-            "Ends all holds and pauses automation until Resume. Applies to every system sleep."
-        ) {
-          Toggle("Stop when the Mac sleeps", isOn: $model.settings.stopOnSystemSleep).labelsHidden()
-            .accessibilityHint(
-              "Ends all holds and pauses automation until Resume. Applies to every system sleep.")
-        }
-        SettingsRow(
-          title: "Stop when switching users",
-          detail: "Ends all holds and pauses automation."
-        ) {
-          Toggle("Stop when switching users", isOn: $model.settings.stopOnUserSwitch).labelsHidden()
-            .accessibilityHint("Ends all holds and pauses automation.")
-        }
-        SettingsRow(
-          title: "Resume when you return",
-          detail:
-            "Restores the holds that were running when you switched away, with their original deadlines, and re-checks triggers. Closed-lid is never restored."
-        ) {
-          Toggle("Resume when you return", isOn: $model.settings.resumeOnUserReturn).labelsHidden()
-            .accessibilityHint(
-              "Restores the holds that were running when you switched away, with their original deadlines, and re-checks triggers. Closed-lid is never restored."
-            )
-            .disabled(!model.settings.stopOnUserSwitch)
-        }
-        SettingsRow(
-          title: "Stop when the screen locks",
-          detail: "Ends all holds and pauses automation."
-        ) {
-          Toggle("Stop when the screen locks", isOn: $model.settings.stopOnScreenLock)
-            .labelsHidden()
-            .accessibilityHint("Ends all holds and pauses automation.")
-        }
-        SettingsRow(
-          title: "Stop when switching to battery",
-          detail: "Ends all holds and pauses automation when the Mac stops using AC power."
-        ) {
-          Toggle("Stop when switching to battery", isOn: $model.settings.stopOnBattery)
-            .labelsHidden()
-            .accessibilityHint(
-              "Ends all holds and pauses automation when the Mac stops using AC power.")
-        }
-      }
-      #if !MAS_CHANNEL
-        SettingsGroup(eyebrow: "UPDATES") {
-          SettingsRow(title: "App updates", detail: model.updater.statusText) {
-            Button("Check for Updates…") { model.updater.checkForUpdates() }
-              .disabled(!model.updater.canCheckForUpdates)
-          }
-          if model.updater.isAvailable {
-            SettingsRow(
-              title: "Check automatically", detail: "Downloading and installing always asks first."
-            ) {
-              Toggle(
-                "Check automatically",
-                isOn: Binding(
-                  get: { model.updater.automaticallyChecksForUpdates },
-                  set: { model.updater.setAutomaticChecks($0) }
-                )
-              ).labelsHidden()
-            }
-          }
-        }
-      #endif
-    }
-  }
-  private var loginDescription: String {
-    _ = loginRefresh
-    switch SMAppService.mainApp.status {
-    case .enabled: return "Enabled."
-    case .requiresApproval: return "Waiting for approval in System Settings → Login Items."
-    case .notFound: return "Off."
-    default: return "Off."
-    }
-  }
-  private var menuBar: some View {
-    VStack(spacing: 18) {
-      SettingsGroup(eyebrow: "GLYPH") {
-        GlyphPicker(model: model).padding(.vertical, 10)
-      }
-      CustomGlyphSettingsView(model: model)
-      SettingsGroup(eyebrow: "APPEARANCE") {
-        SettingsRow(
-          title: "Animation",
-          detail: "Custom and Cat cans icons stay still. Reduce Motion always uses a still frame."
-        ) {
-          Picker("Animation", selection: $model.settings.motion) {
-            ForEach(Motion.allCases, id: \.rawValue) { Text($0.rawValue.capitalized).tag($0) }
-          }.labelsHidden().fixedSize().disabled(
-            model.settings.useCustomGlyph || model.settings.glyph == .catCans)
-        }
-        SettingsRow(title: "Show session time") {
-          Toggle("Show session time", isOn: $model.settings.countdown).labelsHidden()
-        }
-        SettingsRow(title: "Time format") {
-          Picker("Time format", selection: $model.settings.countdownFormat) {
-            ForEach(CountdownFormat.allCases, id: \.rawValue) {
-              Text($0.label(seconds: model.settings.countdownSeconds)).tag($0)
-            }
-          }.labelsHidden().fixedSize().disabled(!model.settings.countdown)
-        }
-        SettingsRow(
-          title: "Seconds",
-          detail:
-            "Format default preserves the usual display. Clock without seconds uses hours:minutes."
-        ) {
-          Picker("Seconds", selection: $model.settings.countdownSeconds) {
-            ForEach(CountdownSeconds.allCases, id: \.rawValue) { Text($0.label).tag($0) }
-          }.labelsHidden().fixedSize().disabled(!model.settings.countdown)
-        }
-        SettingsRow(
-          title: "End-time clock", detail: "Only changes end time, not countdown durations."
-        ) {
-          Picker("End-time clock", selection: $model.settings.countdownHourCycle) {
-            ForEach(CountdownHourCycle.allCases, id: \.rawValue) { Text($0.label).tag($0) }
-          }.labelsHidden().fixedSize().disabled(
-            !model.settings.countdown || model.settings.countdownFormat != .endTime)
-        }
-        SettingsRow(title: "Time text size", detail: "Time beside the menu bar icon.") {
-          Picker("Time text size", selection: $model.settings.countdownTextSize) {
-            ForEach(CountdownTextSize.allCases, id: \.rawValue) { Text($0.label).tag($0) }
-          }.labelsHidden().fixedSize().disabled(!model.settings.countdown)
-        }
-        SettingsRow(title: "Dim the glyph when idle") {
-          Toggle(
-            "Dim the glyph when idle",
-            isOn: Binding(
-              get: {
-                model.settings.useCustomGlyph
-                  ? model.settings.customGlyphDimIdle : model.settings.lowOpacityIdle
-              },
-              set: { value in
-                if model.settings.useCustomGlyph {
-                  model.settings.customGlyphDimIdle = value
-                } else {
-                  model.settings.lowOpacityIdle = value
-                }
-              })
-          ).labelsHidden()
-        }
-      }
     }
   }
   /// The presets plus the current default when it isn't one of them (an imported or older
@@ -633,54 +430,68 @@ struct PageIdentity: Hashable {
     return (model.settings.presets + [current]).sorted()
   }
   private var keepAwake: some View {
-    SettingsGroup(eyebrow: "DEFAULTS") {
-      SettingsRow(title: "Keep awake for") {
-        Picker("Default duration", selection: $model.settings.defaultMinutes) {
-          Text("Indefinitely").tag(0)
-          ForEach(defaultDurationChoices, id: \.self) { Text("\($0) minutes").tag($0) }
-        }.labelsHidden().fixedSize()
+    VStack(spacing: 18) {
+      SettingsGroup(eyebrow: "DEFAULTS") {
+        SettingsRow(title: "Keep awake for") {
+          Picker("Default duration", selection: $model.settings.defaultMinutes) {
+            Text("Indefinitely").tag(0)
+            ForEach(defaultDurationChoices, id: \.self) { Text("\($0) minutes").tag($0) }
+          }.labelsHidden().fixedSize()
+        }
+        SettingsRow(
+          title: "Duration presets",
+          detail: "Minutes, separated by commas. Saved when you press Return or leave the field."
+        ) {
+          TextField("15, 30, 60", text: $presets).frame(width: 180)
+            .focused($presetsFocused)
+            .onSubmit(commitPresets)
+        }
+        if let values = AppModel.presetValues(presets) {
+          SettingsNote(
+            text: "Menu · " + values.map(AwakeMenu.durationTitle).joined(separator: "  ·  "))
+        } else if presetsLoaded {
+          SettingsNote(text: AppModel.presetsError, tone: DesignPalette.danger)
+        }
       }
-      SettingsRow(
-        title: "Allow display sleep", detail: "Your Mac keeps working while the screen sleeps."
-      ) {
-        Toggle("Allow display sleep", isOn: $model.settings.allowDisplaySleep).labelsHidden()
-          .accessibilityHint("Your Mac keeps working while the screen sleeps.")
-      }
-      SettingsRow(
-        title: "Start screen saver while keeping awake",
-        detail: "Starts it once when you've been idle this long and a hold keeps the display awake."
-      ) {
-        Toggle("Start screen saver while keeping awake", isOn: $model.settings.screenSaverAfterIdle)
+      SettingsGroup(eyebrow: "DISPLAY & SCREEN SAVER") {
+        SettingsRow(
+          title: "Allow display sleep", detail: "Your Mac keeps working while the screen sleeps."
+        ) {
+          Toggle("Allow display sleep", isOn: $model.settings.allowDisplaySleep).labelsHidden()
+            .accessibilityHint("Your Mac keeps working while the screen sleeps.")
+        }
+        SettingsRow(
+          title: "Start screen saver while keeping awake",
+          detail:
+            "Starts it once when you've been idle this long and a hold keeps the display awake."
+        ) {
+          Toggle(
+            "Start screen saver while keeping awake", isOn: $model.settings.screenSaverAfterIdle
+          )
           .labelsHidden()
           .accessibilityHint(
             "Starts the screen saver once when you've been idle this long and a hold keeps the display awake."
           )
-      }
-      SettingsRow(title: "Screen saver after") {
-        Picker("Screen saver after", selection: $model.settings.screenSaverIdleMinutes) {
-          ForEach(ScreenSaverIdle.choices, id: \.self) {
-            Text($0 == 60 ? "1 hour idle" : "\($0) \($0 == 1 ? "minute" : "minutes") idle").tag($0)
-          }
-        }.labelsHidden().fixedSize().disabled(!model.settings.screenSaverAfterIdle)
-      }
-      SettingsRow(
-        title: "Lock when the screen saver starts",
-        detail:
-          "The Mac locks when the screen saver starts if \"Require password after screen saver begins or display is turned off\" is on and set to Immediately in System Settings > Lock Screen."
-      ) {
-        Button("Open Lock Screen settings") {
-          if let url = URL(string: ScreenSaverController.lockScreenSettingsURL) {
-            NSWorkspace.shared.open(url)
+        }
+        SettingsRow(title: "Screen saver after") {
+          Picker("Screen saver after", selection: $model.settings.screenSaverIdleMinutes) {
+            ForEach(ScreenSaverIdle.choices, id: \.self) {
+              Text($0 == 60 ? "1 hour idle" : "\($0) \($0 == 1 ? "minute" : "minutes") idle").tag(
+                $0)
+            }
+          }.labelsHidden().fixedSize().disabled(!model.settings.screenSaverAfterIdle)
+        }
+        SettingsRow(
+          title: "Lock when the screen saver starts",
+          detail:
+            "The Mac locks when the screen saver starts if \"Require password after screen saver begins or display is turned off\" is on and set to Immediately in System Settings > Lock Screen."
+        ) {
+          Button("Open Lock Screen settings") {
+            if let url = URL(string: ScreenSaverController.lockScreenSettingsURL) {
+              NSWorkspace.shared.open(url)
+            }
           }
         }
-      }
-      SettingsRow(
-        title: "Duration presets",
-        detail: "Minutes, separated by commas. Saved when you press Return or leave the field."
-      ) {
-        TextField("15, 30, 60", text: $presets).frame(width: 180)
-          .focused($presetsFocused)
-          .onSubmit(commitPresets)
       }
     }
   }
@@ -689,102 +500,6 @@ struct PageIdentity: Hashable {
       presets = AppModel.presetsText(model.settings.presets)
     }
   }
-  private var safety: some View {
-    SettingsGroup(eyebrow: "POWER") {
-      SettingsRow(
-        title: "Battery floor",
-        detail: "Ends awake holds below this level. Start Anyway overrides it for one hold."
-      ) {
-        Picker("Battery floor", selection: $model.settings.batteryFloor) {
-          Text("Off").tag(0)
-          ForEach([10, 15, 20, 25, 30, 40, 50], id: \.self) { Text("\($0)%").tag($0) }
-        }.labelsHidden().fixedSize()
-      }
-      SettingsRow(
-        title: "Ignore battery floor on AC",
-        detail:
-          "Allows holds below the floor while connected to power. Closed-lid limits are separate."
-      ) {
-        Toggle("Ignore battery floor on AC", isOn: $model.settings.batteryFloorIgnoresAC)
-          .labelsHidden().accessibilityHint(
-            "Allows holds below the floor while connected to power. Closed-lid limits are separate."
-          )
-          .disabled(model.settings.batteryFloor == 0)
-      }
-      SettingsRow(
-        title: "Override Low Power Mode",
-        detail:
-          "New holds can continue in Low Power Mode, including agent work. The battery floor still applies."
-      ) {
-        Toggle("Override Low Power Mode", isOn: $model.settings.overrideLowPower).labelsHidden()
-          .accessibilityHint(
-            "New holds can continue in Low Power Mode, including agent work. The battery floor still applies."
-          )
-      }
-      SettingsNote(
-        text:
-          "Low Power Mode ends existing holds unless they were started with an override. Ending a hold doesn't stop the work itself."
-      )
-    }
-  }
-  private var automation: some View {
-    VStack(alignment: .leading, spacing: 18) {
-      SettingsGroup(eyebrow: "CONTROL") {
-        SettingsRow(
-          title: "Allow automation links",
-          detail: "Allows dilated://awake, dilated://stop and dilated://toggle links."
-        ) {
-          Toggle("Allow automation links", isOn: $model.settings.urlAutomation).labelsHidden()
-            .accessibilityHint("Allows dilated://awake, dilated://stop and dilated://toggle links.")
-        }
-        #if !MAS_CHANNEL
-          SettingsRow(
-            title: "Command line tool",
-            detail: "Install into ~/.local/bin. Add that directory to your PATH if needed."
-          ) {
-            Button(
-              cliInstallation.isInstalled
-                ? "Remove command line tool" : "Install command line tool",
-              action: changeCLIInstallation
-            ).id(cliRefresh)
-          }
-        #endif
-        if model.engine.automationPaused {
-          SettingsRow(
-            title: "Automation paused", detail: "CLI starts, links and agent renewals are blocked."
-          ) {
-            Button("Resume automation") { model.resumeAutomation() }
-          }
-        }
-      }
-      #if !MAS_CHANNEL
-        ClaudeHooksSettings { model.message = $0 }
-        AgentHooksSettings(report: { model.message = $0 }, tool: .codex)
-        OpenCodeHooksSettings { model.message = $0 }
-        Text(
-          "dilated on --for 2h\ndilated hold --label build --ttl 10m\ndilated hold --id ID --ttl 10m\ndilated release --id ID\ndilated run -- make test\ndilated status --json"
-        )
-        .font(DesignFont.mono(12)).textSelection(.enabled).padding(16).frame(
-          maxWidth: .infinity, alignment: .leading
-        )
-        .background(DesignPalette.surface, in: RoundedRectangle(cornerRadius: 12))
-        Text(
-          "Each hold returns its own ID. Renew that ID while the agent works, then release it."
-        )
-        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      #endif
-    }
-  }
-  #if !MAS_CHANNEL
-    private func changeCLIInstallation() {
-      do {
-        model.message =
-          try cliInstallation.isInstalled
-          ? cliInstallation.remove() : cliInstallation.install()
-      } catch { model.message = error.localizedDescription }
-      cliRefresh += 1
-    }
-  #endif
   private var advanced: some View {
     VStack(alignment: .leading, spacing: 18) {
       diagnosticsGroup
@@ -808,6 +523,11 @@ struct PageIdentity: Hashable {
         detail:
           "Saves one JSON file for a bug report: version, macOS, settings, trigger names and status, closed-lid state, recent history and this session's log. Home folders are shortened to ~, agent holds show only the agent name, and hook commands are never included. Hold labels and trigger names you typed are kept, so review the file before sharing."
       ) {
+        if let exportedReport {
+          Button("Show in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting([exportedReport])
+          }
+        }
         Button("Export…", action: exportDiagnostics)
       }
     }
@@ -815,12 +535,12 @@ struct PageIdentity: Hashable {
   private var resetGroup: some View {
     SettingsGroup(eyebrow: "RESET") {
       SettingsRow(
-        title: "Reset all settings",
+        title: "Reset preferences",
         detail:
           "Saves a private copy of your current settings, then restores defaults. Running holds, triggers and history are kept, and nothing new starts. If closed-lid mode is on, it's turned off first."
       ) {
-        Button("Reset all settings…") { confirmFullReset = true }
-          .alert("Reset all settings?", isPresented: $confirmFullReset) {
+        Button("Reset preferences…") { confirmFullReset = true }
+          .alert("Reset preferences?", isPresented: $confirmFullReset) {
             Button("Reset settings", role: .destructive) {
               Task {
                 do {
@@ -835,7 +555,7 @@ struct PageIdentity: Hashable {
               (model.resetEndsClosedLid
                 ? "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. The session keeps running. "
                 : "")
-                + "Your current settings are saved privately first. Review Battery & Safety afterwards."
+                + "Your current settings are saved privately first. Running holds, triggers and history are kept. Review Battery & Safety afterwards."
             )
           }
       }
@@ -857,6 +577,7 @@ struct PageIdentity: Hashable {
       do {
         let report = model.diagnosticsExport(log: { try lines.get() })
         try report.encoded().write(to: url, options: .atomic)
+        exportedReport = url
       } catch { model.message = error.localizedDescription }
     }
   }

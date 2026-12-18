@@ -39,7 +39,7 @@ import UniformTypeIdentifiers
               !model.settings.feedback.notifications || model.feedback.permission != .allowed)
         }
       }
-      SettingsGroup(eyebrow: "WHEN TO NOTIFY") {
+      SettingsGroup(eyebrow: "BANNERS") {
         SettingsRow(title: "Session starts") {
           Toggle("Session starts", isOn: $model.settings.feedback.sessionStarts).labelsHidden()
         }
@@ -55,7 +55,7 @@ import UniformTypeIdentifiers
         SettingsRow(
           title: "Safety stops",
           detail:
-            "Battery and Low Power Mode ends, plus closed-lid safety stops. These also report when other end alerts are off."
+            "Battery, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
         ) {
           Toggle("Safety stops", isOn: $model.settings.feedback.guardStops).labelsHidden()
         }

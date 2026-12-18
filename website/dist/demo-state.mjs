@@ -63,7 +63,7 @@ export function menuModel(state, now) {
   if (state.automationPaused) items.push({ kind: 'info', key: 'paused', label: 'Automation paused' });
   items.push({ kind: 'separator' });
   items.push({
-    kind: 'item', key: 'toggle', label: holds.length === 0 ? 'Keep Awake' : 'Stop', shortcut: '⌘ D',
+    kind: 'item', key: 'toggle', label: holds.length === 0 ? 'Keep Awake' : 'Stop all & pause automation', shortcut: '⌘ D',
     action: { type: holds.length === 0 ? 'start' : 'stop' },
     say: holds.length === 0 ? 'Preview awake indefinitely.' : 'Preview stopped. Automation paused.',
   });
@@ -89,7 +89,7 @@ export function menuModel(state, now) {
   if (holds.length > 0) {
     const reasons = holds.slice(0, maxListedReasons).map(hold => ({
       kind: 'item', key: `stop-${hold.id}`,
-      label: `Stop ${hold.label} (${hold.expiry === null ? 'Indefinite' : `${formatRemaining(hold.expiry, now)} left`})`,
+      label: `End ${hold.label} (${hold.expiry === null ? 'Indefinite' : `${formatRemaining(hold.expiry, now)} left`})`,
       action: { type: 'stopHold', id: hold.id }, say: `${hold.label} stopped.`,
     }));
     if (holds.length > maxListedReasons) {

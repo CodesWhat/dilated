@@ -1,9 +1,27 @@
+import AppKit
 import DilatedCore
 import Foundation
 import SwiftUI
 
 @MainActor @Observable final class AwakeInspectorModel {
+  enum Owner: String, CaseIterable {
+    case dilated = "Dilated"
+    case applications = "Other apps"
+    case system = "System"
+    case unresolved = "Other processes"
+  }
   struct Row: Identifiable {
+    let owner: Owner
+    var explanation: String {
+      switch entry.type {
+      case "PreventUserIdleDisplaySleep": "Keeps the display on"
+      case "PreventUserIdleSystemSleep": "Prevents idle sleep"
+      case "PreventSystemSleep": "Requests that the Mac stay awake"
+      case "UserIsActive": "Reports user activity"
+      case "BackgroundTask": "Requests background time"
+      default: entry.type
+      }
+    }
     let id = UUID()
     let entry: PowerAssertionEntry
   }
@@ -11,6 +29,7 @@ import SwiftUI
     let id = UUID()
     let label: String
   }
+  private(set) var checkedAt: Date?
   private(set) var rows: [Row] = []
   private(set) var reasons: [Reason] = []
   private let read: () -> PowerAssertionReport
@@ -24,7 +43,24 @@ import SwiftUI
   func open(reasons: [String]) {
     self.reasons = reasons.map { Reason(label: $0) }
     let entries = read().assertions
-    rows = (entries.filter(\.ours) + entries.filter { !$0.ours }).map { Row(entry: $0) }
+    checkedAt = Date()
+    let snapshot = entries.map { entry in
+      let path = NSRunningApplication(processIdentifier: entry.pid)?.executableURL?.path ?? ""
+      let system =
+        entry.pid == 0 || path.hasPrefix("/System/Library/") || path.hasPrefix("/usr/libexec/")
+      let owner: Owner
+      if entry.ours {
+        owner = .dilated
+      } else if system {
+        owner = .system
+      } else if path.isEmpty {
+        owner = .unresolved
+      } else {
+        owner = .applications
+      }
+      return Row(owner: owner, entry: entry)
+    }
+    rows = Owner.allCases.flatMap { owner in snapshot.filter { $0.owner == owner } }
   }
 }
 
@@ -39,6 +75,13 @@ import SwiftUI
 
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
+      HStack {
+        if let time = inspector.checkedAt {
+          Text("Checked at \(time.formatted(date: .omitted, time: .standard))").monospacedDigit()
+        }
+        Spacer()
+        Button("Refresh") { inspector.open(reasons: reasons) }
+      }
       if !inspector.reasons.isEmpty {
         SettingsGroup(eyebrow: "DILATED AWAKE REASONS") {
           ForEach(inspector.reasons) { reason in
@@ -50,19 +93,25 @@ import SwiftUI
         if inspector.rows.isEmpty {
           SettingsNote(text: "No power assertions reported.")
         } else {
-          ForEach(inspector.rows) { row in
-            SettingsRow(
-              title: row.entry.processName ?? "Unknown process",
-              detail:
-                "PID \(row.entry.pid) · \(row.entry.type)\n\(row.entry.name ?? "Unnamed request")"
-            ) {
-              if row.entry.ours { Text("Dilated").foregroundStyle(.secondary) }
+          ForEach(AwakeInspectorModel.Owner.allCases, id: \.self) { owner in
+            let rows = inspector.rows.filter { $0.owner == owner }
+            if !rows.isEmpty {
+              Text(owner.rawValue).bold().accessibilityAddTraits(.isHeader)
+              ForEach(rows) { row in
+                SettingsRow(
+                  title: row.entry.processName ?? "Unknown process",
+                  detail:
+                    "\(row.explanation) · PID \(row.entry.pid) · \(row.entry.type)\n\(row.entry.name ?? "Unnamed request")"
+                ) {
+                  EmptyView()
+                }
+              }
             }
           }
         }
       }
       Text(
-        "Apps can ask macOS to stay awake. This list shows those requests when you open this page. Closed-lid settings and other macOS behavior can also affect sleep. Change another app's requests in that app."
+        "Apps can ask macOS to stay awake. This list shows those requests when you open this page or choose Refresh. Closed-lid settings and other macOS behavior can also affect sleep. Change another app's requests in that app."
       )
       .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }

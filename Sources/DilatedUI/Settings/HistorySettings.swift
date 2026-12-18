@@ -16,40 +16,9 @@ import UniformTypeIdentifiers
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
-      SettingsGroup(eyebrow: "LOCAL HISTORY") {
-        SettingsRow(
-          title: "Save awake history", detail: "Stored only on this Mac. No analytics or uploads."
-        ) {
-          Toggle("Save awake history", isOn: $model.settings.historyEnabled).labelsHidden()
-            .accessibilityHint("Stored only on this Mac. No analytics or uploads.")
-        }
-        SettingsRow(
-          title: "Keep recent history",
-          detail: "Up to 2,000 completed reasons (2 MB) and 1,024 active reasons."
-        ) {
-          Picker("Retention", selection: $model.settings.historyRetentionDays) {
-            Text("7 days").tag(7)
-            Text("30 days").tag(30)
-            Text("90 days").tag(90)
-          }.labelsHidden().frame(width: 120)
-        }
-      }
       if let issue = model.historyIssue {
         Text(issue).foregroundStyle(DesignPalette.danger).fixedSize(
           horizontal: false, vertical: true)
-      }
-      let totals = model.history.statistics(now: model.now)
-      SettingsGroup(eyebrow: "RETAINED TOTALS") {
-        HStack(alignment: .top, spacing: 24) {
-          total("Hold time", value: duration(totals.awakeSeconds))
-          total("Completed reasons", value: String(totals.completed))
-          total("Active reasons", value: String(model.history.active.count))
-        }.padding(14)
-        Text(
-          "Time requested by Dilated, with overlapping reasons counted once. Commands running without the app have separate holds and aren't recorded."
-        ).font(DesignFont.sans(12)).foregroundStyle(DesignPalette.ink2)
-          .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(
-            .bottom, 12)
       }
       HStack {
         Picker("Source", selection: $source) {
@@ -85,6 +54,37 @@ import UniformTypeIdentifiers
           if reasons.count > visibleCount {
             Button("Show more") { visibleCount += 50 }.padding(14)
           }
+        }
+      }
+      let totals = model.history.statistics(now: model.now)
+      SettingsGroup(eyebrow: "RETAINED TOTALS") {
+        HStack(alignment: .top, spacing: 24) {
+          total("Hold time", value: duration(totals.awakeSeconds))
+          total("Completed reasons", value: String(totals.completed))
+          total("Active reasons", value: String(model.history.active.count))
+        }.padding(14)
+        Text(
+          "Time requested by Dilated, with overlapping reasons counted once. Commands running without the app have separate holds and aren't recorded."
+        ).font(DesignFont.sans(12)).foregroundStyle(DesignPalette.ink2)
+          .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(
+            .bottom, 12)
+      }
+      SettingsGroup(eyebrow: "LOCAL HISTORY") {
+        SettingsRow(
+          title: "Save awake history", detail: "Stored only on this Mac. No analytics or uploads."
+        ) {
+          Toggle("Save awake history", isOn: $model.settings.historyEnabled).labelsHidden()
+            .accessibilityHint("Stored only on this Mac. No analytics or uploads.")
+        }
+        SettingsRow(
+          title: "Keep recent history",
+          detail: "Up to 2,000 completed reasons (2 MB) and 1,024 active reasons."
+        ) {
+          Picker("Retention", selection: $model.settings.historyRetentionDays) {
+            Text("7 days").tag(7)
+            Text("30 days").tag(30)
+            Text("90 days").tag(90)
+          }.labelsHidden().frame(width: 120)
         }
       }
       Text(

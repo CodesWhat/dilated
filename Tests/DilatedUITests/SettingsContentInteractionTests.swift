@@ -138,11 +138,11 @@ import ViewInspector
       }.tap()
       try render(host)
       _ = try #require(mounted).inspect().find(text: "Export diagnostics")
-      let reset = try #require(mounted).inspect().find(button: "Reset all settings…")
+      let reset = try #require(mounted).inspect().find(button: "Reset preferences…")
       try reset.tap()
       try render(host)
       #expect(model.settings.defaultMinutes == 45)
-      let alert = try #require(mounted).inspect().find(button: "Reset all settings…").alert()
+      let alert = try #require(mounted).inspect().find(button: "Reset preferences…").alert()
       _ = try alert.title().string()
       #expect(!(try alert.message().text().string()).contains("Closed-lid mode is on"))
       try alert.actions().find(button: "Reset settings").tap()
@@ -178,6 +178,7 @@ import ViewInspector
       let holdID = try #require(model.engine.holds.first?.id)
       try await model.setClosedLid(id: holdID, enabled: true)
       #expect(model.resetEndsClosedLid)
+      #expect(model.closedLidOverview == "Closed-lid mode is armed for this run.")
       var mounted: SettingsContent?
       defer { mounted = nil }
       var content = SettingsContent(model: model)
@@ -189,9 +190,9 @@ import ViewInspector
         try $0.accessibilityLabel().string() == "Advanced"
       }.tap()
       try render(host)
-      try #require(mounted).inspect().find(button: "Reset all settings…").tap()
+      try #require(mounted).inspect().find(button: "Reset preferences…").tap()
       try render(host)
-      let alert = try #require(mounted).inspect().find(button: "Reset all settings…").alert()
+      let alert = try #require(mounted).inspect().find(button: "Reset preferences…").alert()
       #expect(try alert.message().text().string().hasPrefix("Closed-lid mode is on. "))
       try alert.actions().find(button: "Reset settings").tap()
       try await settle { model.settings.closedLidBatteryFloor == 20 && !model.resetEndsClosedLid }

@@ -27,7 +27,7 @@
     @State private var issue: String?
 
     var body: some View {
-      SettingsGroup(eyebrow: "CODING AGENTS") {
+      VStack(alignment: .leading, spacing: 6) {
         SettingsRow(title: adapter.rowTitle, detail: issue ?? adapter.detail(health)) {
           Button(
             health == .installed
@@ -38,10 +38,12 @@
           }
           if health != .missing { Button("Remove \(adapter.noun)") { change(remove: true) } }
         }
-        Text(adapter.overview)
-          .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        Text(adapter.placement)
-          .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        DisclosureGroup("Setup and troubleshooting for \(adapter.rowTitle)") {
+          Text(adapter.overview)
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          Text(adapter.placement)
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
       }
       .onAppear(perform: refresh)
       .onReceive(

@@ -355,6 +355,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return settings.glyph.image(frame: engine.holds.isEmpty ? "off" : settings.glyph.stillFrame)
     }
   }
+  var closedLidOverview: String {
+    let permission = closedLidPermission
+    if let error = permission.liveRevertFailure ?? permission.lastError ?? closedLid.lastError {
+      return error
+    }
+    if permission.busy || closedLid.busy { return "Updating closed-lid mode…" }
+    if closedLid.active { return "Closed-lid mode is armed for this run." }
+    return permission.summary
+  }
   public var statusText: String {
     guard !engine.holds.isEmpty else { return "Sleeping normally" }
     if engine.holds.contains(where: { $0.expiry == nil }) { return "Awake indefinitely" }
@@ -1747,22 +1756,26 @@ public struct AppSettings: Codable, Equatable, Sendable {
   static func presetsText(_ presets: [Int]) -> String {
     presets.map(String.init).joined(separator: ", ")
   }
-  private static let presetsError = "Use up to 10 durations between 1 and 10080 minutes."
+  static let presetsError = "Use up to 10 durations between 1 and 10080 minutes."
   @ObservationIgnored private var messageIsPresetSaveError = false
   func clearPresetsError() {
     if message == Self.presetsError { message = nil }
   }
-  @discardableResult func applyPresets(text: String) -> Bool {
+  static func presetValues(_ text: String) -> [Int]? {
     let parts = text.split(separator: ",", omittingEmptySubsequences: false)
     let values = parts.compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
     guard !values.isEmpty, values.count == parts.count, values.count <= 10,
       values.allSatisfy({ (1...10080).contains($0) })
-    else {
+    else { return nil }
+    return Array(Set(values)).sorted()
+  }
+  @discardableResult func applyPresets(text: String) -> Bool {
+    guard let values = Self.presetValues(text) else {
       message = Self.presetsError
       return false
     }
     var value = settings
-    value.presets = Array(Set(values)).sorted()
+    value.presets = values
     if value.defaultMinutes != 0 && !value.presets.contains(value.defaultMinutes) {
       value.defaultMinutes = 0
     }

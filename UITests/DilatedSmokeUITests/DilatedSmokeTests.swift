@@ -94,6 +94,43 @@ final class DilatedSmokeTests: XCTestCase {
       "The Settings window never appeared")
   }
 
+  func testSettingsKeyboardNavigationAtMinimumSize() {
+    openMenu()
+    statusMenuItem("Settings…").click()
+    let window = app.windows["Dilated Settings"]
+    XCTAssertTrue(window.waitForExistence(timeout: 15))
+    XCTAssertEqual(window.frame.width, 860, accuracy: 2)
+    let pages = [
+      "Overview", "Why Awake", "History", "General", "Menu Bar", "Keep Awake",
+      "Battery & Safety", "Closed Lid", "Keyboard Shortcuts", "Notifications & Sounds",
+      "Triggers", "Keep Drives Awake", "Automation", "Advanced", "About",
+    ]
+    window.buttons["settings.Overview"].click()
+    func checkPage(_ page: String) {
+      let heading = window.staticTexts["pane." + page]
+      XCTAssertTrue(heading.waitForExistence(timeout: 5), page)
+      let row = window.buttons["settings." + page]
+      XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 5), page)
+      XCTAssertTrue(row.isSelected, page)
+    }
+    checkPage("Overview")
+    for page in pages.dropFirst() {
+      app.typeKey(.downArrow, modifierFlags: [])
+      checkPage(page)
+      if page == "Keyboard Shortcuts" {
+        window.buttons["shortcut.toggle"].click()
+        let sheet = window.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+      }
+    }
+    for page in pages.dropLast().reversed() {
+      app.typeKey(.upArrow, modifierFlags: [])
+      checkPage(page)
+    }
+  }
+
   func testQuitFromTheMenuEndsTheApp() {
     openMenu()
     statusMenuItem("Quit Dilated").click()

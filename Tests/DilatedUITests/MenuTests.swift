@@ -438,7 +438,7 @@ import Testing
     await flushMainQueue()
 
     let stop = autoreleasepool {
-      openAndClose(controller, title: "Stop", presented: &presented.pointee)
+      openAndClose(controller, title: "Stop all & pause automation", presented: &presented.pointee)
     }
     try #require(stop != nil)
     _ = (stop!.target.value as? NSObject)?.perform(stop!.action)
@@ -586,7 +586,7 @@ import Testing
     let menu = AwakeMenu.make(model: model, openSettings: {})
     let reasons = try #require(menu.items.first { $0.title == "Awake reasons" }?.submenu)
     #expect(reasons.items.count == 2)
-    #expect(reasons.items.first?.title.hasPrefix("Stop Manual timer") == true)
+    #expect(reasons.items.first?.title.hasPrefix("End Manual timer") == true)
     reasons.performActionForItem(at: 0)
     #expect(model.engine.holds.map(\.id) == [remaining.id])
     #expect(model.engine.automationPaused)
@@ -646,7 +646,7 @@ import Testing
     #expect(idle.items.contains { $0.title == "Keep Awake" && $0.isEnabled })
     model.start(duration: 60)
     let active = AwakeMenu.make(model: model, openSettings: {})
-    #expect(active.items.contains { $0.title == "Stop" && $0.isEnabled })
+    #expect(active.items.contains { $0.title == "Stop all & pause automation" && $0.isEnabled })
     #expect(active.items.contains { $0.title == "Extend" && $0.submenu != nil })
     model.stopAll()
     #expect(model.attention == nil)

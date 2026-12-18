@@ -30,7 +30,7 @@ import ViewInspector
       host.rootView = content
       try render(host)
       let live = try #require(mounted)
-      for page in ["General", "Menu Bar", "General"] {
+      for page in ["Battery & Safety", "Closed Lid", "Battery & Safety"] {
         try live.inspect().find(ViewType.Button.self) {
           (try? $0.accessibilityLabel().string()) == page
         }.tap()

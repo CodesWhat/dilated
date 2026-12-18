@@ -1,2 +1,2 @@
-Dilated 2.2.1 fixes two cases where a hold could keep running. Screen-lock and battery stop settings now take effect if a quit or update fails. Camera and microphone triggers check again if macOS misses a change, so the hold can end after a call.
+Dilated 2.3.0 groups Settings by task. Battery & Safety now includes all four stop conditions. End releases one hold. Stop all & pause automation ends every hold and pauses automation until you resume it. Why Awake now shows when it last checked and lets you refresh.
 If you script Dilated and skipped 2.0.0, the AppleScript commands changed there. Open your scripts, switch to the new command names and compile them again.

@@ -55,6 +55,16 @@ enum AboutInfo {
               .foregroundStyle(DesignPalette.ink2).fixedSize(horizontal: false, vertical: true)
           }
           Spacer(minLength: 0)
+          Button("Copy Version") {
+            #if MAS_CHANNEL
+              let channel = "Mac App Store"
+            #else
+              let channel = "Direct"
+            #endif
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(
+              "Dilated \(AboutInfo.version()) · \(channel)", forType: .string)
+          }
         }.padding(12)
         #if !MAS_CHANNEL
           SettingsRow(title: "App updates", detail: model.updater.statusText) {

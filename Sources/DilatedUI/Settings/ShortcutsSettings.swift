@@ -5,8 +5,10 @@ import SwiftUI
 @MainActor struct ShortcutsSettings: View {
   @Bindable var model: AppModel
   @State private var editing: ShortcutAction?
+  var onDismiss: () -> Void = {}
 
-  init(model: AppModel, editing: ShortcutAction? = nil) {
+  init(model: AppModel, editing: ShortcutAction? = nil, onDismiss: @escaping () -> Void = {}) {
+    self.onDismiss = onDismiss
     self.model = model
     _editing = State(initialValue: editing)
   }
@@ -22,23 +24,36 @@ import SwiftUI
 
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
-      SettingsGroup(eyebrow: "KEYBOARD") {
-        ForEach(ShortcutAction.allCases) { action in
-          SettingsRow(title: action.label) {
-            Button(model.settings.shortcuts[action]?.displayName ?? "Record shortcut…") {
-              editing = action
-            }
-            .accessibilityLabel("Shortcut for \(action.label)")
-            .accessibilityValue(Self.accessibilityValue(for: model.settings.shortcuts[action]))
-          }
-        }
-      }
+      shortcutGroup("START", [.toggle, .startDefault, .start15, .start60])
+      shortcutGroup("END", [.stop])
+      shortcutGroup("DISPLAY & MENU", [.toggleDisplay, .openMenu])
       SettingsNote(
         text:
-          "Include Control or Command. Shortcuts don't require Accessibility permission. Manual starts still work while automation is paused; Stop ends every hold and keeps automation paused until Resume."
+          "Use Control or Command. Manual starts still work while automation is paused. Shortcuts don’t require Accessibility permission."
       )
     }
-    .sheet(item: $editing) { action in ShortcutRecorderView(model: model, action: action) }
+    .sheet(item: $editing, onDismiss: onDismiss) { action in
+      ShortcutRecorderView(model: model, action: action)
+    }
+  }
+  private func shortcutGroup(_ title: String, _ actions: [ShortcutAction]) -> some View {
+    SettingsGroup(eyebrow: title) {
+      ForEach(actions) { action in
+        SettingsRow(
+          title: action.label,
+          detail: action == .toggle
+            ? "Starts the default duration or stops all holds and pauses automation." : nil
+        ) {
+          Button(model.settings.shortcuts[action]?.displayName ?? "Record shortcut…") {
+            editing = action
+          }
+          .accessibilityIdentifier("shortcut." + action.rawValue)
+          .accessibilityLabel("Shortcut for \(action.label)")
+          .accessibilityValue(Self.accessibilityValue(for: model.settings.shortcuts[action]))
+        }
+      }
+    }
+
   }
 }
 

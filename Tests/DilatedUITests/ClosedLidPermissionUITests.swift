@@ -227,6 +227,7 @@
       let shown = try texts(view)
       #expect(shown.contains("PERMISSION"))
       #expect(shown.contains(title))
+      #expect(model.closedLidOverview == permission.summary)
       #expect(!shown.contains("HELPER"))
       let titles = try buttonTitles(view).filter { ["Set Up", "Repair", "Remove"].contains($0) }
       #expect(titles == actions)
@@ -267,6 +268,7 @@
       defer { model.shutdown() }
       let install = Task { @MainActor in await model.control(.init(action: .lidPermissionInstall)) }
       await settle { permission.busy }
+      #expect(model.closedLidOverview == "Updating closed-lid mode…")
       let status = await model.control(.init(action: .lidPermissionStatus))
       #expect(status.ok)
       let second = await model.control(.init(action: .lidPermissionInstall))
@@ -338,6 +340,7 @@
       try button(ClosedLidSettings(model: model), "Set Up").tap()
       await settle { permission.lastError != nil }
       #expect(permission.lastError == "visudo said no")
+      #expect(model.closedLidOverview == "visudo said no")
       #expect(try texts(ClosedLidSettings(model: model)).contains("visudo said no"))
     }
 
