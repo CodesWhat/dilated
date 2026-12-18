@@ -43,7 +43,8 @@ import SwiftUI
       }
       SettingsGroup(
         eyebrow: "STOP WHEN…",
-        footer: "Each stop ends all holds and pauses automation until you resume it."
+        footer:
+          "Each stop ends all holds and pauses automation. Resume it manually unless you switched users with “Resume when you return” on."
       ) {
         SettingsRow(
           title: "Stop when the Mac sleeps",

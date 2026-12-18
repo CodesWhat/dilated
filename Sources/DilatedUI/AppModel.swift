@@ -294,6 +294,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     (operation: UUID, id: UUID, policy: ClosedLidPolicy, automated: Bool)?
   private var settingsFile: URL { endpoint.stateDirectory.appendingPathComponent("settings.json") }
   public private(set) var customGlyphIssue: String?
+  private(set) var customGlyphCleanupIssue: String?
   public private(set) var settingsRecoveryIssue: String?
   var glyphSelectionID: String {
     settings.useCustomGlyph
@@ -1836,6 +1837,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       throw error
     }
     customGlyphIssue = nil
+    customGlyphCleanupIssue = nil
     do { try removeUnusedCustomGlyphs([old]) } catch {
       message =
         "The new icon is saved, but its previous file couldn't be removed: \(error.localizedDescription)"
@@ -1868,8 +1870,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     value.useCustomGlyph = false
     try applySettings(value)
     customGlyphIssue = nil
-    try removeUnusedCustomGlyphs(old)
-    onChange?()
+    defer { onChange?() }
+    do {
+      try removeUnusedCustomGlyphs(old)
+      customGlyphCleanupIssue = nil
+    } catch {
+      customGlyphCleanupIssue =
+        "Switched to built-in icons, but a PNG file couldn't be removed: \(error.localizedDescription)"
+      throw error
+    }
   }
   func enableFeedbackNotifications() async -> Bool {
     guard allowNewWork(), await feedback.requestPermission(), allowNewWork() else { return false }

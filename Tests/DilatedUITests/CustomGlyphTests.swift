@@ -8,6 +8,28 @@ import UniformTypeIdentifiers
 @testable import DilatedUI
 
 @MainActor struct CustomGlyphTests {
+  @Test func removalKeepsCleanupFailureVisibleAfterReturningToBundledIcons() async throws {
+    _ = NSApplication.shared
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    let input = directory.appendingPathComponent("input.png")
+    try glyphPNG().write(to: input)
+    try await model.importCustomGlyph(from: input)
+    let folder = directory.appendingPathComponent("glyphs")
+    try FileManager.default.moveItem(at: folder, to: directory.appendingPathComponent("saved"))
+    try Data().write(to: folder)
+    #expect(throws: (any Error).self) { try model.removeCustomGlyph() }
+    #expect(model.settings.customGlyph == nil && !model.settings.useCustomGlyph)
+    _ = model.menuGlyphImage(frame: "off")
+    #expect(model.customGlyphCleanupIssue?.contains("couldn't be removed") == true)
+    try FileManager.default.removeItem(at: folder)
+    try await model.importCustomGlyph(from: input)
+    #expect(model.customGlyphCleanupIssue == nil)
+  }
+
   @Test func activeAndIdleImagesSwitchWithoutMotionAndMissingIdleFallsBackVisibly() async throws {
     _ = NSApplication.shared
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
