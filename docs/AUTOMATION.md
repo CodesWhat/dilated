@@ -134,7 +134,7 @@ The signed app provides these four automation actions:
 
 | Action | Result |
 |---|---|
-| Start keeping awake | Optional minutes and display-sleep preference; returns the new hold's UUID text |
+| Start keeping awake | Choose either **Duration in minutes** or **Duration phrase**. Leave both blank for an indefinite hold. **Allow display sleep** defaults to on. Returns the hold’s UUID as text. |
 | Stop keeping awake | Ends every app-managed hold, confirms closed-lid is off and durably pauses automation |
 | Get awake status | Text containing active IDs/deadlines, pause state, requested closed-lid and last observed closed-lid state |
 | Set closed-lid mode | Takes a hold UUID and enabled Boolean; changes only that active hold |

@@ -139,7 +139,8 @@ explicit preparation command instead of a generic Quit step:
    their deadlines and current guards. Reopening within the ten-minute handoff
    window restores them. The sudo rule stays installed, so closed-lid keeps
    working after the upgrade.
-3. For removal, run `dilated prepare-uninstall` before Homebrew uninstall. This
+3. For removal, turn off closed-lid mode, then run `dilated prepare-uninstall`
+   before Homebrew uninstall. This
    removes the login item, owned CLI link and the hooks and plugin Dilated added to
    Claude Code, Codex and OpenCode, discards holds and quits.
    Add `--remove-lid-permission` to delete the sudo rule too (asks for your

@@ -290,7 +290,11 @@ test.describe('page controls', () => {
   test('command line notes expand and collapse', async ({ page, open }) => {
     await open('/');
     const guide = page.locator('details.command-guide');
-    const note = guide.getByText('Dilated includes a CLI.');
+    const setup = page.locator('#command-line .work-copy > p');
+    await expect(setup).toBeVisible();
+    await expect(setup).toContainText('Settings → Automation → Install command line tool');
+    await expect(setup).toContainText('~/.local/bin is on your PATH');
+    const note = guide.getByText('dilated on --for 90m');
     await expect(note).toBeHidden();
     await guide.locator('summary').click();
     await expect(guide).toHaveJSProperty('open', true);
@@ -318,7 +322,10 @@ test.describe('pitch sections', () => {
     for (const name of ['Lid closed', 'Agents', 'Triggers']) {
       await expect(section.getByRole('heading', { name, level: 3 })).toBeVisible();
     }
-    await expect(section.locator('a[href="./closed-lid-setup"]')).toBeVisible();
+    await expect(section.getByText(/A Mac App Store version isn't available yet/)).toBeVisible();
+    const companion = section.getByRole('link', { name: 'Mac App Store companion' });
+    await expect(companion).toBeVisible();
+    await expect(companion).toHaveAttribute('href', './closed-lid-setup');
   });
 
   test('the Homebrew command is on the page with a working copy button', async ({ page, open }) => {

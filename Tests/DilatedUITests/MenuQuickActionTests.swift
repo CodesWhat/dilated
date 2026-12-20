@@ -83,6 +83,22 @@ import Testing
 }
 
 @MainActor struct MenuQuickActionTests {
+  @Test func choosingAPresetFromKeepAwakeForStartsATimedHold() throws {
+    let (model, directory) = makeModel()
+    defer {
+      model.shutdown()
+      try? FileManager.default.removeItem(at: directory)
+    }
+    let menu = AwakeMenu.make(model: model, openSettings: {})
+    let durations = try keepAwakeFor(menu)
+    let minutes = try #require(model.settings.presets.first)
+    #expect(model.engine.holds.isEmpty)
+    invoke(try #require(item(durations, AwakeMenu.durationTitle(minutes))))
+    let hold = try #require(model.engine.holds.first)
+    let expiry = try #require(hold.expiry)
+    #expect(expiry.timeIntervalSince(hold.createdAt) == Double(minutes * 60))
+  }
+
   @Test func runningAppListKeepsRegularAppsFrontmostFirstCappedAndWithoutDilated() {
     var apps = (0..<15).map {
       RunningApp(
