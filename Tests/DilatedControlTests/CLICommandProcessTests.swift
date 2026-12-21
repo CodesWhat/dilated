@@ -118,6 +118,9 @@ struct CLICommandProcessTests {
       #expect(result.status == 0)
       #expect(result.output.hasPrefix("Usage: dilated status"))
       #expect(result.output.contains("dilated package-check"))
+      for command in ["prepare-update", "prepare-uninstall"] {
+        #expect(result.output.contains("Turn off closed-lid mode before running \(command)."))
+      }
       #expect(result.errors.isEmpty)
     }
   }

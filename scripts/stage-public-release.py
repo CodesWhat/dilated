@@ -424,10 +424,13 @@ def cask_text(manifest):
   zap delete: "/private/etc/sudoers.d/dilated"
 
   caveats <<~EOS
-    Before upgrading, run dilated prepare-update, then brew upgrade --cask dilated.
-    Reopen Dilated after the upgrade. Timers keep their original deadlines.
-    Before removing, run dilated prepare-uninstall, then brew uninstall --cask dilated.
-    Preparation expires after ten minutes. Normal uninstall preserves preferences.
+    Before upgrading, turn off closed-lid mode and run dilated prepare-update.
+    Within ten minutes of preparation, run brew upgrade --cask dilated.
+    Reopen Dilated after the upgrade to restore unexpired timers with their original deadlines.
+
+    Before removing Dilated, turn off closed-lid mode and run dilated prepare-uninstall.
+    Within ten minutes of preparation, run brew uninstall --cask dilated.
+    Normal uninstall preserves preferences.
   EOS
 end
 '''

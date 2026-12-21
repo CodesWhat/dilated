@@ -1,2 +1,2 @@
-Dilated 2.3.0 groups Settings by task. Battery & Safety now includes all four stop conditions. End releases one hold. Stop all & pause automation ends every hold and pauses automation until you resume it. Why Awake now shows when it last checked and lets you refresh.
+Dilated 2.3.1 clarifies the Homebrew upgrade and uninstall steps. Turn off closed-lid mode before running either preparation command. Run brew upgrade --cask dilated within ten minutes of running dilated prepare-update. Reopen Dilated after the upgrade to restore unexpired timers with their original deadlines.
 If you script Dilated and skipped 2.0.0, the AppleScript commands changed there. Open your scripts, switch to the new command names and compile them again.

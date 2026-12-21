@@ -93,6 +93,21 @@ class CaskTests(unittest.TestCase):
             self.assertNotRegex(recipe, r'(?i)hardware|not yet verified|unverified|experimental|waive')
             self.assertIn('Before upgrading', recipe)
 
+    def test_ga_and_beta_caveats_describe_prepared_update_and_uninstall(self):
+        upgrade = ('Before upgrading, turn off closed-lid mode and run dilated prepare-update. '
+                   'Within ten minutes of preparation, run brew upgrade --cask dilated. '
+                   'Reopen Dilated after the upgrade to restore unexpired timers with their original deadlines.')
+        uninstall = ('Before removing Dilated, turn off closed-lid mode and run dilated '
+                     'prepare-uninstall. Within ten minutes of preparation, run brew uninstall '
+                     '--cask dilated. Normal uninstall preserves preferences.')
+        for version in ['1.0.0', '1.0.0-beta.1']:
+            with self.subTest(version=version):
+                recipe = stage.cask_text({'version': version, 'dmgSHA256': 'a' * 64})
+                normalized = ' '.join(recipe.split())
+                self.assertIn(upgrade, normalized)
+                self.assertIn(uninstall, normalized)
+                self.assertLess(normalized.index(upgrade), normalized.index(uninstall))
+
     def test_a_beta_cask_skips_livecheck_once_between_homepage_and_auto_updates(self):
         for _ in range(2):
             recipe = stage.cask_text(self.manifest)
