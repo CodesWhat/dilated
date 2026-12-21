@@ -6,11 +6,16 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-20
+
 ### Changed
 
 - Clarified how to choose a duration in the menu bar and Shortcuts, install the
   CLI and set up closed-lid mode for the direct download.
 - CLI help now tells you to turn off closed-lid mode before an upgrade or removal.
+- Homebrew instructions explain when to upgrade. Run `brew upgrade --cask dilated`
+  within ten minutes of `dilated prepare-update`. Reopen Dilated after the upgrade
+  to restore unexpired timers with their original deadlines.
 
 ## [2.3.0] - 2026-12-18
 
@@ -186,7 +191,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/CodesWhat/dilated/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/CodesWhat/dilated/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/CodesWhat/dilated/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/CodesWhat/dilated/compare/v2.1.2...v2.2.0

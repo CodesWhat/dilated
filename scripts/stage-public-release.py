@@ -425,8 +425,8 @@ def cask_text(manifest):
 
   caveats <<~EOS
     Before upgrading, turn off closed-lid mode and run dilated prepare-update.
-    Within ten minutes of preparation, run brew upgrade --cask dilated and
-    reopen Dilated to restore eligible timers with their original deadlines.
+    Within ten minutes of preparation, run brew upgrade --cask dilated.
+    Reopen Dilated after the upgrade to restore unexpired timers with their original deadlines.
 
     Before removing Dilated, turn off closed-lid mode and run dilated prepare-uninstall.
     Within ten minutes of preparation, run brew uninstall --cask dilated.
