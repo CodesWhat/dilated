@@ -124,8 +124,8 @@ struct CLICommandProcessTests {
       #expect(
         result.output.contains(
           """
-          It removes the login item, the owned CLI link and any integrations Dilated
-          installed for Claude Code, Codex or OpenCode.
+          It tries to remove the integrations Dilated installed for Claude Code,
+          Codex or OpenCode. Check those tools for any remaining Dilated integrations.
           """))
       #expect(result.errors.isEmpty)
     }
