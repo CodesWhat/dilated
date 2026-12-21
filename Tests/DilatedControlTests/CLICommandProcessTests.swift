@@ -121,6 +121,12 @@ struct CLICommandProcessTests {
       for command in ["prepare-update", "prepare-uninstall"] {
         #expect(result.output.contains("Turn off closed-lid mode before running \(command)."))
       }
+      #expect(
+        result.output.contains(
+          """
+          It removes the login item, the owned CLI link and any integrations Dilated
+          installed for Claude Code, Codex or OpenCode.
+          """))
       #expect(result.errors.isEmpty)
     }
   }

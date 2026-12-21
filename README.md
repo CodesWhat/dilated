@@ -121,8 +121,9 @@ In **Battery & Safety**, choose whether to stop when the Mac sleeps, the screen 
 
 The [automation reference](docs/AUTOMATION.md) has every command, trigger condition and safety rule.
 
-Since beta.13, a macOS 26 Control Center **Keep Awake** toggle is available. On starts a
-15-minute hold; Off stops all holds and pauses automation. Choose **Resume
+Since beta.13, macOS 26 Control Center includes a **Keep Awake** toggle. On starts a
+15-minute hold if none is active. Repeated On requests keep the existing deadline.
+Off stops all holds and pauses automation. Choose **Resume
 automation** in Dilated before using On again.
 
 <hr>

@@ -6,6 +6,11 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Clarified when a command can outlast its hold and how pressing On again in Control Center keeps the same deadline.
+- The companion page now points people who downloaded Dilated directly to Settings → Closed Lid. CLI help lists the integrations that `prepare-uninstall` removes.
+
 ## [2.3.1] - 2026-12-20
 
 ### Changed

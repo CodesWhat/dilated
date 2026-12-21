@@ -325,7 +325,8 @@ import Foundation
     Turn off closed-lid mode before running prepare-update.
     It quits Dilated and keeps only unexpired timers.
     Turn off closed-lid mode before running prepare-uninstall.
-    It removes the login item and owned CLI link, discards holds and quits.
+    It removes the login item, the owned CLI link and any integrations Dilated
+    installed for Claude Code, Codex or OpenCode. It discards holds and quits.
     It leaves the sudo rule alone unless you pass --remove-lid-permission,
     which asks for your administrator password.
     Reopen Dilated after upgrading. Package preparation expires after ten minutes.
