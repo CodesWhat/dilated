@@ -13,8 +13,9 @@ All notable changes to Dilated are documented here. The format follows
 - Clarified how to choose a duration in the menu bar and Shortcuts, install the
   CLI and set up closed-lid mode for the direct download.
 - CLI help now tells you to turn off closed-lid mode before an upgrade or removal.
-- Homebrew instructions explain the ten-minute window for upgrading, reopening
-  Dilated and restoring eligible timers.
+- Homebrew instructions explain when to upgrade. Run `brew upgrade --cask dilated`
+  within ten minutes of `dilated prepare-update`. Reopen Dilated after the upgrade
+  to restore unexpired timers with their original deadlines.
 
 ## [2.3.0] - 2026-12-18
 
