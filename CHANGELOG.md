@@ -6,6 +6,12 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Clarified how to choose a duration in the menu bar and Shortcuts, install the
+  CLI and set up closed-lid mode for the direct download.
+- CLI help now tells you to turn off closed-lid mode before an upgrade or removal.
+
 ## [2.3.0] - 2026-12-18
 
 ### Changed

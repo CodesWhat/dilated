@@ -322,9 +322,11 @@ import Foundation
     allowedByOtherRule (another app's sudo rule already covers closed-lid).
     lid-permission install and remove ask for your administrator password in the app.
     The helper commands are deprecated aliases of lid-permission and go away in a later release.
-    prepare-update turns closed-lid off and quits while preserving only unexpired timers.
-    prepare-uninstall turns closed-lid off, removes the login item and owned CLI link, then
-    discards holds and quits. It leaves the sudo rule alone unless you pass --remove-lid-permission,
+    Turn off closed-lid mode before running prepare-update.
+    It quits Dilated and keeps only unexpired timers.
+    Turn off closed-lid mode before running prepare-uninstall.
+    It removes the login item and owned CLI link, discards holds and quits.
+    It leaves the sudo rule alone unless you pass --remove-lid-permission,
     which asks for your administrator password.
     Reopen Dilated after upgrading. Package preparation expires after ten minutes.
     Renewals preserve an active lid request but can't re-enable a stopped one.
