@@ -453,6 +453,23 @@ struct PageIdentity: Hashable {
           SettingsNote(text: AppModel.presetsError, tone: DesignPalette.danger)
         }
       }
+      #if !MAS_CHANNEL
+        SettingsGroup(eyebrow: "POINTER") {
+          SettingsRow(
+            title: "Mouse jiggler",
+            detail: model.engine.holds.isEmpty
+              ? "Start a hold first. Requires Accessibility access."
+              : "After a minute of inactivity, move the pointer one pixel and back. This can delay automatic lock. Turns off when the last hold ends."
+          ) {
+            Toggle(
+              "Mouse jiggler",
+              isOn: Binding(
+                get: { model.mouseJigglerEnabled }, set: { model.setMouseJiggler($0) }
+              )
+            ).labelsHidden().disabled(model.engine.holds.isEmpty)
+          }
+        }
+      #endif
       SettingsGroup(eyebrow: "DISPLAY & SCREEN SAVER") {
         SettingsRow(
           title: "Allow display sleep", detail: "Your Mac keeps working while the screen sleeps."

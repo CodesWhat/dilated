@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The direct download has an optional Mouse jiggler in Settings → Keep Awake. It turns off when the last hold ends.
+
 ## [2.3.2] - 2026-12-21
 
 ### Changed

@@ -80,6 +80,21 @@ relaunched app no longer recognizes the registered ID, the runner releases its
 awake claim and lets the command finish. Renewable agent holds must likewise
 obtain a new ID after their previous hold ends; expired IDs are not resurrected.
 
+## Mouse jiggler
+
+In the direct download, start a hold and turn on **Settings → Keep Awake → Mouse jiggler**.
+If macOS asks for permission, allow Dilated in **System Settings → Privacy & Security → Accessibility**,
+then turn the switch on again. Ordinary holds work without this permission.
+
+After at least a minute of inactivity, Dilated moves the pointer one pixel and back.
+It skips movement while you hold a mouse button down. It never clicks or types.
+Pointer movement can delay the screen saver and automatic locking.
+
+Turn the switch off to stop moving the pointer without ending your hold.
+The switch turns off when the last hold ends, the screen locks, the display or Mac
+sleeps, you switch users or you quit Dilated. A new hold doesn't turn it back on.
+The App Store edition doesn't include this feature.
+
 ## Keyboard shortcuts
 
 Settings → Keyboard Shortcuts assigns global shortcuts for start/stop, default duration,
