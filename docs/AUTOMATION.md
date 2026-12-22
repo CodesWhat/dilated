@@ -38,7 +38,7 @@ Removal preserves other commands and the executable inside the app bundle.
 | `dilated hold --label agent --ttl 10m` | Create a renewable hold and print its ID |
 | `dilated hold --id ID --ttl 10m` | Renew that hold from now |
 | `dilated release --id ID` | End the identified hold |
-| `dilated run -- make test` | Keep awake while the command runs and preserve its exit status |
+| `dilated run -- make test` | Keep the Mac awake while the command runs and return its exit status. Ending the hold early leaves the command running. |
 | `dilated lid-permission status --json` | Report the sudo rule state: `ready`, `notInstalled`, `needsRepair`, `blocked`, `notAdmin` or `allowedByOtherRule` |
 | `dilated lid-permission install` | Install or repair the sudo rule, asking for an administrator password |
 | `dilated lid-permission remove` | Confirm normal sleep, then remove the sudo rule (asks for a password) |

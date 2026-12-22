@@ -6,6 +6,13 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-12-21
+
+### Changed
+
+- Clarified when a command can outlast its hold and how pressing On again in Control Center keeps the same deadline.
+- The companion page now points people who downloaded Dilated directly to Settings → Closed Lid. CLI help explains that `prepare-uninstall` tries to remove Dilated's Claude Code, Codex and OpenCode integrations and asks users to check for any that remain.
+
 ## [2.3.1] - 2026-12-20
 
 ### Changed
@@ -191,7 +198,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.3.1...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.3.2...HEAD
+[2.3.2]: https://github.com/CodesWhat/dilated/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/CodesWhat/dilated/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/CodesWhat/dilated/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/CodesWhat/dilated/compare/v2.2.0...v2.2.1

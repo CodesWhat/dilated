@@ -121,6 +121,12 @@ struct CLICommandProcessTests {
       for command in ["prepare-update", "prepare-uninstall"] {
         #expect(result.output.contains("Turn off closed-lid mode before running \(command)."))
       }
+      #expect(
+        result.output.contains(
+          """
+          It tries to remove the integrations Dilated installed for Claude Code,
+          Codex or OpenCode. Check those tools for any remaining Dilated integrations.
+          """))
       #expect(result.errors.isEmpty)
     }
   }

@@ -11,7 +11,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 </div>
 
 <p align="center">
-  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.3.1-2ea44f" alt="Version 2.3.1"></a>
+  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.3.2-2ea44f" alt="Version 2.3.2"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&amp;logoColor=white" alt="macOS 26 or later"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/Apple_Silicon-arm64-000000?logo=apple&amp;logoColor=white" alt="Apple Silicon"></a>
   <a href="https://github.com/CodesWhat/dilated/releases"><img src="https://img.shields.io/github/v/release/CodesWhat/dilated?include_prereleases" alt="Latest release"></a>
@@ -54,7 +54,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 
 <h2 align="center" id="quick-start">Quick Start</h2>
 
-Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.3.1.
+Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.3.2.
 
 1. Download the signed, notarized DMG from [dilated.app](https://dilated.app/download/file).
 2. Open the DMG, drag Dilated to Applications and open it.
@@ -121,8 +121,9 @@ In **Battery & Safety**, choose whether to stop when the Mac sleeps, the screen 
 
 The [automation reference](docs/AUTOMATION.md) has every command, trigger condition and safety rule.
 
-Since beta.13, a macOS 26 Control Center **Keep Awake** toggle is available. On starts a
-15-minute hold; Off stops all holds and pauses automation. Choose **Resume
+Since beta.13, macOS 26 Control Center includes a **Keep Awake** toggle. On starts a
+15-minute hold if none is active. Repeated On requests keep the existing deadline.
+Off stops all holds and pauses automation. Choose **Resume
 automation** in Dilated before using On again.
 
 <hr>
