@@ -8,7 +8,7 @@ import Foundation
 struct SetAwakeControlIntent: SetValueIntent {
   static let title: LocalizedStringResource = "Set Keep Awake control"
   static let description = IntentDescription(
-    "Start a 15-minute hold. Turning off ends all holds and pauses automation until you resume in Dilated."
+    "Start a 15-minute hold. Turning off ends all app-managed holds and pauses automation until you resume in Dilated."
   )
   static var supportedModes: IntentModes { .foreground }
   static let isDiscoverable = false

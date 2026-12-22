@@ -30,13 +30,13 @@ import Testing
   let keepAwake: RunKeepAwake
   let managedID = UUID()
 
-  init(floor: Int? = nil, closedLid: Bool = false) throws {
+  init(floor: Int? = nil, closedLid: Bool = false, standalone: Bool = false) throws {
     var local = WakeEngine(power: PowerState(), batteryFloor: floor)
     // Mirrors `dilated run`: an indefinite, local-only hold.
     _ = try local.start(source: .manual, label: "build", duration: nil, now: Date())
     let box = Box()
     keepAwake = RunKeepAwake(
-      local: local, managedID: managedID, label: "build", displayAwake: false,
+      local: local, managedID: standalone ? nil : managedID, label: "build", displayAwake: false,
       lowPowerOverride: false, closedLid: closedLid, assertions: assertions,
       environment: .init(
         now: { box.rig?.clock ?? Date() }, readPower: { box.rig?.power ?? PowerState() },
@@ -120,6 +120,19 @@ import Testing
     rig.keepAwake.refresh()
     #expect(rig.sent.count == 2)
     #expect(rig.reports.count == 1)
+  }
+
+  @Test func standaloneRunReleasesItsLocalHoldWhenItReadsAPause() throws {
+    let rig = try Rig(standalone: true)
+    rig.replies = Array(repeating: .failure(AppConnectionUnavailable(text: "down")), count: 2)
+    rig.keepAwake.refresh()
+    #expect(rig.keepAwake.keepingAwake)
+    #expect(rig.keepAwake.managedID == nil)
+    rig.snapshot = .success(EngineSnapshot(automationPaused: true))
+    rig.keepAwake.refresh()
+    #expect(!rig.keepAwake.keepingAwake)
+    #expect(rig.assertions.releases == 1)
+    #expect(rig.reports.first?.contains("still running") == true)
   }
 
   @Test func aPersistedStopEndsKeepAwakeWhenTheAppIsUnreachable() throws {

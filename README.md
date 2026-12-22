@@ -77,7 +77,8 @@ Closed-lid mode needs a narrow sudo rule that you install once with an administr
 
 Sometimes a Mac needs to stay awake: a long build, a download, a backup, an agent working through a task. Dilated does that from the menu bar, and the [website](https://dilated.app/) has an interactive preview of the menu. You can hold for a set time or until you stop it, let a trigger do it when a condition is true, or call it from a script.
 
-Use **End** to release one hold. **Stop all & pause automation** ends every hold and pauses automation until you resume it. You can still start a new manual timer.
+Use **End** to release one hold. **Stop all & pause automation** ends all app-managed holds and pauses automation until you resume it. You can still start a new manual timer.
+A [standalone `dilated run`](docs/AUTOMATION.md#standalone-runs) can keep your Mac awake until its next refresh. Stopping a hold leaves the command running.
 
 In **Battery & Safety**, choose whether to stop when the Mac sleeps, the screen locks, you switch users or you unplug the Mac. Open **Why Awake** to refresh the list of apps asking macOS to stay awake, or **History** to see why a hold ended.
 
@@ -123,7 +124,7 @@ The [automation reference](docs/AUTOMATION.md) has every command, trigger condit
 
 Since beta.13, macOS 26 Control Center includes a **Keep Awake** toggle. On starts a
 15-minute hold if none is active. Repeated On requests keep the existing deadline.
-Off stops all holds and pauses automation. Choose **Resume
+Off stops all app-managed holds and pauses automation. Choose **Resume
 automation** in Dilated before using On again.
 
 <hr>
@@ -132,7 +133,7 @@ automation** in Dilated before using On again.
 
 - **Location** is requested only to match the Wi-Fi network names you choose for triggers. Dilated doesn't request or record your geographic location.
 - **Bluetooth** is used only to match paired devices you choose for triggers. It doesn't scan for nearby devices or change their connections.
-- **Closed-lid mode** needs the sudo rule at `/private/etc/sudoers.d/dilated`. Remove it any time with `dilated lid-permission remove` or `sudo rm /private/etc/sudoers.d/dilated`. If Dilated crashes, a watchdog restores sleep within seconds. A reboot without relaunching Dilated can leave sleep disabled until it next opens.
+- **Closed-lid mode** needs the sudo rule at `/private/etc/sudoers.d/dilated`. Confirm normal sleep before removing it. Follow the [removal steps for your edition](docs/INSTALLATION.md#remove-dilated). If Dilated crashes, a watchdog restores sleep within seconds. A reboot without relaunching Dilated can leave sleep disabled until it next opens.
 - **Notifications** are requested only when you enable banners.
 - **Files** are accessed only through your selection, for example a download watch or a Keep Drives Awake volume.
 

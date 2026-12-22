@@ -19,7 +19,7 @@ test('the static page stays version-neutral while downloads wait for verified me
   const html = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /no public download|first release is in testing|currently in testing/i);
   assert.match(html, /data-release-copy>[^<]*Dilated is free/i);
-  assert.match(html, /<a[^>]*href="https:\/\/github\.com\/CodesWhat\/dilated\/releases"[^>]*>Release history/);
+  assert.match(html, /<a[^>]*href="https:\/\/github\.com\/CodesWhat\/dilated\/releases\/latest"[^>]*>Download from GitHub/);
   const downloadLinks = [...html.matchAll(/<a\b[^>]*data-release-link[^>]*>/g)].map(match => match[0]);
   assert.ok(downloadLinks.length > 0);
   for (const link of downloadLinks) {
