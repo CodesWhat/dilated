@@ -29,3 +29,18 @@ test('the Homebrew command ships as text with its own copy button', () => {
 test('new pitch copy keeps the renamed product name out of it', () => {
   assert.doesNotMatch(html, /amphetamine/i);
 });
+
+test('the example distinguishes stopping a hold from stopping the command', () => {
+  const example = html.match(/class="command-example">([\s\S]*?)<\/p>/)[1];
+  assert.match(example, /normally lasts until the command finishes/i);
+  assert.match(example, /command keeps running/i);
+});
+
+test('the companion page explains both editions before the download', async () => {
+  const page = await readFile(new URL('../dist/closed-lid-setup.html', import.meta.url), 'utf8');
+  const download = page.indexOf('data-cta="closed_lid_setup_download"');
+  assert.ok(download > 0);
+  const intro = page.slice(page.indexOf('<main'), download);
+  assert.match(intro, /Mac App Store edition isn't available yet/);
+  assert.match(intro, /direct download[\s\S]*Settings → Closed Lid/);
+});
