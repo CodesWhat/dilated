@@ -10,8 +10,17 @@ permissions:
   contents: read
 jobs:
   ui-smoke:
-    name: ui-smoke
-    runs-on: macos-26
+    name: ${{ matrix.runner == 'macos-26' && 'ui-smoke' || 'ui-smoke-xcode-27' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: >-
+          ${{ github.event_name == 'pull_request' &&
+              github.base_ref == 'main' &&
+              github.head_ref == 'dev/m2' &&
+              github.event.pull_request.head.repo.full_name == github.repository &&
+              fromJSON('["macos-26", "xcode-27"]') || fromJSON('["macos-26"]') }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,7 +57,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-smoke-logs
+          name: ${{ matrix.runner == 'macos-26' && 'ui-smoke-logs' || 'ui-smoke-xcode-27-logs' }}
           path: |
             ${{ runner.temp }}/ui-smoke.xcresult
             ~/Library/Logs/DiagnosticReports/
