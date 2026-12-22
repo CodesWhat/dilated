@@ -80,3 +80,11 @@ test('/privacy/ redirects to /privacy with a 308 before the rewrite', () => {
   assert.doesNotMatch('/privacy', new RegExp(config.routes[index].src));
   assert.ok(index < config.routes.findIndex(item => item.dest === '/privacy.html'), 'redirect must come before the rewrite');
 });
+
+test('closed-lid removal distinguishes the companion from the direct app', () => {
+  assert.match(privacy, /direct download.*dilated lid-permission remove/);
+  assert.match(privacy, /companion removes its script and repair LaunchAgent/);
+  assert.match(privacy, /removes the rule only if it installed it/);
+  assert.match(privacy, /confirm normal sleep before any manual cleanup/);
+  assert.doesNotMatch(privacy, /sudo rm/);
+});

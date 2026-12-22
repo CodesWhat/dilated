@@ -18,7 +18,7 @@ Local builds have updates disabled.
 
 Open the app bundle to review ordinary keep-awake behavior. The first Keep Awake
 starts an indefinite system hold, allows display sleep and leaves closed-lid off.
-**End** releases one hold. **Stop all & pause automation** ends every hold and keeps automation paused until you choose **Resume automation**.
+**End** releases one hold. **Stop all & pause automation** ends all app-managed holds and keeps automation paused until you choose **Resume automation**. [Standalone runs](AUTOMATION.md#standalone-runs) can continue to keep your Mac awake.
 That pause survives relaunch and reboot. A manual hold remains available while
 automation is paused.
 
@@ -162,7 +162,15 @@ read-only CLI part of this preflight; it does not start the app.
 
 ## Remove Dilated
 
-Remove the closed-lid permission while the signed app still exists in Applications:
+End closed-lid sessions in both editions before removal. They share a sudo rule.
+Removing the rule disables closed-lid mode for both.
+
+**Mac App Store companion.** Open Dilated Closed-Lid Setup and choose **Remove**.
+The companion removes its repair LaunchAgent and script. It removes the sudo
+rule only if it installed it. If it reports a sleep error, keep the companion
+installed and retry after restoring normal sleep.
+
+**Direct download.** Remove the permission while Dilated is still in Applications:
 
 1. In General settings, turn off Launch at login if enabled.
 2. In Closed Lid settings, choose Remove in the Permission group, or run
@@ -176,9 +184,10 @@ Remove the closed-lid permission while the signed app still exists in Applicatio
    finishes.
 5. Move Dilated.app to Trash.
 
-If the app is already gone, remove the rule by hand with
-`sudo rm /private/etc/sudoers.d/dilated`. Check that `pmset -g | grep SleepDisabled`
-shows 0; if it shows 1, run `sudo pmset -a disablesleep 0`.
+If you already deleted the direct app, check `pmset -g | grep SleepDisabled`
+before manual cleanup. If Dilated left it at 1, run `sudo pmset -a disablesleep 0`
+and check again. Stop if you can't confirm 0. Only then, if Dilated installed the
+rule and neither edition needs it, run `sudo rm /private/etc/sudoers.d/dilated`.
 
 Normal removal preserves preferences in
 `~/Library/Application Support/Dilated`. Removing those preferences is a

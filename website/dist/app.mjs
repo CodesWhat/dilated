@@ -87,4 +87,7 @@ if (release) {
   document.querySelector('[data-release-version]').textContent = `Version ${release.version} · Build ${release.build}`;
   document.querySelector('[data-release-checksum]').textContent = release.sha256;
   document.querySelector('[data-release-details]').hidden = false;
+} else {
+  document.querySelector('[data-release-status]').textContent = 'Release details unavailable.';
+  document.querySelector('[data-release-copy]').textContent = 'Download the DMG from the latest GitHub release or install Dilated with Homebrew.';
 }

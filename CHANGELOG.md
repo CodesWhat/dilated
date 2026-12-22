@@ -6,6 +6,11 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The website points to GitHub when release details fail to load. The preview marks options that require the app.
+- Stop instructions now distinguish app-managed holds from standalone commands. The removal guide explains which edition removes each closed-lid component and when to check for normal sleep.
+
 ## [2.3.2] - 2026-12-21
 
 ### Changed

@@ -24,7 +24,7 @@ import UniformTypeIdentifiers
           title: model.engine.automationPaused ? "Automation paused" : "Automation running",
           detail: model.engine.automationPaused
             ? "Resume to allow rules, links and agents to start new holds."
-            : "Stops every hold, including manual timers. Automation stays paused across restarts. You can start a new manual timer."
+            : "Stops all app-managed holds, including manual timers. Automation stays paused across restarts. You can start a new manual timer."
         ) {
           if model.engine.automationPaused {
             Button("Resume automation") { model.resumeAutomation() }
