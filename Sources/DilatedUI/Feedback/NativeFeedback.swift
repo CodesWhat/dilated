@@ -41,7 +41,7 @@ private final class ForegroundFeedback: NSObject, UNUserNotificationCenterDelega
     let content = UNMutableNotificationContent()
     content.title = notice.title
     content.body = notice.body
-    content.threadIdentifier = "dilated." + notice.kind.rawValue
+    content.threadIdentifier = "dilated." + notice.kind.thread
     let request = UNNotificationRequest(
       identifier: notice.id.uuidString, content: content, trigger: nil)
     try await center.add(request)

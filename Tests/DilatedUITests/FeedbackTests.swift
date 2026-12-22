@@ -7,6 +7,107 @@ import Testing
 @testable import DilatedUI
 
 @MainActor struct FeedbackTests {
+  #if !MAS_CHANNEL
+    @Test func agentTimeoutIsOptInAndPersists() throws {
+      let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+      #expect(old.agentWaitMinutes == 0)
+      var configured = old
+      configured.agentWaitMinutes = 12
+      let data = try JSONEncoder().encode(configured)
+      #expect(try JSONDecoder().decode(AppSettings.self, from: data).agentWaitMinutes == 12)
+    }
+
+    @Test(arguments: AgentHookTool.allCases)
+    func hookTransitionsAndWaitingRelease(_ tool: AgentHookTool) async throws {
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let fixture = FeedbackFixture()
+      var uptime = 0.0
+      let model = AppModel(
+        endpoint: .init(stateDirectory: directory), power: { .init() },
+        closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
+        leavingClock: { uptime })
+      model.feedback = fixture.controller()
+      defer { model.shutdown() }
+      model.settings.feedback.notifications = true
+      model.settings.feedback.includeAutomation = true
+      model.begin()
+      let lifecycle = AgentLifecycle(stateDirectory: directory) { request in
+        await model.control(request)
+      }
+      let waitEvent =
+        switch tool {
+        case .claude: "Notification"
+        case .codex: "PermissionRequest"
+        case .opencode: "PromptWaiting"
+        }
+      @discardableResult
+      func hook(_ event: String, run: String = "first") async throws -> ControlResponse {
+        let data = try JSONSerialization.data(withJSONObject: [
+          "session_id": run, "hook_event_name": event, "notification_type": "permission_prompt",
+        ])
+        let command = try AgentHookInput.command(data: data, pid: 42, tool: tool)
+        let reply = try await lifecycle.run(command)
+        await fixture.drain()
+        return reply
+      }
+
+      let begin = try await hook("UserPromptSubmit")
+      let id = try #require(begin.id)
+      try await hook("PreToolUse")
+      try await hook(waitEvent)
+      let menu = AwakeMenu.make(model: model, openSettings: {})
+      let items = menu.item(withTitle: "Agent activity")?.submenu?.items
+      #expect(items?.first?.title == "\(tool.title) is waiting for input")
+      uptime = 120
+      model.tick()
+      #expect(model.engine.holds.contains { $0.id == id })
+      model.settings.agentWaitMinutes = 3
+      try await hook(tool == .opencode ? "PromptReplied" : "PostToolUse")
+      model.tick()
+      #expect(model.engine.holds.contains { $0.id == id })
+      try await hook("Stop")
+      #expect(model.engine.holds.isEmpty)
+      #expect(model.agentMenuTitles == ["\(tool.title) finished"])
+      #expect(
+        fixture.notices.map(\.title) == [
+          "\(tool.title) is working", "\(tool.title) is waiting for input",
+          "\(tool.title) is working", "\(tool.title) finished",
+        ])
+      model.settings.agentWaitMinutes = 1
+      uptime = 181
+      #expect(model.agentMenuTitles.isEmpty)
+
+      let next = try await hook("UserPromptSubmit")
+      let second = try await hook("UserPromptSubmit", run: "other")
+      #expect(Set(model.agentMenuTitles).count == 2)
+      try await hook(waitEvent)
+      uptime += 59
+      try await hook(waitEvent)
+      let background = try await lifecycle.run(
+        .init(verb: .renew, agent: tool.rawValue, run: "first", json: false))
+      #expect(background.id == next.id)
+      model.tick()
+      #expect(model.engine.holds.count == 2)
+      #expect(fixture.notices.count == 7)
+      uptime += 1
+      model.tick()
+      let other = try #require(second.id)
+      #expect(model.engine.holds.map(\.id) == [other])
+      let late = try await hook("PreToolUse")
+      #expect(!late.ok)
+      #expect(model.engine.holds.count == 1)
+      try await hook(waitEvent, run: "other")
+      uptime += 60
+      let atDeadline = try await hook("PreToolUse", run: "other")
+      #expect(!atDeadline.ok && model.engine.holds.isEmpty)
+      model.stopAll()
+      let paused = try await hook("UserPromptSubmit")
+      #expect(!paused.ok && model.agentMenuTitles.isEmpty)
+    }
+  #endif
+
   @Test func oldSettingsStayQuietAndNewPreferencesRoundTrip() throws {
     let settings = try JSONDecoder().decode(
       AppSettings.self, from: Data(#"{"countdown":true}"#.utf8))

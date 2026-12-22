@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The direct download shows when Claude Code, Codex and OpenCode are working, waiting for input or finished. Turn on banners for state changes or set a time limit for waiting holds in Settings.
+
 ## [2.3.2] - 2026-12-21
 
 ### Changed
