@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Turn on expiry warnings in Settings → Notifications to extend or end a timed hold from its banner. The default warning comes five minutes before the hold ends.
+
 ## [2.3.2] - 2026-12-21
 
 ### Changed

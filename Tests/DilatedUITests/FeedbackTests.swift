@@ -7,6 +7,93 @@ import Testing
 @testable import DilatedUI
 
 @MainActor struct FeedbackTests {
+  @Test func bothInstalledChannelsSupportNotifications() {
+    #expect(NativeFeedbackService.supportsNotifications(bundleID: "com.codeswhat.dilated"))
+    #expect(NativeFeedbackService.supportsNotifications(bundleID: "com.codeswhat.dilated.appstore"))
+    #expect(!NativeFeedbackService.supportsNotifications(bundleID: nil))
+    #expect(!NativeFeedbackService.supportsNotifications(bundleID: "test"))
+  }
+
+  @Test func expiryWarningsUseTheConfiguredWindowAndRetireStaleActions() async throws {
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    let start = Date(timeIntervalSince1970: 10000)
+    var engine = WakeEngine()
+    let first = try engine.start(source: .manual, label: "First", duration: 600, now: start)
+    let second = try engine.start(source: .manual, label: "Second", duration: 600, now: start)
+    let extended = try engine.start(source: .manual, label: "Extended", duration: 600, now: start)
+    try engine.start(source: .manual, label: "Indefinite", now: start)
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.sessionEnds = false
+    settings.expiryMinutes = 2
+    func update() {
+      controller.update(settings: settings, events: [], holds: engine.holds, uptime: 0)
+    }
+    func tick(_ seconds: Double) async {
+      controller.tick(uptime: seconds, now: start.addingTimeInterval(seconds))
+      await fixture.drain()
+    }
+    update()
+    await tick(300)
+    settings.expiryWarnings = true
+    update()
+    try engine.extend(id: extended.id, by: 900, now: start.addingTimeInterval(305))
+    update()
+    await tick(479)
+    #expect(fixture.notices.isEmpty)
+    await tick(480)
+    await tick(481)
+    #expect(Set(fixture.notices.map(\.kind)) == [.expiry(first.id), .expiry(second.id)])
+    #expect(fixture.notices.count == 2)
+    let now = start.addingTimeInterval(482)
+    try engine.extend(id: first.id, by: 900, now: now)
+    engine.stop(id: second.id)
+    update()
+    for notice in fixture.notices {
+      #expect(fixture.cancelled.contains(notice.id))
+      #expect(controller.consumeExpiry(notice.id, now: now) == nil)
+    }
+    await tick(1380)
+    #expect(fixture.notices.count == 2)
+  }
+
+  @Test(arguments: ExpiryAction.allCases)
+  func expiryActionOnlyChangesItsOwnHoldOnce(_ action: ExpiryAction) async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let fixture = FeedbackFixture()
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      closedLid: inertClosedLid(), helperMigration: inertMigration(directory))
+    model.feedback = fixture.controller()
+    defer { model.shutdown() }
+    model.settings.feedback.notifications = true
+    model.settings.feedback.expiryWarnings = true
+    model.settings.feedback.sessionStarts = false
+    model.settings.feedback.sessionEnds = false
+    model.begin()
+    model.start(duration: 600)
+    let target = try #require(model.engine.holds.first)
+    let deadline = try #require(target.expiry)
+    model.start(duration: 3600)
+    let other = try #require(model.engine.holds.first { $0.id != target.id })
+    let now = deadline.addingTimeInterval(-300)
+    model.feedback.tick(uptime: 300, now: now)
+    await fixture.drain()
+    let notice = try #require(fixture.notices.first)
+    #expect(notice.kind == .expiry(target.id))
+    for _ in 0..<2 { model.handleExpiryAction(notice.id, action: action, now: now) }
+    #expect(model.engine.holds.contains(other))
+    let remaining = model.engine.holds.first { $0.id == target.id }
+    switch action {
+    case .end: #expect(remaining == nil)
+    case .quarterHour: #expect(remaining?.expiry == deadline.addingTimeInterval(900))
+    case .hour: #expect(remaining?.expiry == deadline.addingTimeInterval(3600))
+    }
+  }
+
   @Test func oldSettingsStayQuietAndNewPreferencesRoundTrip() throws {
     let settings = try JSONDecoder().decode(
       AppSettings.self, from: Data(#"{"countdown":true}"#.utf8))
