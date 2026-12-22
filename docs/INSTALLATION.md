@@ -184,10 +184,19 @@ installed and retry after restoring normal sleep.
    finishes.
 5. Move Dilated.app to Trash.
 
-If you already deleted the direct app, check `pmset -g | grep SleepDisabled`
-before manual cleanup. If Dilated left it at 1, run `sudo pmset -a disablesleep 0`
-and check again. Stop if you can't confirm 0. Only then, if Dilated installed the
-rule and neither edition needs it, run `sudo rm /private/etc/sudoers.d/dilated`.
+If you already deleted the direct app, confirm normal sleep before manual cleanup.
+Run both checks in Terminal.
+
+```sh
+pmset -g | grep SleepDisabled
+plutil -extract SystemPowerSettings.SleepDisabled raw -expect bool -o - /Library/Preferences/com.apple.PowerManagement.plist
+```
+
+The first command must show `SleepDisabled 0` and the second must print `false`.
+If either reading is missing or unreadable, leave the rule in place.
+If Dilated left sleep disabled, run `sudo pmset -a disablesleep 0` and repeat both checks.
+Only remove the rule with `sudo rm /private/etc/sudoers.d/dilated` if both checks
+confirm normal sleep, Dilated installed the rule and neither edition needs it.
 
 Normal removal preserves preferences in
 `~/Library/Application Support/Dilated`. Removing those preferences is a
