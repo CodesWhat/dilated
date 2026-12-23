@@ -309,6 +309,39 @@ struct HistoryTests {
     try store.save(loaded, now: now)
     #expect(try store.load(now: now).powerEvents == [event])
   }
+
+  @Test(arguments: [
+    // Two events sharing one ID.
+    [
+      #"{"id":"00000000-0000-4000-8000-000000000001","kind":"wake","at":811692800,"assertionTypes":[],"holdLabels":[]}"#,
+      #"{"id":"00000000-0000-4000-8000-000000000001","kind":"sleep","at":811692810,"assertionTypes":[],"holdLabels":[]}"#,
+    ],
+    // A field that decodes but breaks the record's limits.
+    [
+      #"{"id":"00000000-0000-4000-8000-000000000001","kind":"wake","at":811692800,"assertionTypes":[""],"holdLabels":[]}"#
+    ],
+  ])
+  func wellFormedButInvalidPowerEventsAreReportedWithoutLosingAwakeHistory(
+    lines: [String]
+  ) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = HistoryStore(directory: directory)
+    var engine = WakeEngine()
+    var healthy = SessionHistory()
+    try engine.start(source: .manual, label: "Build", now: origin)
+    healthy.receive(engine.takeHistoryEvents(), now: origin)
+    engine.stopAll(now: origin.addingTimeInterval(10))
+    healthy.receive(engine.takeHistoryEvents(), now: origin.addingTimeInterval(10))
+    try store.save(healthy, now: origin.addingTimeInterval(10))
+    try Data(lines.joined(separator: "\n").utf8).write(
+      to: directory.appendingPathComponent("history-power.jsonl"))
+
+    let loaded = try store.load(now: origin.addingTimeInterval(20))
+    #expect(loaded.powerEvents.isEmpty)
+    #expect(loaded.powerIssue?.contains("contains invalid events") == true)
+    #expect(loaded.records == healthy.records && loaded.records.first?.label == "Build")
+  }
 }
 
 private final class LoadFailure: @unchecked Sendable {
