@@ -78,6 +78,23 @@ import UniformTypeIdentifiers
             .monospacedDigit()
           }.frame(width: 190)
         }
+        SettingsRow(
+          title: "Warn before a timed hold ends",
+          detail: "The banner lets you extend that hold by 15 minutes or 1 hour, or end it."
+        ) {
+          Toggle("Warn before a timed hold ends", isOn: $model.settings.feedback.expiryWarnings)
+            .labelsHidden()
+        }
+        SettingsRow(title: "Warning lead time") {
+          Stepper(
+            value: $model.settings.feedback.expiryMinutes, in: FeedbackSettings.expiryMinuteRange
+          ) {
+            Text("\(model.settings.feedback.expiryMinutes) min").monospacedDigit()
+          }
+          .accessibilityLabel("Time before the hold ends")
+          .frame(width: 190)
+          .disabled(!model.settings.feedback.expiryWarnings)
+        }
       }
       SettingsGroup(
         eyebrow: "SOUNDS",

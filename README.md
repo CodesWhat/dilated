@@ -119,7 +119,7 @@ In **Battery & Safety**, choose whether to stop when the Mac sleeps, the screen 
 | **Automation** | URL scheme, AppleScript, four Shortcuts actions and a `dilated` CLI. The CLI covers `on`, `off`, `status`, `run -- <command>` and renewable agent holds (`hold`, `release`). Configurable global shortcuts. |
 | **Keep Drives Awake** | Opt-in. Writes a small hidden file to selected volumes at an interval you choose (30 to 3600 seconds) so they don't idle. It doesn't wake a sleeping Mac. |
 | **Closed-lid mode** | Keeps the Mac running with the lid closed, through a sudo rule that lets Dilated run only `pmset -a disablesleep 0` and `1`. Admin accounts only. The direct download checks for interrupted sessions at login. A closed-lid trigger has to be armed each app run. |
-| **Feedback** | Optional notification banners and sounds, both off by default. Local history and statistics. |
+| **Feedback** | Optional banners and sounds are off by default. [Expiry warnings](docs/AUTOMATION.md#expiry-warnings) let you add 15 minutes or an hour, or end the timer. Local history and statistics. |
 
 The [automation reference](docs/AUTOMATION.md) has every command, trigger condition and safety rule.
 

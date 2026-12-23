@@ -15,8 +15,25 @@ enum FeedbackAuthorization: Sendable {
   }
 }
 
+enum ExpiryAction: String, CaseIterable, Sendable {
+  case quarterHour = "+15m"
+  case hour = "+1h"
+  case end = "End"
+}
+
 struct FeedbackNotice: Sendable {
-  enum Kind: String, Sendable { case started, ended, reminder }
+  enum Kind: Hashable, Sendable {
+    case started, ended, reminder
+    case expiry(UUID)
+    var thread: String {
+      switch self {
+      case .started: "started"
+      case .ended: "ended"
+      case .reminder: "reminder"
+      case .expiry: "expiry"
+      }
+    }
+  }
   let id = UUID()
   let kind: Kind
   let title: String
@@ -50,6 +67,8 @@ struct FeedbackNotice: Sendable {
   @ObservationIgnored private var initialized = false
   @ObservationIgnored private var stopped = false
   @ObservationIgnored private var generation = 0
+  @ObservationIgnored private var warned = Set<UUID>()
+  @ObservationIgnored private var retryAfter: [UUID: TimeInterval] = [:]
   @ObservationIgnored private var nextReminder: TimeInterval?
   @ObservationIgnored private var requests: [FeedbackNotice.Kind: UUID] = [:]
   @ObservationIgnored private var tasks: [FeedbackNotice.Kind: Task<Void, Never>] = [:]
@@ -95,11 +114,21 @@ struct FeedbackNotice: Sendable {
     let valid = settings.validationMessage == nil ? settings : FeedbackSettings()
     let changed = self.settings != valid
     if changed {
-      invalidate()
+      let preserve =
+        self.settings.notifications == valid.notifications
+        && self.settings.expiryWarnings == valid.expiryWarnings
+        && self.settings.expiryMinutes == valid.expiryMinutes
+        && self.settings.includeAutomation == valid.includeAutomation
+      invalidate(preservingExpiry: preserve)
       self.settings = valid
       nextReminder = nil
     }
     let live = Dictionary(uniqueKeysWithValues: holds.map { ($0.id, $0) })
+    warned.formIntersection(live.keys)
+    for (id, previous) in known where previous.expiry != live[id]?.expiry || live[id] == nil {
+      retryAfter[id] = nil
+      cancelExpiry(id)
+    }
     if !initialized || baseline {
       initialized = true
       known = live
@@ -140,7 +169,53 @@ struct FeedbackNotice: Sendable {
   /// Uptime of the next reminder, or nil when none is pending.
   var nextReminderUptime: TimeInterval? { stopped || known.isEmpty ? nil : nextReminder }
 
-  func tick(uptime: TimeInterval) {
+  private func cancelExpiry(_ id: UUID) {
+    tasks.removeValue(forKey: .expiry(id))?.cancel()
+    if let notice = requests.removeValue(forKey: .expiry(id)) { service.cancel([notice]) }
+  }
+
+  func expiryTarget(_ notice: UUID, now: Date) -> UUID? {
+    guard case .expiry(let id) = requests.first(where: { $0.value == notice })?.key,
+      let deadline = known[id]?.expiry, deadline > now
+    else { return nil }
+    return id
+  }
+
+  func retryExpiry(_ id: UUID) {
+    cancelExpiry(id)
+    warned.remove(id)
+  }
+
+  func reportUnsavedAction() {
+    post(
+      .init(
+        kind: .reminder, title: "Awake changes weren’t saved",
+        body:
+          "The change took effect, but restarting Dilated may restore the previous timer. Check the hold in Dilated."
+      ))
+  }
+
+  private func warnBeforeExpiry(now: Date, uptime: TimeInterval) {
+    guard settings.notifications, settings.expiryWarnings else { return }
+    let lead = TimeInterval(settings.expiryMinutes * 60)
+    for hold in known.values {
+      guard let deadline = hold.expiry, deadline > now,
+        hold.source != .lease, hold.source != .runner,
+        hold.source == .manual || hold.source == .trigger || settings.includeAutomation,
+        deadline.timeIntervalSince(hold.createdAt) >= lead,
+        deadline.timeIntervalSince(now) <= lead, !warned.contains(hold.id),
+        requests[.expiry(hold.id)] == nil, uptime >= retryAfter[hold.id, default: 0]
+      else { continue }
+      retryAfter[hold.id] = uptime + 30
+      post(
+        .init(
+          kind: .expiry(hold.id), title: "Awake hold ending soon",
+          body: "\(hold.label) ends at \(deadline.formatted(date: .omitted, time: .shortened))."))
+    }
+  }
+
+  func tick(uptime: TimeInterval, now: Date = Date()) {
+    if !stopped { warnBeforeExpiry(now: now, uptime: uptime) }
     guard !stopped, !known.isEmpty, let deadline = nextReminder, uptime >= deadline else { return }
     resetReminder(uptime)
     post(
@@ -194,11 +269,10 @@ struct FeedbackNotice: Sendable {
     tasks[kind]?.cancel()
     if let previous = requests[kind] { service.cancel([previous]) }
     requests[kind] = notice.id
-    let current = generation
     let service = service
     tasks[kind] = Task { [weak self] in
       let permission = await service.authorization()
-      guard let self, !self.stopped, self.generation == current, !Task.isCancelled,
+      guard let self, !self.stopped, !Task.isCancelled,
         self.requests[kind] == notice.id
       else { return }
       self.permission = permission
@@ -206,31 +280,41 @@ struct FeedbackNotice: Sendable {
         self.notificationIssue =
           "Notifications aren't allowed. Enable them in Settings when you're ready."
         self.tasks[kind] = nil
+        self.requests[kind] = nil
         return
       }
       do {
         try await service.send(notice)
-        if self.stopped || self.generation != current || self.requests[kind] != notice.id
+        if self.stopped || self.requests[kind] != notice.id
           || Task.isCancelled
         {
           service.cancel([notice.id])
           return
         }
+        if case .expiry(let id) = kind { self.warned.insert(id) }
         self.notificationIssue = nil
       } catch {
-        if self.generation == current && self.requests[kind] == notice.id {
+        if self.requests[kind] == notice.id {
+          self.requests[kind] = nil
+          self.tasks[kind] = nil
           self.notificationIssue = error.localizedDescription
         }
       }
       if self.requests[kind] == notice.id { self.tasks[kind] = nil }
     }
   }
-  private func invalidate() {
+  private func invalidate(preservingExpiry: Bool = false) {
     generation += 1
-    for task in tasks.values { task.cancel() }
-    tasks.removeAll()
-    service.cancel(Array(requests.values))
-    requests.removeAll()
+    for (kind, notice) in requests {
+      if case .expiry(let id) = kind {
+        if preservingExpiry { continue }
+        warned.remove(id)
+      }
+      tasks.removeValue(forKey: kind)?.cancel()
+      requests[kind] = nil
+      service.cancel([notice])
+    }
+    if !preservingExpiry { retryAfter.removeAll() }
     sounds.stop()
   }
   func stop() {
