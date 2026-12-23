@@ -784,6 +784,24 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard allowNewWork() else { return }
     mutate { try $0.extend(id: id, by: seconds) }
   }
+  func extendAutomationHold(id: UUID, seconds: TimeInterval) throws {
+    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard !engine.automationPaused else { throw WakeError.automationPaused }
+    guard let hold = engine.holds.first(where: { $0.id == id }) else {
+      throw WakeError.holdNotFound
+    }
+    guard hold.source != .runner, hold.source != .lease else {
+      throw InputError("Command and agent holds renew through their own tools.")
+    }
+    applyPower(readPower())
+    engine.tick(now: Date())
+    var candidate = engine
+    do { try candidate.extend(id: id, by: seconds) } catch {
+      commit()
+      throw error
+    }
+    try applyAutomationCandidate(candidate)
+  }
   public func setDisplayAwake(id: UUID, enabled: Bool) {
     mutate { $0.setDisplayAwake(id: id, enabled: enabled) }
   }
@@ -1782,6 +1800,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
       commit()
       throw error
     }
+    try applyAutomationCandidate(candidate)
+    try await synchronizeClosedLid()
+    return hold.id
+  }
+  private func applyAutomationCandidate(_ candidate: WakeEngine) throws {
     // The assertions are the step most likely to fail, so check them before the store, the engine or
     // history see the replacement. A failed create releases everything, so put the current holds'
     // assertions back.
@@ -1812,8 +1835,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
       onChange?()
       throw InputError(failure)
     }
-    try await synchronizeClosedLid()
-    return hold.id
   }
   func scriptClosedLidTarget() throws -> UUID {
     let holds = engine.holds.filter { $0.expiry.map { $0 > Date() } ?? true }
