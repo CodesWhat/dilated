@@ -421,8 +421,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     self.leavingClock = leavingClock
     self.requestSleep = requestSleep
     self.agentHooksRemover = agentHooksRemover
+    let notifications = NativeFeedbackService()
     self.feedback = FeedbackController(
-      service: NativeFeedbackService(),
+      service: notifications,
       sounds: NativeFeedbackSounds(directory: endpoint.stateDirectory))
     self.closedLid =
       closedLid ?? ClosedLidController.configured(stateDirectory: endpoint.stateDirectory)
@@ -493,6 +494,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     Self.log.info(
       "launch restore: holds=\(snapshot.holds.count, privacy: .public) paused=\(snapshot.automationPaused, privacy: .public) settingsUnreadable=\(recoveryIssue != nil, privacy: .public) savedHoldsUnreadable=\(loadMessage?.hasPrefix("Couldn't read saved holds") == true, privacy: .public)"
     )
+    notifications.onAction = { [weak self] notice, action in
+      self?.handleExpiryAction(notice, action: action)
+    }
     self.closedLid.onChange = { [weak self] in
       self?.syncLiveRevertFailure()
       self?.onChange?()
@@ -756,6 +760,28 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if wasPaused { triggerEvaluator = TriggerEvaluator() }
     refreshTriggers()
   }
+  func handleExpiryAction(_ notice: UUID, action: ExpiryAction, now: Date = Date()) {
+    guard !stopped, let id = feedback.expiryTarget(notice, now: now) else { return }
+    guard action == .end || allowNewWork() else {
+      feedback.retryExpiry(id)
+      return
+    }
+    applyPower(readPower())
+    do {
+      switch action {
+      case .quarterHour: try engine.extend(id: id, by: 900, now: now)
+      case .hour: try engine.extend(id: id, by: 3600, now: now)
+      case .end: engine.stop(id: id)
+      }
+      message = nil
+      commit(reportSaveFailure: true)
+    } catch {
+      message = error.localizedDescription
+      feedback.retryExpiry(id)
+      commit()
+    }
+  }
+
   public func extend(id: UUID, seconds: TimeInterval) {
     guard allowNewWork() else { return }
     mutate { try $0.extend(id: id, by: seconds) }
@@ -1168,7 +1194,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     let previous = engine.holds
     engine.tick(now: now)
     for monitor in Array(downloads.values) { monitor.tick() }
-    feedback.tick(uptime: ProcessInfo.processInfo.systemUptime)
+    feedback.tick(uptime: ProcessInfo.processInfo.systemUptime, now: now)
     if engine.holds != previous {
       commit()
     } else if lastAssertionRefresh.map({ leavingClock() - $0 >= Self.maintenanceInterval }) ?? true
@@ -1543,7 +1569,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// place, and returns `false` without touching either when they aren't. A caller that can roll the
   /// engine back uses it so a rejected replacement never reaches history.
   @discardableResult private func commit(
-    resetClosedLid: Bool = true, saveState: Bool = true, recordAfterApplying: Bool = false
+    resetClosedLid: Bool = true, saveState: Bool = true, recordAfterApplying: Bool = false,
+    reportSaveFailure: Bool = false
   ) -> Bool {
     now = Date()
     if engine.automationPaused || !settings.triggersEnabled {
@@ -1583,6 +1610,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     updateTriggerLidStatuses()
     if saved && applied { queueTriggerClosedLid() }
     onChange?()
+    if !saved && reportSaveFailure { feedback.reportUnsavedAction() }
     return saved && applied
   }
   /// A display hold only counts once its assertions are in place, so a failed synchronize disarms the

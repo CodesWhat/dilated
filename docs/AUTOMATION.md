@@ -133,6 +133,20 @@ Stop/pause state are preserved. Custom icon files aren't exported; the file uses
 the selected built-in icon. Imports are limited to regular files up to 64 KB and
 reject unsupported versions, invalid choices and inconsistent duration presets.
 
+## Expiry warnings
+
+In **Settings → Notifications**, turn on **Show notifications** and **Warn before
+a timed hold ends**. Set **Warning lead time** to 1–1,440 minutes. The default
+is 5 minutes. Timers shorter than the lead time skip the warning.
+
+Expand the banner for **+15m**, **+1h** or **End**. The extra time starts at
+the original deadline. Each action affects only the hold named in the banner.
+If you extend a timer before its first warning, the warning follows the new
+deadline. Extending it after the warning clears the banner without another warning. **Remind me while awake** still controls recurring reminders separately.
+
+For timers started by scripts or shortcuts, turn on **Include agent and script
+activity** too. Renewable leases and runner holds stay quiet.
+
 ## Sleep when holds finish
 
 Choose **Sleep when holds finish** in the menu or run `dilated leaving`. Existing
