@@ -109,6 +109,7 @@ In **Battery & Safety**, choose whether to stop when the Mac sleeps, the screen 
 | --- | --- |
 | **Holds and timers** | Timed and indefinite awake holds from the menu. Type `2h30` or `until 5pm` in the menu, CLI or Shortcuts. Downloads can drive a hold too: choose **While a file downloads…** or **While a folder downloads…**, with 5 to 3600 seconds of inactivity before it ends. |
 | **Display sleep** | Choose whether the display may sleep during a hold. |
+| **Mouse jiggler** | Direct download only. During a hold, turn it on in **Settings → Keep Awake** to move the pointer one pixel and back after a minute of inactivity. It can delay automatic screen locking. |
 | **Guards** | A battery floor (ignored on AC by default, configurable in **Settings → Battery & Safety**) and Low Power Mode guards. **Start Anyway** overrides the floor for one hold. Closed-lid has its own safety limits. |
 | **Menu bar** | Four bundled glyphs, or your own static PNG icons (up to 512 × 512 pixels and 2 MB, separate idle image optional). Optional compact, clock or end-time text, with seconds shown or hidden, 12/24-hour choice and small or standard size. Indefinite holds show ∞. |
 | **Triggers** | Named rules that keep the Mac awake while all their conditions match. Conditions: running or frontmost apps, processes, schedules, power, displays, network identity, Wi-Fi SSIDs, mounted volumes, USB and paired Bluetooth devices, selected audio output, camera or microphone in use, CPU load, idle time and aggregate network or disk throughput. Dwell and grace delays. Edit weekly schedules with the grid or precise time fields. |
@@ -132,6 +133,7 @@ automation** in Dilated before using On again.
 <h2 align="center" id="privacy-and-permissions">Privacy and Permissions</h2>
 
 - **Location** is requested only to match the Wi-Fi network names you choose for triggers. Dilated doesn't request or record your geographic location.
+- **Accessibility** lets the direct build move the pointer. Dilated requests access only when you turn on **Mouse jiggler**. [How it works](docs/AUTOMATION.md#mouse-jiggler).
 - **Bluetooth** is used only to match paired devices you choose for triggers. It doesn't scan for nearby devices or change their connections.
 - **Closed-lid mode** needs the sudo rule at `/private/etc/sudoers.d/dilated`. Confirm normal sleep before removing it. Follow the [removal steps for your edition](docs/INSTALLATION.md#remove-dilated). If Dilated crashes, a watchdog restores sleep within seconds. A reboot without relaunching Dilated can leave sleep disabled until it next opens.
 - **Notifications** are requested only when you enable banners.
