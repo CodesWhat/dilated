@@ -89,10 +89,15 @@ def validate_automation_bundle(app):
         resources = app / 'Contents/Resources'
         metadata = json.loads((resources / 'Metadata.appintents/extract.actionsdata').read_bytes())
         dictionary = ET.parse(resources / 'Dilated.sdef')
-        expected = {'StartAwakeIntent', 'StopAwakeIntent', 'AwakeStatusIntent', 'SetClosedLidIntent'}
+        expected = {'StartAwakeIntent', 'StopAwakeIntent', 'AwakeStatusIntent', 'ExtendAwakeIntent',
+                    'SetClosedLidIntent'}
         actions = metadata['actions']
         focus = actions.get('SetAwakeFocusFilterIntent', {})
         parameters = focus.get('parameters', [])
+        extend = {item['name']: item for item in actions.get('ExtendAwakeIntent', {}).get('parameters', [])}
+        closed_lid = actions.get('SetClosedLidIntent', {})
+        lid_parameters = {item['name']: item for item in closed_lid.get('parameters', [])}
+        hold_type = {'entity': {'wrapper': {'typeName': 'AwakeHoldEntity'}}}
         if (not info.get('NSAppleScriptEnabled') or info.get('OSAScriptingDefinition') != 'Dilated.sdef'
                 or set(actions) != expected | {'SetAwakeFocusFilterIntent', 'SetAwakeControlIntent'}
                 or not metadata.get('autoShortcutProviderMangledName')
@@ -102,6 +107,13 @@ def validate_automation_bundle(app):
                 or parameters[0].get('isOptional') is not True
                 or parameters[0].get('valueType') != {'entity': {'wrapper': {'typeName': 'FocusTriggerEntity'}}}
                 or 'FocusTriggerEntity' not in metadata.get('entities', {})
+                or 'AwakeHoldEntity' not in metadata.get('entities', {})
+                or extend.get('hold', {}).get('valueType') != hold_type
+                or extend.get('hold', {}).get('isOptional') is not False
+                or lid_parameters.get('hold', {}).get('valueType') != hold_type
+                or lid_parameters.get('holdID', {}).get('isOptional') is not True
+                or closed_lid.get('isAuthPolExplicit') is not True
+                or closed_lid.get('authenticationPolicy') not in (1, 2)
                 or any(action.get('supportedModes') != 1 or not action.get('isDiscoverable')
                        for name, action in actions.items() if name != 'SetAwakeControlIntent')):
             raise ValueError('Invalid intent or scripting configuration')

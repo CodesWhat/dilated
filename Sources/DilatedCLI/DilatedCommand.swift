@@ -6,6 +6,15 @@ import Foundation
 
 @main struct DilatedCommand {
   @MainActor static func main() async {
+    #if !MAS_CHANNEL
+      if CommandLine.arguments.dropFirst().elementsEqual(["_recover-at-login"]) {
+        let result = await ClosedLidSessionGuard.recoverAtLogin(
+          power: SerialPowerDriver(runner: SudoPowerRunner()),
+          store: ClosedLidMarkerStore(directory: SocketEndpoint.current.stateDirectory))
+        if case .failed = result { exit(1) }
+        exit(0)
+      }
+    #endif
     if let launch = ClosedLidWatchdogCommand.parse(Array(CommandLine.arguments.dropFirst())) {
       exit(await ClosedLidWatchdogCommand.run(launch))
     }

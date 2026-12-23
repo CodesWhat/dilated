@@ -65,6 +65,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var feedback = FeedbackSettings()
   public var driveAlive = DriveAliveSettings()
   public var historyEnabled = true
+  public var powerHistoryEnabled = false
   public var historyRetentionDays = 30
   public var dockMode = "whileWindowOpen"
   public var urlAutomation = true
@@ -75,6 +76,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var closedLidBatteryWarningAccepted = false
   public var closedLidURLAutomation = false
   public var closedLidWarningSound = false
+  public var closedLidScreenSaver = false
   public var presets = [15, 30, 60, 120, 240, 480]
   public var shortcuts = AwakeShortcut.defaults
   public init() {}
@@ -142,6 +144,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       try values.decodeIfPresent(DriveAliveSettings.self, forKey: .driveAlive) ?? driveAlive
     historyEnabled =
       try values.decodeIfPresent(Bool.self, forKey: .historyEnabled) ?? historyEnabled
+    powerHistoryEnabled =
+      try values.decodeIfPresent(Bool.self, forKey: .powerHistoryEnabled) ?? false
     historyRetentionDays =
       try values.decodeIfPresent(Int.self, forKey: .historyRetentionDays) ?? historyRetentionDays
     if ![7, 30, 90].contains(historyRetentionDays) { historyRetentionDays = 30 }
@@ -164,6 +168,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       ?? closedLidURLAutomation
     closedLidWarningSound =
       try values.decodeIfPresent(Bool.self, forKey: .closedLidWarningSound) ?? closedLidWarningSound
+    closedLidScreenSaver =
+      try values.decodeIfPresent(Bool.self, forKey: .closedLidScreenSaver) ?? closedLidScreenSaver
     shortcuts =
       try values.decodeIfPresent([ShortcutAction: AwakeShortcut].self, forKey: .shortcuts)
       ?? shortcuts
@@ -218,6 +224,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     if old.triggersEnabled != value.triggersEnabled { reconcileTriggers(lastTriggerInputs) }
     refreshPower()
+    configureLidScreenSaver()
   }
   func applySettingsProfile(_ profile: SettingsProfile) throws {
     guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
@@ -226,6 +233,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public private(set) var history = SessionHistory()
   public private(set) var historyIssue: String?
+  @ObservationIgnored private var pendingSleep: Date?
   @ObservationIgnored private var historyAvailable = true
   @ObservationIgnored private var historyWasEnabled = true
   @ObservationIgnored private var historyNeedsCompaction = true
@@ -262,6 +270,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public let closedLid: ClosedLidController
   #if !MAS_CHANNEL
     public let helperMigration: HelperMigration
+  #endif
+  #if !MAS_CHANNEL
+    @ObservationIgnored var loginRecovery: LoginRecovery?
   #endif
   public let closedLidPermission: ClosedLidPermissionModel
   public let updater: AppUpdater
@@ -310,6 +321,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
   #endif
   @ObservationIgnored var screenSaver = ScreenSaverController()
+  #if !MAS_CHANNEL
+    @ObservationIgnored var lidScreenSaver = LidCloseScreenSaver()
+  #endif
   @ObservationIgnored private var downloads: [UUID: DownloadMonitor] = [:]
   @ObservationIgnored private var appRuns: [UUID: AppRunWatch] = [:]
   @ObservationIgnored var runningApps = RunningAppSource.live
@@ -516,6 +530,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     self.closedLid.onChange = { [weak self] in
       self?.syncLiveRevertFailure()
+      self?.configureLidScreenSaver()
       self?.onChange?()
     }
     self.closedLid.onEnded = { [weak self] reason in
@@ -527,6 +542,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       self.commit()
       self.feedback.closedLidEnded(reason, playSound: !self.settings.closedLidWarningSound)
       if self.settings.closedLidWarningSound { NSSound.beep() }
+      self.configureLidScreenSaver()
     }
     self.updater.onChange = { [weak self] in self?.onChange?() }
     self.updater.activity = { [weak self] in self?.updateActivity ?? .starting }
@@ -703,6 +719,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     #endif
     switch transition {
     case .sleep:
+      capturePowerHistory(.sleep)
       engine.cancelLeaving()
       guard settings.stopOnSystemSleep else {
         commit(saveState: false)
@@ -802,6 +819,24 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard allowNewWork() else { return }
     mutate { try $0.extend(id: id, by: seconds) }
   }
+  func extendAutomationHold(id: UUID, seconds: TimeInterval) throws {
+    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard !engine.automationPaused else { throw WakeError.automationPaused }
+    guard let hold = engine.holds.first(where: { $0.id == id }) else {
+      throw WakeError.holdNotFound
+    }
+    guard hold.source != .runner, hold.source != .lease else {
+      throw InputError("Command and agent holds renew through their own tools.")
+    }
+    applyPower(readPower())
+    engine.tick(now: Date())
+    var candidate = engine
+    do { try candidate.extend(id: id, by: seconds) } catch {
+      commit()
+      throw error
+    }
+    try applyAutomationCandidate(candidate)
+  }
   public func setDisplayAwake(id: UUID, enabled: Bool) {
     mutate { $0.setDisplayAwake(id: id, enabled: enabled) }
   }
@@ -873,7 +908,20 @@ public struct AppSettings: Codable, Equatable, Sendable {
         engine.setClosedLid(id: id, enabled: false)
         throw InputError(issue)
       }
+      #if !MAS_CHANNEL
+        if let warning = loginRecovery?.registerIfNeeded() {
+          message = warning
+          onChange?()
+        }
+      #endif
       Self.log.info("closed-lid enabled for hold \(id.uuidString, privacy: .public)")
+      #if !MAS_CHANNEL
+        // Enabling clears `message`, so say again that the lid isn't being watched.
+        if lidScreenSaver.registrationFailed {
+          message = LidCloseScreenSaver.watchFailure
+          onChange?()
+        }
+      #endif
     } catch {
       Self.log.error(
         "closed-lid enable failed: \(String(describing: type(of: error)), privacy: .public)")
@@ -1124,6 +1172,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
           }
         }
         #if !MAS_CHANNEL
+          try loginRecovery?.unregisterIfNeeded()
           // Hooks would otherwise keep pointing at a binary that's about to disappear.
           if let removeAgentHooks = removeAgentHooks ?? agentHooksRemover {
             removeAgentHooks()
@@ -1537,6 +1586,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     timer = nil
     scheduledTickInterval = nil
     closedLid.invalidate()
+    configureLidScreenSaver()
     feedback.stop()
     driveAlive.stop()
     #if !MAS_CHANNEL
@@ -1649,7 +1699,25 @@ public struct AppSettings: Codable, Equatable, Sendable {
       displayHeld: applied && engine.desiredState.displayAwake)
   }
   func resetScreenSaverForWake() { screenSaver.resetForWake() }
-  func systemDidWake() { screenSaver.systemDidWake() }
+  func systemDidWake() {
+    screenSaver.systemDidWake()
+    #if !MAS_CHANNEL
+      lidScreenSaver.resync()
+    #endif
+  }
+  /// Watches the lid only while the setting is on and closed-lid is armed. Starting the saver
+  /// leaves holds, closed-lid and its limits alone.
+  private func configureLidScreenSaver() {
+    #if !MAS_CHANNEL
+      lidScreenSaver.onFailure = { [weak self] text in
+        guard let self, !self.stopped else { return }
+        self.message = text
+        self.onChange?()
+      }
+      lidScreenSaver.configure(
+        active: settings.closedLidScreenSaver && closedLid.active && !stopped)
+    #endif
+  }
   @discardableResult private func synchronizeAssertions() -> Bool {
     #if !MAS_CHANNEL
       if engine.holds.isEmpty { setMouseJiggler(false) }
@@ -1666,6 +1734,37 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return false
     }
   }
+  func capturePowerHistory(
+    _ kind: PowerHistoryRecord.Kind, at date: Date = Date(),
+    causes: () -> PowerHistoryCauses = PowerHistoryCauses.current
+  ) {
+    guard !stopped, historyAvailable, history.powerIssue == nil, settings.historyEnabled,
+      settings.powerHistoryEnabled
+    else {
+      pendingSleep = nil
+      return
+    }
+    var cause: String?
+    switch kind {
+    case .sleep:
+      // Last Sleep Reason still refers to the previous cycle until the Mac wakes.
+      pendingSleep = date
+    case .wake:
+      let values = causes()
+      if let pendingSleep, let reason = values.sleep {
+        history.setSleepCause(at: pendingSleep, cause: reason)
+      }
+      pendingSleep = nil
+      cause = values.wake
+    }
+    let live = engine.holds.filter { ($0.expiry ?? .distantFuture) > date }
+    history.recordPowerEvent(
+      .init(
+        kind: kind, at: date, cause: cause,
+        assertionTypes: assertions.activeTypes, holdLabels: live.map(\.label)))
+    historyNeedsCompaction = true
+  }
+
   private func recordHistory(agentTransition: UUID? = nil) {
     let events = engine.takeHistoryEvents()
     guard settingsRecoveryIssue == nil else { return }
@@ -1688,6 +1787,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       uptime: ProcessInfo.processInfo.systemUptime, baseline: !hasBegun,
       agentTransition: agentTransition)
     guard historyAvailable else { return }
+    if !settings.historyEnabled || !settings.powerHistoryEnabled { pendingSleep = nil }
     let changedRecording = historyWasEnabled != settings.historyEnabled
     if settings.historyEnabled {
       if changedRecording {
@@ -1713,8 +1813,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
       historyIssue = nil
     } catch { historyIssue = "Couldn't save history: \(error.localizedDescription)" }
   }
+  func clearDamagedPowerHistory() throws {
+    try historyStore.clearPowerHistory(&history)
+    pendingSleep = nil
+    onChange?()
+  }
   public func clearHistory() {
     now = Date()
+    pendingSleep = nil
     history.clear(at: now)
     historyAvailable = true
     if settings.historyEnabled {
@@ -1824,6 +1930,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
       commit()
       throw error
     }
+    try applyAutomationCandidate(candidate)
+    try await synchronizeClosedLid()
+    return hold.id
+  }
+  private func applyAutomationCandidate(_ candidate: WakeEngine) throws {
     // The assertions are the step most likely to fail, so check them before the store, the engine or
     // history see the replacement. A failed create releases everything, so put the current holds'
     // assertions back.
@@ -1854,8 +1965,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
       onChange?()
       throw InputError(failure)
     }
-    try await synchronizeClosedLid()
-    return hold.id
   }
   func scriptClosedLidTarget() throws -> UUID {
     let holds = engine.holds.filter { $0.expiry.map { $0 > Date() } ?? true }

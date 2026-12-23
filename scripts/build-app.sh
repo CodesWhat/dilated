@@ -77,6 +77,8 @@ cp "$bin_dir/dilated" "$app/Contents/MacOS/dilated"
 # The helper plist ships for one release so macOS can unregister the job older installs still
 # have. The helper executable is gone.
 cp packaging/com.codeswhat.dilated.helper.plist "$app/Contents/Library/LaunchDaemons/"
+mkdir -p "$app/Contents/Library/LaunchAgents"
+cp packaging/com.codeswhat.dilated.login-recovery.plist "$app/Contents/Library/LaunchAgents/"
 cp packaging/Info.plist "$app/Contents/Info.plist"
 updates="${DILATED_ENABLE_UPDATES:-0}"
 if [[ "$updates" != "0" && "$updates" != "1" ]]; then

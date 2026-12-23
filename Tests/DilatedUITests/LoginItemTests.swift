@@ -1,4 +1,5 @@
 import AppKit
+import DilatedCore
 import ServiceManagement
 import Testing
 
@@ -28,3 +29,62 @@ import Testing
   func unregister() throws { state = .notRegistered }
   func openSystemSettings() { openedSettings = true }
 }
+
+#if !MAS_CHANNEL
+  @MainActor struct LoginRecoveryTests {
+    @Test func onlyNormalLaunchesGetLoginRecovery() {
+      #expect(ApplicationDelegate.makeLoginRecovery(isolated: false, environment: [:]) != nil)
+      #expect(ApplicationDelegate.makeLoginRecovery(isolated: true, environment: [:]) == nil)
+      #expect(
+        ApplicationDelegate.makeLoginRecovery(
+          isolated: false, environment: [DilatedStateDirectory.environmentKey: "/tmp/test"]) == nil)
+    }
+
+    @Test func missingAgentExplainsHowToRecoverAndDoesNotRegister() throws {
+      let service = RecoveryService()
+      service.status = .notFound
+      let recovery = LoginRecovery(service: service)
+      #expect(recovery.registerIfNeeded()?.contains("Open Dilated after a restart") == true)
+      try recovery.unregisterIfNeeded()
+      #expect(service.registrations == 0)
+      #expect(service.removals == 0)
+    }
+
+    @Test func registrationIsIndependentAndRespectsApproval() throws {
+      let fake = RecoveryService()
+      let recovery = LoginRecovery(service: fake)
+      #expect(recovery.registerIfNeeded() == nil)
+      #expect(recovery.registerIfNeeded() == nil)
+      #expect(fake.registrations == 1)
+      fake.status = .requiresApproval
+      #expect(recovery.registerIfNeeded()?.contains("Login Items") == true)
+      #expect(fake.registrations == 1)
+      try recovery.unregisterIfNeeded()
+      try recovery.unregisterIfNeeded()
+      #expect(fake.removals == 1)
+    }
+    @Test func registrationFailureExplainsTheGap() {
+      let fake = LoginServiceFixture()
+      #expect(
+        LoginRecovery(service: fake).registerIfNeeded()?.contains("Registration denied") == true)
+      #expect(!fake.openedSettings)
+    }
+  }
+
+  @MainActor final class RecoveryService: LoginItemService {
+    var status = SMAppService.Status.notRegistered
+    var registrations = 0
+    var removals = 0
+    var removalError: (any Error)?
+    func register() throws {
+      registrations += 1
+      status = .enabled
+    }
+    func unregister() throws {
+      removals += 1
+      if let removalError { throw removalError }
+      status = .notRegistered
+    }
+    func openSystemSettings() { Issue.record("Unexpected request to open System Settings") }
+  }
+#endif

@@ -99,6 +99,19 @@ The switch turns off when the last hold ends, the screen locks, the display or M
 sleeps, you switch users or you quit Dilated. A new hold doesn't turn it back on.
 The App Store edition doesn't include this feature.
 
+## Screen saver on lid close
+
+In the direct download, turn on **Settings → Closed Lid → Start screen saver when the lid closes**.
+It's off by default and only works while closed-lid is armed. Your Mac keeps working, and holds
+and closed-lid limits don't change. If the lid is already closed when closed-lid is armed, nothing
+happens until you open it and close it again.
+
+Starting the screen saver is what locks your Mac, after the password delay set in
+**System Settings → Lock Screen**. Dilated shows that delay but doesn't change it.
+If **Stop when the screen locks** is on in Battery & Safety, locking ends your holds and your Mac
+can sleep. Turn it off to keep working.
+The App Store edition doesn't include this feature.
+
 ## Keyboard shortcuts
 
 Settings → Keyboard Shortcuts assigns global shortcuts for start/stop, default duration,
@@ -163,14 +176,24 @@ no scheduled wake or display-off behavior.
 
 ## Shortcuts actions
 
-The signed app provides these four automation actions:
+In Shortcuts, search for **Dilated** and choose an action.
 
 | Action | Result |
 |---|---|
 | Start keeping awake | Choose either **Duration in minutes** or **Duration phrase**. Leave both blank for an indefinite hold. **Allow display sleep** defaults to on. Returns the hold’s UUID as text. |
 | Stop keeping awake | Ends every app-managed hold, confirms closed-lid is off and durably pauses automation |
 | Get awake status | Text containing active IDs/deadlines, pause state, requested closed-lid and last observed closed-lid state |
-| Set closed-lid mode | Takes a hold UUID and enabled Boolean; changes only that active hold |
+| Extend awake hold | Choose a timed hold and set **Minutes to add** (default 15). The time is added to its current deadline. Command and agent holds renew through their own tools. |
+| Set closed-lid mode | Choose an active **Hold** and set **Enable closed-lid**. macOS requires authentication for this action, including when you turn closed-lid mode off. |
+
+To use a hold created earlier in the same shortcut, pass the result of **Start
+keeping awake** to **Hold ID** in **Set closed-lid mode**. Leave **Hold** blank
+when passing an ID. If a hold ends before the shortcut runs, choose a new one.
+
+Enabling closed-lid mode requires the sudo rule, battery warning review and
+passing power checks. The action never opens setup prompts, changes the default
+for future holds or resumes automation. You can disable closed-lid mode while
+automation is paused.
 
 ### Focus filter
 
@@ -186,11 +209,6 @@ After relaunch, a previously Focus-controlled rule stays off until macOS returns
 the current Dilated filter. A failed lookup leaves it off and reports the error.
 Dilated uses its own app filter configuration and doesn't read the user's global
 Focus status. The filter adds no polling timer or permission request.
-
-Chain Start's result into Set closed-lid's Hold ID. Closed-lid enable requires
-the sudo rule in place, any battery-warning review, and passing guards. It never
-opens setup prompts, enables a future default or resumes automation. Disable remains
-available while paused. Expired/malformed IDs and failed operations return errors.
 
 When Shortcuts launches a closed app, normal startup runs first: eligible timers
 restore, and enabled launch/trigger rules evaluate. Get status reports that state;
@@ -365,6 +383,14 @@ no permission prompt. Device and running-state notifications drive re-evaluation
 polling. Rules using this condition are kept out of the older-version
 compatibility file.
 
+Remote session conditions match while someone is connected to this Mac over SSH,
+Screen Sharing or either. SSH only counts once the session has signed in, and it
+includes remote commands and file copies that don't open a terminal. A Screen
+Sharing connection can match briefly before sign-in and for a few seconds after
+it ends, so add some dwell if that matters. Dilated checks every five seconds.
+It's available in both editions. It can't wake a Mac that's already asleep.
+Rules using this condition are kept out of the older-version compatibility file.
+
 Configuration survives app restarts, but matching holds are rebuilt from current
 conditions. A saved process/app hold is never treated as evidence the work is
 still running.
@@ -480,6 +506,17 @@ requests made through Dilated, rather than physical Mac uptime. A standalone
 `dilated run` without the app isn't included. Automation links retain their own
 source, separate from command line requests.
 
+To include system sleep and wake events, turn on **Save awake history** and
+**Record sleep and wake** in **Settings → History**. Sleep and wake recording
+starts off. Dilated records events while it runs. It saves the time, up to 12
+active hold labels and its own power assertions before applying sleep or wake
+rules. On wake, it adds the reasons macOS reports for that wake and the preceding
+sleep. A missing reason appears as **Cause unavailable**.
+
+These events follow the same retention, export and clear settings as awake
+history. They have a separate limit of 2,000 events and 2 MB. They don't add
+time to the awake totals. JSON exports include them in `powerEvents`.
+
 History stays on this Mac. Recording starts enabled with 30-day retention; choose
 7, 30 or 90 days, turn off future recording, export JSON or clear records. Turning
 recording back on during a hold begins a new segment. Clear keeps active work
@@ -492,6 +529,14 @@ while holds are active. A restored timer starts a new history segment with the s
 hold ID and original expiry. Durations use wall-clock dates, so changing the system
 clock can affect them. Failed writes are reported and retried; corrupt history is
 preserved until Clear. No diagnostic/history files are uploaded.
+
+## Closed-lid recovery at login
+
+The direct download registers a background item the first time closed-lid
+mode starts. At login, the bundled CLI checks for an interrupted session
+without launching the app or restarting a hold. It uses the existing rule
+without prompting. If restoration fails, the marker stays for the next app
+launch. Preparing for uninstall removes the registration.
 
 ## Package preparation
 

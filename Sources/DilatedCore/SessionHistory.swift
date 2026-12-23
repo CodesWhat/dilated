@@ -84,11 +84,73 @@ public struct HistoryStatistics: Sendable {
   public let completed: Int
 }
 
+public struct PowerHistoryRecord: Codable, Equatable, Identifiable, Sendable {
+  public enum Kind: String, Codable, Sendable { case sleep, wake }
+
+  public let id: UUID
+  public let kind: Kind
+  public let at: Date
+  public private(set) var cause: String?
+  public let assertionTypes: [String]
+  public let holdLabels: [String]
+
+  public init(
+    kind: Kind, at: Date, cause: String?, assertionTypes: Set<String>, holdLabels: [String] = []
+  ) {
+    id = UUID()
+    self.kind = kind
+    self.at = at
+    self.cause = cause.flatMap(Self.cleanText)
+    self.assertionTypes = assertionTypes.sorted()
+    self.holdLabels = Array(holdLabels.lazy.compactMap(Self.cleanText).prefix(12))
+  }
+
+  private static func cleanText(_ text: String) -> String? {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    return String(decoding: trimmed.utf8.prefix(638), as: UTF8.self)
+  }
+
+  mutating func updateCause(_ cause: String) -> Bool {
+    guard let cleanCause = Self.cleanText(cause), self.cause != cleanCause else { return false }
+    self.cause = cleanCause
+    return true
+  }
+
+  var valid: Bool {
+    at.timeIntervalSince1970.isFinite
+      && (cause.map { !$0.isEmpty && $0.utf8.count <= 640 } ?? true)
+      && assertionTypes.count <= 16
+      && assertionTypes.allSatisfy { !$0.isEmpty && $0.utf8.count <= 80 }
+      && Set(assertionTypes).count == assertionTypes.count
+      && holdLabels.count <= 12
+      && holdLabels.allSatisfy { !$0.isEmpty && $0.utf8.count <= 640 }
+  }
+}
+
 public struct SessionHistory: Sendable {
   public private(set) var records: [SessionRecord] = []
+  public private(set) var powerEvents: [PowerHistoryRecord] = []
+  public private(set) var powerIssue: String?
   private var running: [UUID: SessionRecord] = [:]
   public var active: [SessionRecord] { running.values.sorted { $0.startedAt < $1.startedAt } }
   public init() {}
+
+  public mutating func recordPowerEvent(_ event: PowerHistoryRecord) {
+    guard powerIssue == nil, event.valid, !powerEvents.contains(where: { $0.id == event.id })
+    else { return }
+    powerEvents.append(event)
+    if powerEvents.count > 2000 { powerEvents.removeFirst() }
+  }
+
+  @discardableResult public mutating func setSleepCause(at: Date, cause: String) -> Bool {
+    guard powerIssue == nil,
+      let index = powerEvents.lastIndex(where: { $0.kind == .sleep && $0.at == at })
+    else {
+      return false
+    }
+    return powerEvents[index].updateCause(cause)
+  }
 
   public mutating func receive(_ events: [HoldHistoryEvent], now: Date) {
     for event in events {
@@ -120,6 +182,7 @@ public struct SessionHistory: Sendable {
   }
   public mutating func clear(at now: Date) {
     records.removeAll()
+    powerEvents.removeAll()
     for id in running.keys {
       running[id]?.startedAt = now
       running[id]?.lastObservedAt = now
@@ -143,8 +206,30 @@ public struct SessionHistory: Sendable {
       records.filter { ($0.endedAt ?? $0.lastObservedAt) >= cutoff }
         .sorted { ($0.endedAt ?? $0.lastObservedAt) < ($1.endedAt ?? $1.lastObservedAt) }
         .suffix(maximumRecords))
+    powerEvents = Array(
+      powerEvents.filter { $0.at >= cutoff }.sorted { $0.at < $1.at }.suffix(maximumRecords))
   }
   mutating func dropOldest(_ count: Int) { records.removeFirst(min(count, records.count)) }
+  mutating func dropOldestPowerEvents(_ count: Int) {
+    powerEvents.removeFirst(min(count, powerEvents.count))
+  }
+
+  mutating func loadPowerEvents(_ events: [PowerHistoryRecord]) throws {
+    guard events.allSatisfy(\.valid), Set(events.map(\.id)).count == events.count else {
+      throw HistoryError("Saved sleep and wake history contains invalid events.")
+    }
+    powerEvents = events
+  }
+
+  mutating func markPowerUnreadable(_ error: any Error) {
+    powerIssue = "Couldn't load sleep and wake history: \(error.localizedDescription)"
+  }
+
+  mutating func resetPowerHistory() {
+    powerEvents.removeAll()
+    powerIssue = nil
+  }
+
   static func recovering(records: [SessionRecord], active: [SessionRecord]) -> Self {
     var result = Self()
     result.records = records
@@ -182,15 +267,11 @@ public struct HistoryStore: Sendable {
   }
   private var completedFile: URL { directory.appendingPathComponent("history.jsonl") }
   private var activeFile: URL { directory.appendingPathComponent("history-active.json") }
+  private var powerFile: URL { directory.appendingPathComponent("history-power.jsonl") }
 
   public func load(now: Date = Date(), retentionDays: Int = 30) throws -> SessionHistory {
     let decoder = JSONDecoder()
-    var records: [SessionRecord] = []
-    if let data = try read(completedFile, limit: maximumBytes) {
-      records = try data.split(separator: 10).map {
-        try decoder.decode(SessionRecord.self, from: Data($0))
-      }
-    }
+    let records = try readRecords(SessionRecord.self, from: completedFile)
     let active =
       try read(activeFile, limit: 1024 * 1024).map {
         try decoder.decode([SessionRecord].self, from: $0)
@@ -200,6 +281,11 @@ public struct HistoryStore: Sendable {
       Set(records.map(\.id)).count == records.count
     else { throw HistoryError("Saved history contains invalid records.") }
     var history = SessionHistory.recovering(records: records, active: active)
+    do {
+      try history.loadPowerEvents(readRecords(PowerHistoryRecord.self, from: powerFile))
+    } catch {
+      history.markPowerUnreadable(error)
+    }
     history.retain(
       since: now.addingTimeInterval(-Double(min(90, max(1, retentionDays))) * 86400),
       maximumRecords: maximumRecords)
@@ -216,28 +302,20 @@ public struct HistoryStore: Sendable {
       since: now.addingTimeInterval(-Double(min(90, max(1, retentionDays))) * 86400),
       maximumRecords: maximumRecords)
     if includingRecords {
-      let encoder = JSONEncoder()
-      encoder.outputFormatting = [.sortedKeys]
-      var lines = try history.records.map { try encoder.encode($0) }
-      var size = lines.reduce(0) { $0 + $1.count + 1 }
-      var removed = 0
-      while size > maximumBytes, removed < lines.count {
-        size -= lines[removed].count + 1
-        removed += 1
-      }
-      history.dropOldest(removed)
-      lines.removeFirst(removed)
-      var data = Data()
-      data.reserveCapacity(size)
-      for line in lines {
-        data.append(line)
-        data.append(10)
-      }
-      try write(data, to: completedFile)
+      history.dropOldest(try writeRecords(history.records, to: completedFile))
     }
     try write(JSONEncoder().encode(history.active), to: activeFile)
+    if includingRecords, history.powerIssue == nil {
+      history.dropOldestPowerEvents(try writeRecords(history.powerEvents, to: powerFile))
+    }
     return history
   }
+
+  public func clearPowerHistory(_ history: inout SessionHistory) throws {
+    try write(Data(), to: powerFile)
+    history.resetPowerHistory()
+  }
+
   public func export(_ history: SessionHistory, now: Date = Date()) throws -> Data {
     struct Export: Encodable {
       let schema = 1
@@ -246,6 +324,8 @@ public struct HistoryStore: Sendable {
       let completed: [SessionRecord]
       let active: [SessionRecord]
       let awakeSeconds: TimeInterval
+      let powerEvents: [PowerHistoryRecord]
+      let powerHistoryUnreadable: Bool?
     }
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
@@ -253,8 +333,37 @@ public struct HistoryStore: Sendable {
     return try encoder.encode(
       Export(
         exportedAt: now, completed: history.records, active: history.active,
-        awakeSeconds: history.statistics(now: now).awakeSeconds))
+        awakeSeconds: history.statistics(now: now).awakeSeconds,
+        powerEvents: history.powerEvents,
+        powerHistoryUnreadable: history.powerIssue.map { _ in true }))
   }
+
+  private func readRecords<T: Decodable>(_ type: T.Type, from file: URL) throws -> [T] {
+    guard let data = try read(file, limit: maximumBytes) else { return [] }
+    let decoder = JSONDecoder()
+    return try data.split(separator: 10).map { try decoder.decode(type, from: Data($0)) }
+  }
+
+  private func writeRecords<T: Encodable>(_ records: [T], to file: URL) throws -> Int {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    let lines = try records.map { try encoder.encode($0) }
+    var size = lines.reduce(0) { $0 + $1.count + 1 }
+    var removed = 0
+    while size > maximumBytes, removed < lines.count {
+      size -= lines[removed].count + 1
+      removed += 1
+    }
+    var data = Data()
+    data.reserveCapacity(size)
+    for line in lines.dropFirst(removed) {
+      data.append(line)
+      data.append(10)
+    }
+    try write(data, to: file)
+    return removed
+  }
+
   /// Opens without blocking and checks the descriptor it opened, so a FIFO or device left at the
   /// path can't stall the launch and a swap between check and open can't slip through.
   private func read(_ file: URL, limit: Int) throws -> Data? {
