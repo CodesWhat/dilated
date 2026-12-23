@@ -10,6 +10,7 @@ All notable changes to Dilated are documented here. The format follows
 
 - Turn on expiry warnings in Settings → Notifications to extend or end a timed hold from its banner. The default warning comes five minutes before the hold ends.
 - The direct download has an optional Mouse jiggler in Settings → Keep Awake. It turns off when the last hold ends.
+- The direct download can start the screen saver when you close the lid in closed-lid mode. It's off by default, and Settings → Closed Lid shows how long your Mac stays unlocked afterwards.
 
 ### Changed
 

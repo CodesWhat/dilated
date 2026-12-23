@@ -213,9 +213,11 @@ public enum NativeClosedLidPower {
     case .critical: environment.thermal = .critical
     @unknown default: environment.thermal = .unknown
     }
-    environment.lidClosed = rootProperty("AppleClamshellState")
+    environment.lidClosed = lidClosed()
     return environment
   }
+
+  public static func lidClosed() -> Bool? { rootProperty("AppleClamshellState") }
 
   private static func rootProperty(_ key: String) -> Bool? {
     let service = IOServiceGetMatchingService(

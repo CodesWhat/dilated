@@ -72,6 +72,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var closedLidBatteryWarningAccepted = false
   public var closedLidURLAutomation = false
   public var closedLidWarningSound = false
+  public var closedLidScreenSaver = false
   public var presets = [15, 30, 60, 120, 240, 480]
   public var shortcuts = AwakeShortcut.defaults
   public init() {}
@@ -157,6 +158,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       ?? closedLidURLAutomation
     closedLidWarningSound =
       try values.decodeIfPresent(Bool.self, forKey: .closedLidWarningSound) ?? closedLidWarningSound
+    closedLidScreenSaver =
+      try values.decodeIfPresent(Bool.self, forKey: .closedLidScreenSaver) ?? closedLidScreenSaver
     shortcuts =
       try values.decodeIfPresent([ShortcutAction: AwakeShortcut].self, forKey: .shortcuts)
       ?? shortcuts
@@ -206,6 +209,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     if old.triggersEnabled != value.triggersEnabled { reconcileTriggers(lastTriggerInputs) }
     refreshPower()
+    configureLidScreenSaver()
   }
   func applySettingsProfile(_ profile: SettingsProfile) throws {
     guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
@@ -288,6 +292,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
   #endif
   @ObservationIgnored var screenSaver = ScreenSaverController()
+  #if !MAS_CHANNEL
+    @ObservationIgnored var lidScreenSaver = LidCloseScreenSaver()
+  #endif
   @ObservationIgnored private var downloads: [UUID: DownloadMonitor] = [:]
   @ObservationIgnored private var appRuns: [UUID: AppRunWatch] = [:]
   @ObservationIgnored var runningApps = RunningAppSource.live
@@ -495,6 +502,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     self.closedLid.onChange = { [weak self] in
       self?.syncLiveRevertFailure()
+      self?.configureLidScreenSaver()
       self?.onChange?()
     }
     self.closedLid.onEnded = { [weak self] reason in
@@ -506,6 +514,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       self.commit()
       self.feedback.closedLidEnded(reason, playSound: !self.settings.closedLidWarningSound)
       if self.settings.closedLidWarningSound { NSSound.beep() }
+      self.configureLidScreenSaver()
     }
     self.updater.onChange = { [weak self] in self?.onChange?() }
     self.updater.activity = { [weak self] in self?.updateActivity ?? .starting }
@@ -853,6 +862,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
         throw InputError(issue)
       }
       Self.log.info("closed-lid enabled for hold \(id.uuidString, privacy: .public)")
+      #if !MAS_CHANNEL
+        // Enabling clears `message`, so say again that the lid isn't being watched.
+        if lidScreenSaver.registrationFailed {
+          message = LidCloseScreenSaver.watchFailure
+          onChange?()
+        }
+      #endif
     } catch {
       Self.log.error(
         "closed-lid enable failed: \(String(describing: type(of: error)), privacy: .public)")
@@ -1489,6 +1505,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     timer = nil
     scheduledTickInterval = nil
     closedLid.invalidate()
+    configureLidScreenSaver()
     feedback.stop()
     driveAlive.stop()
     #if !MAS_CHANNEL
@@ -1598,7 +1615,25 @@ public struct AppSettings: Codable, Equatable, Sendable {
       displayHeld: applied && engine.desiredState.displayAwake)
   }
   func resetScreenSaverForWake() { screenSaver.resetForWake() }
-  func systemDidWake() { screenSaver.systemDidWake() }
+  func systemDidWake() {
+    screenSaver.systemDidWake()
+    #if !MAS_CHANNEL
+      lidScreenSaver.resync()
+    #endif
+  }
+  /// Watches the lid only while the setting is on and closed-lid is armed. Starting the saver
+  /// leaves holds, closed-lid and its limits alone.
+  private func configureLidScreenSaver() {
+    #if !MAS_CHANNEL
+      lidScreenSaver.onFailure = { [weak self] text in
+        guard let self, !self.stopped else { return }
+        self.message = text
+        self.onChange?()
+      }
+      lidScreenSaver.configure(
+        active: settings.closedLidScreenSaver && closedLid.active && !stopped)
+    #endif
+  }
   @discardableResult private func synchronizeAssertions() -> Bool {
     #if !MAS_CHANNEL
       if engine.holds.isEmpty { setMouseJiggler(false) }

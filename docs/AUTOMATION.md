@@ -99,6 +99,19 @@ The switch turns off when the last hold ends, the screen locks, the display or M
 sleeps, you switch users or you quit Dilated. A new hold doesn't turn it back on.
 The App Store edition doesn't include this feature.
 
+## Screen saver on lid close
+
+In the direct download, turn on **Settings → Closed Lid → Start screen saver when the lid closes**.
+It's off by default and only works while closed-lid is armed. Your Mac keeps working, and holds
+and closed-lid limits don't change. If the lid is already closed when closed-lid is armed, nothing
+happens until you open it and close it again.
+
+Starting the screen saver is what locks your Mac, after the password delay set in
+**System Settings → Lock Screen**. Dilated shows that delay but doesn't change it.
+If **Stop when the screen locks** is on in Battery & Safety, locking ends your holds and your Mac
+can sleep. Turn it off to keep working.
+The App Store edition doesn't include this feature.
+
 ## Keyboard shortcuts
 
 Settings → Keyboard Shortcuts assigns global shortcuts for start/stop, default duration,

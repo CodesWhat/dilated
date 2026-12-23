@@ -1,8 +1,13 @@
+import AppKit
 import DilatedCore
 import SwiftUI
 
 @MainActor struct ClosedLidSettings: View {
   @Bindable var model: AppModel
+  #if !MAS_CHANNEL
+    var readLockDelay: @MainActor () async -> ScreenLockDelay = { await ScreenLockDelay.read() }
+    @State private var lockDelay: ScreenLockDelay?
+  #endif
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       permissionGroup
@@ -83,6 +88,9 @@ import SwiftUI
             "Dilated stops closed-lid when macOS reports serious thermal pressure. Low Power Mode stops it unless you've enabled the override in Battery & Safety. Changing these limits stops active closed-lid requests."
         )
       }
+      #if !MAS_CHANNEL
+        screenSaverGroup
+      #endif
       SettingsGroup(eyebrow: "AUTOMATION") {
         SettingsRow(
           title: "Allow closed-lid automation links",
@@ -97,6 +105,41 @@ import SwiftUI
       }
     }
   }
+
+  #if !MAS_CHANNEL
+    private var screenSaverGroup: some View {
+      SettingsGroup(eyebrow: "WHEN THE LID CLOSES") {
+        SettingsRow(
+          title: "Start screen saver when the lid closes",
+          detail: "Only while closed-lid is armed. Your Mac keeps working."
+        ) {
+          Toggle(
+            "Start screen saver when the lid closes",
+            isOn: $model.settings.closedLidScreenSaver
+          ).labelsHidden()
+        }
+        SettingsRow(title: "Lock delay", detail: lockDelay?.detail ?? "Checking the lock delay…") {
+          Button("Open Lock Screen settings") {
+            if let url = URL(string: ScreenSaverController.lockScreenSettingsURL) {
+              NSWorkspace.shared.open(url)
+            }
+          }
+        }
+        if model.settings.closedLidScreenSaver && model.settings.stopOnScreenLock {
+          SettingsNote(
+            text:
+              "Stop when the screen locks is on, so locking ends your holds and your Mac can sleep. Turn it off in Battery & Safety to keep working."
+          )
+        }
+      }
+      .task { lockDelay = await readLockDelay() }
+      .onReceive(
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+      ) { _ in
+        Task { lockDelay = await readLockDelay() }
+      }
+    }
+  #endif
 
   @ViewBuilder private var permissionGroup: some View {
     let permission = model.closedLidPermission
