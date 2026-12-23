@@ -78,12 +78,12 @@ export function menuModel(state, now) {
         action: { type: 'start', minutes }, say: `${presetLabel(minutes)} preview started.`,
       })),
       { kind: 'separator' },
-      { kind: 'item', key: 'for-duration', label: 'For a duration…', action: close },
-      { kind: 'item', key: 'until-time', label: 'Until a time…', action: close },
+      { kind: 'item', key: 'for-duration', label: 'For a duration… (App only)', appOnly: true },
+      { kind: 'item', key: 'until-time', label: 'Until a time… (App only)', appOnly: true },
       { kind: 'item', key: 'indefinitely', label: 'Indefinitely', action: { type: 'start' }, say: 'Preview awake indefinitely.' },
       { kind: 'separator' },
-      { kind: 'item', key: 'file-download', label: 'While a file downloads…', action: close },
-      { kind: 'item', key: 'folder-download', label: 'While a folder downloads…', action: close },
+      { kind: 'item', key: 'file-download', label: 'While a file downloads… (App only)', appOnly: true },
+      { kind: 'item', key: 'folder-download', label: 'While a folder downloads… (App only)', appOnly: true },
     ],
   });
   if (holds.length > 0) {

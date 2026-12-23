@@ -1,6 +1,6 @@
 # Automation
 
-All app, CLI and URL requests use the same hold engine. Each hold has a unique
+The app tracks holds from the menu, CLI and URL scheme. Each app-managed hold has a unique
 ID; labels are descriptive and do not merge ownership.
 
 ## Control Center (beta.13)
@@ -68,22 +68,41 @@ and `ours`; `process` and `name` are null when unavailable) and `summary`
 (assertion type to system-wide holder count).
 
 Normal commands connect to the app and launch the bundled/installed app if
-needed. Status only queries; it doesn't launch the app. `run` can hold a native
-assertion without the app. When the app is available it registers a renewable
-reason there as well. Main Stop and an individual stop of its reason release the
-awake claim while its command continues. The runner does not recreate an ended
-registered hold; start a new hold explicitly if needed after it is ended.
+needed. Status only queries the app without launching it.
 
-An app crash leaves a registered runner's local assertion active while the app
-is unavailable, unless persisted Stop/Quit state has removed its reason. If a
-relaunched app no longer recognizes the registered ID, the runner releases its
-awake claim and lets the command finish. Renewable agent holds must likewise
-obtain a new ID after their previous hold ends; expired IDs are not resurrected.
+### Standalone runs
+
+If `dilated run` starts without the app, it can keep the Mac awake on its own.
+Stop ends all app-managed holds and pauses automation. A standalone runner
+can keep the Mac awake until its next refresh. It releases its local hold
+when it sees the pause or hits a power limit. The command keeps running and
+`dilated run` returns its exit status.
+
+When the app is available, the runner registers a renewable hold. If the app
+crashes, the runner can stay awake locally and register again after relaunch.
+It checks saved state while offline and respects Stop and individual releases.
+Renewable agent holds must obtain a new ID after their previous hold ends.
+Expired IDs are not resurrected.
+
+## Mouse jiggler
+
+In the direct download, start a hold and turn on **Settings → Keep Awake → Mouse jiggler**.
+If macOS asks for permission, allow Dilated in **System Settings → Privacy & Security → Accessibility**,
+then turn the switch on again. Ordinary holds work without this permission.
+
+After at least a minute of inactivity, Dilated moves the pointer one pixel and back.
+It skips movement while you hold a mouse button down. It never clicks or types.
+Pointer movement can delay the screen saver and automatic locking.
+
+Turn the switch off to stop moving the pointer without ending your hold.
+The switch turns off when the last hold ends, the screen locks, the display or Mac
+sleeps, you switch users or you quit Dilated. A new hold doesn't turn it back on.
+The App Store edition doesn't include this feature.
 
 ## Keyboard shortcuts
 
 Settings → Keyboard Shortcuts assigns global shortcuts for start/stop, default duration,
-15 minutes, one hour, ending all holds, toggling display sleep for current holds,
+15 minutes, one hour, ending all app-managed holds, toggling display sleep for current holds,
 and opening the menu bar menu. The original Control-Option-Command-D toggle is
 the only default assignment. Extra actions stay unassigned until configured.
 
@@ -223,7 +242,7 @@ receive success only after state/assertion work and any closed-lid operation com
 
 ## Sleep and user switching
 
-Settings → Battery & Safety can stop all holds on sleep, screen lock, user switch
+Settings → Battery & Safety can stop all app-managed holds on sleep, screen lock, user switch
 or a change from AC power to battery. All four options start off. Each uses the same durable pause as
 Stop, so waking or returning to the session cannot restart matching triggers
 until Resume automation. The sleep option applies to all system sleep events.

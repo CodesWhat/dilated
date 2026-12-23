@@ -41,7 +41,7 @@ import SwiftUI
         SettingsRow(
           title: "Global shortcut",
           detail:
-            "Starts with your default duration, or stops every hold. Stopping also pauses automation."
+            "Starts with your default duration, or stops all app-managed holds. Stopping also pauses automation."
         ) {
           Text(model.settings.shortcuts[.toggle]?.displayName ?? "Not assigned").font(
             DesignFont.mono(13))

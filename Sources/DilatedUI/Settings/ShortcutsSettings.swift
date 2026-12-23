@@ -42,7 +42,8 @@ import SwiftUI
         SettingsRow(
           title: action.label,
           detail: action == .toggle
-            ? "Starts the default duration or stops all holds and pauses automation." : nil
+            ? "Starts the default duration or stops all app-managed holds and pauses automation."
+            : nil
         ) {
           Button(model.settings.shortcuts[action]?.displayName ?? "Record shortcut…") {
             editing = action

@@ -38,6 +38,7 @@
     <h2>Permissions, and why Dilated asks</h2>
     <ul>
       <li><strong>Location.</strong> macOS only lets an app read the Wi-Fi network name if it has Location access. Dilated asks for it so a trigger can match the network names you pick. It doesn't request or record where you are.</li>
+      <li><strong>Accessibility.</strong> The direct download asks for this only when you turn on Mouse jiggler. It checks idle time and moves the pointer one pixel and back during an awake hold. This can delay automatic screen locking. Pointer positions stay on your Mac.</li>
       <li><strong>Bluetooth.</strong> Used to match the paired devices you pick for a trigger while they're connected. It doesn't scan for nearby devices or change their connections.</li>
       <li><strong>Files and folders.</strong> Dilated reads only what you choose in an open panel: a download folder or file to watch, an app for a trigger, a custom sound. In the App Store build that choice is saved as a sandbox bookmark. Keep Drives Awake writes a small hidden file to a drive's root, and only after you grant that drive.</li>
       <li><strong>Notifications.</strong> Asked for only when you turn on banners.</li>
@@ -55,12 +56,9 @@
 
     <h2>Closed-lid companion</h2>
     <p>Closed-lid mode is optional. It needs a sudo rule limited to <code>pmset -a disablesleep 0</code> and <code>pmset -a disablesleep 1</code>, and nothing else. The direct build installs the rule when you choose to. The App Store build can't run sudo from its sandbox, so it uses a separate Closed-Lid Setup companion that installs the same rule, a small script (<code>dilated-power</code>) and a LaunchAgent that restores normal sleep if the app disappears. All of it runs locally and none of it uses the network.</p>
-    <p>To remove them, use Remove in Dilated's Closed Lid settings, or in the companion. The direct build also has <code>dilated lid-permission remove</code>. By hand:</p>
-    <pre><code>sudo rm /private/etc/sudoers.d/dilated
-launchctl bootout gui/$(id -u)/com.codeswhat.dilated.closed-lid-repair
-rm ~/Library/LaunchAgents/com.codeswhat.dilated.closed-lid-repair.plist
-rm "$HOME/Library/Application Scripts/com.codeswhat.dilated.appstore/dilated-power"
-sudo pmset -a disablesleep 0</code></pre>
+    <p>End any closed-lid sessions first. For the direct download, choose Remove in Settings → Closed Lid or run <code>dilated lid-permission remove</code>. Dilated checks that normal sleep is back before removing the rule.</p>
+    <p>For the Mac App Store edition, open Dilated Closed-Lid Setup and choose Remove. The companion removes its script and repair LaunchAgent. It removes the rule only if it installed it.</p>
+    <p>If you already deleted the app, confirm normal sleep before any manual cleanup. Check that <code>pmset -g | grep SleepDisabled</code> shows 0 and the saved <code>SystemPowerSettings.SleepDisabled</code> value is <code>false</code>. Leave the rule in place if either check fails or you can’t read both values.</p>
     <p>Both builds share the sudo rule, so removing it turns closed-lid mode off in each. The <a href="https://github.com/CodesWhat/dilated/blob/main/docs/INSTALLATION.md#remove-dilated">installation guide</a> has the full removal steps.</p>
 
     <h2>Contact</h2>

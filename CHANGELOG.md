@@ -9,6 +9,12 @@ All notable changes to Dilated are documented here. The format follows
 ### Added
 
 - Turn on expiry warnings in Settings → Notifications to extend or end a timed hold from its banner. The default warning comes five minutes before the hold ends.
+- The direct download has an optional Mouse jiggler in Settings → Keep Awake. It turns off when the last hold ends.
+
+### Changed
+
+- The website points to GitHub when release details fail to load. The preview marks options that require the app.
+- Stop instructions now distinguish app-managed holds from standalone commands. The removal guide explains which edition removes each closed-lid component and when to check for normal sleep.
 
 ## [2.3.2] - 2026-12-21
 

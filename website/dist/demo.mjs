@@ -1,7 +1,7 @@
 import { initialState, menuModel, statusText, transition } from './demo-state.mjs';
 import { remainingTime } from './state.mjs';
 
-const rowSelector = ':scope > [role^="menuitem"]:not([aria-disabled]), :scope > .sample-host > [role^="menuitem"]';
+const rowSelector = ':scope > [role^="menuitem"]:not(.sample-info), :scope > .sample-host > [role^="menuitem"]';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -16,6 +16,10 @@ function buildRow(item) {
   row.dataset.key = item.key;
   row.setAttribute('role', item.kind === 'checkbox' ? 'menuitemcheckbox' : 'menuitem');
   if (item.kind === 'checkbox') row.setAttribute('aria-checked', String(item.checked));
+  if (item.appOnly) {
+    row.setAttribute('aria-disabled', 'true');
+    row.tabIndex = -1;
+  }
   const check = el('span', 'sample-check', item.checked ? '✓' : '');
   check.setAttribute('aria-hidden', 'true');
   row.append(check, el('span', 'sample-label', item.label));
