@@ -407,11 +407,8 @@ import os
     #expect(fixture.transport.actions.filter { $0 == .enable }.count == 2)
   }
 
-  private func waitForTriggerLid(_ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(30))
-    while !condition() && ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(5))
-    }
+  private func waitForTriggerLid(_ condition: @MainActor () -> Bool) async throws {
+    _ = try await stallTolerantWait(poll: .milliseconds(5), condition)
     #expect(condition())
   }
 
