@@ -365,6 +365,14 @@ no permission prompt. Device and running-state notifications drive re-evaluation
 polling. Rules using this condition are kept out of the older-version
 compatibility file.
 
+Remote session conditions match while someone is connected to this Mac over SSH,
+Screen Sharing or either. SSH only counts once the session has signed in, and it
+includes remote commands and file copies that don't open a terminal. A Screen
+Sharing connection can match briefly before sign-in and for a few seconds after
+it ends, so add some dwell if that matters. Dilated checks every five seconds.
+It's available in both editions. It can't wake a Mac that's already asleep.
+Rules using this condition are kept out of the older-version compatibility file.
+
 Configuration survives app restarts, but matching holds are rebuilt from current
 conditions. A saved process/app hold is never treated as evidence the work is
 still running.

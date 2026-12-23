@@ -43,7 +43,7 @@
       <li><strong>Files and folders.</strong> Dilated reads only what you choose in an open panel: a download folder or file to watch, an app for a trigger, a custom sound. In the App Store build that choice is saved as a sandbox bookmark. Keep Drives Awake writes a small hidden file to a drive's root, and only after you grant that drive.</li>
       <li><strong>Notifications.</strong> Asked for only when you turn on banners.</li>
     </ul>
-    <p>Wi-Fi names, paired devices and chosen paths are read on your Mac to evaluate your triggers. They aren't sent anywhere.</p>
+    <p>Wi-Fi names, paired devices and chosen paths are read on your Mac to evaluate your triggers. They aren't sent anywhere. A Remote session trigger reads process names and user IDs to see whether an SSH or Screen Sharing session exists.</p>
 
     <h2>Network use</h2>
     <p>The direct build checks for updates with Sparkle. On the second launch it asks whether to check automatically, and until you say yes it checks only when you choose Check for Updates. It requests <code>https://dilated.app/updates/appcast.xml</code> and verifies the signed feed before installing anything. Sparkle's system profile option is off, so the request carries the usual HTTP details (your IP address, the app name and version, your macOS version) and no hardware or usage profile. Like any web host, ours can see that request in its server logs.</p>

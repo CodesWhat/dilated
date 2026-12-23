@@ -66,6 +66,7 @@ struct TriggerRequirements: Equatable {
   var wifi = false
   var bluetooth = false
   var media = false
+  var remoteSessions = false
 
   init() {}
 
@@ -84,6 +85,7 @@ struct TriggerRequirements: Equatable {
       case .wifi: wifi = true
       case .bluetooth: bluetooth = true
       case .mediaInUse: media = true
+      case .remoteSession: remoteSessions = true
       default: break
       }
     }
@@ -131,6 +133,8 @@ func observeWorkspaceRunningApplications(
   private let readDiskCounters: () -> [String: ThroughputCounters]?
   private let readUptime: () -> TimeInterval
   private let readCPUTicks: () -> [UInt32]?
+  private var lastRemoteReading: (at: TimeInterval, value: RemoteSessionUsage?)?
+  private let readRemoteSessions: () -> RemoteSessionUsage?
   var pollingInterval: TimeInterval? { pollTimer?.timeInterval }
   private var processNames: Set<String> = []
   private var processInstances: Set<ProcessIdentity> = []
@@ -161,6 +165,7 @@ func observeWorkspaceRunningApplications(
     readDiskCounters: @escaping () -> [String: ThroughputCounters]? = DiskThroughputSource.read,
     readUptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
     readCPUTicks: @escaping () -> [UInt32]? = { NativeActivityInputs.cpuTicks() },
+    readRemoteSessions: @escaping () -> RemoteSessionUsage? = RemoteSessionReader.read,
     workspaceNotifications: NotificationCenter? = nil,
     observeRunningApplications: @escaping RunningApplicationsObserver =
       observeWorkspaceRunningApplications,
@@ -175,6 +180,7 @@ func observeWorkspaceRunningApplications(
     self.readDiskCounters = readDiskCounters
     self.readUptime = readUptime
     self.readCPUTicks = readCPUTicks
+    self.readRemoteSessions = readRemoteSessions
     audioOutput = AudioOutputObserver(changed: changed)
     usb = USBDeviceObserver(changed: changed)
     wifi = WiFiObserver(access: wifiAccess, readSSIDs: readWiFi, changed: changed)
@@ -211,7 +217,7 @@ func observeWorkspaceRunningApplications(
 
   func configure(rules: [TriggerRule]) {
     let rules = rules.filter { $0.enabled && ($0.pausedUntil.map { $0 <= Date() } ?? true) }
-    // The Mac App Store build never reads the process list, so saved process rules stay in the data and never match.
+    // The Mac App Store build can't use the process catalog, so saved process rules stay in the data and never match.
     #if MAS_CHANNEL
       processNames = []
       processInstances = []
@@ -257,9 +263,10 @@ func observeWorkspaceRunningApplications(
       diskSampler = ThroughputSampler()
       lastDiskReading = nil
     }
+    if !requirements.remoteSessions { lastRemoteReading = nil }
     let needsPolling =
       requirements.processes || requirements.cpu || requirements.networkThroughput
-      || requirements.diskThroughput || requirements.idle
+      || requirements.diskThroughput || requirements.idle || requirements.remoteSessions
       || (requirements.wifi && wifi.isAuthorized)
     // Media callbacks are best-effort. A slow re-read also picks up changes on unwatched devices.
     let interval: TimeInterval? = needsPolling ? 5 : (requirements.media ? 30 : nil)
@@ -395,6 +402,13 @@ func observeWorkspaceRunningApplications(
       }
       input.diskBytesPerSecond = lastDiskReading?.value
     }
+    if requirements.remoteSessions {
+      let uptime = readUptime()
+      if lastRemoteReading == nil || uptime - lastRemoteReading!.at >= 4 {
+        lastRemoteReading = (uptime, readRemoteSessions())
+      }
+      input.remoteSessions = lastRemoteReading?.value
+    }
     #if !MAS_CHANNEL
       if requirements.processes {
         if !applyingScan { requestProcessScan() }
@@ -468,6 +482,7 @@ func observeWorkspaceRunningApplications(
     lastNetworkReading = nil
     diskSampler = ThroughputSampler()
     lastDiskReading = nil
+    lastRemoteReading = nil
     requirements = TriggerRequirements()
     resetProcessScanning()
   }
@@ -485,6 +500,7 @@ func observeWorkspaceRunningApplications(
               self?.lastNetworkReading = nil
               self?.diskSampler = ThroughputSampler()
               self?.lastDiskReading = nil
+              self?.lastRemoteReading = nil
             }
             self?.changed()
           }

@@ -10,6 +10,7 @@ All notable changes to Dilated are documented here. The format follows
 
 - Turn on expiry warnings in Settings → Notifications to extend or end a timed hold from its banner. The default warning comes five minutes before the hold ends.
 - The direct download has an optional Mouse jiggler in Settings → Keep Awake. It turns off when the last hold ends.
+- Triggers have a Remote session condition. It matches while someone's connected to your Mac over SSH or Screen Sharing.
 
 ### Changed
 

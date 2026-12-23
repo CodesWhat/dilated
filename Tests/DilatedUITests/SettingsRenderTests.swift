@@ -70,6 +70,7 @@ import Testing
     var rule = TriggerRule(
       name: "Editor on AC",
       criteria: [
+        .remoteSession(kind: .either),
         .application(bundleID: "com.apple.TextEdit", frontmostOnly: true), .power(onBattery: false),
         .schedule(.init(weekdays: [2, 3, 4, 5, 6], startMinute: 540, endMinute: 1020)),
         .volume(path: "/"), .cpu(percent: 20, atLeast: true), .idle(seconds: 300, atLeast: false),
@@ -82,6 +83,12 @@ import Testing
     let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
     view.cacheDisplay(in: view.bounds, to: bitmap)
     #expect(bitmap.pixelsWide >= 560 && bitmap.pixelsHigh >= 600)
+    if let output = ProcessInfo.processInfo.environment["DILATED_SETTINGS_PREVIEWS"] {
+      let destination = URL(fileURLWithPath: output)
+      try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+      try #require(bitmap.representation(using: .png, properties: [:])).write(
+        to: destination.appendingPathComponent("trigger-editor.png"))
+    }
   }
 
   @Test func savedClosedLidTriggerControlsRenderWithoutArmingOrStartingAHelper() throws {
