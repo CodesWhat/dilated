@@ -42,7 +42,9 @@ let package = Package(
         .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
       ]),
     .executableTarget(name: "Dilated", dependencies: ["DilatedUI"]),
-    .executableTarget(name: "DilatedCLI", dependencies: ["DilatedCore", "DilatedControl"]),
+    .executableTarget(
+      name: "DilatedCLI", dependencies: ["DilatedCore", "DilatedControl"],
+      swiftSettings: channelSettings),
     // Dilated Closed-Lid Setup: the unsandboxed Developer ID companion for the Mac App Store build.
     .target(
       name: "DilatedSetupCore", dependencies: ["DilatedCore"],

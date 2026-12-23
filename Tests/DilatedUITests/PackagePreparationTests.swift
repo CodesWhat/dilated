@@ -62,6 +62,44 @@ import Testing
   }
 
   #if !MAS_CHANNEL
+    @Test(arguments: [PackageIntent.update, .uninstall])
+    func onlyUninstallRemovesTheLoginRecoveryAgent(intent: PackageIntent) async throws {
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = makeModel(directory)
+      defer { model.shutdown() }
+      let service = RecoveryService()
+      service.status = .enabled
+      model.loginRecovery = LoginRecovery(service: service)
+
+      #expect(
+        await model.prepareForPackage(
+          intent, app: app, removeLoginItem: {}, removeCommandLine: {}, removeAgentHooks: {}))
+      #expect(service.removals == (intent == .uninstall ? 1 : 0))
+    }
+
+    @Test func failingToUnregisterRecoveryLeavesThePackageUnprepared() async throws {
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = makeModel(directory)
+      defer { model.shutdown() }
+      let service = RecoveryService()
+      service.status = .requiresApproval
+      service.removalError = InputError("login recovery removal failed")
+      model.loginRecovery = LoginRecovery(service: service)
+
+      #expect(
+        !(await model.prepareForPackage(
+          .uninstall, app: app, removeLoginItem: {}, removeCommandLine: {}, removeAgentHooks: {})))
+      #expect(service.removals == 1)
+      #expect(model.message?.contains("login recovery removal failed") == true)
+      #expect(throws: (any Error).self) {
+        try PackageHandoffStore(directory: directory).requirePrepared(app: app)
+      }
+    }
+
     @Test func uninstallFallbackRemovesOnlyDilatedsOpenCodePlugin() throws {
       let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
       defer { try? FileManager.default.removeItem(at: home) }

@@ -15,9 +15,11 @@ protocol LoginItemService: AnyObject {
 
 @MainActor
 final class SystemLoginItemService: LoginItemService {
-  var status: SMAppService.Status { SMAppService.mainApp.status }
-  func register() throws { try SMAppService.mainApp.register() }
-  func unregister() throws { try SMAppService.mainApp.unregister() }
+  private let service: SMAppService
+  init(service: SMAppService = .mainApp) { self.service = service }
+  var status: SMAppService.Status { service.status }
+  func register() throws { try service.register() }
+  func unregister() throws { try service.unregister() }
   func openSystemSettings() { SMAppService.openSystemSettingsLoginItems() }
 }
 
