@@ -493,13 +493,10 @@ import Testing
     schedules[index].1()
   }
   func drain(schedules expected: Int) async {
-    let deadline = ContinuousClock.now + .seconds(5)
     if schedules.count == expected {
       try? await Task.sleep(for: .milliseconds(100))
     }
-    while schedules.count < expected && ContinuousClock.now < deadline {
-      try? await Task.sleep(for: .milliseconds(2))
-    }
+    _ = try? await stallTolerantWait(poll: .milliseconds(2)) { schedules.count >= expected }
     #expect(schedules.count == expected)
   }
 }
