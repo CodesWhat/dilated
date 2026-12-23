@@ -128,10 +128,7 @@ import Testing
     try? FileManager.default.removeItem(at: directory)
   }
   func waitForRequest() async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
-    while sleepRequests == 0 && ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(2))
-    }
+    _ = try await stallTolerantWait(poll: .milliseconds(2)) { sleepRequests != 0 }
     try #require(sleepRequests == 1)
   }
 }
