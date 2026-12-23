@@ -67,6 +67,7 @@ struct TriggerRequirements: Equatable {
   var bluetooth = false
   var media = false
   var remoteSessions = false
+  var calendar: CalendarWindow?
 
   init() {}
 
@@ -86,6 +87,10 @@ struct TriggerRequirements: Equatable {
       case .bluetooth: bluetooth = true
       case .mediaInUse: media = true
       case .remoteSession: remoteSessions = true
+      case .calendarEvent(let lead, let trail, _) where criterion.isValid:
+        calendar = CalendarWindow(
+          leadMinutes: max(lead, calendar?.leadMinutes ?? 0),
+          trailMinutes: max(trail, calendar?.trailMinutes ?? 0))
       default: break
       }
     }
@@ -115,6 +120,7 @@ func observeWorkspaceRunningApplications(
   private let usb: USBDeviceObserver
   private let wifi: WiFiObserver
   private let bluetooth: BluetoothObserver
+  let calendarEvents: CalendarEventObserver
   private let media: any MediaActivitySource
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
   private let installPollTimer: (Timer) -> Void
@@ -159,6 +165,10 @@ func observeWorkspaceRunningApplications(
     readPower: @escaping () -> PowerState, wifiAccess: WiFiAccess? = nil,
     readWiFi: (() -> Set<Data>?)? = nil, bluetoothAccess: BluetoothAccess? = nil,
     makeBluetoothSession: (() -> any BluetoothSession)? = nil,
+    calendarAccess: CalendarAccess? = nil,
+    makeCalendarReader: @escaping () -> any CalendarEventReading = { NativeCalendarEvents() },
+    calendarClock: @escaping () -> Date = { Date() },
+    calendarNotifications: NotificationCenter = .default,
     mediaSource: (any MediaActivitySource)? = nil,
     readNetworkCounters: @escaping () -> [String: ThroughputCounters]? = NetworkThroughputSource
       .read,
@@ -186,6 +196,9 @@ func observeWorkspaceRunningApplications(
     wifi = WiFiObserver(access: wifiAccess, readSSIDs: readWiFi, changed: changed)
     bluetooth = BluetoothObserver(
       access: bluetoothAccess, makeSession: makeBluetoothSession, changed: changed)
+    calendarEvents = CalendarEventObserver(
+      access: calendarAccess, makeReader: makeCalendarReader, now: calendarClock,
+      notifications: calendarNotifications, changed: changed)
     media = mediaSource ?? NativeMediaActivity()
     let workspace = workspaceNotifications ?? NSWorkspace.shared.notificationCenter
     for name in [
@@ -250,6 +263,7 @@ func observeWorkspaceRunningApplications(
     usb.setEnabled(needs.usb)
     wifi.setEnabled(needs.wifi)
     bluetooth.setEnabled(needs.bluetooth)
+    calendarEvents.setWindow(needs.calendar)
     if needs.media { media.start(changed: changed) } else { media.stop() }
     if !requirements.cpu {
       cpuSampler = CPUUsageSampler()
@@ -267,6 +281,7 @@ func observeWorkspaceRunningApplications(
     let needsPolling =
       requirements.processes || requirements.cpu || requirements.networkThroughput
       || requirements.diskThroughput || requirements.idle || requirements.remoteSessions
+      || requirements.calendar != nil
       || (requirements.wifi && wifi.isAuthorized)
     // Media callbacks are best-effort. A slow re-read also picks up changes on unwatched devices.
     let interval: TimeInterval? = needsPolling ? 5 : (requirements.media ? 30 : nil)
@@ -374,6 +389,7 @@ func observeWorkspaceRunningApplications(
     if requirements.wifi { input.wifiSSIDs = wifi.read() }
     if requirements.bluetooth { input.connectedBluetoothDevices = bluetooth.read() }
     if requirements.media { input.mediaUsage = media.read() }
+    if requirements.calendar != nil { input.calendarEvents = calendarEvents.read() }
     if requirements.audioOutput && audioOutput.isMonitoring {
       input.audioOutputUID = AudioOutputCatalog.defaultUID()
     }
@@ -463,6 +479,7 @@ func observeWorkspaceRunningApplications(
     usb.stop()
     wifi.stop()
     bluetooth.stop()
+    calendarEvents.stop()
     media.stop()
     stopObservingRunningApplications?()
     stopObservingRunningApplications = nil
@@ -501,6 +518,12 @@ func observeWorkspaceRunningApplications(
               self?.diskSampler = ThroughputSampler()
               self?.lastDiskReading = nil
               self?.lastRemoteReading = nil
+            }
+            if [
+              NSWorkspace.didWakeNotification, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange,
+            ]
+            .contains(name) {
+              self?.calendarEvents.invalidate()
             }
             self?.changed()
           }

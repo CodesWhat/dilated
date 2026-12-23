@@ -334,6 +334,7 @@ private enum TriggerKind: String, CaseIterable {
   case idle = "Idle time"
   case mediaInUse = "Camera or microphone in use"
   case remoteSession = "Remote session"
+  case calendarEvent = "Calendar event"
   /// The kinds the picker lists. The public process list call returns nothing in the Mac App Store sandbox, so that build
   /// offers neither process kind.
   static var offered: [TriggerKind] {
@@ -367,6 +368,7 @@ private enum TriggerKind: String, CaseIterable {
     case .idle: .idle(seconds: 300, atLeast: false)
     case .mediaInUse: .mediaInUse(source: .either)
     case .remoteSession: .remoteSession(kind: .either)
+    case .calendarEvent: .calendarEvent(leadMinutes: 5, trailMinutes: 0, includeAllDay: false)
     }
   }
 }
@@ -405,6 +407,7 @@ private enum TriggerKind: String, CaseIterable {
     case .idle: .idle
     case .mediaInUse: .mediaInUse
     case .remoteSession: .remoteSession
+    case .calendarEvent: .calendarEvent
     }
   }
   var body: some View {
@@ -639,6 +642,8 @@ private enum TriggerKind: String, CaseIterable {
         Text(
           "Matches while someone is connected to this Mac, checked every five seconds. Dilated sees that a session exists, not who connected or what they do."
         ).font(.caption).foregroundStyle(.secondary)
+      case .calendarEvent(let lead, let trail, let includeAllDay):
+        CalendarConditionEditor(criterion: $criterion, lead: lead, trail: trail, all: includeAllDay)
       case .schedule(let schedule):
         scheduleEditor(schedule)
       case .wifi(let ssid):
@@ -786,7 +791,14 @@ extension TriggerCriterion {
       case .ssh: "SSH session"
       case .screenSharing: "Screen Sharing session"
       }
+    case .calendarEvent(let lead, let trail, _):
+      Self.calendarSummary(lead: lead, trail: trail)
     }
+  }
+  private static func calendarSummary(lead: Int, trail: Int) -> String {
+    let extra = [(lead, "before"), (trail, "after")].filter { $0.0 != 0 }
+      .map { "\($0.0) min \($0.1)" }.joined(separator: ", ")
+    return "During a calendar event" + (extra.isEmpty ? "" : " (\(extra))")
   }
   private static func time(_ minute: Int) -> String {
     String(format: "%02d:%02d", minute / 60, minute % 60)

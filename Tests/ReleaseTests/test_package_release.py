@@ -105,10 +105,12 @@ class ReleaseGuardsTests(unittest.TestCase):
         self.assertEqual(info['CFBundleIdentifier'], 'com.codeswhat.dilated')
         self.assertIn('Wi-Fi', info['NSLocationUsageDescription'])
         self.assertIn('paired devices', info['NSBluetoothAlwaysUsageDescription'])
+        self.assertIn('event times', info['NSCalendarsFullAccessUsageDescription'])
         signed = subprocess.run(['codesign', '-d', '--entitlements', ':-', str(app)],
                                 capture_output=True, check=True)
         entitlements = plistlib.loads(signed.stdout)
         self.assertTrue(entitlements['com.apple.security.personal-information.location'])
+        self.assertTrue(entitlements['com.apple.security.personal-information.calendars'])
         self.assertNotIn('com.apple.wifi.events', entitlements)
         self.assertEqual(entitlements['com.apple.security.application-groups'],
                          ['3524374A2S.com.codeswhat.dilated.controls'])
@@ -123,6 +125,7 @@ class ReleaseGuardsTests(unittest.TestCase):
                 capture_output=True, check=True)
             self.assertNotIn(b'com.apple.wifi.events', signed_child.stdout)
             self.assertNotIn(b'com.apple.security.personal-information.location', signed_child.stdout)
+            self.assertNotIn(b'com.apple.security.personal-information.calendars', signed_child.stdout)
         self.assertEqual(len(info['DilatedSourceRevision']), 40)
         framework = app / 'Contents/Frameworks/Sparkle.framework'
         self.assertTrue((framework / 'Versions/B/Sparkle').is_file())

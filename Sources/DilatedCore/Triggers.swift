@@ -86,6 +86,27 @@ public enum TriggerCriterion: Codable, Equatable, Sendable {
   case idle(seconds: TimeInterval, atLeast: Bool)
   case mediaInUse(source: MediaSource)
   case remoteSession(kind: RemoteSessionKind)
+  case calendarEvent(leadMinutes: Int, trailMinutes: Int, includeAllDay: Bool)
+}
+
+/// The times of one calendar event. Nothing else about an event leaves the reader.
+public struct CalendarEventSnapshot: Equatable, Sendable {
+  public var start: Date
+  public var end: Date
+  public var isAllDay: Bool
+  public init(start: Date, end: Date, isAllDay: Bool) {
+    self.start = start
+    self.end = end
+    self.isAllDay = isAllDay
+  }
+  /// Half-open: from `leadMinutes` before the start up to, but not at, `trailMinutes` after the end.
+  public func matches(at now: Date, leadMinutes: Int, trailMinutes: Int, includeAllDay: Bool)
+    -> Bool
+  {
+    guard includeAllDay || !isAllDay, end >= start else { return false }
+    return now >= start.addingTimeInterval(-Double(leadMinutes) * 60)
+      && now < end.addingTimeInterval(Double(trailMinutes) * 60)
+  }
 }
 
 /// Which incoming connections a "Remote session" condition watches.
@@ -205,6 +226,7 @@ public struct TriggerInputs: Sendable {
   public var idleSeconds: TimeInterval?
   public var mediaUsage: MediaUsage?
   public var remoteSessions: RemoteSessionUsage?
+  public var calendarEvents: [CalendarEventSnapshot]?
   public init() {}
 }
 
@@ -305,6 +327,11 @@ public struct TriggerRule: Codable, Equatable, Identifiable, Sendable {
         return atLeast ? value >= seconds : value <= seconds
       case .mediaInUse(let source): return source.matches(input.mediaUsage)
       case .remoteSession(let kind): return kind.matches(input.remoteSessions)
+      case .calendarEvent(let lead, let trail, let includeAllDay):
+        return input.calendarEvents?.contains {
+          $0.matches(
+            at: now, leadMinutes: lead, trailMinutes: trail, includeAllDay: includeAllDay)
+        } == true
       }
     }
   }
@@ -343,6 +370,8 @@ extension TriggerCriterion {
     case .diskThroughput(let kilobytes, _): return (0...10_000_000).contains(kilobytes)
     case .idle(let seconds, _): return seconds.isFinite && (0...315_576_000).contains(seconds)
     case .mediaInUse, .remoteSession: return true
+    case .calendarEvent(let lead, let trail, _):
+      return (0...120).contains(lead) && (0...120).contains(trail)
     }
   }
 }

@@ -391,6 +391,17 @@ it ends, so add some dwell if that matters. Dilated checks every five seconds.
 It's available in both editions. It can't wake a Mac that's already asleep.
 Rules using this condition are kept out of the older-version compatibility file.
 
+Calendar event conditions match during events on this Mac's calendars, with
+optional minutes before the start and after the end, up to 120 each. All-day
+events only count if you turn them on. Cancelled events and events you've
+declined don't count. Click Allow Calendar access in the condition editor, which
+is the only thing that asks for permission. It needs full Calendar access because
+macOS has no read-only times option. Dilated keeps only event times and the
+all-day flag in memory and doesn't store anything beyond the match.
+Without access the condition doesn't match. It can't wake a Mac that's already
+asleep. Rules using this condition are kept out of the older-version
+compatibility file.
+
 Configuration survives app restarts, but matching holds are rebuilt from current
 conditions. A saved process/app hold is never treated as evidence the work is
 still running.

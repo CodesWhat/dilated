@@ -17,6 +17,7 @@ All notable changes to Dilated are documented here. The format follows
 - The direct download has an optional Mouse jiggler in Settings → Keep Awake. It turns off when the last hold ends.
 - The direct download can start the screen saver when you close the lid in closed-lid mode. It's off by default, and Settings → Closed Lid shows how long your Mac stays unlocked afterwards.
 - Triggers have a Remote session condition. It matches while someone's connected to your Mac over SSH or Screen Sharing.
+- Triggers have a Calendar event condition. It matches during events on your Mac's calendars and needs full Calendar access.
 
 ### Changed
 
