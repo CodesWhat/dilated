@@ -141,8 +141,8 @@ is 5 minutes. Timers shorter than the lead time skip the warning.
 
 Expand the banner for **+15m**, **+1h** or **End**. The extra time starts at
 the original deadline. Each action affects only the hold named in the banner.
-Extending or ending that hold clears its warning. An extended hold won't warn
-again. **Remind me while awake** still controls recurring reminders separately.
+If you extend a timer before its first warning, the warning follows the new
+deadline. Extending it after the warning clears the banner without another warning. **Remind me while awake** still controls recurring reminders separately.
 
 For timers started by scripts or shortcuts, turn on **Include agent and script
 activity** too. Renewable leases and runner holds stay quiet.

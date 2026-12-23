@@ -756,11 +756,24 @@ public struct AppSettings: Codable, Equatable, Sendable {
     refreshTriggers()
   }
   func handleExpiryAction(_ notice: UUID, action: ExpiryAction, now: Date = Date()) {
-    guard !stopped, let id = feedback.consumeExpiry(notice, now: now) else { return }
-    switch action {
-    case .quarterHour: extend(id: id, seconds: 900)
-    case .hour: extend(id: id, seconds: 3600)
-    case .end: stop(id: id)
+    guard !stopped, let id = feedback.expiryTarget(notice, now: now) else { return }
+    guard action == .end || allowNewWork() else {
+      feedback.retryExpiry(id)
+      return
+    }
+    applyPower(readPower())
+    do {
+      switch action {
+      case .quarterHour: try engine.extend(id: id, by: 900, now: now)
+      case .hour: try engine.extend(id: id, by: 3600, now: now)
+      case .end: engine.stop(id: id)
+      }
+      message = nil
+      commit(reportSaveFailure: true)
+    } catch {
+      message = error.localizedDescription
+      feedback.retryExpiry(id)
+      commit()
     }
   }
 
@@ -1533,7 +1546,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// place, and returns `false` without touching either when they aren't. A caller that can roll the
   /// engine back uses it so a rejected replacement never reaches history.
   @discardableResult private func commit(
-    resetClosedLid: Bool = true, saveState: Bool = true, recordAfterApplying: Bool = false
+    resetClosedLid: Bool = true, saveState: Bool = true, recordAfterApplying: Bool = false,
+    reportSaveFailure: Bool = false
   ) -> Bool {
     now = Date()
     if engine.automationPaused || !settings.triggersEnabled {
@@ -1573,6 +1587,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     updateTriggerLidStatuses()
     if saved && applied { queueTriggerClosedLid() }
     onChange?()
+    if !saved && reportSaveFailure { feedback.reportUnsavedAction() }
     return saved && applied
   }
   /// A display hold only counts once its assertions are in place, so a failed synchronize disarms the
