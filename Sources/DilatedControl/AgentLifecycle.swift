@@ -15,6 +15,11 @@ public struct AgentCommand: Equatable, Sendable {
   /// a detached renewer while that process runs.
   public var pid: Int32?
   public var decidedByHook: Bool
+  public var waiting = false
+
+  public static func hookLabel(for agent: String) -> String {
+    "Agent \(agent) · decided by: hook"
+  }
 
   public init(
     verb: Verb, agent: String, run: String, json: Bool, pid: Int32? = nil,
@@ -203,16 +208,15 @@ public struct AgentLifecycle {
   private nonisolated(nonsending) func lease(_ command: AgentCommand, id: UUID?) async throws
     -> ControlResponse
   {
-    if let id {
-      return try await transport(
-        ControlRequest(action: .renew, id: id, duration: Self.leaseSeconds))
+    var request = ControlRequest(
+      action: id == nil ? .lease : .renew, id: id, duration: Self.leaseSeconds)
+    if id == nil {
+      request.label =
+        command.decidedByHook
+        ? AgentCommand.hookLabel(for: command.agent) : "Agent \(command.agent)"
     }
-    return try await transport(
-      ControlRequest(
-        action: .lease,
-        label: command.decidedByHook
-          ? "Agent \(command.agent) · decided by: hook" : "Agent \(command.agent)",
-        duration: Self.leaseSeconds))
+    if command.decidedByHook { request.agentPhase = command.waiting ? .waiting : .working }
+    return try await transport(request)
   }
 
   private static let ended = ControlResponse(
@@ -364,7 +368,9 @@ public struct AgentLifecycle {
         }
         let released: ControlResponse
         do {
-          released = try await transport(ControlRequest(action: .release, id: record.holdID))
+          var request = ControlRequest(action: .release, id: record.holdID)
+          if command.decidedByHook { request.agentPhase = .finished }
+          released = try await transport(request)
         } catch is AppConnectionUnavailable {
           // A closed app holds nothing: relaunch drops lease holds, so the record is stale.
           clear(command)

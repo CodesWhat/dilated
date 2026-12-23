@@ -31,11 +31,23 @@ import os
     #endif
   }
 
+  #if !MAS_CHANNEL
+    static func makeLoginRecovery(
+      isolated: Bool, environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> LoginRecovery? {
+      guard !isolated, environment[DilatedStateDirectory.environmentKey] == nil else { return nil }
+      return LoginRecovery()
+    }
+  #endif
+
   public func applicationDidFinishLaunching(_ notification: Notification) {
     installMainMenu()
     FontRegistry.registerBundledFonts()
     let isolated = UISmokeIsolation.isActive()
     let model = isolated ? UISmokeIsolation.makeModel() : AppModel()
+    #if !MAS_CHANNEL
+      model.loginRecovery = Self.makeLoginRecovery(isolated: isolated)
+    #endif
     self.model = model
     do {
       server = try Self.makeControlServer(endpoint: model.endpoint) { [weak self] request in

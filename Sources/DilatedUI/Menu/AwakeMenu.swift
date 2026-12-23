@@ -35,6 +35,17 @@ import DilatedCore
     let menu = NSMenu()
     menu.autoenablesItems = false
     menu.addItem(.sectionHeader(title: model.statusText))
+    #if !MAS_CHANNEL
+      let agents = model.agentMenuTitles
+      if !agents.isEmpty {
+        let item = NSMenuItem(title: "Agent activity", action: nil, keyEquivalent: "")
+        let activity = NSMenu()
+        activity.autoenablesItems = false
+        for title in agents { activity.addItem(information(title)) }
+        item.submenu = activity
+        menu.addItem(item)
+      }
+    #endif
     if model.closedLid.active { menu.addItem(information("Closed-lid armed")) }
     if model.engine.automationPaused { menu.addItem(information("Automation paused")) }
     if model.engine.leavingPending { menu.addItem(information("Sleep when idle is armed")) }
