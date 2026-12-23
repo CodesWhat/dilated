@@ -472,6 +472,17 @@ requests made through Dilated, rather than physical Mac uptime. A standalone
 `dilated run` without the app isn't included. Automation links retain their own
 source, separate from command line requests.
 
+To include system sleep and wake events, turn on **Save awake history** and
+**Record sleep and wake** in **Settings → History**. Sleep and wake recording
+starts off. Dilated records events while it runs. It saves the time, up to 12
+active hold labels and its own power assertions before applying sleep or wake
+rules. On wake, it adds the reasons macOS reports for that wake and the preceding
+sleep. A missing reason appears as **Cause unavailable**.
+
+These events follow the same retention, export and clear settings as awake
+history. They have a separate limit of 2,000 events and 2 MB. They don't add
+time to the awake totals. JSON exports include them in `powerEvents`.
+
 History stays on this Mac. Recording starts enabled with 30-day retention; choose
 7, 30 or 90 days, turn off future recording, export JSON or clear records. Turning
 recording back on during a hold begins a new segment. Clear keeps active work

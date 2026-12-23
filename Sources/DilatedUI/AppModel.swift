@@ -62,6 +62,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var feedback = FeedbackSettings()
   public var driveAlive = DriveAliveSettings()
   public var historyEnabled = true
+  public var powerHistoryEnabled = false
   public var historyRetentionDays = 30
   public var dockMode = "whileWindowOpen"
   public var urlAutomation = true
@@ -135,6 +136,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       try values.decodeIfPresent(DriveAliveSettings.self, forKey: .driveAlive) ?? driveAlive
     historyEnabled =
       try values.decodeIfPresent(Bool.self, forKey: .historyEnabled) ?? historyEnabled
+    powerHistoryEnabled =
+      try values.decodeIfPresent(Bool.self, forKey: .powerHistoryEnabled) ?? false
     historyRetentionDays =
       try values.decodeIfPresent(Int.self, forKey: .historyRetentionDays) ?? historyRetentionDays
     if ![7, 30, 90].contains(historyRetentionDays) { historyRetentionDays = 30 }
@@ -214,6 +217,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public private(set) var history = SessionHistory()
   public private(set) var historyIssue: String?
+  @ObservationIgnored private var pendingSleep: Date?
   @ObservationIgnored private var historyAvailable = true
   @ObservationIgnored private var historyWasEnabled = true
   @ObservationIgnored private var historyNeedsCompaction = true
@@ -678,6 +682,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     #endif
     switch transition {
     case .sleep:
+      capturePowerHistory(.sleep)
       engine.cancelLeaving()
       guard settings.stopOnSystemSleep else {
         commit(saveState: false)
@@ -1605,6 +1610,37 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return false
     }
   }
+  func capturePowerHistory(
+    _ kind: PowerHistoryRecord.Kind, at date: Date = Date(),
+    causes: () -> PowerHistoryCauses = PowerHistoryCauses.current
+  ) {
+    guard !stopped, historyAvailable, history.powerIssue == nil, settings.historyEnabled,
+      settings.powerHistoryEnabled
+    else {
+      pendingSleep = nil
+      return
+    }
+    var cause: String?
+    switch kind {
+    case .sleep:
+      // Last Sleep Reason still refers to the previous cycle until the Mac wakes.
+      pendingSleep = date
+    case .wake:
+      let values = causes()
+      if let pendingSleep, let reason = values.sleep {
+        history.setSleepCause(at: pendingSleep, cause: reason)
+      }
+      pendingSleep = nil
+      cause = values.wake
+    }
+    let live = engine.holds.filter { ($0.expiry ?? .distantFuture) > date }
+    history.recordPowerEvent(
+      .init(
+        kind: kind, at: date, cause: cause,
+        assertionTypes: assertions.activeTypes, holdLabels: live.map(\.label)))
+    historyNeedsCompaction = true
+  }
+
   private func recordHistory() {
     let events = engine.takeHistoryEvents()
     guard settingsRecoveryIssue == nil else { return }
@@ -1626,6 +1662,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       settings: settings.feedback, events: events, holds: engine.holds,
       uptime: ProcessInfo.processInfo.systemUptime, baseline: !hasBegun)
     guard historyAvailable else { return }
+    if !settings.historyEnabled || !settings.powerHistoryEnabled { pendingSleep = nil }
     let changedRecording = historyWasEnabled != settings.historyEnabled
     if settings.historyEnabled {
       if changedRecording {
@@ -1651,8 +1688,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
       historyIssue = nil
     } catch { historyIssue = "Couldn't save history: \(error.localizedDescription)" }
   }
+  func clearDamagedPowerHistory() throws {
+    try historyStore.clearPowerHistory(&history)
+    pendingSleep = nil
+    onChange?()
+  }
   public func clearHistory() {
     now = Date()
+    pendingSleep = nil
     history.clear(at: now)
     historyAvailable = true
     if settings.historyEnabled {

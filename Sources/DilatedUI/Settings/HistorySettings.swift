@@ -7,7 +7,10 @@ import UniformTypeIdentifiers
   @Bindable var model: AppModel
   @State private var source = "all"
   @State private var visibleCount = 50
+  @State private var visiblePowerCount = 25
   @State private var confirmingClear = false
+  @State private var confirmingPowerClear = false
+  @State private var powerClearIssue: String?
   @State private var exportIssue: String?
 
   private var reasons: [SessionRecord] {
@@ -56,6 +59,35 @@ import UniformTypeIdentifiers
           }
         }
       }
+      SettingsGroup(eyebrow: "SLEEP AND WAKE") {
+        if let issue = model.history.powerIssue {
+          VStack(alignment: .leading, spacing: 10) {
+            Text(issue).foregroundStyle(DesignPalette.danger)
+            Text(
+              "Clear the damaged sleep and wake log to resume recording. You can still use and export awake history."
+            )
+            .foregroundStyle(DesignPalette.ink2)
+            if let powerClearIssue { Text(powerClearIssue).foregroundStyle(DesignPalette.danger) }
+            Button("Clear damaged sleep and wake log…") { confirmingPowerClear = true }
+          }.fixedSize(horizontal: false, vertical: true).padding(14)
+        } else if model.history.powerEvents.isEmpty {
+          Text(
+            model.settings.historyEnabled && model.settings.powerHistoryEnabled
+              ? "No sleep or wake events recorded yet."
+              : "Turn on sleep and wake recording to add events here."
+          ).foregroundStyle(DesignPalette.ink2).padding(14)
+        } else {
+          ForEach(Array(model.history.powerEvents.reversed().prefix(visiblePowerCount))) { event in
+            SettingsRow(title: event.kind == .sleep ? "Sleep" : "Wake", detail: powerDetail(event))
+            {
+              EmptyView()
+            }
+          }
+          if model.history.powerEvents.count > visiblePowerCount {
+            Button("Show more events") { visiblePowerCount += 25 }.padding(14)
+          }
+        }
+      }
       let totals = model.history.statistics(now: model.now)
       SettingsGroup(eyebrow: "RETAINED TOTALS") {
         HStack(alignment: .top, spacing: 24) {
@@ -77,8 +109,20 @@ import UniformTypeIdentifiers
             .accessibilityHint("Stored only on this Mac. No analytics or uploads.")
         }
         SettingsRow(
+          title: "Record sleep and wake",
+          detail:
+            "Saves events while Dilated is running, with its holds and any cause macOS reports."
+        ) {
+          Toggle("Record sleep and wake", isOn: $model.settings.powerHistoryEnabled)
+            .labelsHidden().disabled(
+              !model.settings.historyEnabled || model.history.powerIssue != nil
+            )
+            .accessibilityHint("Requires Save awake history.")
+        }
+        SettingsRow(
           title: "Keep recent history",
-          detail: "Up to 2,000 completed reasons (2 MB) and 1,024 active reasons."
+          detail:
+            "Up to 2,000 completed reasons (2 MB), 1,024 active reasons and 2,000 sleep and wake events (2 MB)."
         ) {
           Picker("Retention", selection: $model.settings.historyRetentionDays) {
             Text("7 days").tag(7)
@@ -97,9 +141,35 @@ import UniformTypeIdentifiers
       Button("Cancel", role: .cancel) {}
     } message: {
       Text(
-        "Completed records are removed. Active reasons keep running and their history starts again now."
+        model.history.powerIssue == nil
+          ? "Completed reasons and sleep and wake events are removed. Active reasons keep running and their history starts again now."
+          : "Completed reasons are removed. Active reasons keep running and their history starts again now. Use the sleep and wake controls to clear the damaged log."
       )
     }
+    .confirmationDialog("Clear damaged sleep and wake log?", isPresented: $confirmingPowerClear) {
+      Button("Clear sleep and wake log", role: .destructive) {
+        do {
+          try model.clearDamagedPowerHistory()
+          powerClearIssue = nil
+        } catch {
+          powerClearIssue = "Couldn't clear the sleep and wake log: \(error.localizedDescription)"
+        }
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("This deletes the saved sleep and wake log. Your awake history stays available.")
+    }
+  }
+  private func powerDetail(_ event: PowerHistoryRecord) -> String {
+    let timestamp = event.at.formatted(date: .abbreviated, time: .standard)
+    let cause = event.cause.map { "Cause: \($0)" } ?? "Cause unavailable"
+    let holds =
+      event.holdLabels.isEmpty
+      ? "No Dilated holds" : "Holds: " + event.holdLabels.joined(separator: ", ")
+    let assertions =
+      event.assertionTypes.isEmpty
+      ? "No Dilated assertions" : "Assertions: " + event.assertionTypes.joined(separator: ", ")
+    return [timestamp, cause, holds, assertions].joined(separator: "\n")
   }
   private func total(_ title: String, value: String) -> some View {
     VStack(alignment: .leading, spacing: 6) {

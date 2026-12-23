@@ -8,6 +8,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Added
 
+- History can record when your Mac slept and woke, the reasons macOS provided and the holds Dilated had at the time. Turn on Record sleep and wake in Settings → History.
 - In Shortcuts, pick a timed hold to extend it. Set closed-lid mode now accepts a hold from the picker or its existing ID and requires authentication.
 - The direct download has an optional Mouse jiggler in Settings → Keep Awake. It turns off when the last hold ends.
 
