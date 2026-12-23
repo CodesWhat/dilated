@@ -166,9 +166,9 @@ import UniformTypeIdentifiers
     let holds =
       event.holdLabels.isEmpty
       ? "No Dilated holds" : "Holds: " + event.holdLabels.joined(separator: ", ")
+    let requests = event.assertionTypes.map { AwakeInspectorModel.Row.explanation(for: $0) }
     let assertions =
-      event.assertionTypes.isEmpty
-      ? "No Dilated assertions" : "Assertions: " + event.assertionTypes.joined(separator: ", ")
+      requests.isEmpty ? "No active power requests" : requests.joined(separator: " · ")
     return [timestamp, cause, holds, assertions].joined(separator: "\n")
   }
   private func total(_ title: String, value: String) -> some View {
