@@ -27,6 +27,19 @@ def socket_directories_for(state):
 
 
 class ReleaseGuardsTests(unittest.TestCase):
+    def test_login_recovery_is_a_one_shot_bundled_cli_job(self):
+        root = SCRIPT.parents[1]
+        name = 'com.codeswhat.dilated.login-recovery.plist'
+        job = plistlib.loads((root / 'packaging' / name).read_bytes())
+        self.assertEqual(job, {
+            'Label': name.removesuffix('.plist'),
+            'BundleProgram': 'Contents/MacOS/dilated',
+            'ProgramArguments': ['dilated', '_recover-at-login'],
+            'RunAtLoad': True,
+        })
+        self.assertIn(f'packaging/{name}', (root / 'scripts/build-app.sh').read_text())
+        self.assertNotIn(name, (root / 'scripts/build-mas.sh').read_text())
+
     @unittest.skipUnless(sys.platform == "darwin", "Archive integration requires macOS ditto")
     def test_update_zip_places_only_the_app_at_the_archive_root(self):
         app = self.root / 'Dilated.app'

@@ -8,6 +8,8 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Added
 
+- The direct download can restore normal sleep at login after an interrupted closed-lid session, even when Launch at login is off.
+
 - The direct download has an optional Mouse jiggler in Settings → Keep Awake. It turns off when the last hold ends.
 
 ### Changed

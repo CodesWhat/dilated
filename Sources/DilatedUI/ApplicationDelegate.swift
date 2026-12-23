@@ -36,6 +36,13 @@ import os
     FontRegistry.registerBundledFonts()
     let isolated = UISmokeIsolation.isActive()
     let model = isolated ? UISmokeIsolation.makeModel() : AppModel()
+    #if !MAS_CHANNEL
+      if !isolated
+        && ProcessInfo.processInfo.environment[DilatedStateDirectory.environmentKey] == nil
+      {
+        model.loginRecovery = LoginRecovery()
+      }
+    #endif
     self.model = model
     do {
       server = try Self.makeControlServer(endpoint: model.endpoint) { [weak self] request in

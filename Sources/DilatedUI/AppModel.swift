@@ -251,6 +251,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   #if !MAS_CHANNEL
     public let helperMigration: HelperMigration
   #endif
+  #if !MAS_CHANNEL
+    @ObservationIgnored var loginRecovery: LoginRecovery?
+  #endif
   public let closedLidPermission: ClosedLidPermissionModel
   public let updater: AppUpdater
   @ObservationIgnored public let endpoint: SocketEndpoint
@@ -826,6 +829,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
         engine.setClosedLid(id: id, enabled: false)
         throw InputError(issue)
       }
+      #if !MAS_CHANNEL
+        if let warning = loginRecovery?.registerIfNeeded() {
+          message = warning
+          onChange?()
+        }
+      #endif
       Self.log.info("closed-lid enabled for hold \(id.uuidString, privacy: .public)")
     } catch {
       Self.log.error(
@@ -1077,6 +1086,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
           }
         }
         #if !MAS_CHANNEL
+          try loginRecovery?.unregisterIfNeeded()
           // Hooks would otherwise keep pointing at a binary that's about to disappear.
           if let removeAgentHooks = removeAgentHooks ?? agentHooksRemover {
             removeAgentHooks()

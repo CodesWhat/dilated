@@ -480,6 +480,14 @@ hold ID and original expiry. Durations use wall-clock dates, so changing the sys
 clock can affect them. Failed writes are reported and retried; corrupt history is
 preserved until Clear. No diagnostic/history files are uploaded.
 
+## Closed-lid recovery at login
+
+The direct download registers a background item the first time closed-lid
+mode starts. At login, the bundled CLI checks for an interrupted session
+without launching the app or restarting a hold. It uses the existing rule
+without prompting. If restoration fails, the marker stays for the next app
+launch. Preparing for uninstall removes the registration.
+
 ## Package preparation
 
 `dilated prepare-update [--json]` prepares an external package upgrade and quits

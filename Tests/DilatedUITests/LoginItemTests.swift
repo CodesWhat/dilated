@@ -28,3 +28,42 @@ import Testing
   func unregister() throws { state = .notRegistered }
   func openSystemSettings() { openedSettings = true }
 }
+
+#if !MAS_CHANNEL
+  @MainActor struct LoginRecoveryTests {
+    @Test func registrationIsIndependentAndRespectsApproval() throws {
+      let fake = RecoveryService()
+      let recovery = LoginRecovery(service: fake)
+      #expect(recovery.registerIfNeeded() == nil)
+      #expect(recovery.registerIfNeeded() == nil)
+      #expect(fake.registrations == 1)
+      fake.status = .requiresApproval
+      #expect(recovery.registerIfNeeded()?.contains("Login Items") == true)
+      #expect(fake.registrations == 1)
+      try recovery.unregisterIfNeeded()
+      try recovery.unregisterIfNeeded()
+      #expect(fake.removals == 1)
+    }
+    @Test func registrationFailureExplainsTheGap() {
+      let fake = LoginServiceFixture()
+      #expect(
+        LoginRecovery(service: fake).registerIfNeeded()?.contains("Registration denied") == true)
+      #expect(!fake.openedSettings)
+    }
+  }
+
+  @MainActor private final class RecoveryService: LoginItemService {
+    var status = SMAppService.Status.notRegistered
+    var registrations = 0
+    var removals = 0
+    func register() throws {
+      registrations += 1
+      status = .enabled
+    }
+    func unregister() throws {
+      removals += 1
+      status = .notRegistered
+    }
+    func openSystemSettings() { Issue.record("Unexpected request to open System Settings") }
+  }
+#endif
