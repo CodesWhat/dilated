@@ -346,13 +346,17 @@ struct ClosedLidSessionTests {
     @Test func leavesLiveOwnerAndHeartbeatUntouched() async throws {
       let store = makeStore()
       defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
-      let marker = try writeSession(to: store)
+      let pid = ProcessInfo.processInfo.processIdentifier
+      let startMicros = try #require(ProcessStartTime.micros(pid: pid))
+      let marker = ClosedLidSessionMarker(
+        pid: pid, processStartMicros: startMicros, generation: UUID(),
+        enabledAt: Date(timeIntervalSince1970: 1_700_000_000))
+      try store.write(marker)
+      store.writeHeartbeat(generation: marker.generation, count: 1, at: marker.enabledAt)
       let heartbeat = try #require(store.readHeartbeat())
       let power = RecordingPower(store: store, state: disabledState)
 
-      let recovery = await ClosedLidSessionGuard.recoverAtLogin(
-        power: power, store: store,
-        startMicros: { $0 == marker.pid ? marker.processStartMicros : nil })
+      let recovery = await ClosedLidSessionGuard.recoverAtLogin(power: power, store: store)
 
       #expect(recovery == .activeElsewhere)
       #expect(await power.calls.isEmpty)

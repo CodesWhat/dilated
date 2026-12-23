@@ -282,6 +282,39 @@ import os
     await fixture.power.allowReset()
   }
 
+  #if !MAS_CHANNEL
+    @Test func loginRecoveryWarningRefreshesTheMenuWithoutRevertingClosedLid() async throws {
+      let fixture = await ControllerFixture()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(
+        endpoint: .init(stateDirectory: directory), power: { .init() },
+        assertions: ControllerAssertions(), closedLid: fixture.controller(),
+        helperMigration: inertMigration(directory), closedLidPermission: readyPermissionModel())
+      defer { model.shutdown() }
+      let service = RecoveryService()
+      service.status = .requiresApproval
+      model.loginRecovery = LoginRecovery(service: service)
+      model.start(duration: 60)
+      let hold = try #require(model.engine.holds.first)
+      var displayedMessages: [String] = []
+      model.onChange = { [weak model] in
+        if let message = model?.message { displayedMessages.append(message) }
+      }
+
+      try await model.setClosedLid(id: hold.id, enabled: true)
+
+      let warning = try #require(model.message)
+      #expect(warning.contains("Login Items & Extensions"))
+      #expect(displayedMessages.contains(warning))
+      #expect(model.closedLid.active)
+      #expect(model.engine.desiredState.closedLid)
+      #expect(service.registrations == 0)
+      try await model.setClosedLid(id: hold.id, enabled: false)
+    }
+  #endif
+
   @Test(arguments: [false, true])
   func disarmingOrEditingDuringTriggerEnableCannotRestoreItsPermission(edit: Bool) async throws {
     let fixture = await ControllerFixture()
