@@ -73,6 +73,9 @@ struct ClickBehaviorPicker: View {
       case .claude: home.appendingPathComponent(".claude")
       case .codex: home.appendingPathComponent(".codex")
       case .opencode: home.appendingPathComponent(".config/opencode")
+      case .gemini: home.appendingPathComponent(".gemini")
+      case .cursor: home.appendingPathComponent(".cursor")
+      case .copilot: home.appendingPathComponent(".copilot")
       }
     }
 
@@ -93,18 +96,11 @@ struct ClickBehaviorPicker: View {
       var failures: [String] = []
       for tool in tools {
         do {
-          switch tool {
-          case .claude:
+          if let path = tool.settingsPath {
             try AgentHookInstallation(
-              settingsURL: home.appendingPathComponent(".claude/settings.json"),
-              executable: executable, tool: .claude
+              settingsURL: home.appendingPathComponent(path), executable: executable, tool: tool
             ).install()
-          case .codex:
-            try AgentHookInstallation(
-              settingsURL: home.appendingPathComponent(".codex/hooks.json"),
-              executable: executable, tool: .codex
-            ).install()
-          case .opencode:
+          } else {
             try OpenCodePluginInstallation(
               file: home.appendingPathComponent(".config/opencode/plugins/dilated.js"),
               executable: executable

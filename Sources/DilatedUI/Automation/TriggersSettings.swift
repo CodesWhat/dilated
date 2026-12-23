@@ -117,7 +117,7 @@ import UniformTypeIdentifiers
         .fixedSize()
         #if !MAS_CHANNEL
           Menu("Agent preset…") {
-            ForEach(AgentHookTool.allCases, id: \.rawValue) { tool in
+            ForEach([AgentHookTool.claude, .codex, .opencode], id: \.rawValue) { tool in
               Button(tool.title + " CLI") { editing = AgentPreset.rule(process: tool.rawValue) }
             }
           }

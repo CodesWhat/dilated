@@ -1,3 +1,4 @@
+import CoreFoundation
 import DilatedCore
 import Foundation
 
@@ -13,6 +14,10 @@ public struct AgentHookInstallation {
   /// Test seam: runs between the snapshot read and the concurrent-edit check.
   var beforeWriteCheck: (() throws -> Void)?
   private var marker: String { " agent " + tool.commandName + " --pid " }
+  private var usesNeutralWrapper: Bool { tool == .gemini || tool.usesFlatHooks }
+  private var wrapperSuffix: String {
+    " >/dev/null 2>&1 || :" + (tool == .copilot ? "" : "; printf '{}\\n'")
+  }
 
   public init(settingsURL: URL, executable: URL, tool: AgentHookTool = .claude) {
     self.settingsURL = settingsURL.resolvingSymlinksInPath()
@@ -22,6 +27,9 @@ public struct AgentHookInstallation {
 
   private var command: String {
     let quoted = "'" + executable.path.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
+    if usesNeutralWrapper {
+      return quoted + marker + "\"$PPID\"" + wrapperSuffix
+    }
     return "exec " + quoted + marker + "\"$PPID\""
   }
 
@@ -37,49 +45,67 @@ public struct AgentHookInstallation {
       }
       for value in events.values {
         guard let groups = value as? [[String: Any]],
-          groups.allSatisfy({ $0["hooks"] is [[String: Any]] })
+          tool.usesFlatHooks || groups.allSatisfy({ $0["hooks"] is [[String: Any]] })
         else {
           throw InputError("\(tool.title) hook entries must contain an array of handlers.")
         }
       }
     }
+    if tool.usesFlatHooks, let version = root["version"] {
+      guard let number = version as? NSNumber,
+        CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue == 1
+      else { throw InputError("\(tool.title) hook configuration must use version 1.") }
+    }
     return (data, root)
   }
 
   private func owns(_ handler: [String: Any]) -> Bool {
-    guard handler["type"] as? String == "command",
-      let text = handler["command"] as? String
+    guard handler["type"] as? String == "command" || (tool == .cursor && handler["type"] == nil),
+      let text = handler[tool.commandField] as? String
     else { return false }
+    if usesNeutralWrapper {
+      return text.hasPrefix("'") && text.hasSuffix(marker + "\"$PPID\"" + wrapperSuffix)
+    }
     return text.hasPrefix("exec '") && text.hasSuffix(marker + "\"$PPID\"")
+  }
+
+  private func hooksDisabled(in root: [String: Any]) -> Bool {
+    if tool == .claude || tool == .copilot { return root["disableAllHooks"] as? Bool == true }
+    guard tool == .gemini, let configuration = root["hooksConfig"] as? [String: Any] else {
+      return false
+    }
+    let disabled = configuration["disabled"] as? [String] ?? []
+    return configuration["enabled"] as? Bool == false || disabled.contains("Dilated")
+      || disabled.contains(command)
   }
 
   public func health() throws -> Health {
     let (_, root) = try read()
     let events = root["hooks"] as? [String: [[String: Any]]] ?? [:]
     var found = 0
-    var valid = 0
+    var validEvents = Set<String>()
     for (event, groups) in events {
       for group in groups {
-        for handler in group["hooks"] as? [[String: Any]] ?? [] where owns(handler) {
+        let handlers = tool.usesFlatHooks ? [group] : group["hooks"] as? [[String: Any]] ?? []
+        for handler in handlers where owns(handler) {
           found += 1
-          if tool.events.contains(event), handler["command"] as? String == command,
+          if tool.events.contains(event), handler[tool.commandField] as? String == command,
             handler["async"] as? Bool != true,
-            handler["timeout"] as? Int == tool.timeout(for: event),
-            hasExpectedMatcher(group["matcher"], for: event)
+            handler[tool.timeoutField] as? Int == tool.timeout(for: event),
+            hasExpectedMatcher(group["matcher"], for: event),
+            tool != .cursor || handler["failClosed"] as? Bool == false,
+            tool != .gemini || handler["name"] as? String == "Dilated",
+            tool != .copilot || (handler["exec"] == nil && handler["powershell"] == nil)
           {
-            valid += 1
+            validEvents.insert(event)
           }
         }
       }
     }
     guard found > 0 else { return .missing }
-    let complete = tool.events.allSatisfy { event in
-      (events[event] ?? []).contains { group in
-        (group["hooks"] as? [[String: Any]] ?? []).contains { $0["command"] as? String == command }
-      }
-    }
-    return complete && found == tool.events.count && valid == found
-      && (tool != .claude || root["disableAllHooks"] as? Bool != true) ? .installed : .drifted
+    return validEvents == Set(tool.events) && found == tool.events.count
+      && (!tool.usesFlatHooks || root["version"] as? Int == 1)
+      && !hooksDisabled(in: root) ? .installed : .drifted
   }
 
   public func install() throws {
@@ -97,13 +123,14 @@ public struct AgentHookInstallation {
   private func change(install: Bool) throws {
     let (original, initial) = try read()
     var root = initial
-    if install, tool == .claude, root["disableAllHooks"] as? Bool == true {
+    if install, hooksDisabled(in: root) {
       throw InputError(
-        "Claude settings disable all hooks. Enable hooks in Claude settings, then repair.")
+        "\(tool.title) settings disable Dilated hooks. Enable them there, then repair.")
     }
     var events = root["hooks"] as? [String: [[String: Any]]] ?? [:]
     for (event, groups) in events {
       let retained = groups.compactMap { group -> [String: Any]? in
+        if tool.usesFlatHooks { return owns(group) ? nil : group }
         let handlers = group["hooks"] as? [[String: Any]] ?? []
         let kept = handlers.filter { !owns($0) }
         if kept.count == handlers.count { return group }
@@ -115,15 +142,24 @@ public struct AgentHookInstallation {
       if retained.isEmpty { events.removeValue(forKey: event) } else { events[event] = retained }
     }
     if install {
+      if tool.usesFlatHooks { root["version"] = 1 }
       for event in tool.events {
-        var group: [String: Any] = [
-          "hooks": [["type": "command", "command": command, "timeout": tool.timeout(for: event)]]
+        var handler: [String: Any] = [
+          "type": "command", tool.commandField: command,
+          tool.timeoutField: tool.timeout(for: event),
         ]
+        if tool == .gemini { handler["name"] = "Dilated" }
+        if tool == .cursor { handler["failClosed"] = false }
+        var group = tool.usesFlatHooks ? handler : ["hooks": [handler]]
         if let matcher = tool.matcher(for: event) { group["matcher"] = matcher }
         events[event, default: []].append(group)
       }
     }
-    if events.isEmpty { root.removeValue(forKey: "hooks") } else { root["hooks"] = events }
+    if events.isEmpty, !tool.usesFlatHooks || initial["hooks"] == nil {
+      root.removeValue(forKey: "hooks")
+    } else {
+      root["hooks"] = events
+    }
     if NSDictionary(dictionary: root) == NSDictionary(dictionary: initial) { return }
     let parent = settingsURL.deletingLastPathComponent()
     try FileManager.default.createDirectory(
@@ -177,23 +213,45 @@ public enum ClaudeHookInput {
 
 public enum AgentHookInput {
   public static func command(data: Data, pid: Int32, tool: AgentHookTool) throws -> AgentCommand {
+    let invalid = InputError("Invalid \(tool.title) hook input.")
     guard data.count <= 1_048_576,
       let input = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let run = input["session_id"] as? String, let event = input["hook_event_name"] as? String,
-      tool.events.contains(event)
-    else { throw InputError("Invalid \(tool.title) hook input.") }
+      let name = input["hook_event_name"] as? String
+    else { throw invalid }
+    let event = tool == .copilot && name == "Notification" ? "notification" : name
+    let identity: Any?
+    switch tool {
+    case .cursor:
+      if let conversation = input["conversation_id"] as? String, !conversation.isEmpty {
+        identity = conversation
+      } else {
+        identity = event == "sessionEnd" ? input["session_id"] : nil
+      }
+    case .copilot:
+      identity = event == "notification" ? input["sessionId"] : input["session_id"]
+    default:
+      identity = input["session_id"]
+    }
+    guard let run = identity as? String, tool.events.contains(event)
+    else { throw invalid }
     let verb: AgentCommand.Verb
     var waiting = false
     switch event {
-    case "UserPromptSubmit": verb = .begin
-    case "PreToolUse", "PostToolUse", "PromptReplied": verb = .renew
+    case "UserPromptSubmit", "BeforeAgent", "beforeSubmitPrompt": verb = .begin
+    case "PreToolUse", "PostToolUse", "PromptReplied", "AfterTool", "postToolUse": verb = .renew
     case "PermissionRequest", "PromptWaiting":
       verb = .renew
       waiting = true
-    case "Notification":
-      guard let kind = input["notification_type"] as? String,
-        AgentHookTool.waitingNotifications.contains(kind)
-      else { throw InputError("Invalid Claude Code notification type.") }
+    case "Notification", "notification":
+      guard let kind = input["notification_type"] as? String else { throw invalid }
+      let recognized =
+        switch tool {
+        case .claude: AgentHookTool.waitingNotifications.contains(kind)
+        case .gemini: kind == "ToolPermission"
+        case .copilot: AgentHookTool.copilotWaitingNotifications.contains(kind)
+        default: false
+        }
+      guard recognized else { throw invalid }
       verb = .renew
       waiting = true
     default: verb = .end

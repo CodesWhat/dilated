@@ -327,7 +327,7 @@ import Foundation
     Turn off closed-lid mode before running prepare-uninstall.
     It removes the login item and the owned CLI link, discards holds and quits.
     It tries to remove the integrations Dilated installed for Claude Code,
-    Codex or OpenCode. Check those tools for any remaining Dilated integrations.
+    Codex, OpenCode, Gemini CLI, Copilot CLI and Cursor. Check each tool afterward.
     It leaves the sudo rule alone unless you pass --remove-lid-permission,
     which asks for your administrator password.
     Reopen Dilated after upgrading. Package preparation expires after ten minutes.

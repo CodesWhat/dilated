@@ -80,6 +80,9 @@ import SwiftUI
           ClaudeHooksSettings { model.message = $0 }
           AgentHooksSettings(report: { model.message = $0 }, tool: .codex)
           OpenCodeHooksSettings { model.message = $0 }
+          AgentHooksSettings(report: { model.message = $0 }, tool: .gemini)
+          AgentHooksSettings(report: { model.message = $0 }, tool: .cursor)
+          AgentHooksSettings(report: { model.message = $0 }, tool: .copilot)
         }
       #endif
     }

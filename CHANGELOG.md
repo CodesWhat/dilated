@@ -8,6 +8,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Added
 
+- The direct download can keep your Mac awake during Gemini CLI, Copilot CLI and Cursor turns. Install hooks in Settings → Automation and restart the tool.
 - The direct download shows when Claude Code, Codex and OpenCode are working, waiting for input or finished. Turn on banners for state changes or set a time limit for waiting holds in Settings.
 - Turn on expiry warnings in Settings → Notifications to extend or end a timed hold from its banner. The default warning comes five minutes before the hold ends.
 - The direct download has an optional Mouse jiggler in Settings → Keep Awake. It turns off when the last hold ends.

@@ -419,8 +419,7 @@ killed agent can't keep the Mac awake, and an idle open session holds nothing be
 
 ## Manual agent hook pattern
 
-Settings installs hooks for Claude Code, Codex and OpenCode (above). For any other
-tool, configure your workflow to capture the
+For tools without a [built-in integration](#other-coding-agents), configure your workflow to capture the
 ID from `dilated hold --label agent --ttl 10m` at the start of work, keep it in
 that workflow's runtime state, and call `dilated hold --id ID --ttl 10m` while work
 continues. Call `dilated release --id ID` when finished. Give concurrent agent
@@ -499,8 +498,7 @@ preserved until Clear. No diagnostic/history files are uploaded.
 `dilated prepare-update [--json]` prepares an external package upgrade and quits
 the app, keeping only unexpired timed holds at their original deadlines.
 `dilated prepare-uninstall [--remove-lid-permission] [--json]` removes the login
-item, owned CLI link and the hooks and plugin Dilated added to Claude Code, Codex and
-OpenCode, discards saved holds and quits. It leaves the closed-lid
+item, owned CLI link and the hooks and plugin Dilated added to your coding tools, discards saved holds and quits. It leaves the closed-lid
 sudo rule alone unless you pass `--remove-lid-permission`, which asks for an
 administrator password; `brew uninstall --zap` removes it too. Both require
 closed-lid to be off. They remain available while automation is paused
@@ -561,7 +559,8 @@ if you installed an earlier version. Restart the agent and review any new
 Codex hooks before the next turn.
 
 A new turn shows **working**. Claude Code prompt notifications, Codex
-permission requests and OpenCode questions or permission requests switch the
+permission requests, Gemini CLI tool permission requests, Copilot CLI permission
+requests or questions and OpenCode questions or permission requests switch the
 run to **waiting for input**. Tool activity or an OpenCode reply can return it
 to **working**. OpenCode waits for the last open prompt to close. A stop or
 end hook releases the hold. The menu shows up to three **finished** runs for
@@ -604,8 +603,8 @@ The hook protocol follows [Claude Code's hook reference](https://code.claude.com
 
 ## Other coding agents
 
-Settings → Automation also configures Codex hooks and installs an OpenCode local
-plugin. All adapters use separate run identities, stay quiet on errors and respect
+In Settings → Automation, choose **Install hooks** for your tool or **Install plugin**
+for OpenCode. Restart the tool to load the changes. All adapters use separate run identities, stay quiet on errors and respect
 Dilated's Stop pause. Automatic quiet-turn renewal is bounded to one hour since
 actual hook activity, followed by at most the remaining ten-minute lease.
 
@@ -613,6 +612,9 @@ actual hook activity, followed by at most the remaining ten-minute lease.
 | --- | --- | --- |
 | Codex | `~/.codex/hooks.json` | Prompt begins; tool hooks renew; Stop, Interrupt and SessionEnd release. Review and trust the new hooks in Codex `/hooks` or Settings > Hooks. Configured does not mean trusted or enabled by policy. |
 | OpenCode | `~/.config/opencode/plugins/dilated.js` | Busy starts; tools renew; idle, error, deletion and plugin disposal release. Restart OpenCode after changing plugins. Other plugin files are untouched; an unrelated file at this exact path is never overwritten or removed. |
+| [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `~/.gemini/settings.json` | BeforeAgent starts the hold. AfterTool renews it. AfterAgent or SessionEnd ends it. |
+| [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference) | `~/.copilot/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse renews it. Stop or SessionEnd ends it. |
+| [Cursor desktop](https://cursor.com/docs/agent/hooks) | `~/.cursor/hooks.json` | beforeSubmitPrompt starts the hold for the conversation. postToolUse renews it. stop or sessionEnd ends it. Cursor hooks report no waiting state to Dilated. |
 
 Install/repair preserves existing hooks and private backups. Removal deletes only
 Dilated's entries or owned plugin. These controls target the default user paths;
@@ -624,7 +626,7 @@ Contracts: [Codex hooks](https://learn.chatgpt.com/docs/hooks),
 [OpenCode plugins](https://opencode.ai/docs/plugins/) and the
 [OpenCode 1.19.5 session status schema](https://github.com/anomalyco/opencode/blob/v1.19.5/packages/schema/src/session-status-event.ts).
 Fixture configuration, actual CLI/socket isolation and generated plugin execution
-are tested; these checks do not claim a live Codex or OpenCode model turn.
+are tested; these tests use recorded event shapes without running a live model turn.
 
 ### CPU fallback presets
 
