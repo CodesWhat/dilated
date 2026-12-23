@@ -218,6 +218,8 @@ public enum AgentHookInput {
       let input = try JSONSerialization.jsonObject(with: data) as? [String: Any],
       let name = input["hook_event_name"] as? String
     else { throw invalid }
+    // Cursor also runs Claude Code hooks; its own hooks already count these turns.
+    if tool == .claude, input["cursor_version"] != nil { throw invalid }
     let event = tool == .copilot && name == "Notification" ? "notification" : name
     let identity: Any?
     switch tool {

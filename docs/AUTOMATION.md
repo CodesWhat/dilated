@@ -542,8 +542,8 @@ launch. Preparing for uninstall removes the registration.
 
 `dilated prepare-update [--json]` prepares an external package upgrade and quits
 the app, keeping only unexpired timed holds at their original deadlines.
-`dilated prepare-uninstall [--remove-lid-permission] [--json]` removes the login
-item, owned CLI link and the hooks and plugin Dilated added to your coding tools, discards saved holds and quits. It leaves the closed-lid
+`dilated prepare-uninstall [--remove-lid-permission] [--json]` removes both login
+items, the owned CLI link and the hooks and plugin Dilated added to your coding tools, discards saved holds and quits. It leaves the closed-lid
 sudo rule alone unless you pass `--remove-lid-permission`, which asks for an
 administrator password; `brew uninstall --zap` removes it too. Both require
 closed-lid to be off. They remain available while automation is paused
@@ -657,9 +657,9 @@ actual hook activity, followed by at most the remaining ten-minute lease.
 | --- | --- | --- |
 | Codex | `~/.codex/hooks.json` | Prompt begins; tool hooks renew; Stop, Interrupt and SessionEnd release. Review and trust the new hooks in Codex `/hooks` or Settings > Hooks. Configured does not mean trusted or enabled by policy. |
 | OpenCode | `~/.config/opencode/plugins/dilated.js` | Busy starts; tools renew; idle, error, deletion and plugin disposal release. Restart OpenCode after changing plugins. Other plugin files are untouched; an unrelated file at this exact path is never overwritten or removed. |
-| [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `~/.gemini/settings.json` | BeforeAgent starts the hold. AfterTool renews it. AfterAgent or SessionEnd ends it. |
+| [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `~/.gemini/settings.json` | BeforeAgent starts the hold. AfterTool renews it. AfterAgent or SessionEnd ends it. If the hooks don't run, check that you've trusted the folder in Gemini CLI. |
 | [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference) | `~/.copilot/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse renews it. Stop or SessionEnd ends it. |
-| [Cursor desktop](https://cursor.com/docs/agent/hooks) | `~/.cursor/hooks.json` | beforeSubmitPrompt starts the hold for the conversation. postToolUse renews it. stop or sessionEnd ends it. Cursor hooks report no waiting state to Dilated. |
+| [Cursor desktop, now Grok Build](https://docs.grok.com/build/agents-window/hooks) | `~/.cursor/hooks.json` | beforeSubmitPrompt starts the hold for the conversation. postToolUse renews it. stop or sessionEnd ends it. Cursor hooks report no waiting state to Dilated. Its terminal app isn't supported yet. If you also installed the Claude Code hooks, only the Cursor hooks count these turns. |
 
 Install/repair preserves existing hooks and private backups. Removal deletes only
 Dilated's entries or owned plugin. These controls target the default user paths;

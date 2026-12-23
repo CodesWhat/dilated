@@ -59,6 +59,21 @@ struct AdditionalAgentTests {
     #expect(try Data(contentsOf: file) == invalid)
   }
 
+  @Test func claudeRejectsCursorPayloads() throws {
+    func parse(_ tool: AgentHookTool, _ fields: [String: String]) throws -> AgentCommand {
+      try AgentHookInput.command(
+        data: JSONSerialization.data(withJSONObject: fields), pid: 42, tool: tool)
+    }
+    var claude = ["hook_event_name": "UserPromptSubmit", "session_id": "run"]
+    #expect(try parse(.claude, claude).run == "run")
+    claude["cursor_version"] = "1.0"
+    #expect(throws: (any Error).self) { try parse(.claude, claude) }
+    let cursor = [
+      "hook_event_name": "beforeSubmitPrompt", "conversation_id": "run", "cursor_version": "1.0",
+    ]
+    #expect(try parse(.cursor, cursor).run == "run")
+  }
+
   @Test func nativeEventIdentities() throws {
     func parse(_ tool: AgentHookTool, _ fields: [String: String]) throws -> AgentCommand {
       try AgentHookInput.command(
