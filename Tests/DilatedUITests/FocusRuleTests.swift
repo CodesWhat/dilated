@@ -330,10 +330,7 @@ import ViewInspector
     continuation = nil
   }
   func waitUntilStarted() async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
-    while continuation == nil && ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(2))
-    }
+    _ = try await stallTolerantWait(poll: .milliseconds(2)) { continuation != nil }
     try #require(continuation != nil)
   }
 }

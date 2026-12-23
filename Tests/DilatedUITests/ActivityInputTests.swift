@@ -52,10 +52,7 @@ import Testing
         ], timeout: 120)
       mounted = NativeActivityInputs.mountedVolumes()?.contains(mount.path) == true
       try #require(attached == 0 && mounted)
-      let mountDeadline = ContinuousClock.now.advanced(by: .seconds(30))
-      while changes == 0, ContinuousClock.now < mountDeadline {
-        try await Task.sleep(for: .milliseconds(50))
-      }
+      _ = try await stallTolerantWait(poll: .milliseconds(50)) { changes != 0 }
       #expect(changes > 0)
       evaluator.reconcile(rules: [rule], inputs: monitor.read(), engine: &engine)
       #expect(engine.holds.count == 2)
@@ -64,10 +61,7 @@ import Testing
         arguments: ["detach", "-quiet", mount.path], timeout: 120)
       mounted = NativeActivityInputs.mountedVolumes()?.contains(mount.path) == true
       try #require(detached == 0 && !mounted)
-      let unmountDeadline = ContinuousClock.now.advanced(by: .seconds(30))
-      while changes == 0, ContinuousClock.now < unmountDeadline {
-        try await Task.sleep(for: .milliseconds(50))
-      }
+      _ = try await stallTolerantWait(poll: .milliseconds(50)) { changes != 0 }
       #expect(changes > 0)
       evaluator.reconcile(rules: [rule], inputs: monitor.read(), engine: &engine)
       #expect(engine.holds.map(\.id) == [independent.id])
