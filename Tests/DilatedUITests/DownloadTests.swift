@@ -17,16 +17,15 @@ import Testing
     // modifying the file until the stream reports it.
     let file = folder.appendingPathComponent("native.part")
     let clock = ContinuousClock()
-    let deadline = clock.now + .seconds(30)
     var nextWrite = clock.now
     var writes = 0
-    while events == 0 && clock.now < deadline {
-      if clock.now >= nextWrite {
+    _ = try await stallTolerantWait(poll: .milliseconds(20)) {
+      if events == 0 && clock.now >= nextWrite {
         writes += 1
         try Data(repeating: 1, count: writes).write(to: file)
         nextWrite = clock.now + .milliseconds(500)
       }
-      try await Task.sleep(for: .milliseconds(20))
+      return events > 0
     }
     #expect(events > 0)
   }
@@ -58,10 +57,7 @@ import Testing
     monitor.stop()
     continuation?.resume(returning: DownloadFixture.initial)
     continuation = nil
-    let deadline = ContinuousClock.now + .seconds(30)
-    while !readReturned && ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(1))
-    }
+    _ = try await stallTolerantWait(poll: .milliseconds(1)) { readReturned }
     #expect(readReturned)
     event?()
     monitor.tick()
@@ -99,10 +95,7 @@ import Testing
     event?()
     continuation?.resume(returning: DownloadFixture.initial)
     continuation = nil
-    let deadline = ContinuousClock.now + .seconds(30)
-    while reads < 3 && ends == 0 && ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(1))
-    }
+    _ = try await stallTolerantWait(poll: .milliseconds(1)) { reads >= 3 || ends != 0 }
     #expect(ends == 0)
     #expect(reads == 3)
   }
@@ -409,10 +402,7 @@ import Testing
       monitor.stop()
     }
     let pending = try #require(monitor.pendingReadForTesting)
-    let deadline = ContinuousClock.now.advanced(by: .seconds(30))
-    while readGate == nil && ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(1))
-    }
+    _ = try await stallTolerantWait(poll: .milliseconds(1)) { readGate != nil }
     let gate = try #require(readGate)
     model.shutdown()
     #expect(pending.isCancelled)

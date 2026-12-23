@@ -252,10 +252,7 @@ struct MASChannelDownloadRecordTests {
       path: directory.path, isFolder: true, bookmark: Data("x".utf8))
     _ = try model.startDownload(record, quietSeconds: 30, bookmarks: .init(operations: fake))
     #expect(fake.starts == 1)
-    let deadline = ContinuousClock.now.advanced(by: .seconds(30))
-    while fake.stops == 0 && ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(10))
-    }
+    _ = try await stallTolerantWait { fake.stops != 0 }
     #expect(fake.stops == 1)
     #expect(model.engine.holds.isEmpty)
   }

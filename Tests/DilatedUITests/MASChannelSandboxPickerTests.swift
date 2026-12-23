@@ -200,10 +200,7 @@ struct MASChannelDriveAliveGrantTests {
   }
 
   private func wait(_ condition: @MainActor () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
-    while !condition() && ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(2))
-    }
+    _ = try await stallTolerantWait(poll: .milliseconds(2), condition)
     #expect(condition())
   }
 }
