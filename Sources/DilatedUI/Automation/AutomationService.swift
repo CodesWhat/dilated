@@ -30,6 +30,13 @@ public struct FocusRuleChoice: Sendable {
   public let name: String
 }
 
+public struct AwakeHoldChoice: Sendable {
+  public let id: UUID
+  public let label: String
+  public let expiry: Date?
+  public var pickerTitle: String { "\(label) · \(id.uuidString.prefix(8))" }
+}
+
 @MainActor public final class AutomationService {
   public static let shared = AutomationService()
   private weak var model: AppModel?
@@ -169,6 +176,21 @@ public struct FocusRuleChoice: Sendable {
         "Closed-lid requested: \(snapshot.holds.contains { $0.closedLid == true } ? "yes" : "no")",
         "Closed-lid permission state: \(helper)",
       ] + holds).joined(separator: "\n")
+  }
+  public func awakeHoldChoices(extendableOnly: Bool = false) async throws -> [AwakeHoldChoice] {
+    let model = try await ready()
+    let response = await model.control(.init(action: .status))
+    try requireSuccess(response)
+    guard let snapshot = response.snapshot else { throw InputError("Awake state is unavailable.") }
+    return snapshot.holds.filter {
+      !extendableOnly || ($0.expiry != nil && $0.source != .lease && $0.source != .runner)
+    }.map { AwakeHoldChoice(id: $0.id, label: $0.label, expiry: $0.expiry) }
+  }
+  public func extend(id: UUID, minutes: Double) async throws {
+    guard minutes.isFinite, minutes > 0, minutes <= 5_259_600 else {
+      throw InputError("Extension must be positive and no more than ten years.")
+    }
+    try await ready().extendAutomationHold(id: id, seconds: minutes * 60)
   }
   public func setClosedLid(id: UUID, enabled: Bool) async throws {
     try await ready().setAutomationClosedLid(id: id, enabled: enabled)
