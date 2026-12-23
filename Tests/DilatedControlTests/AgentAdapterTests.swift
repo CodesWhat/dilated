@@ -24,7 +24,11 @@ struct AgentAdapterTests {
       JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
     let hooks = try #require(root["hooks"] as? [String: [[String: Any]]])
     #expect(
-      Set(hooks.keys) == Set(["UserPromptSubmit", "PreToolUse", "Stop", "Interrupt", "SessionEnd"]))
+      Set(hooks.keys)
+        == Set([
+          "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop", "Interrupt",
+          "SessionEnd",
+        ]))
     for event in ["Interrupt", "SessionEnd"] {
       let handlers = try #require(hooks[event]?.first?["hooks"] as? [[String: Any]])
       #expect(handlers.first?["timeout"] as? Int == 3)
@@ -45,6 +49,36 @@ struct AgentAdapterTests {
     #expect(command.verb == .end && command.agent == "codex" && command.pid == nil)
     #expect(throws: (any Error).self) {
       try AgentHookInput.command(data: data, pid: 42, tool: .claude)
+    }
+  }
+
+  @Test func codexPermissionRequestWaitsUntilToolCompletes() throws {
+    let fixtures: [(String, AgentCommand.Verb, Bool)] = [
+      ("UserPromptSubmit", .begin, false), ("PermissionRequest", .renew, true),
+      ("PostToolUse", .renew, false), ("Stop", .end, false),
+    ]
+    for (event, verb, waiting) in fixtures {
+      let data = try JSONSerialization.data(withJSONObject: [
+        "session_id": "codex-run", "hook_event_name": event,
+      ])
+      let command = try AgentHookInput.command(data: data, pid: 42, tool: .codex)
+      #expect(command.run == "codex-run" && command.verb == verb && command.waiting == waiting)
+      #expect(command.decidedByHook && command.pid == (verb == .end ? nil : 42))
+    }
+  }
+
+  @Test func openCodePromptEventsMapToWaitingAndWorking() throws {
+    let fixtures: [(String, AgentCommand.Verb, Bool)] = [
+      ("UserPromptSubmit", .begin, false), ("PromptWaiting", .renew, true),
+      ("PromptReplied", .renew, false), ("Stop", .end, false),
+    ]
+    for (event, verb, waiting) in fixtures {
+      let data = try JSONSerialization.data(withJSONObject: [
+        "session_id": "ses_123", "hook_event_name": event,
+      ])
+      let command = try AgentHookInput.command(data: data, pid: 42, tool: .opencode)
+      #expect(command.run == "ses_123" && command.verb == verb && command.waiting == waiting)
+      #expect(command.decidedByHook && command.pid == (verb == .end ? nil : 42))
     }
   }
 }

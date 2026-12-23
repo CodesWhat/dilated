@@ -44,4 +44,5 @@ python3 -c 'import ast; from pathlib import Path; [ast.parse(file.read_text(), f
 plutil -lint packaging/Info.plist
 plutil -lint packaging/Dilated.entitlements
 plutil -lint packaging/com.codeswhat.dilated.helper.plist
+plutil -lint packaging/com.codeswhat.dilated.login-recovery.plist
 plutil -lint packaging/Version.plist

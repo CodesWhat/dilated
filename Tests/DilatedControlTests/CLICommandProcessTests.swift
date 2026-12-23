@@ -110,6 +110,21 @@ private struct CLIWorkspace {
 }
 
 struct CLICommandProcessTests {
+  #if !MAS_CHANNEL
+    @Test func loginRecoveryCommandWithEmptyStateExitsSilently() async throws {
+      let workspace = try CLIWorkspace.make(withApp: false)
+      defer { workspace.finish() }
+      let result = try await workspace.run(["_recover-at-login"])
+
+      #expect(result.status == 0)
+      #expect(result.output.isEmpty)
+      #expect(result.errors.isEmpty)
+      let store = ClosedLidMarkerStore(directory: workspace.directory)
+      #expect(store.read() == nil)
+      #expect(!FileManager.default.fileExists(atPath: store.lockFile.path))
+    }
+  #endif
+
   @Test func helpAndNoArgumentsPrintUsageAndSucceed() async throws {
     let workspace = try CLIWorkspace.make(withApp: false)
     defer { workspace.finish() }

@@ -59,6 +59,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var stopOnBattery = false
   public var resumeOnUserReturn = false
   public var triggersEnabled = true
+  #if !MAS_CHANNEL
+    public var agentWaitMinutes = 0
+  #endif
   public var feedback = FeedbackSettings()
   public var driveAlive = DriveAliveSettings()
   public var historyEnabled = true
@@ -130,6 +133,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
       try values.decodeIfPresent(Bool.self, forKey: .resumeOnUserReturn) ?? resumeOnUserReturn
     triggersEnabled =
       try values.decodeIfPresent(Bool.self, forKey: .triggersEnabled) ?? triggersEnabled
+    #if !MAS_CHANNEL
+      let minutes = try values.decodeIfPresent(Int.self, forKey: .agentWaitMinutes) ?? 0
+      agentWaitMinutes = (0...1440).contains(minutes) ? minutes : 0
+    #endif
     feedback = try values.decodeIfPresent(FeedbackSettings.self, forKey: .feedback) ?? feedback
     driveAlive =
       try values.decodeIfPresent(DriveAliveSettings.self, forKey: .driveAlive) ?? driveAlive
@@ -184,6 +191,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
   }
   private func applySettings(_ value: AppSettings) throws {
+    #if !MAS_CHANNEL
+      guard (0...1440).contains(value.agentWaitMinutes) else {
+        throw InputError("Choose 1 to 1,440 minutes, or Off.")
+      }
+    #endif
     if let error = value.feedback.validationMessage { throw InputError(error) }
     if let error = value.driveAlive.validationMessage { throw InputError(error) }
     try writeSettings(value)
@@ -251,6 +263,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   #if !MAS_CHANNEL
     public let helperMigration: HelperMigration
   #endif
+  #if !MAS_CHANNEL
+    @ObservationIgnored var loginRecovery: LoginRecovery?
+  #endif
   public let closedLidPermission: ClosedLidPermissionModel
   public let updater: AppUpdater
   @ObservationIgnored public let endpoint: SocketEndpoint
@@ -265,6 +280,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// Replaces the real agent-settings cleanup when a package is prepared through `control`.
   @ObservationIgnored private let agentHooksRemover: (() -> Void)?
   @ObservationIgnored private var leavingTask: Task<Void, Never>?
+  #if !MAS_CHANNEL
+    @ObservationIgnored private var agents = AgentActivity()
+    var agentMenuTitles: [String] { agents.menuTitles(at: leavingClock()) }
+
+    private func releaseWaitingAgents(now: Date) {
+      for id in agents.due(at: leavingClock(), minutes: settings.agentWaitMinutes) {
+        engine.stop(id: id, now: now)
+      }
+    }
+  #endif
   @ObservationIgnored var feedback: FeedbackController
   @ObservationIgnored var driveAlive = DriveAliveController()
   #if !MAS_CHANNEL
@@ -870,6 +895,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
         engine.setClosedLid(id: id, enabled: false)
         throw InputError(issue)
       }
+      #if !MAS_CHANNEL
+        if let warning = loginRecovery?.registerIfNeeded() {
+          message = warning
+          onChange?()
+        }
+      #endif
       Self.log.info("closed-lid enabled for hold \(id.uuidString, privacy: .public)")
     } catch {
       Self.log.error(
@@ -1121,6 +1152,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
           }
         }
         #if !MAS_CHANNEL
+          try loginRecovery?.unregisterIfNeeded()
           // Hooks would otherwise keep pointing at a binary that's about to disappear.
           if let removeAgentHooks = removeAgentHooks ?? agentHooksRemover {
             removeAgentHooks()
@@ -1188,6 +1220,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     now = Date()
     let previous = engine.holds
     engine.tick(now: now)
+    #if !MAS_CHANNEL
+      releaseWaitingAgents(now: now)
+    #endif
     for monitor in Array(downloads.values) { monitor.tick() }
     feedback.tick(uptime: ProcessInfo.processInfo.systemUptime, now: now)
     if engine.holds != previous {
@@ -1319,11 +1354,32 @@ public struct AppSettings: Codable, Equatable, Sendable {
         code: "invalidRequest")
     }
     applyPower(readPower())
+    #if !MAS_CHANNEL
+      if request.action == .renew { releaseWaitingAgents(now: Date()) }
+    #endif
     var effective = request
     effective.closedLid = false
     effective.lowPowerOverride = request.lowPowerOverride || settings.overrideLowPower
     var response = ControlRouter.handle(effective, engine: &engine, origin: origin)
-    if !commit() {
+    var transitionID: UUID?
+    #if !MAS_CHANNEL
+      var transition: AgentActivity.Run?
+      if response.ok, let phase = request.agentPhase {
+        switch (request.action, phase) {
+        case (.lease, .working), (.renew, .working), (.renew, .waiting):
+          transitionID = response.id
+        case (.release, .finished):
+          transitionID = request.id
+        default: break
+        }
+        if let id = transitionID {
+          transition = agents.transition(
+            id: id, phase: phase, holds: engine.holds, uptime: leavingClock())
+          transitionID = transition?.id
+        }
+      }
+    #endif
+    if !commit(agentTransition: transitionID) {
       if request.action == .leaving { cancelLeaving() }
       if [.start, .lease, .runner, .toggle].contains(request.action), let id = response.id {
         // The caller is told the start failed, so don't leave the hold running.
@@ -1358,6 +1414,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     response.leavingPending = engine.leavingPending
     response.helper = closedLid.state
     if request.action == .status { response.appPID = ProcessInfo.processInfo.processIdentifier }
+    #if !MAS_CHANNEL
+      if response.ok, let transition { feedback.agentChanged(transition) }
+    #endif
     if response.ok, request.action == .status, settingsRecoveryIssue != nil {
       response.message = attention
     }
@@ -1565,7 +1624,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// engine back uses it so a rejected replacement never reaches history.
   @discardableResult private func commit(
     resetClosedLid: Bool = true, saveState: Bool = true, recordAfterApplying: Bool = false,
-    reportSaveFailure: Bool = false
+    agentTransition: UUID? = nil, reportSaveFailure: Bool = false
   ) -> Bool {
     now = Date()
     if engine.automationPaused || !settings.triggersEnabled {
@@ -1574,6 +1633,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
     }
     let activeIDs = Set(engine.holds.map(\.id))
+    #if !MAS_CHANNEL
+      agents.retain(activeIDs)
+    #endif
     for id in Array(downloads.keys) where !activeIDs.contains(id) {
       downloads.removeValue(forKey: id)?.stop()
     }
@@ -1591,7 +1653,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         saved = false
       }
     }
-    if !recordAfterApplying { recordHistory() }
+    if !recordAfterApplying { recordHistory(agentTransition: agentTransition) }
     let applied = synchronizeAssertions()
     if recordAfterApplying {
       guard applied else { return false }
@@ -1633,7 +1695,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return false
     }
   }
-  private func recordHistory() {
+  private func recordHistory(agentTransition: UUID? = nil) {
     let events = engine.takeHistoryEvents()
     guard settingsRecoveryIssue == nil else { return }
     for event in events {
@@ -1652,7 +1714,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     feedback.update(
       settings: settings.feedback, events: events, holds: engine.holds,
-      uptime: ProcessInfo.processInfo.systemUptime, baseline: !hasBegun)
+      uptime: ProcessInfo.processInfo.systemUptime, baseline: !hasBegun,
+      agentTransition: agentTransition)
     guard historyAvailable else { return }
     let changedRecording = historyWasEnabled != settings.historyEnabled
     if settings.historyEnabled {

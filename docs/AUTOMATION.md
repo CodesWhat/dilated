@@ -499,6 +499,14 @@ hold ID and original expiry. Durations use wall-clock dates, so changing the sys
 clock can affect them. Failed writes are reported and retried; corrupt history is
 preserved until Clear. No diagnostic/history files are uploaded.
 
+## Closed-lid recovery at login
+
+The direct download registers a background item the first time closed-lid
+mode starts. At login, the bundled CLI checks for an interrupted session
+without launching the app or restarting a hold. It uses the existing rule
+without prompting. If restoration fails, the marker stays for the next app
+launch. Preparing for uninstall removes the registration.
+
 ## Package preparation
 
 `dilated prepare-update [--json]` prepares an external package upgrade and quits
@@ -558,6 +566,29 @@ reads a fresh snapshot when opened and doesn't poll or save other apps' history.
 It can't change another process's assertions. Closed-lid settings and other macOS
 behavior can also affect sleep without appearing in this list.
 
+## Agent activity
+
+The direct download shows hook-driven runs in **Agent activity** in the menu
+bar. In **Settings → Automation**, use **Repair hooks** or **Repair plugin**
+if you installed an earlier version. Restart the agent and review any new
+Codex hooks before the next turn.
+
+A new turn shows **working**. Claude Code prompt notifications, Codex
+permission requests and OpenCode questions or permission requests switch the
+run to **waiting for input**. Tool activity or an OpenCode reply can return it
+to **working**. OpenCode waits for the last open prompt to close. A stop or
+end hook releases the hold. The menu shows up to three **finished** runs for
+one minute. A late prompt notification can't restart a finished turn.
+
+For a banner when the state changes, enable **Show notifications** and
+**Include agent and script activity** in **Settings → Notifications**.
+Background renewals leave the state and waiting timer alone.
+
+**Release while waiting for input** in **Settings → Automation** defaults to
+**Off**. Choose 1 to 1,440 minutes to release just that run's hold after a
+continuous wait. Other holds keep running. Answering after release won't
+restore the hold. Start a new turn or use a manual timer to keep the Mac awake.
+
 ## Claude Code hooks
 
 In the direct build, Settings → Automation → Claude Code hooks installs, verifies,
@@ -572,8 +603,8 @@ refuse to write while hooks are disabled, with an explanation. Enable hooks in
 Claude settings, then repair. Removal remains available and preserves that setting.
 
 A prompt starts one ten-minute hold per Claude session, with a detached renewer
-while the agent process lives, for up to one hour after the last prompt or tool
-hook. Tool calls renew the hold and extend that window. Stop, StopFailure and
+while the agent process lives, for up to one hour after the last prompt, tool or
+waiting hook. Tool calls renew the hold and extend that window. Stop, StopFailure and
 SessionEnd release it. Claude does not send Stop after a user interruption, so
 an interrupted turn can retain the hold until that one-hour renewal window ends
 and the remaining ten-minute lease expires. No hook activity means at most

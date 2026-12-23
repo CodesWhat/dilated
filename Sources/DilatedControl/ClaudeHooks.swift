@@ -65,7 +65,7 @@ public struct AgentHookInstallation {
           if tool.events.contains(event), handler["command"] as? String == command,
             handler["async"] as? Bool != true,
             handler["timeout"] as? Int == tool.timeout(for: event),
-            group["matcher"] == nil || group["matcher"] as? String == "*"
+            hasExpectedMatcher(group["matcher"], for: event)
           {
             valid += 1
           }
@@ -89,6 +89,11 @@ public struct AgentHookInstallation {
 
   public func remove() throws { try change(install: false) }
 
+  private func hasExpectedMatcher(_ matcher: Any?, for event: String) -> Bool {
+    if let expected = tool.matcher(for: event) { return matcher as? String == expected }
+    return matcher == nil || matcher as? String == "*"
+  }
+
   private func change(install: Bool) throws {
     let (original, initial) = try read()
     var root = initial
@@ -111,9 +116,11 @@ public struct AgentHookInstallation {
     }
     if install {
       for event in tool.events {
-        events[event, default: []].append([
+        var group: [String: Any] = [
           "hooks": [["type": "command", "command": command, "timeout": tool.timeout(for: event)]]
-        ])
+        ]
+        if let matcher = tool.matcher(for: event) { group["matcher"] = matcher }
+        events[event, default: []].append(group)
       }
     }
     if events.isEmpty { root.removeValue(forKey: "hooks") } else { root["hooks"] = events }
@@ -176,14 +183,26 @@ public enum AgentHookInput {
       tool.events.contains(event)
     else { throw InputError("Invalid \(tool.title) hook input.") }
     let verb: AgentCommand.Verb
+    var waiting = false
     switch event {
     case "UserPromptSubmit": verb = .begin
-    case "PreToolUse": verb = .renew
+    case "PreToolUse", "PostToolUse", "PromptReplied": verb = .renew
+    case "PermissionRequest", "PromptWaiting":
+      verb = .renew
+      waiting = true
+    case "Notification":
+      guard let kind = input["notification_type"] as? String,
+        AgentHookTool.waitingNotifications.contains(kind)
+      else { throw InputError("Invalid Claude Code notification type.") }
+      verb = .renew
+      waiting = true
     default: verb = .end
     }
     try AgentCommand.validate(agent: tool.rawValue, run: run)
-    return AgentCommand(
+    var command = AgentCommand(
       verb: verb, agent: tool.rawValue, run: run, json: false,
       pid: verb == .end ? nil : pid, decidedByHook: true)
+    command.waiting = waiting
+    return command
   }
 }

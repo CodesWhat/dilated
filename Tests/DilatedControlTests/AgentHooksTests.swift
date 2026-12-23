@@ -55,6 +55,12 @@ struct AgentHooksTests {
     #expect(try installer.health() == .installed)
     let installed = try Data(contentsOf: installer.settingsURL)
     #expect(String(decoding: installed, as: UTF8.self).contains("echo existing"))
+    let root = try #require(JSONSerialization.jsonObject(with: installed) as? [String: Any])
+    let hooks = try #require(root["hooks"] as? [String: [[String: Any]]])
+    #expect(hooks["PostToolUse"] != nil)
+    #expect(
+      hooks["Notification"]?.first?["matcher"] as? String
+        == "permission_prompt|idle_prompt|elicitation|elicitation_dialog|elicitation_url_dialog")
     let backups = try FileManager.default.contentsOfDirectory(
       at: directory, includingPropertiesForKeys: nil
     ).filter { $0.pathExtension == "backup" }
@@ -160,6 +166,31 @@ struct AgentHooksTests {
     try installer.install()
     #expect(try installer.health() == .installed)
   }
+
+  @Test func repairsOldHooksWithoutReplacingUnrelatedNotificationHandlers() throws {
+    let (directory, installer) = try rig()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try installer.install()
+    var root = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: installer.settingsURL)) as? [String: Any])
+    var hooks = try #require(root["hooks"] as? [String: [[String: Any]]])
+    hooks.removeValue(forKey: "PostToolUse")
+    hooks["Notification"] = [
+      ["matcher": "auth_success", "hooks": [["type": "command", "command": "echo existing"]]]
+    ]
+    root["hooks"] = hooks
+    try JSONSerialization.data(withJSONObject: root).write(to: installer.settingsURL)
+    #expect(try installer.health() == .drifted)
+    try installer.install()
+    #expect(try installer.health() == .installed)
+    try installer.remove()
+    let saved = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: installer.settingsURL)) as? [String: Any])
+    let handler = try #require(hooks["Notification"])
+    #expect(
+      (saved["hooks"] as? NSDictionary)
+        == NSDictionary(dictionary: ["Notification": handler]))
+  }
   @Test(arguments: ["", "{bad", "[]", #"{"hooks":7}"#, #"{"hooks":{"Stop":7}}"#])
   func invalidSettingsAreNeverOverwritten(text: String) throws {
     let (directory, installer) = try rig()
@@ -191,12 +222,40 @@ struct AgentHooksTests {
       data: Data(#"{"session_id":"abc-123","hook_event_name":"UserPromptSubmit"}"#.utf8), pid: 42)
     #expect(begin.verb == .begin && begin.run == "abc-123" && begin.pid == 42)
     #expect(begin.decidedByHook)
+    #expect(!begin.waiting)
+    let renewed = try ClaudeHookInput.command(
+      data: Data(#"{"session_id":"abc-123","hook_event_name":"PostToolUse"}"#.utf8), pid: 42)
+    #expect(renewed.verb == .renew && !renewed.waiting)
     let end = try ClaudeHookInput.command(
       data: Data(#"{"session_id":"abc-123","hook_event_name":"Stop"}"#.utf8), pid: 42)
     #expect(end.verb == .end && end.pid == nil)
+    #expect(!end.waiting)
     #expect(throws: (any Error).self) {
       try ClaudeHookInput.command(
         data: Data(#"{"session_id":"../bad","hook_event_name":"UserPromptSubmit"}"#.utf8), pid: 42)
+    }
+  }
+
+  @Test(arguments: [
+    "permission_prompt", "idle_prompt", "elicitation", "elicitation_dialog",
+    "elicitation_url_dialog",
+  ])
+  func onlyPromptNotificationsBecomeWaiting(kind: String) throws {
+    let data = try JSONSerialization.data(withJSONObject: [
+      "session_id": "abc-123", "hook_event_name": "Notification", "notification_type": kind,
+    ])
+    let command = try ClaudeHookInput.command(data: data, pid: 42)
+    #expect(command.verb == .renew && command.waiting && command.run == "abc-123")
+    #expect(command.decidedByHook && command.pid == 42)
+  }
+
+  @Test(arguments: ["auth_success", "elicitation_complete", "elicitation_response", "unknown", ""])
+  func nonPromptNotificationsAreIgnored(kind: String) throws {
+    let data = try JSONSerialization.data(withJSONObject: [
+      "session_id": "abc-123", "hook_event_name": "Notification", "notification_type": kind,
+    ])
+    #expect(throws: InputError.self) {
+      try ClaudeHookInput.command(data: data, pid: 42)
     }
   }
 
