@@ -63,20 +63,10 @@
         identity: ProcessIdentity(pid: pid, startedAtMicroseconds: UInt64(pid)))
     }
 
-    /// Waits for `condition` on a budget of 30 seconds of main actor time. Every test in this process
-    /// shares the main actor, and others block it for seconds at a time, so a wall-clock deadline can
-    /// expire during one stall before a finished scan has had a turn. A tick that overshoots the
-    /// sleep by more than `maxTick` was a stall, so only `maxTick` of it comes off the budget.
-    private func settle(_ condition: () -> Bool) async throws {
-      let clock = ContinuousClock()
-      let maxTick = Duration.milliseconds(250)
-      var remaining = Duration.seconds(30)
-      while !condition(), remaining > .zero {
-        let start = clock.now
-        try await Task.sleep(for: .milliseconds(10))
-        remaining -= min(start.duration(to: clock.now), maxTick)
+    private func settle(_ condition: @MainActor () -> Bool) async throws {
+      if try await !stallTolerantWait(condition) {
+        Issue.record("condition not met within 30 seconds")
       }
-      if !condition() { Issue.record("condition not met within 30 seconds") }
     }
 
     @Test func processScansCoalesceAndApplyResultsInOrder() async throws {

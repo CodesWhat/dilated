@@ -242,10 +242,7 @@ import ViewInspector
     }
 
     private func settle(_ condition: @MainActor () -> Bool) async throws {
-      let deadline = ContinuousClock.now + .seconds(5)
-      while !condition() && ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(5))
-      }
+      _ = try await stallTolerantWait(poll: .milliseconds(5), condition)
       #expect(condition())
     }
 

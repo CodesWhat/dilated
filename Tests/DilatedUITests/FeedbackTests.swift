@@ -504,10 +504,7 @@ import Testing
   /// starve the sleeps this polls with for tens of seconds. A timeout is recorded here instead of
   /// surfacing as a confusing downstream expectation.
   private func wait(_ predicate: @MainActor () -> Bool) async {
-    let deadline = ContinuousClock.now + .seconds(120)
-    while !predicate() && ContinuousClock.now < deadline {
-      try? await Task.sleep(for: .milliseconds(1))
-    }
+    _ = try? await stallTolerantWait(budget: .seconds(120), poll: .milliseconds(1), predicate)
     if !predicate() { Issue.record("condition not met in time") }
   }
 
