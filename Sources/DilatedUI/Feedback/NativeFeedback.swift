@@ -24,8 +24,12 @@ import UserNotifications
   private var center: UNUserNotificationCenter?
   private let delegate = ForegroundFeedback()
   var onAction: ((UUID, ExpiryAction) -> Void)? {
-    didSet { delegate.onAction = onAction }
+    didSet {
+      delegate.onAction = onAction
+      _ = current()
+    }
   }
+  private let launchID = UUID().uuidString
   private static let expiryCategory = "dilated.expiry"
   static func supportsNotifications(bundleID: String?) -> Bool {
     bundleID == "com.codeswhat.dilated" || bundleID == "com.codeswhat.dilated.appstore"
@@ -46,6 +50,17 @@ import UserNotifications
         identifier: Self.expiryCategory, actions: actions,
         intentIdentifiers: [], options: [])
     ])
+    let launch = launchID
+    center.getDeliveredNotifications { delivered in
+      let stale = delivered.map(\.request).filter {
+        $0.content.categoryIdentifier == "dilated.expiry"
+          && $0.content.userInfo["launch"] as? String != launch
+      }
+      if !stale.isEmpty {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(
+          withIdentifiers: stale.map(\.identifier))
+      }
+    }
     self.center = center
     return center
   }
@@ -71,7 +86,10 @@ import UserNotifications
     content.title = notice.title
     content.body = notice.body
     content.threadIdentifier = "dilated." + notice.kind.thread
-    if case .expiry = notice.kind { content.categoryIdentifier = Self.expiryCategory }
+    if case .expiry = notice.kind {
+      content.categoryIdentifier = Self.expiryCategory
+      content.userInfo["launch"] = launchID
+    }
     let request = UNNotificationRequest(
       identifier: notice.id.uuidString, content: content, trigger: nil)
     try await center.add(request)

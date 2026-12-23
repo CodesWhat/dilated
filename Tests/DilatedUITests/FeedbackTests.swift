@@ -154,10 +154,109 @@ import Testing
     update()
     for notice in fixture.notices {
       #expect(fixture.cancelled.contains(notice.id))
-      #expect(controller.consumeExpiry(notice.id, now: now) == nil)
+      #expect(controller.expiryTarget(notice.id, now: now) == nil)
     }
     await tick(1380)
-    #expect(fixture.notices.count == 2)
+    await tick(1381)
+    #expect(fixture.notices.count == 3)
+    #expect(fixture.notices.last?.kind == .expiry(extended.id))
+  }
+
+  @Test(arguments: [false, true])
+  func expiryWarningsRetryAfterNotificationAccessReturns(sendFails: Bool) async throws {
+    let fixture = FeedbackFixture()
+    fixture.permission = sendFails ? .allowed : .denied
+    fixture.sendFails = sendFails
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    let start = Date(timeIntervalSince1970: 10_000)
+    var engine = WakeEngine()
+    let hold = try engine.start(source: .manual, label: "Work", duration: 600, now: start)
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.expiryWarnings = true
+    settings.expiryMinutes = 2
+    controller.update(settings: settings, events: [], holds: engine.holds, uptime: 0)
+
+    func tick(_ seconds: TimeInterval) async {
+      controller.tick(uptime: seconds, now: start.addingTimeInterval(seconds))
+      await fixture.drain()
+    }
+
+    await tick(480)
+    #expect(fixture.notices.isEmpty)
+    #expect(fixture.sendAttempts == (sendFails ? 1 : 0))
+    #expect(fixture.authorizationRequests == 0)
+    fixture.permission = .allowed
+    fixture.sendFails = false
+    await tick(509)
+    #expect(fixture.notices.isEmpty)
+    await tick(511)
+    await tick(512)
+    let notice = try #require(fixture.notices.first)
+    #expect(notice.kind == .expiry(hold.id))
+    #expect(fixture.notices.count == 1)
+    #expect(fixture.authorizationRequests == 0)
+    #expect(controller.expiryTarget(notice.id, now: start.addingTimeInterval(512)) == hold.id)
+  }
+
+  @Test func postedExpiryActionsSurviveSoundChanges() async throws {
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    let start = Date(timeIntervalSince1970: 10_000)
+    var engine = WakeEngine()
+    let hold = try engine.start(source: .manual, label: "Work", duration: 600, now: start)
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.expiryWarnings = true
+    controller.update(settings: settings, events: [], holds: engine.holds, uptime: 0)
+    let now = start.addingTimeInterval(300)
+    controller.tick(uptime: 300, now: now)
+    await fixture.drain()
+    let notice = try #require(fixture.notices.first)
+    #expect(notice.kind == .expiry(hold.id))
+
+    settings.startSound = true
+    controller.update(settings: settings, events: [], holds: engine.holds, uptime: 301)
+    #expect(!fixture.cancelled.contains(notice.id))
+    #expect(controller.expiryTarget(notice.id, now: now.addingTimeInterval(1)) == hold.id)
+    controller.tick(uptime: 301, now: now.addingTimeInterval(1))
+    await fixture.drain()
+    #expect(fixture.notices.count == 1)
+  }
+
+  @Test func expiryActionReportsFailedStateWrite() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let fixture = FeedbackFixture()
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      closedLid: inertClosedLid(), helperMigration: inertMigration(directory))
+    model.feedback = fixture.controller()
+    defer { model.shutdown() }
+    model.settings.feedback.notifications = true
+    model.settings.feedback.expiryWarnings = true
+    model.settings.feedback.sessionStarts = false
+    model.settings.feedback.sessionEnds = false
+    model.begin()
+    model.start(duration: 600)
+    let target = try #require(model.engine.holds.first)
+    let deadline = try #require(target.expiry)
+    model.start(duration: 3600)
+    let other = try #require(model.engine.holds.first { $0.id != target.id })
+    let now = deadline.addingTimeInterval(-300)
+    model.feedback.tick(uptime: 300, now: now)
+    await fixture.drain()
+    let notice = try #require(fixture.notices.first)
+    #expect(notice.kind == .expiry(target.id))
+    let state = StateStore(directory: directory).file
+    try FileManager.default.removeItem(at: state)
+    try FileManager.default.createDirectory(at: state, withIntermediateDirectories: false)
+    model.handleExpiryAction(notice.id, action: .end, now: now)
+    await fixture.drain()
+    #expect(model.engine.holds.map(\.id) == [other.id])
+    #expect(fixture.notices.last?.title.contains("saved") == true)
   }
 
   @Test(arguments: ExpiryAction.allCases)
@@ -572,6 +671,8 @@ import Testing
   var cancelled: [UUID] = []
   var played: [FeedbackSound] = []
   var soundFails = false
+  var sendFails = false
+  var sendAttempts = 0
   var stops = 0
   var delayAuthorization = false
   var authorizationReturned = false
@@ -601,6 +702,8 @@ import Testing
     return permission
   }
   func send(_ notice: FeedbackNotice) async throws {
+    sendAttempts += 1
+    if sendFails { throw InputError("Notification unavailable") }
     notices.append(notice)
     if delaySend { await withCheckedContinuation { sendGate = $0 } }
   }
