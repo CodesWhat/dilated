@@ -289,6 +289,26 @@ public struct AppSettings: Codable, Equatable, Sendable {
   #endif
   @ObservationIgnored var feedback: FeedbackController
   @ObservationIgnored var driveAlive = DriveAliveController()
+  #if !MAS_CHANNEL
+    @ObservationIgnored var mouseJiggler = MouseJiggler()
+    private(set) var mouseJigglerEnabled = false
+    func setMouseJiggler(_ enabled: Bool) {
+      guard enabled != mouseJigglerEnabled else { return }
+      if enabled {
+        guard !engine.holds.isEmpty, !stopped, !preparingToQuit, !updater.blocksNewWork else {
+          return
+        }
+        guard mouseJiggler.enable() else {
+          message =
+            "Allow Dilated in System Settings → Privacy & Security → Accessibility, then turn on Mouse jiggler again."
+          return
+        }
+      } else {
+        mouseJiggler.disable()
+      }
+      mouseJigglerEnabled = enabled
+    }
+  #endif
   @ObservationIgnored var screenSaver = ScreenSaverController()
   @ObservationIgnored private var downloads: [UUID: DownloadMonitor] = [:]
   @ObservationIgnored private var appRuns: [UUID: AppRunWatch] = [:]
@@ -419,8 +439,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     self.leavingClock = leavingClock
     self.requestSleep = requestSleep
     self.agentHooksRemover = agentHooksRemover
+    let notifications = NativeFeedbackService()
     self.feedback = FeedbackController(
-      service: NativeFeedbackService(),
+      service: notifications,
       sounds: NativeFeedbackSounds(directory: endpoint.stateDirectory))
     self.closedLid =
       closedLid ?? ClosedLidController.configured(stateDirectory: endpoint.stateDirectory)
@@ -491,6 +512,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     Self.log.info(
       "launch restore: holds=\(snapshot.holds.count, privacy: .public) paused=\(snapshot.automationPaused, privacy: .public) settingsUnreadable=\(recoveryIssue != nil, privacy: .public) savedHoldsUnreadable=\(loadMessage?.hasPrefix("Couldn't read saved holds") == true, privacy: .public)"
     )
+    notifications.onAction = { [weak self] notice, action in
+      self?.handleExpiryAction(notice, action: action)
+    }
     self.closedLid.onChange = { [weak self] in
       self?.syncLiveRevertFailure()
       self?.onChange?()
@@ -672,6 +696,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     mutate { $0.stopAll() }
   }
   public func handleSystemTransition(_ transition: SystemTransition) {
+    #if !MAS_CHANNEL
+      switch transition {
+      case .sleep, .screenLock, .userSwitch: setMouseJiggler(false)
+      case .batteryPower, .userReturn: break
+      }
+    #endif
     switch transition {
     case .sleep:
       engine.cancelLeaving()
@@ -747,6 +777,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if wasPaused { triggerEvaluator = TriggerEvaluator() }
     refreshTriggers()
   }
+  func handleExpiryAction(_ notice: UUID, action: ExpiryAction, now: Date = Date()) {
+    guard !stopped, let id = feedback.consumeExpiry(notice, now: now) else { return }
+    switch action {
+    case .quarterHour: extend(id: id, seconds: 900)
+    case .hour: extend(id: id, seconds: 3600)
+    case .end: stop(id: id)
+    }
+  }
+
   public func extend(id: UUID, seconds: TimeInterval) {
     guard allowNewWork() else { return }
     mutate { try $0.extend(id: id, by: seconds) }
@@ -1144,7 +1183,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       releaseWaitingAgents(now: now)
     #endif
     for monitor in Array(downloads.values) { monitor.tick() }
-    feedback.tick(uptime: ProcessInfo.processInfo.systemUptime)
+    feedback.tick(uptime: ProcessInfo.processInfo.systemUptime, now: now)
     if engine.holds != previous {
       commit()
     } else if lastAssertionRefresh.map({ leavingClock() - $0 >= Self.maintenanceInterval }) ?? true
@@ -1152,6 +1191,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
       configureScreenSaver(applied: synchronizeAssertions())
       recordHistory()
     }
+    #if !MAS_CHANNEL
+      if mouseJigglerEnabled {
+        if stopped || preparingToQuit || engine.holds.isEmpty
+          || ScreenSaverController.engineIsRunning()
+        {
+          setMouseJiggler(false)
+        } else if !mouseJiggler.tick() {
+          setMouseJiggler(false)
+          message = "Mouse jiggler stopped. Check Dilated’s Accessibility permission."
+        }
+      }
+    #endif
     if engine.leavingSleepReady(uptime: leavingClock()) { queueLeavingSleep() }
     onChange?()
     rescheduleTick()
@@ -1476,6 +1527,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     closedLid.invalidate()
     feedback.stop()
     driveAlive.stop()
+    #if !MAS_CHANNEL
+      setMouseJiggler(false)
+    #endif
     screenSaver.stop()
     for monitor in downloads.values { monitor.stop() }
     downloads.removeAll()
@@ -1584,11 +1638,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
   func resetScreenSaverForWake() { screenSaver.resetForWake() }
   func systemDidWake() { screenSaver.systemDidWake() }
   @discardableResult private func synchronizeAssertions() -> Bool {
+    #if !MAS_CHANNEL
+      if engine.holds.isEmpty { setMouseJiggler(false) }
+    #endif
     do {
       try assertions.synchronize(holds: engine.holds, now: Date())
       lastAssertionRefresh = leavingClock()
       return true
     } catch {
+      #if !MAS_CHANNEL
+        setMouseJiggler(false)
+      #endif
       message = error.localizedDescription
       return false
     }

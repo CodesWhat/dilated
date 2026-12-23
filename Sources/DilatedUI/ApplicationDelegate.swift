@@ -154,6 +154,13 @@ import os
     observe(.init("com.apple.screenIsLocked"), center: DistributedNotificationCenter.default()) {
       model.handleSystemTransition(.screenLock)
     }
+    #if !MAS_CHANNEL
+      observe(
+        NSWorkspace.screensDidSleepNotification, center: NSWorkspace.shared.notificationCenter
+      ) {
+        model.setMouseJiggler(false)
+      }
+    #endif
     observe(NSWorkspace.didWakeNotification, center: NSWorkspace.shared.notificationCenter) {
       model.resetScreenSaverForWake()
       model.refreshPower()

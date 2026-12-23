@@ -3,8 +3,19 @@ import DilatedControl
 import Foundation
 import UserNotifications
 
-private final class ForegroundFeedback: NSObject, UNUserNotificationCenterDelegate {
-  func userNotificationCenter(
+@MainActor private final class ForegroundFeedback: NSObject, UNUserNotificationCenterDelegate {
+  var onAction: ((UUID, ExpiryAction) -> Void)?
+
+  nonisolated func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+  ) async {
+    guard let action = ExpiryAction(rawValue: response.actionIdentifier),
+      let id = UUID(uuidString: response.notification.request.identifier)
+    else { return }
+    await MainActor.run { self.onAction?(id, action) }
+  }
+
+  nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification
   ) async -> UNNotificationPresentationOptions { [.banner, .list] }
 }
@@ -12,11 +23,29 @@ private final class ForegroundFeedback: NSObject, UNUserNotificationCenterDelega
 @MainActor final class NativeFeedbackService: FeedbackService {
   private var center: UNUserNotificationCenter?
   private let delegate = ForegroundFeedback()
+  var onAction: ((UUID, ExpiryAction) -> Void)? {
+    didSet { delegate.onAction = onAction }
+  }
+  private static let expiryCategory = "dilated.expiry"
+  static func supportsNotifications(bundleID: String?) -> Bool {
+    bundleID == "com.codeswhat.dilated" || bundleID == "com.codeswhat.dilated.appstore"
+  }
+
   private func current() -> UNUserNotificationCenter? {
-    guard Bundle.main.bundleIdentifier == "com.codeswhat.dilated" else { return nil }
+    guard Self.supportsNotifications(bundleID: Bundle.main.bundleIdentifier) else { return nil }
     if let center { return center }
     let center = UNUserNotificationCenter.current()
     center.delegate = delegate
+    let actions = ExpiryAction.allCases.map {
+      UNNotificationAction(
+        identifier: $0.rawValue, title: $0.rawValue,
+        options: $0 == .end ? [.authenticationRequired, .destructive] : [.authenticationRequired])
+    }
+    center.setNotificationCategories([
+      UNNotificationCategory(
+        identifier: Self.expiryCategory, actions: actions,
+        intentIdentifiers: [], options: [])
+    ])
     self.center = center
     return center
   }
@@ -42,6 +71,7 @@ private final class ForegroundFeedback: NSObject, UNUserNotificationCenterDelega
     content.title = notice.title
     content.body = notice.body
     content.threadIdentifier = "dilated." + notice.kind.thread
+    if case .expiry = notice.kind { content.categoryIdentifier = Self.expiryCategory }
     let request = UNNotificationRequest(
       identifier: notice.id.uuidString, content: content, trigger: nil)
     try await center.add(request)

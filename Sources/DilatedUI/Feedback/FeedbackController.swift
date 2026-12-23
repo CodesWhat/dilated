@@ -15,16 +15,24 @@ enum FeedbackAuthorization: Sendable {
   }
 }
 
+enum ExpiryAction: String, CaseIterable, Sendable {
+  case quarterHour = "+15m"
+  case hour = "+1h"
+  case end = "End"
+}
+
 struct FeedbackNotice: Sendable {
   enum Kind: Hashable, Sendable {
     case started, ended, reminder
     case agent(UUID)
+    case expiry(UUID)
     var thread: String {
       switch self {
       case .started: "started"
       case .ended: "ended"
       case .reminder: "reminder"
       case .agent: "agent"
+      case .expiry: "expiry"
       }
     }
   }
@@ -61,6 +69,7 @@ struct FeedbackNotice: Sendable {
   @ObservationIgnored private var initialized = false
   @ObservationIgnored private var stopped = false
   @ObservationIgnored private var generation = 0
+  @ObservationIgnored private var warned = Set<UUID>()
   @ObservationIgnored private var nextReminder: TimeInterval?
   @ObservationIgnored private var requests: [FeedbackNotice.Kind: UUID] = [:]
   @ObservationIgnored private var tasks: [FeedbackNotice.Kind: Task<Void, Never>] = [:]
@@ -111,6 +120,11 @@ struct FeedbackNotice: Sendable {
       nextReminder = nil
     }
     let live = Dictionary(uniqueKeysWithValues: holds.map { ($0.id, $0) })
+    warned.formIntersection(live.keys)
+    for (id, previous) in known where previous.expiry != live[id]?.expiry || live[id] == nil {
+      if live[id] != nil { warned.insert(id) }
+      cancelExpiry(id)
+    }
     if !initialized || baseline {
       initialized = true
       known = live
@@ -161,7 +175,38 @@ struct FeedbackNotice: Sendable {
   /// Uptime of the next reminder, or nil when none is pending.
   var nextReminderUptime: TimeInterval? { stopped || known.isEmpty ? nil : nextReminder }
 
-  func tick(uptime: TimeInterval) {
+  private func cancelExpiry(_ id: UUID) {
+    tasks.removeValue(forKey: .expiry(id))?.cancel()
+    if let notice = requests.removeValue(forKey: .expiry(id)) { service.cancel([notice]) }
+  }
+
+  func consumeExpiry(_ notice: UUID, now: Date) -> UUID? {
+    guard case .expiry(let id) = requests.first(where: { $0.value == notice })?.key,
+      let deadline = known[id]?.expiry, deadline > now
+    else { return nil }
+    cancelExpiry(id)
+    return id
+  }
+
+  private func warnBeforeExpiry(now: Date) {
+    guard settings.notifications, settings.expiryWarnings else { return }
+    let lead = TimeInterval(settings.expiryMinutes * 60)
+    for hold in known.values {
+      guard let deadline = hold.expiry, deadline > now,
+        hold.source != .lease, hold.source != .runner,
+        hold.source == .manual || hold.source == .trigger || settings.includeAutomation,
+        deadline.timeIntervalSince(hold.createdAt) >= lead,
+        deadline.timeIntervalSince(now) <= lead, warned.insert(hold.id).inserted
+      else { continue }
+      post(
+        .init(
+          kind: .expiry(hold.id), title: "Awake hold ending soon",
+          body: "\(hold.label) ends at \(deadline.formatted(date: .omitted, time: .shortened))."))
+    }
+  }
+
+  func tick(uptime: TimeInterval, now: Date = Date()) {
+    if !stopped { warnBeforeExpiry(now: now) }
     guard !stopped, !known.isEmpty, let deadline = nextReminder, uptime >= deadline else { return }
     resetReminder(uptime)
     post(
