@@ -244,6 +244,26 @@ struct HistoryTests {
     #expect(try store.load(now: now).powerEvents == saved.powerEvents)
   }
 
+  @Test func failedPowerWriteStillCheckpointsActiveHoldsAndCanRetry() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = HistoryStore(directory: directory)
+    let powerFile = directory.appendingPathComponent("history-power.jsonl")
+    var history = try store.load(now: origin)
+    var engine = WakeEngine()
+    try engine.start(source: .manual, label: "Build", now: origin)
+    history.receive(engine.takeHistoryEvents(), now: origin)
+    history.recordPowerEvent(.init(kind: .sleep, at: origin, cause: nil, assertionTypes: []))
+    try FileManager.default.createDirectory(at: powerFile, withIntermediateDirectories: true)
+    #expect(throws: (any Error).self) { try store.save(history, now: origin) }
+    let recovered = try store.load(now: origin)
+    #expect(recovered.records.first?.label == "Build")
+    #expect(recovered.powerIssue != nil)
+    try FileManager.default.removeItem(at: powerFile)
+    try store.save(history, now: origin)
+    #expect(try store.load(now: origin).powerEvents == history.powerEvents)
+  }
+
   @Test(arguments: [Data("malformed log\n".utf8), Data(repeating: 0x20, count: 2049)])
   func aDamagedPowerLogLeavesAwakeHistoryUsable(unreadable: Data) throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

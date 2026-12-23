@@ -303,11 +303,11 @@ public struct HistoryStore: Sendable {
       maximumRecords: maximumRecords)
     if includingRecords {
       history.dropOldest(try writeRecords(history.records, to: completedFile))
-      if history.powerIssue == nil {
-        history.dropOldestPowerEvents(try writeRecords(history.powerEvents, to: powerFile))
-      }
     }
     try write(JSONEncoder().encode(history.active), to: activeFile)
+    if includingRecords, history.powerIssue == nil {
+      history.dropOldestPowerEvents(try writeRecords(history.powerEvents, to: powerFile))
+    }
     return history
   }
 
