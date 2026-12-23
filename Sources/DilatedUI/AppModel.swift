@@ -59,9 +59,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var stopOnBattery = false
   public var resumeOnUserReturn = false
   public var triggersEnabled = true
+  #if !MAS_CHANNEL
+    public var agentWaitMinutes = 0
+  #endif
   public var feedback = FeedbackSettings()
   public var driveAlive = DriveAliveSettings()
   public var historyEnabled = true
+  public var powerHistoryEnabled = false
   public var historyRetentionDays = 30
   public var dockMode = "whileWindowOpen"
   public var urlAutomation = true
@@ -131,11 +135,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
       try values.decodeIfPresent(Bool.self, forKey: .resumeOnUserReturn) ?? resumeOnUserReturn
     triggersEnabled =
       try values.decodeIfPresent(Bool.self, forKey: .triggersEnabled) ?? triggersEnabled
+    #if !MAS_CHANNEL
+      let minutes = try values.decodeIfPresent(Int.self, forKey: .agentWaitMinutes) ?? 0
+      agentWaitMinutes = (0...1440).contains(minutes) ? minutes : 0
+    #endif
     feedback = try values.decodeIfPresent(FeedbackSettings.self, forKey: .feedback) ?? feedback
     driveAlive =
       try values.decodeIfPresent(DriveAliveSettings.self, forKey: .driveAlive) ?? driveAlive
     historyEnabled =
       try values.decodeIfPresent(Bool.self, forKey: .historyEnabled) ?? historyEnabled
+    powerHistoryEnabled =
+      try values.decodeIfPresent(Bool.self, forKey: .powerHistoryEnabled) ?? false
     historyRetentionDays =
       try values.decodeIfPresent(Int.self, forKey: .historyRetentionDays) ?? historyRetentionDays
     if ![7, 30, 90].contains(historyRetentionDays) { historyRetentionDays = 30 }
@@ -187,6 +197,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
   }
   private func applySettings(_ value: AppSettings) throws {
+    #if !MAS_CHANNEL
+      guard (0...1440).contains(value.agentWaitMinutes) else {
+        throw InputError("Choose 1 to 1,440 minutes, or Off.")
+      }
+    #endif
     if let error = value.feedback.validationMessage { throw InputError(error) }
     if let error = value.driveAlive.validationMessage { throw InputError(error) }
     try writeSettings(value)
@@ -218,6 +233,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public private(set) var history = SessionHistory()
   public private(set) var historyIssue: String?
+  @ObservationIgnored private var pendingSleep: Date?
   @ObservationIgnored private var historyAvailable = true
   @ObservationIgnored private var historyWasEnabled = true
   @ObservationIgnored private var historyNeedsCompaction = true
@@ -255,6 +271,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   #if !MAS_CHANNEL
     public let helperMigration: HelperMigration
   #endif
+  #if !MAS_CHANNEL
+    @ObservationIgnored var loginRecovery: LoginRecovery?
+  #endif
   public let closedLidPermission: ClosedLidPermissionModel
   public let updater: AppUpdater
   @ObservationIgnored public let endpoint: SocketEndpoint
@@ -269,6 +288,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// Replaces the real agent-settings cleanup when a package is prepared through `control`.
   @ObservationIgnored private let agentHooksRemover: (() -> Void)?
   @ObservationIgnored private var leavingTask: Task<Void, Never>?
+  #if !MAS_CHANNEL
+    @ObservationIgnored private var agents = AgentActivity()
+    var agentMenuTitles: [String] { agents.menuTitles(at: leavingClock()) }
+
+    private func releaseWaitingAgents(now: Date) {
+      for id in agents.due(at: leavingClock(), minutes: settings.agentWaitMinutes) {
+        engine.stop(id: id, now: now)
+      }
+    }
+  #endif
   @ObservationIgnored var feedback: FeedbackController
   @ObservationIgnored var driveAlive = DriveAliveController()
   #if !MAS_CHANNEL
@@ -691,6 +720,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     #endif
     switch transition {
     case .sleep:
+      capturePowerHistory(.sleep)
       engine.cancelLeaving()
       guard settings.stopOnSystemSleep else {
         commit(saveState: false)
@@ -790,6 +820,24 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard allowNewWork() else { return }
     mutate { try $0.extend(id: id, by: seconds) }
   }
+  func extendAutomationHold(id: UUID, seconds: TimeInterval) throws {
+    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard !engine.automationPaused else { throw WakeError.automationPaused }
+    guard let hold = engine.holds.first(where: { $0.id == id }) else {
+      throw WakeError.holdNotFound
+    }
+    guard hold.source != .runner, hold.source != .lease else {
+      throw InputError("Command and agent holds renew through their own tools.")
+    }
+    applyPower(readPower())
+    engine.tick(now: Date())
+    var candidate = engine
+    do { try candidate.extend(id: id, by: seconds) } catch {
+      commit()
+      throw error
+    }
+    try applyAutomationCandidate(candidate)
+  }
   public func setDisplayAwake(id: UUID, enabled: Bool) {
     mutate { $0.setDisplayAwake(id: id, enabled: enabled) }
   }
@@ -861,6 +909,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
         engine.setClosedLid(id: id, enabled: false)
         throw InputError(issue)
       }
+      #if !MAS_CHANNEL
+        if let warning = loginRecovery?.registerIfNeeded() {
+          message = warning
+          onChange?()
+        }
+      #endif
       Self.log.info("closed-lid enabled for hold \(id.uuidString, privacy: .public)")
       #if !MAS_CHANNEL
         // Enabling clears `message`, so say again that the lid isn't being watched.
@@ -1119,6 +1173,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
           }
         }
         #if !MAS_CHANNEL
+          try loginRecovery?.unregisterIfNeeded()
           // Hooks would otherwise keep pointing at a binary that's about to disappear.
           if let removeAgentHooks = removeAgentHooks ?? agentHooksRemover {
             removeAgentHooks()
@@ -1186,6 +1241,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     now = Date()
     let previous = engine.holds
     engine.tick(now: now)
+    #if !MAS_CHANNEL
+      releaseWaitingAgents(now: now)
+    #endif
     for monitor in Array(downloads.values) { monitor.tick() }
     feedback.tick(uptime: ProcessInfo.processInfo.systemUptime, now: now)
     if engine.holds != previous {
@@ -1317,11 +1375,32 @@ public struct AppSettings: Codable, Equatable, Sendable {
         code: "invalidRequest")
     }
     applyPower(readPower())
+    #if !MAS_CHANNEL
+      if request.action == .renew { releaseWaitingAgents(now: Date()) }
+    #endif
     var effective = request
     effective.closedLid = false
     effective.lowPowerOverride = request.lowPowerOverride || settings.overrideLowPower
     var response = ControlRouter.handle(effective, engine: &engine, origin: origin)
-    if !commit() {
+    var transitionID: UUID?
+    #if !MAS_CHANNEL
+      var transition: AgentActivity.Run?
+      if response.ok, let phase = request.agentPhase {
+        switch (request.action, phase) {
+        case (.lease, .working), (.renew, .working), (.renew, .waiting):
+          transitionID = response.id
+        case (.release, .finished):
+          transitionID = request.id
+        default: break
+        }
+        if let id = transitionID {
+          transition = agents.transition(
+            id: id, phase: phase, holds: engine.holds, uptime: leavingClock())
+          transitionID = transition?.id
+        }
+      }
+    #endif
+    if !commit(agentTransition: transitionID) {
       if request.action == .leaving { cancelLeaving() }
       if [.start, .lease, .runner, .toggle].contains(request.action), let id = response.id {
         // The caller is told the start failed, so don't leave the hold running.
@@ -1356,6 +1435,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     response.leavingPending = engine.leavingPending
     response.helper = closedLid.state
     if request.action == .status { response.appPID = ProcessInfo.processInfo.processIdentifier }
+    #if !MAS_CHANNEL
+      if response.ok, let transition { feedback.agentChanged(transition) }
+    #endif
     if response.ok, request.action == .status, settingsRecoveryIssue != nil {
       response.message = attention
     }
@@ -1564,7 +1646,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// engine back uses it so a rejected replacement never reaches history.
   @discardableResult private func commit(
     resetClosedLid: Bool = true, saveState: Bool = true, recordAfterApplying: Bool = false,
-    reportSaveFailure: Bool = false
+    agentTransition: UUID? = nil, reportSaveFailure: Bool = false
   ) -> Bool {
     now = Date()
     if engine.automationPaused || !settings.triggersEnabled {
@@ -1573,6 +1655,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
     }
     let activeIDs = Set(engine.holds.map(\.id))
+    #if !MAS_CHANNEL
+      agents.retain(activeIDs)
+    #endif
     for id in Array(downloads.keys) where !activeIDs.contains(id) {
       downloads.removeValue(forKey: id)?.stop()
     }
@@ -1590,7 +1675,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         saved = false
       }
     }
-    if !recordAfterApplying { recordHistory() }
+    if !recordAfterApplying { recordHistory(agentTransition: agentTransition) }
     let applied = synchronizeAssertions()
     if recordAfterApplying {
       guard applied else { return false }
@@ -1650,7 +1735,38 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return false
     }
   }
-  private func recordHistory() {
+  func capturePowerHistory(
+    _ kind: PowerHistoryRecord.Kind, at date: Date = Date(),
+    causes: () -> PowerHistoryCauses = PowerHistoryCauses.current
+  ) {
+    guard !stopped, historyAvailable, history.powerIssue == nil, settings.historyEnabled,
+      settings.powerHistoryEnabled
+    else {
+      pendingSleep = nil
+      return
+    }
+    var cause: String?
+    switch kind {
+    case .sleep:
+      // Last Sleep Reason still refers to the previous cycle until the Mac wakes.
+      pendingSleep = date
+    case .wake:
+      let values = causes()
+      if let pendingSleep, let reason = values.sleep {
+        history.setSleepCause(at: pendingSleep, cause: reason)
+      }
+      pendingSleep = nil
+      cause = values.wake
+    }
+    let live = engine.holds.filter { ($0.expiry ?? .distantFuture) > date }
+    history.recordPowerEvent(
+      .init(
+        kind: kind, at: date, cause: cause,
+        assertionTypes: assertions.activeTypes, holdLabels: live.map(\.label)))
+    historyNeedsCompaction = true
+  }
+
+  private func recordHistory(agentTransition: UUID? = nil) {
     let events = engine.takeHistoryEvents()
     guard settingsRecoveryIssue == nil else { return }
     for event in events {
@@ -1669,8 +1785,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     feedback.update(
       settings: settings.feedback, events: events, holds: engine.holds,
-      uptime: ProcessInfo.processInfo.systemUptime, baseline: !hasBegun)
+      uptime: ProcessInfo.processInfo.systemUptime, baseline: !hasBegun,
+      agentTransition: agentTransition)
     guard historyAvailable else { return }
+    if !settings.historyEnabled || !settings.powerHistoryEnabled { pendingSleep = nil }
     let changedRecording = historyWasEnabled != settings.historyEnabled
     if settings.historyEnabled {
       if changedRecording {
@@ -1696,8 +1814,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
       historyIssue = nil
     } catch { historyIssue = "Couldn't save history: \(error.localizedDescription)" }
   }
+  func clearDamagedPowerHistory() throws {
+    try historyStore.clearPowerHistory(&history)
+    pendingSleep = nil
+    onChange?()
+  }
   public func clearHistory() {
     now = Date()
+    pendingSleep = nil
     history.clear(at: now)
     historyAvailable = true
     if settings.historyEnabled {
@@ -1807,6 +1931,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
       commit()
       throw error
     }
+    try applyAutomationCandidate(candidate)
+    try await synchronizeClosedLid()
+    return hold.id
+  }
+  private func applyAutomationCandidate(_ candidate: WakeEngine) throws {
     // The assertions are the step most likely to fail, so check them before the store, the engine or
     // history see the replacement. A failed create releases everything, so put the current holds'
     // assertions back.
@@ -1837,8 +1966,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
       onChange?()
       throw InputError(failure)
     }
-    try await synchronizeClosedLid()
-    return hold.id
   }
   func scriptClosedLidTarget() throws -> UUID {
     let holds = engine.holds.filter { $0.expiry.map { $0 > Date() } ?? true }

@@ -8,6 +8,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Added
 
+- History can record when your Mac slept and woke, the reasons macOS provided and the holds Dilated had at the time. Turn on Record sleep and wake in Settings → History.
+- The direct download shows when Claude Code, Codex and OpenCode are working, waiting for input or finished. Turn on banners for state changes or set a time limit for waiting holds in Settings.
+- The direct download can restore normal sleep at login after an interrupted closed-lid session, even when Launch at login is off.
+- In Shortcuts, pick a timed hold to extend it. Set closed-lid mode now accepts a hold from the picker or its existing ID and requires authentication.
 - Turn on expiry warnings in Settings → Notifications to extend or end a timed hold from its banner. The default warning comes five minutes before the hold ends.
 - The direct download has an optional Mouse jiggler in Settings → Keep Awake. It turns off when the last hold ends.
 - The direct download can start the screen saver when you close the lid in closed-lid mode. It's off by default, and Settings → Closed Lid shows how long your Mac stays unlocked afterwards.

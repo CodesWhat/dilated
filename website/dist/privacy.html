@@ -35,6 +35,8 @@
     <h2>What stays on your Mac</h2>
     <p>Your settings, timers, history, statistics and holds live on your Mac and nowhere else. The direct build keeps them in <code>~/Library/Application Support/Dilated</code>. The Mac App Store build keeps them in its sandbox container. Nothing is uploaded, and there's no copy on our side to ask for.</p>
 
+    <p>If you turn on Record sleep and wake in History, Dilated saves event times, the reasons macOS reports, hold labels and its own power assertions. These records stay on your Mac and appear in history exports. Clear history removes them.</p>
+
     <h2>Permissions, and why Dilated asks</h2>
     <ul>
       <li><strong>Location.</strong> macOS only lets an app read the Wi-Fi network name if it has Location access. Dilated asks for it so a trigger can match the network names you pick. It doesn't request or record where you are.</li>

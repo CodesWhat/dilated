@@ -27,6 +27,19 @@ def socket_directories_for(state):
 
 
 class ReleaseGuardsTests(unittest.TestCase):
+    def test_login_recovery_is_a_one_shot_bundled_cli_job(self):
+        root = SCRIPT.parents[1]
+        name = 'com.codeswhat.dilated.login-recovery.plist'
+        job = plistlib.loads((root / 'packaging' / name).read_bytes())
+        self.assertEqual(job, {
+            'Label': name.removesuffix('.plist'),
+            'BundleProgram': 'Contents/MacOS/dilated',
+            'ProgramArguments': ['dilated', '_recover-at-login'],
+            'RunAtLoad': True,
+        })
+        self.assertIn(f'packaging/{name}', (root / 'scripts/build-app.sh').read_text())
+        self.assertNotIn(name, (root / 'scripts/build-mas.sh').read_text())
+
     @unittest.skipUnless(sys.platform == "darwin", "Archive integration requires macOS ditto")
     def test_update_zip_places_only_the_app_at_the_archive_root(self):
         app = self.root / 'Dilated.app'
@@ -138,10 +151,17 @@ class ReleaseGuardsTests(unittest.TestCase):
         self.assertTrue(focus['parameters'][0]['isOptional'])
         metadata_path = app / 'Contents/Resources/Metadata.appintents/extract.actionsdata'
         original = metadata_path.read_bytes()
-        for field, value in [('systemProtocols', []), ('parameters', []), ('isDiscoverable', False)]:
-            with self.subTest(invalid_focus_field=field):
+        for action, field, value in [
+            ('SetAwakeFocusFilterIntent', 'systemProtocols', []),
+            ('SetAwakeFocusFilterIntent', 'parameters', []),
+            ('SetAwakeFocusFilterIntent', 'isDiscoverable', False),
+            ('ExtendAwakeIntent', 'parameters', []),
+            ('SetClosedLidIntent', 'parameters', []),
+            ('SetClosedLidIntent', 'authenticationPolicy', 0),
+        ]:
+            with self.subTest(invalid_action=action, field=field):
                 invalid = json.loads(original)
-                invalid['actions']['SetAwakeFocusFilterIntent'][field] = value
+                invalid['actions'][action][field] = value
                 metadata_path.write_text(json.dumps(invalid))
                 try:
                     with self.assertRaisesRegex(RuntimeError, 'automation'):

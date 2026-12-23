@@ -8,7 +8,12 @@ public enum ControlAction: String, Codable, Sendable {
   case lidPermissionStatus, lidPermissionInstall, lidPermissionRemove
   case prepareUpdate, prepareUninstall
 }
+public enum AgentPhase: String, Codable, Sendable {
+  case working, waiting, finished
+}
+
 public struct ControlRequest: Codable, Sendable {
+  public var agentPhase: AgentPhase?
   public var action: ControlAction
   public var id: UUID?
   public var label: String

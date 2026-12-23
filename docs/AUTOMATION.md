@@ -176,14 +176,24 @@ no scheduled wake or display-off behavior.
 
 ## Shortcuts actions
 
-The signed app provides these four automation actions:
+In Shortcuts, search for **Dilated** and choose an action.
 
 | Action | Result |
 |---|---|
 | Start keeping awake | Choose either **Duration in minutes** or **Duration phrase**. Leave both blank for an indefinite hold. **Allow display sleep** defaults to on. Returns the hold’s UUID as text. |
 | Stop keeping awake | Ends every app-managed hold, confirms closed-lid is off and durably pauses automation |
 | Get awake status | Text containing active IDs/deadlines, pause state, requested closed-lid and last observed closed-lid state |
-| Set closed-lid mode | Takes a hold UUID and enabled Boolean; changes only that active hold |
+| Extend awake hold | Choose a timed hold and set **Minutes to add** (default 15). The time is added to its current deadline. Command and agent holds renew through their own tools. |
+| Set closed-lid mode | Choose an active **Hold** and set **Enable closed-lid**. macOS requires authentication for this action, including when you turn closed-lid mode off. |
+
+To use a hold created earlier in the same shortcut, pass the result of **Start
+keeping awake** to **Hold ID** in **Set closed-lid mode**. Leave **Hold** blank
+when passing an ID. If a hold ends before the shortcut runs, choose a new one.
+
+Enabling closed-lid mode requires the sudo rule, battery warning review and
+passing power checks. The action never opens setup prompts, changes the default
+for future holds or resumes automation. You can disable closed-lid mode while
+automation is paused.
 
 ### Focus filter
 
@@ -199,11 +209,6 @@ After relaunch, a previously Focus-controlled rule stays off until macOS returns
 the current Dilated filter. A failed lookup leaves it off and reports the error.
 Dilated uses its own app filter configuration and doesn't read the user's global
 Focus status. The filter adds no polling timer or permission request.
-
-Chain Start's result into Set closed-lid's Hold ID. Closed-lid enable requires
-the sudo rule in place, any battery-warning review, and passing guards. It never
-opens setup prompts, enables a future default or resumes automation. Disable remains
-available while paused. Expired/malformed IDs and failed operations return errors.
 
 When Shortcuts launches a closed app, normal startup runs first: eligible timers
 restore, and enabled launch/trigger rules evaluate. Get status reports that state;
@@ -494,6 +499,17 @@ requests made through Dilated, rather than physical Mac uptime. A standalone
 `dilated run` without the app isn't included. Automation links retain their own
 source, separate from command line requests.
 
+To include system sleep and wake events, turn on **Save awake history** and
+**Record sleep and wake** in **Settings → History**. Sleep and wake recording
+starts off. Dilated records events while it runs. It saves the time, up to 12
+active hold labels and its own power assertions before applying sleep or wake
+rules. On wake, it adds the reasons macOS reports for that wake and the preceding
+sleep. A missing reason appears as **Cause unavailable**.
+
+These events follow the same retention, export and clear settings as awake
+history. They have a separate limit of 2,000 events and 2 MB. They don't add
+time to the awake totals. JSON exports include them in `powerEvents`.
+
 History stays on this Mac. Recording starts enabled with 30-day retention; choose
 7, 30 or 90 days, turn off future recording, export JSON or clear records. Turning
 recording back on during a hold begins a new segment. Clear keeps active work
@@ -506,6 +522,14 @@ while holds are active. A restored timer starts a new history segment with the s
 hold ID and original expiry. Durations use wall-clock dates, so changing the system
 clock can affect them. Failed writes are reported and retried; corrupt history is
 preserved until Clear. No diagnostic/history files are uploaded.
+
+## Closed-lid recovery at login
+
+The direct download registers a background item the first time closed-lid
+mode starts. At login, the bundled CLI checks for an interrupted session
+without launching the app or restarting a hold. It uses the existing rule
+without prompting. If restoration fails, the marker stays for the next app
+launch. Preparing for uninstall removes the registration.
 
 ## Package preparation
 
@@ -566,6 +590,29 @@ reads a fresh snapshot when opened and doesn't poll or save other apps' history.
 It can't change another process's assertions. Closed-lid settings and other macOS
 behavior can also affect sleep without appearing in this list.
 
+## Agent activity
+
+The direct download shows hook-driven runs in **Agent activity** in the menu
+bar. In **Settings → Automation**, use **Repair hooks** or **Repair plugin**
+if you installed an earlier version. Restart the agent and review any new
+Codex hooks before the next turn.
+
+A new turn shows **working**. Claude Code prompt notifications, Codex
+permission requests and OpenCode questions or permission requests switch the
+run to **waiting for input**. Tool activity or an OpenCode reply can return it
+to **working**. OpenCode waits for the last open prompt to close. A stop or
+end hook releases the hold. The menu shows up to three **finished** runs for
+one minute. A late prompt notification can't restart a finished turn.
+
+For a banner when the state changes, enable **Show notifications** and
+**Include agent and script activity** in **Settings → Notifications**.
+Background renewals leave the state and waiting timer alone.
+
+**Release while waiting for input** in **Settings → Automation** defaults to
+**Off**. Choose 1 to 1,440 minutes to release just that run's hold after a
+continuous wait. Other holds keep running. Answering after release won't
+restore the hold. Start a new turn or use a manual timer to keep the Mac awake.
+
 ## Claude Code hooks
 
 In the direct build, Settings → Automation → Claude Code hooks installs, verifies,
@@ -580,8 +627,8 @@ refuse to write while hooks are disabled, with an explanation. Enable hooks in
 Claude settings, then repair. Removal remains available and preserves that setting.
 
 A prompt starts one ten-minute hold per Claude session, with a detached renewer
-while the agent process lives, for up to one hour after the last prompt or tool
-hook. Tool calls renew the hold and extend that window. Stop, StopFailure and
+while the agent process lives, for up to one hour after the last prompt, tool or
+waiting hook. Tool calls renew the hold and extend that window. Stop, StopFailure and
 SessionEnd release it. Claude does not send Stop after a user interruption, so
 an interrupted turn can retain the hold until that one-hour renewal window ends
 and the remaining ten-minute lease expires. No hook activity means at most
