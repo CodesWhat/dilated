@@ -8,6 +8,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Added
 
+- In Shortcuts, pick a timed hold to extend it. Set closed-lid mode now accepts a hold from the picker or its existing ID and requires authentication.
 - The direct download has an optional Mouse jiggler in Settings → Keep Awake. It turns off when the last hold ends.
 
 ### Changed
