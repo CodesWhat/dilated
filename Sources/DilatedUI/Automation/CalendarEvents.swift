@@ -166,6 +166,7 @@ struct CalendarWindow: Equatable, Sendable {
   private var reader: (any CalendarEventReading)?
   private var events: [CalendarEventSnapshot]?
   private var fetchedAt: Date?
+  private var fetchedWindow: CalendarWindow?
   private var generation = 0
   private var fetching = false
   private var outdated = false
@@ -223,6 +224,21 @@ struct CalendarWindow: Equatable, Sendable {
     return events
   }
 
+  /// Whether the cached events cover now for the active window. A fetch reaches 15 minutes past the
+  /// lead, so an older one can't say that no event is on.
+  var isCurrent: Bool {
+    guard let window, let fetchedWindow, let fetchedAt else { return false }
+    return (0...900).contains(now().timeIntervalSince(fetchedAt))
+      && window.leadMinutes <= fetchedWindow.leadMinutes
+      && window.trailMinutes <= fetchedWindow.trailMinutes
+  }
+
+  /// Fetches again after a wake or clock change, when the cache can't be trusted meanwhile.
+  func expire() {
+    fetchedWindow = nil
+    invalidate()
+  }
+
   /// Fetches again, keeping the cached events until the new ones arrive.
   func invalidate() {
     guard access != nil else { return }
@@ -247,6 +263,7 @@ struct CalendarWindow: Equatable, Sendable {
     reader = nil
     events = nil
     fetchedAt = nil
+    fetchedWindow = nil
   }
 
   private func accessChanged() {
@@ -272,12 +289,12 @@ struct CalendarWindow: Equatable, Sendable {
     let range = window.range(around: time)
     Task { [weak self] in
       let result = await reader.events(from: range.start, to: range.end)
-      self?.finishFetch(result, startedAt: time, generation: generation)
+      self?.finishFetch(result, startedAt: time, window: window, generation: generation)
     }
   }
 
   private func finishFetch(
-    _ result: [CalendarEventSnapshot]?, startedAt: Date, generation: Int
+    _ result: [CalendarEventSnapshot]?, startedAt: Date, window: CalendarWindow, generation: Int
   ) {
     defer { fetchesFinished += 1 }
     guard generation == self.generation else { return }
@@ -289,8 +306,10 @@ struct CalendarWindow: Equatable, Sendable {
       return
     }
     // A failed read is cached too, so it isn't retried on every poll.
+    let wasCurrent = isCurrent
     fetchedAt = startedAt
-    guard result != events else { return }
+    fetchedWindow = window
+    guard result != events || wasCurrent != isCurrent else { return }
     events = result
     changed()
   }

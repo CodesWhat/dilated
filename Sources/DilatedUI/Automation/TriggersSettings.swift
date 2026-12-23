@@ -194,6 +194,7 @@ import UniformTypeIdentifiers
   #if DEBUG
     var didAppear: ((Self) -> Void)?
     var criterionDidAppear: ((any View) -> Void)?
+    var cardDidResize: ((TriggerCriteriaRows.Row.ID, CGFloat) -> Void)?
   #endif
   @State var rule: TriggerRule
   @State private var criteria: TriggerCriteriaRows
@@ -220,6 +221,30 @@ import UniformTypeIdentifiers
     #endif
   }
 
+  @ViewBuilder private func conditionCard(_ row: Binding<TriggerCriteriaRows.Row>) -> some View {
+    let card = VStack(alignment: .leading, spacing: 10) {
+      criterionEditor(row.value.inner)
+      Toggle("Match when this isn't true", isOn: row.value.negated)
+      if row.wrappedValue.value.isNegated {
+        Text("If Dilated can't check this condition, the trigger doesn't match.")
+          .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+      Button("Remove condition") { criteria.remove(id: row.wrappedValue.id) }
+        .accessibilityLabel("Remove condition: \(row.wrappedValue.value.summary)")
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(14).background(DesignPalette.surface, in: RoundedRectangle(cornerRadius: 6))
+    #if DEBUG
+      card.onGeometryChange(for: CGFloat.self) {
+        $0.size.width
+      } action: {
+        cardDidResize?(row.wrappedValue.id, $0)
+      }
+    #else
+      card
+    #endif
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Text("EDIT TRIGGER").font(DesignFont.heading(28))
@@ -227,13 +252,7 @@ import UniformTypeIdentifiers
       SettingsNote(text: "All conditions must match.")
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          ForEach($criteria.rows) { $row in
-            VStack(alignment: .leading, spacing: 10) {
-              criterionEditor($row.value)
-              Button("Remove condition") { criteria.remove(id: row.id) }
-                .accessibilityLabel("Remove condition: \(row.value.summary)")
-            }.padding(14).background(DesignPalette.surface, in: RoundedRectangle(cornerRadius: 6))
-          }
+          ForEach($criteria.rows) { $row in conditionCard($row) }
           Menu("Add condition") {
             ForEach(TriggerKind.offered, id: \.rawValue) { kind in
               Button(kind.rawValue) { criteria.append(kind.initial) }
@@ -303,15 +322,24 @@ import UniformTypeIdentifiers
 }
 
 extension TriggerCriterion {
+  /// The condition under the toggle. Replacing it keeps the toggle's state.
+  var inner: TriggerCriterion {
+    get { base }
+    set { self = isNegated ? .not(newValue.base) : newValue }
+  }
+  var negated: Bool {
+    get { isNegated }
+    set { self = newValue ? .not(base) : base }
+  }
   fileprivate var needsLoadDwell: Bool {
-    switch self {
+    switch base {
     case .cpu, .networkThroughput, .diskThroughput: true
     default: false
     }
   }
 }
 
-private enum TriggerKind: String, CaseIterable {
+enum TriggerKind: String, CaseIterable {
   case application = "Application"
   case process = "Process"
   case schedule = "Schedule"
@@ -383,8 +411,10 @@ private enum TriggerKind: String, CaseIterable {
   #endif
   @State private var audioOutputs: [NativeAudioOutput] = []
   @State private var usbDevices: [NativeUSBDevice] = []
-  private var kind: TriggerKind {
+  private var kind: TriggerKind { Self.kind(of: criterion) }
+  private static func kind(of criterion: TriggerCriterion) -> TriggerKind {
     switch criterion {
+    case .not(let inner): kind(of: inner)
     case .application: .application
     case .process: .process
     case .processInstance: .processInstance
@@ -465,6 +495,9 @@ private enum TriggerKind: String, CaseIterable {
             ).foregroundStyle(.secondary)
             .onAppear { processes = ProcessCatalog.pickerList() }
       #endif
+      // The card binds this editor to the inner condition, so there's no `not` to draw.
+      case .not:
+        EmptyView()
       case .mirrored(let mirrored):
         Toggle(
           "Displays are mirrored",
@@ -752,6 +785,7 @@ private enum TriggerKind: String, CaseIterable {
 extension TriggerCriterion {
   var summary: String {
     switch self {
+    case .not(let inner): "Not: \(inner.summary)"
     case .application(let bundleID, let frontmost):
       "\(bundleID) is \(frontmost ? "frontmost" : "running")"
     case .process(let name): "\(name) is running"

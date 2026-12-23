@@ -37,6 +37,8 @@ Focus-owned rules stay in the versioned store and are omitted from the legacy
 projection, so an older build cannot run them outside their Focus.
 A pending projection records both sides of the write; ambiguous edits, future
 schemas and unreadable files block saves instead of replacing saved rules.
+Schema 2 marks Focus-owned rules and schema 3 marks negated conditions, so a
+reader that doesn't know either one refuses the file and keeps it.
 
 There is no privileged helper. Closed-lid power changes run inside the app
 through `sudo -n /usr/bin/pmset -a disablesleep 0|1`, allowed by a fixed sudoers
@@ -132,7 +134,10 @@ the App Shortcuts provider's phrase metadata does not promise Siri phrase suppor
 `TriggerEvaluator` combines conditions with AND within each rule and contributes
 an independent hold for every matching rule. Stops suppress only that rule until
 conditions change or it is explicitly resumed; global Stop retains the durable
-automation pause. Condition holds are never replayed from disk. Only rule
+automation pause. Each condition evaluates to true, false or unavailable, and a
+rule matches only when all are true. `not` swaps true and false and leaves
+unavailable alone, so missing data can't start a hold. Condition holds are never
+replayed from disk. Only rule
 configuration persists, and native inputs are read again after launch/wake.
 
 `TriggerMonitor` uses Workspace, display, clock and SystemConfiguration events.

@@ -300,6 +300,19 @@ counts and mirroring, and IPv4/IPv6 addresses, CIDR subnets, gateways or DNS ser
 Choose an app with the file picker or enter its bundle identifier. Process-instance
 selection records both PID and start time; it won't follow a reused PID.
 
+Each condition has a Match when this isn't true toggle, shown as "Not:" in the
+rule list. If Dilated can't check a condition, it doesn't match, with or without
+the toggle. That covers missing permission, a reading that hasn't arrived yet or
+has failed, and a calendar cache that's too old to trust. Being offline is a real
+reading, so a negated IP address, gateway or DNS server condition matches then.
+A negated process condition waits for the first process scan, and after a wake or
+a newly added process rule, for a fresh one. It also won't match while a process
+with that name belongs to another user that Dilated can't inspect. Process
+conditions never match in the Mac App Store version, negated or not. A negated
+Bluetooth condition needs at least one paired device. Rules with a negated
+condition are kept out of the older-version compatibility file, and versions of
+Dilated without the toggle won't load a rule set that has one.
+
 Dwell delays a start until conditions remain true. Grace delays the end after
 conditions stop matching. Schedule windows use local time, including overnight
 windows beginning on the selected weekday. Equal start/end times mean the whole

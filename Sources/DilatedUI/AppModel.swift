@@ -2482,6 +2482,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard !rules.isEmpty, settings.triggersEnabled, !engine.automationPaused else {
       triggerMonitor?.stop()
       triggerMonitor = nil
+      // Readings from a stopped monitor mustn't decide anything once rules run again.
+      lastTriggerInputs = TriggerInputs()
       reconcileTriggers(lastTriggerInputs)
       return
     }
@@ -2493,16 +2495,24 @@ public struct AppSettings: Codable, Equatable, Sendable {
     triggerMonitor.configure(rules: rules)
     reconcileTriggers(triggerMonitor.read())
     let current = Date()
-    let boundary = rules.flatMap { rule -> [Date] in
+    let boundary = Self.triggerBoundary(for: rules, after: current)
+    let deadline = triggerEvaluator.nextEvaluation(now: current)
+    triggerMonitor.schedule(at: [boundary, deadline].compactMap { $0 }.min())
+  }
+  /// The next time a schedule condition or a pause changes what a rule can match.
+  static func triggerBoundary(
+    for rules: [TriggerRule], after current: Date, calendar: Calendar = .current
+  ) -> Date? {
+    rules.flatMap { rule -> [Date] in
       var dates = rule.criteria.compactMap { criterion -> Date? in
-        if case .schedule(let schedule) = criterion { return schedule.nextBoundary(after: current) }
+        if case .schedule(let schedule) = criterion.base {
+          return schedule.nextBoundary(after: current, calendar: calendar)
+        }
         return nil
       }
       if let pause = rule.pausedUntil, pause > current { dates.append(pause) }
       return dates
     }.min()
-    let deadline = triggerEvaluator.nextEvaluation(now: current)
-    triggerMonitor.schedule(at: [boundary, deadline].compactMap { $0 }.min())
   }
   public static func remaining(until date: Date, now: Date = Date()) -> String {
     let seconds = max(0, Int(ceil(date.timeIntervalSince(now))))

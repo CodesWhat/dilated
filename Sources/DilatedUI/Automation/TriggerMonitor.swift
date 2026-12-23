@@ -19,14 +19,36 @@ struct NativeProcess: Identifiable, Sendable, Hashable {
       }
     }
 
-    static func read() -> [NativeProcess] {
+    private static func pids() -> [Int32] {
       let count = proc_listallpids(nil, 0)
       guard count > 0 else { return [] }
       var pids = [Int32](repeating: 0, count: Int(count) + 128)
       let found = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
       guard found > 0 else { return [] }
-      return pids.prefix(min(Int(found), pids.count)).compactMap { pid in
-        guard pid > 0 else { return nil }
+      return pids.prefix(min(Int(found), pids.count)).filter { $0 > 0 }
+    }
+
+    /// Names and paths of the processes `read` leaves out because macOS won't describe them, which
+    /// is what happens for other users' processes. The executable path can still be read.
+    static func unreadableNames() -> Set<String> {
+      var names: Set<String> = []
+      for pid in pids() {
+        var info = proc_bsdinfo()
+        guard
+          proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout.size(ofValue: info)))
+            <= 0
+        else { continue }
+        var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { continue }
+        let executable = String(cString: path)
+        names.insert(executable)
+        names.insert(URL(fileURLWithPath: executable).lastPathComponent)
+      }
+      return names
+    }
+
+    static func read() -> [NativeProcess] {
+      return pids().compactMap { pid in
         var info = proc_bsdinfo()
         guard
           proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout.size(ofValue: info)))
@@ -73,7 +95,7 @@ struct TriggerRequirements: Equatable {
 
   /// `processes` stays false here: it depends on the process names the monitor extracts.
   init(criteria: [TriggerCriterion]) {
-    for criterion in criteria {
+    for criterion in criteria.map(\.base) {
       switch criterion {
       case .application: applications = true
       case .cpu: cpu = true
@@ -145,6 +167,16 @@ func observeWorkspaceRunningApplications(
   private var processNames: Set<String> = []
   private var processInstances: Set<ProcessIdentity> = []
   #if !MAS_CHANNEL
+    private var readUnreadableNames: @Sendable () -> Set<String> = {
+      ProcessCatalog.unreadableNames()
+    }
+    private var unreadableNames: Set<String> = []
+    /// Scans numbered at or below `staleScans` began before the last wake or newly watched process.
+    private var appliedScan = 0
+    private var staleScans = 0
+    private var scanIsCurrent: Bool {
+      appliedScan > staleScans && processSnapshot?.isEmpty == false
+    }
     private var readProcesses: @Sendable () -> [NativeProcess] = { ProcessCatalog.read() }
     private var processSnapshot: [NativeProcess]?
     private var scanInFlight = false
@@ -230,6 +262,7 @@ func observeWorkspaceRunningApplications(
 
   func configure(rules: [TriggerRule]) {
     let rules = rules.filter { $0.enabled && ($0.pausedUntil.map { $0 <= Date() } ?? true) }
+    let watched = (processNames, processInstances)
     // The Mac App Store build can't use the process catalog, so saved process rules stay in the data and never match.
     #if MAS_CHANNEL
       processNames = []
@@ -237,14 +270,17 @@ func observeWorkspaceRunningApplications(
     #else
       processNames = Set(
         rules.flatMap(\.criteria).compactMap {
-          if case .process(let name) = $0 { return name }
+          if case .process(let name) = $0.base { return name }
           return nil
         })
       processInstances = Set(
         rules.flatMap(\.criteria).compactMap {
-          if case .processInstance(let identity) = $0 { return identity }
+          if case .processInstance(let identity) = $0.base { return identity }
           return nil
         })
+      if !processNames.isSubset(of: watched.0) || !processInstances.isSubset(of: watched.1) {
+        staleScans = scansStarted
+      }
     #endif
     var needs = TriggerRequirements(criteria: rules.flatMap(\.criteria))
     needs.processes = !processNames.isEmpty || !processInstances.isEmpty
@@ -308,6 +344,8 @@ func observeWorkspaceRunningApplications(
       scanGeneration += 1
       scanPending = false
       processSnapshot = nil
+      unreadableNames = []
+      appliedScan = 0
       exitedPIDs = [:]
     #endif
   }
@@ -329,16 +367,18 @@ func observeWorkspaceRunningApplications(
       let generation = scanGeneration
       let serial = scansStarted
       let reader = readProcesses
+      let unreadableReader = readUnreadableNames
       Task { [weak self] in
-        let processes = await withCheckedContinuation { continuation in
-          Self.scanQueue.async { continuation.resume(returning: reader()) }
+        let (processes, unreadable) = await withCheckedContinuation { continuation in
+          Self.scanQueue.async { continuation.resume(returning: (reader(), unreadableReader())) }
         }
-        self?.finishProcessScan(processes, generation: generation, serial: serial)
+        self?.finishProcessScan(
+          processes, unreadable: unreadable, generation: generation, serial: serial)
       }
     }
 
     private func finishProcessScan(
-      _ scanned: [NativeProcess], generation: Int, serial: Int
+      _ scanned: [NativeProcess], unreadable: Set<String>, generation: Int, serial: Int
     ) {
       scanInFlight = false
       if scanPending && requirements.processes { requestProcessScan() }
@@ -348,8 +388,14 @@ func observeWorkspaceRunningApplications(
       let processes = scanned.filter { exitedPIDs[$0.id].map { serial > $0 } ?? true }
       exitedPIDs = exitedPIDs.filter { serial <= $0.value }
       let previous = processSnapshot
+      let wasCurrent = scanIsCurrent
+      let hidden = unreadableNames.intersection(processNames)
       processSnapshot = processes
-      if previous.map(Set.init) != Set(processes) {
+      unreadableNames = unreadable
+      appliedScan = serial
+      if previous.map(Set.init) != Set(processes) || wasCurrent != scanIsCurrent
+        || hidden != unreadable.intersection(processNames)
+      {
         // The owner re-reads synchronously from `changed`. That read must not start another
         // scan, or a list that churns on every scan would rescan back to back.
         applyingScan = true
@@ -384,12 +430,16 @@ func observeWorkspaceRunningApplications(
         if let router = value["Router"] as? String { input.gateways.insert(router) }
         input.dnsServers.formUnion(value["ServerAddresses"] as? [String] ?? [])
       }
+      input.networkAvailable = true
     }
     if requirements.volumes { input.mountedVolumes = NativeActivityInputs.mountedVolumes() }
     if requirements.wifi { input.wifiSSIDs = wifi.read() }
     if requirements.bluetooth { input.connectedBluetoothDevices = bluetooth.read() }
     if requirements.media { input.mediaUsage = media.read() }
-    if requirements.calendar != nil { input.calendarEvents = calendarEvents.read() }
+    if requirements.calendar != nil {
+      input.calendarEvents = calendarEvents.read()
+      input.calendarEventsCurrent = calendarEvents.isCurrent
+    }
     if requirements.audioOutput && audioOutput.isMonitoring {
       input.audioOutputUID = AudioOutputCatalog.defaultUID()
     }
@@ -431,6 +481,8 @@ func observeWorkspaceRunningApplications(
         let processes = processSnapshot ?? []
         input.processInstances = Set(processes.map(\.identity))
         input.processNames = Set(processes.flatMap { [$0.name, $0.path] }.filter { !$0.isEmpty })
+        input.unreadableProcessNames = unreadableNames
+        input.processesAvailable = scanIsCurrent
         let pids = Set(
           processes.filter {
             processNames.contains($0.name) || processNames.contains($0.path)
@@ -518,12 +570,15 @@ func observeWorkspaceRunningApplications(
               self?.diskSampler = ThroughputSampler()
               self?.lastDiskReading = nil
               self?.lastRemoteReading = nil
+              #if !MAS_CHANNEL
+                if let self { self.staleScans = self.scansStarted }
+              #endif
             }
             if [
               NSWorkspace.didWakeNotification, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange,
             ]
             .contains(name) {
-              self?.calendarEvents.invalidate()
+              self?.calendarEvents.expire()
             }
             self?.changed()
           }
@@ -538,12 +593,14 @@ func observeWorkspaceRunningApplications(
     convenience init(
       readPower: @escaping () -> PowerState,
       readProcesses: @escaping @Sendable () -> [NativeProcess],
+      readUnreadableNames: @escaping @Sendable () -> Set<String> = { [] },
       workspaceNotifications: NotificationCenter? = nil,
       changed: @escaping () -> Void
     ) {
       self.init(
         readPower: readPower, workspaceNotifications: workspaceNotifications, changed: changed)
       self.readProcesses = readProcesses
+      self.readUnreadableNames = readUnreadableNames
     }
   }
 #endif
