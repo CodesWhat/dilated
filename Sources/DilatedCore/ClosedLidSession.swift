@@ -375,6 +375,17 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
     return true
   }
 
+  #if !MAS_CHANNEL
+    public static func recoverAtLogin(
+      power: any ClosedLidPowerControlling, store: ClosedLidMarkerStore,
+      startMicros: @escaping @Sendable (Int32) -> Int64? = { ProcessStartTime.micros(pid: $0) }
+    ) async -> Recovery {
+      let guardSession = ClosedLidSessionGuard(power: power, store: store, startMicros: startMicros)
+      await guardSession.recoverIfNeeded()
+      return await guardSession.recovery
+    }
+  #endif
+
   private func recoverIfNeeded() async {
     guard !settled, session == nil else { return }
     recoveryError = nil

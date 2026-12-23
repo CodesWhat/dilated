@@ -172,11 +172,17 @@ import Testing
     #expect(!model.settings.driveAlive.enabled && model.engine.holds.isEmpty)
   }
 
-  @Test func historyRendersRealActiveAndCompletedReasons() throws {
+  @Test func historyRendersActiveAndCompletedReasonsAlongsidePowerEvents() throws {
     _ = NSApplication.shared
     FontRegistry.registerBundledFonts()
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
+    var history = SessionHistory()
+    history.recordPowerEvent(
+      .init(
+        kind: .wake, at: Date(), cause: "LidOpen", assertionTypes: ["PreventUserIdleSystemSleep"],
+        holdLabels: ["Build"]))
+    try HistoryStore(directory: directory).save(history)
     let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
     defer { model.shutdown() }
     model.start(duration: 60)
@@ -189,6 +195,7 @@ import Testing
     view.cacheDisplay(in: view.bounds, to: bitmap)
     #expect(bitmap.pixelsWide >= 700)
     #expect(model.history.records.count == 1 && model.history.active.count == 1)
+    #expect(model.history.powerEvents == history.powerEvents)
   }
 
   @Test func settingsRenderInLightAndDarkWithoutShowingAWindow() throws {

@@ -24,12 +24,14 @@ enum ExpiryAction: String, CaseIterable, Sendable {
 struct FeedbackNotice: Sendable {
   enum Kind: Hashable, Sendable {
     case started, ended, reminder
+    case agent(UUID)
     case expiry(UUID)
     var thread: String {
       switch self {
       case .started: "started"
       case .ended: "ended"
       case .reminder: "reminder"
+      case .agent: "agent"
       case .expiry: "expiry"
       }
     }
@@ -108,7 +110,7 @@ struct FeedbackNotice: Sendable {
 
   func update(
     settings: FeedbackSettings, events: [HoldHistoryEvent], holds: [Hold], uptime: TimeInterval,
-    baseline: Bool = false
+    baseline: Bool = false, agentTransition: UUID? = nil
   ) {
     guard !stopped else { return }
     let valid = settings.validationMessage == nil ? settings : FeedbackSettings()
@@ -147,6 +149,10 @@ struct FeedbackNotice: Sendable {
       $0.kind == .extended && known[$0.hold.id] != nil && live[$0.hold.id] != nil
         && ($0.hold.source == .manual || $0.hold.source == .trigger || valid.includeAutomation)
     }
+    for id in known.keys where live[id] == nil {
+      tasks.removeValue(forKey: .agent(id))?.cancel()
+      if let notice = requests.removeValue(forKey: .agent(id)) { service.cancel([notice]) }
+    }
     let wasAwake = !known.isEmpty
     known = live
     if holds.isEmpty {
@@ -157,11 +163,17 @@ struct FeedbackNotice: Sendable {
     }
     if !starts.isEmpty {
       if valid.startSound { play(valid.startChoice) }
-      post(.init(kind: .started, title: "Keeping awake", body: description(starts)))
+      let banners = starts.filter { $0.hold.id != agentTransition }
+      if !banners.isEmpty {
+        post(.init(kind: .started, title: "Keeping awake", body: description(banners)))
+      }
     }
     if !ends.isEmpty {
       if valid.endSound { play(valid.endChoice) }
-      post(.init(kind: .ended, title: "Awake hold ended", body: description(ends)))
+      let banners = ends.filter { $0.hold.id != agentTransition }
+      if !banners.isEmpty {
+        post(.init(kind: .ended, title: "Awake hold ended", body: description(banners)))
+      }
     }
     if !extensions.isEmpty && valid.extendSound { play(valid.extendChoice) }
   }
@@ -225,6 +237,15 @@ struct FeedbackNotice: Sendable {
           "\(known.count) active reason\(known.count == 1 ? "" : "s"). Open Dilated to review or stop them."
       ))
   }
+  #if !MAS_CHANNEL
+    func agentChanged(_ run: AgentActivity.Run) {
+      guard settings.includeAutomation else { return }
+      let body =
+        run.phase == .finished ? "The awake hold ended." : "Dilated is keeping your Mac awake."
+      post(.init(kind: .agent(run.id), title: run.title, body: body))
+    }
+  #endif
+
   func closedLidEnded(_ reason: String, playSound: Bool = true) {
     guard !stopped, settings.guardStops else { return }
     if playSound && settings.endSound { play(settings.endChoice) }
@@ -271,6 +292,12 @@ struct FeedbackNotice: Sendable {
     requests[kind] = notice.id
     let service = service
     tasks[kind] = Task { [weak self] in
+      defer {
+        if case .agent(let id) = kind, self?.known[id] == nil, self?.requests[kind] == notice.id {
+          self?.requests[kind] = nil
+          self?.tasks[kind] = nil
+        }
+      }
       let permission = await service.authorization()
       guard let self, !self.stopped, !Task.isCancelled,
         self.requests[kind] == notice.id

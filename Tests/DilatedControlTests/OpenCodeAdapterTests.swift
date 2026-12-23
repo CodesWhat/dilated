@@ -34,9 +34,18 @@ struct OpenCodeAdapterTests {
         const { Dilated } = await import(pathToFileURL(process.argv[2]).href);
         const hooks = await Dilated();
         const status = (id, type) => hooks.event({event: {type: "session.status", properties: {sessionID: id, status: {type}}}});
+        const prompt = (type, properties) => hooks.event({event: {type, properties}});
+        await prompt("permission.asked", {sessionID: "inactive", id: "per_0"});
         await status("run1", "busy");
         await status("run1", "busy");
         await hooks["tool.execute.before"]({sessionID: "run1"});
+        await prompt("permission.asked", {sessionID: "run1", id: "per_1"});
+        await prompt("question.asked", {sessionID: "run1", id: "que_1"});
+        await hooks["tool.execute.before"]({sessionID: "run1"});
+        await prompt("permission.replied", {sessionID: "run1", requestID: "per_1", reply: "reject"});
+        await prompt("question.rejected", {sessionID: "run1", requestID: "que_1"});
+        await prompt("question.asked", {sessionID: "run1", id: "que_2"});
+        await prompt("question.replied", {sessionID: "run1", requestID: "que_2", answers: [["yes"]]});
         await status("run1", "idle");
         await status("run2", "busy");
         await hooks.dispose();
@@ -76,9 +85,10 @@ struct OpenCodeAdapterTests {
     }
     #expect(
       events.compactMap { $0["hook_event_name"] } == [
-        "UserPromptSubmit", "PreToolUse", "Stop", "UserPromptSubmit", "Stop", "UserPromptSubmit",
-        "Stop",
+        "UserPromptSubmit", "PreToolUse", "PromptWaiting", "PromptReplied", "PromptWaiting",
+        "PromptReplied", "Stop", "UserPromptSubmit", "Stop", "UserPromptSubmit", "Stop",
       ])
+    #expect(events.prefix(7).allSatisfy { $0["session_id"] == "run1" })
     #expect(events.suffix(2).allSatisfy { $0["session_id"] == "race" })
     try installation.remove()
     #expect(try installation.health() == .missing)
