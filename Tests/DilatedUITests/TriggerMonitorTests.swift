@@ -231,8 +231,12 @@
       case stillAbsent, running, failed
     }
 
-    @Test(arguments: AfterWake.allCases)
-    func aHeldNegatedRuleSurvivesTheScanAfterAWake(_ after: AfterWake) async throws {
+    /// The poll timer and system notifications also call `changed`, so scans start at any time and
+    /// scan numbers aren't fixed. `scanInFlight` forces one that began before the wake.
+    @Test(arguments: AfterWake.allCases, [false, true])
+    func aHeldNegatedRuleSurvivesTheScanAfterAWake(_ after: AfterWake, scanInFlight: Bool)
+      async throws
+    {
       let probe = ScanProbe([Self.fake(900_020, "bash")])
       let workspace = NotificationCenter()
       let automation = Automation()
@@ -250,13 +254,15 @@
       try await settle { automation.engine.holds.count == 1 }
       let held = automation.engine.holds.map(\.id)
       #expect(!monitor.read().processesPending)
-      // The read above started another scan. Let it finish so the next one starts after the wake.
-      try await settle { probe.scans == 2 }
+      // The read above started another scan. Let it finish, then start one more if it has to be
+      // running across the wake.
+      try await settle { probe.scans >= 2 }
       probe.release()
-      try await settle { monitor.scansApplied == 2 }
+      try await settle { monitor.scansApplied >= 2 }
+      if scanInFlight { _ = monitor.read() }
 
       workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
-      try await settle { probe.scans == 3 }
+      try await settle { monitor.read().processesPending }
       #expect(monitor.read().processesPending)
       automation.evaluate()
       #expect(automation.engine.holds.map(\.id) == held)
@@ -265,8 +271,11 @@
       case .running: probe.set([Self.fake(900_021, "make")])
       case .failed: probe.set([])
       }
-      probe.release()
-      try await settle { monitor.scansApplied == 3 }
+      // Any number of older scans can come back first, so release until a current one has.
+      try await settle {
+        probe.release()
+        return !monitor.read().processesPending
+      }
       #expect(!monitor.read().processesPending)
       automation.evaluate()
       if after == .stillAbsent {

@@ -230,10 +230,15 @@ struct MASChannelRepairScriptTests {
       fakeLaunchctl = home.appendingPathComponent("fake-launchctl")
       try """
       #!/bin/bash
+      [ "$1" != warm-up ] || exit 0
       echo "$@" >> "\(launchctlLog.path)"
       [ ! -e "\(agentDown.path)" ]
       """.write(to: fakeLaunchctl, atomically: true, encoding: .utf8)
       try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeLaunchctl.path)
+      // The script gives launchctl about a second. macOS checks a new executable on its first run,
+      // which on a loaded machine can use that up, so pay for it here.
+      let warmUp = try Process.run(fakeLaunchctl, arguments: ["warm-up"])
+      #expect(waitForExit(warmUp), "The fake launchctl did not exit.")
     }
 
     /// Replaces the fake sudo with one that logs every call, then fails the calls whose arguments
