@@ -289,7 +289,10 @@ def extract(root):
     sparkle = root / SPARKLE
     if not sparkle.is_dir():
         raise RuntimeError(f'{SPARKLE} is missing. Run swift build first.')
-    swift = lambda folder: sorted((root / folder).rglob('*.swift'))
+
+    def swift(folder):
+        return sorted((root / folder).rglob('*.swift'))
+
     keys = {}
     with tempfile.TemporaryDirectory(prefix='dilated-strings-') as temporary:
         for channel, defines in CHANNELS.items():
