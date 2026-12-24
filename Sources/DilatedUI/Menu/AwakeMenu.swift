@@ -11,9 +11,13 @@ import DilatedCore
 @MainActor enum AwakeMenu {
   static func durationTitle(_ minutes: Int) -> String {
     if minutes >= 60 && minutes % 60 == 0 {
-      return "\(minutes / 60) hour\(minutes == 60 ? "" : "s")"
+      let hours = String(minutes / 60)
+      return minutes == 60
+        ? String(localized: "\(hours) hour") : String(localized: "\(hours) hours")
     }
-    return "\(minutes) minute\(minutes == 1 ? "" : "s")"
+    let count = String(minutes)
+    return minutes == 1
+      ? String(localized: "\(count) minute") : String(localized: "\(count) minutes")
   }
 
   static func action(
@@ -38,7 +42,8 @@ import DilatedCore
     #if !MAS_CHANNEL
       let agents = model.agentMenuTitles
       if !agents.isEmpty {
-        let item = NSMenuItem(title: "Agent activity", action: nil, keyEquivalent: "")
+        let item = NSMenuItem(
+          title: String(localized: "Agent activity"), action: nil, keyEquivalent: "")
         let activity = NSMenu()
         activity.autoenablesItems = false
         for title in agents { activity.addItem(information(title)) }
@@ -46,17 +51,22 @@ import DilatedCore
         menu.addItem(item)
       }
     #endif
-    if model.closedLid.active { menu.addItem(information("Closed-lid armed")) }
-    if model.engine.automationPaused { menu.addItem(information("Automation paused")) }
+    if model.closedLid.active { menu.addItem(information(String(localized: "Closed-lid armed"))) }
+    if model.engine.automationPaused {
+      menu.addItem(information(String(localized: "Automation paused")))
+    }
     if let armed = model.engine.leavingAction { menu.addItem(information(armed.armedTitle)) }
     if let attention = model.attention { menu.addItem(information(attention)) }
     menu.addItem(.separator())
     menu.addItem(
-      action(model.engine.holds.isEmpty ? "Keep Awake" : ShortcutAction.stop.label, key: "d") {
+      action(
+        model.engine.holds.isEmpty ? String(localized: "Keep Awake") : ShortcutAction.stop.label,
+        key: "d"
+      ) {
         model.toggle()
       })
     if model.engine.automationPaused {
-      menu.addItem(action("Resume automation") { model.resumeAutomation() })
+      menu.addItem(action(String(localized: "Resume automation")) { model.resumeAutomation() })
     }
     let durations = NSMenu()
     durations.autoenablesItems = false
@@ -65,16 +75,23 @@ import DilatedCore
       durations.addItem(action(title) { model.start(duration: Double(minutes * 60)) })
     }
     durations.addItem(.separator())
-    durations.addItem(action("For a duration…") { prompt(model: model, until: false) })
-    durations.addItem(action("Until a time…") { prompt(model: model, until: true) })
-    durations.addItem(action("Indefinitely") { model.start() })
+    durations.addItem(
+      action(String(localized: "For a duration…")) { prompt(model: model, until: false) })
+    durations.addItem(
+      action(String(localized: "Until a time…")) { prompt(model: model, until: true) })
+    durations.addItem(action(String(localized: "Indefinitely")) { model.start() })
     durations.addItem(.separator())
     durations.addItem(
-      action("While a file downloads…") { chooseDownload(model: model, folder: false) })
+      action(String(localized: "While a file downloads…")) {
+        chooseDownload(model: model, folder: false)
+      })
     durations.addItem(
-      action("While a folder downloads…") { chooseDownload(model: model, folder: true) })
+      action(String(localized: "While a folder downloads…")) {
+        chooseDownload(model: model, folder: true)
+      })
     durations.addItem(runningAppsItem(model: model))
-    let durationItem = NSMenuItem(title: "Keep awake for", action: nil, keyEquivalent: "")
+    let durationItem = NSMenuItem(
+      title: String(localized: "Keep awake for"), action: nil, keyEquivalent: "")
     durationItem.submenu = durations
     menu.addItem(durationItem)
     if !model.engine.holds.isEmpty {
@@ -82,15 +99,21 @@ import DilatedCore
       reasons.autoenablesItems = false
       for hold in model.engine.holds.prefix(6) {
         let remaining =
-          hold.expiry.map { AppModel.remaining(until: $0, now: model.now) + " left" }
-          ?? "Indefinite"
-        reasons.addItem(action("End \(hold.label) (\(remaining))") { model.stop(id: hold.id) })
+          hold.expiry.map {
+            String(localized: "\(AppModel.remaining(until: $0, now: model.now)) left")
+          }
+          ?? String(localized: "Indefinite")
+        reasons.addItem(
+          action(String(localized: "End \(hold.label) (\(remaining))")) { model.stop(id: hold.id) })
       }
       if model.engine.holds.count > 6 {
         reasons.addItem(
-          action("\(model.engine.holds.count - 6) more in Settings…", body: openSettings))
+          action(
+            String(localized: "\(String(model.engine.holds.count - 6)) more in Settings…"),
+            body: openSettings))
       }
-      let item = NSMenuItem(title: "Awake reasons", action: nil, keyEquivalent: "")
+      let item = NSMenuItem(
+        title: String(localized: "Awake reasons"), action: nil, keyEquivalent: "")
       item.submenu = reasons
       menu.addItem(item)
     }
@@ -101,13 +124,15 @@ import DilatedCore
       for hold in timed {
         for seconds in [900.0, 3600.0] {
           let label = timed.count == 1 ? "" : "\(hold.label): "
+          let amount =
+            seconds == 900 ? String(localized: "+15 minutes") : String(localized: "+1 hour")
           extend.addItem(
-            action("\(label)+\(seconds == 900 ? "15 minutes" : "1 hour")") {
+            action(label + amount) {
               model.extend(id: hold.id, seconds: seconds)
             })
         }
       }
-      let item = NSMenuItem(title: "Extend", action: nil, keyEquivalent: "")
+      let item = NSMenuItem(title: String(localized: "Extend"), action: nil, keyEquivalent: "")
       item.submenu = extend
       menu.addItem(item)
     }
@@ -115,10 +140,14 @@ import DilatedCore
       ?? model.engine.holds.last
     {
       menu.addItem(
-        action("Allow display sleep for \(hold.label)", state: !hold.displayAwake) {
+        action(
+          String(localized: "Allow display sleep for \(hold.label)"), state: !hold.displayAwake
+        ) {
           model.setDisplayAwake(id: hold.id, enabled: !hold.displayAwake)
         })
-      let lid = action("Work with lid closed for \(hold.label)", state: hold.closedLid == true) {
+      let lid = action(
+        String(localized: "Work with lid closed for \(hold.label)"), state: hold.closedLid == true
+      ) {
         Task {
           do { try await model.setClosedLid(id: hold.id, enabled: hold.closedLid != true) } catch {
             model.message = error.localizedDescription
@@ -130,7 +159,7 @@ import DilatedCore
       menu.addItem(lid)
     }
     if model.closedLid.active || model.closedLid.state?.readback.effectiveDisabled == true {
-      menu.addItem(action("Sleep now") { Task { await model.sleepNow() } })
+      menu.addItem(action(String(localized: "Sleep now")) { Task { await model.sleepNow() } })
     }
     if let armed = model.engine.leavingAction {
       menu.addItem(action(armed.cancelTitle) { model.cancelLeaving() })
@@ -141,8 +170,8 @@ import DilatedCore
       menu.addItem(triggers)
     }
     menu.addItem(.separator())
-    menu.addItem(action("Why is my Mac awake?", body: openInspector))
-    let settings = action("Settings…", key: ",", body: openSettings)
+    menu.addItem(action(String(localized: "Why is my Mac awake?"), body: openInspector))
+    let settings = action(String(localized: "Settings…"), key: ",", body: openSettings)
     #if MAS_CHANNEL
       menu.addItem(settings)
     #else
@@ -152,11 +181,11 @@ import DilatedCore
       menu.addItem(settings)
       if !model.updater.hasUpdate, let updates { menu.addItem(updates) }
     #endif
-    menu.addItem(action("About Dilated", body: openAbout))
+    menu.addItem(action(String(localized: "About Dilated"), body: openAbout))
     #if !MAS_CHANNEL
       menu.addItem(supportItem())
     #endif
-    menu.addItem(action("Quit Dilated", key: "q") { NSApp.terminate(nil) })
+    menu.addItem(action(String(localized: "Quit Dilated"), key: "q") { NSApp.terminate(nil) })
     return menu
   }
 
@@ -174,7 +203,8 @@ import DilatedCore
           }
         })
     }
-    let item = NSMenuItem(title: "When holds finish", action: nil, keyEquivalent: "")
+    let item = NSMenuItem(
+      title: String(localized: "When holds finish"), action: nil, keyEquivalent: "")
     item.submenu = submenu
     return item
   }
@@ -183,7 +213,7 @@ import DilatedCore
     let submenu = NSMenu()
     submenu.autoenablesItems = false
     let apps = RunningApp.menuList(model.runningApps.list(), limit: appRunLimit)
-    if apps.isEmpty { submenu.addItem(information("No apps running")) }
+    if apps.isEmpty { submenu.addItem(information(String(localized: "No apps running"))) }
     for app in apps {
       let existing = model.appRunHoldID(pid: app.pid)
       let item = action(app.name, state: existing != nil) {
@@ -195,7 +225,8 @@ import DilatedCore
       }
       submenu.addItem(item)
     }
-    let item = NSMenuItem(title: "While an app runs", action: nil, keyEquivalent: "")
+    let item = NSMenuItem(
+      title: String(localized: "While an app runs"), action: nil, keyEquivalent: "")
     item.submenu = submenu
     return item
   }
@@ -211,9 +242,9 @@ import DilatedCore
     for rule in rules.prefix(triggerLimit) {
       let status: String? =
         if let until = rule.pausedUntil, until > now {
-          "paused until \(pauseEnd(until, now: now))"
+          String(localized: "paused until \(pauseEnd(until, now: now))")
         } else if model.engine.automationPaused {
-          "automation paused"
+          String(localized: "automation paused")
         } else {
           model.triggerStatuses[rule.id]
         }
@@ -228,17 +259,19 @@ import DilatedCore
     }
     if rules.count > triggerLimit {
       submenu.addItem(
-        action("\(rules.count - triggerLimit) more in Settings…", body: openTriggers))
+        action(
+          String(localized: "\(String(rules.count - triggerLimit)) more in Settings…"),
+          body: openTriggers))
     }
     submenu.addItem(.separator())
     let enabled = rules.filter(\.enabled)
     if !enabled.isEmpty {
       submenu.addItem(
-        action("Pause all for 1 hour") {
+        action(String(localized: "Pause all for 1 hour")) {
           model.pauseAllTriggers(until: Date().addingTimeInterval(3600))
         })
       submenu.addItem(
-        action("Pause all until tomorrow") {
+        action(String(localized: "Pause all until tomorrow")) {
           let calendar = Calendar.current
           model.pauseAllTriggers(
             until: calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date()))
@@ -246,17 +279,17 @@ import DilatedCore
         })
     }
     if enabled.contains(where: { $0.pausedUntil.map { $0 > now } ?? false }) {
-      submenu.addItem(action("Resume triggers") { model.resumePausedTriggers() })
+      submenu.addItem(action(String(localized: "Resume triggers")) { model.resumePausedTriggers() })
     }
     submenu.addItem(
-      action("Triggers on", state: model.settings.triggersEnabled) {
+      action(String(localized: "Triggers on"), state: model.settings.triggersEnabled) {
         do { try model.setTriggersEnabled(!model.settings.triggersEnabled) } catch {
           model.message = error.localizedDescription
         }
         model.onChange?()
       })
-    submenu.addItem(action("Edit Triggers…", body: openTriggers))
-    let item = NSMenuItem(title: "Triggers", action: nil, keyEquivalent: "")
+    submenu.addItem(action(String(localized: "Edit Triggers…"), body: openTriggers))
+    let item = NSMenuItem(title: String(localized: "Triggers"), action: nil, keyEquivalent: "")
     item.submenu = submenu
     return item
   }
@@ -278,7 +311,8 @@ import DilatedCore
     }
 
     private static func updatesTitle(_ model: AppModel) -> String {
-      model.updater.hasUpdate ? "Update Available…" : "Check for Updates…"
+      model.updater.hasUpdate
+        ? String(localized: "Update Available…") : String(localized: "Check for Updates…")
     }
 
     private static func supportItem() -> NSMenuItem {
@@ -296,7 +330,7 @@ import DilatedCore
   static func refreshStatus(in menu: NSMenu, model: AppModel) {
     menu.items.first?.title = model.statusText
     menu.items.first { $0.keyEquivalent == "d" }?.title =
-      model.engine.holds.isEmpty ? "Keep Awake" : ShortcutAction.stop.label
+      model.engine.holds.isEmpty ? String(localized: "Keep Awake") : ShortcutAction.stop.label
     #if !MAS_CHANNEL
       if let updates = menu.items.first(where: { $0.identifier == updatesIdentifier }) {
         updates.title = updatesTitle(model)
@@ -313,28 +347,33 @@ import DilatedCore
 
   private static func chooseDownload(model: AppModel, folder: Bool) {
     let panel = NSOpenPanel()
-    panel.title = folder ? "Choose a download folder" : "Choose a downloading file"
+    panel.title =
+      folder
+      ? String(localized: "Choose a download folder")
+      : String(localized: "Choose a downloading file")
     panel.message =
       folder
-      ? "Watch .crdownload, .part, .download and .partial items in this folder."
-      : "Watch this file until it stops changing."
+      ? String(localized: "Watch .crdownload, .part, .download and .partial items in this folder.")
+      : String(localized: "Watch this file until it stops changing.")
     panel.canChooseFiles = !folder
     panel.canChooseDirectories = folder
     panel.allowsMultipleSelection = false
-    panel.prompt = "Choose"
+    panel.prompt = String(localized: "Choose")
     NSApp.activate()
     guard panel.runModal() == .OK, let url = panel.url else { return }
     let alert = NSAlert()
-    alert.messageText = "Keep awake while downloading"
-    alert.informativeText =
-      "End this hold after the download stops changing for this many seconds (5–3600). "
-      + "A stalled download also ends the hold. Other awake holds keep running."
+    alert.messageText = String(localized: "Keep awake while downloading")
+    alert.informativeText = String(
+      localized: """
+        End this hold after the download stops changing for this many seconds (5–3600). \
+        A stalled download also ends the hold. Other awake holds keep running.
+        """)
     let input = NSTextField(string: "30")
     input.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
-    input.setAccessibilityLabel("Seconds without download activity")
+    input.setAccessibilityLabel(String(localized: "Seconds without download activity"))
     alert.accessoryView = input
-    alert.addButton(withTitle: "Keep Awake")
-    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: String(localized: "Keep Awake"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
     alert.window.initialFirstResponder = input
     guard alert.runModal() == .alertFirstButtonReturn else { return }
     do {
@@ -349,16 +388,18 @@ import DilatedCore
 
   private static func prompt(model: AppModel, until: Bool) {
     let alert = NSAlert()
-    alert.messageText = until ? "Keep awake until" : "Keep awake for"
+    alert.messageText =
+      until ? String(localized: "Keep awake until") : String(localized: "Keep awake for")
     alert.informativeText =
       until
-      ? "Enter a time such as 17:00, 5pm or tomorrow 9am. A past time means tomorrow."
-      : "Enter 90m, 2h30, for 1 hour or until 5pm."
-    let input = NSTextField(string: until ? "17:00" : "90m")
+      ? String(
+        localized: "Enter a time such as 17:00, 5pm or tomorrow 9am. A past time means tomorrow.")
+      : String(localized: "Enter 90m, 2h30, for 1 hour or until 5pm.")
+    let input = NSTextField(string: until ? "17:00" : "90m")  // not localized: parsed as input
     input.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
     alert.accessoryView = input
-    alert.addButton(withTitle: "Keep Awake")
-    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: String(localized: "Keep Awake"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
     NSApp.activate()
     alert.window.initialFirstResponder = input
     guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -381,5 +422,7 @@ import DilatedCore
 }
 
 private struct DownloadInputError: LocalizedError {
-  var errorDescription: String? { "Choose an inactivity interval from 5 seconds to 1 hour." }
+  var errorDescription: String? {
+    String(localized: "Choose an inactivity interval from 5 seconds to 1 hour.")
+  }
 }

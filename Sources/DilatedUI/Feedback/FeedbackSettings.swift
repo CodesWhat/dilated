@@ -5,9 +5,9 @@ public enum FeedbackSound: Codable, Hashable, Sendable {
   case custom(id: UUID, name: String)
   var title: String {
     switch self {
-    case .awake: "Awake"
-    case .rest: "Rest"
-    case .extended: "A little longer"
+    case .awake: String(localized: "Awake")
+    case .rest: String(localized: "Rest")
+    case .extended: String(localized: "A little longer")
     case .custom(_, let name): name
     }
   }
@@ -71,14 +71,14 @@ public struct FeedbackSettings: Codable, Equatable, Sendable {
   }
   var validationMessage: String? {
     guard (0...1440).contains(reminderMinutes) else {
-      return "Choose reminders from 1 minute to 24 hours, or Off."
+      return String(localized: "Choose reminders from 1 minute to 24 hours, or Off.")
     }
     guard Self.expiryMinuteRange.contains(expiryMinutes) else {
-      return "Choose an expiry warning from 1 minute to 24 hours."
+      return String(localized: "Choose an expiry warning from 1 minute to 24 hours.")
     }
     for sound in [startChoice, endChoice, extendChoice] {
       if case .custom(_, let name) = sound, name.isEmpty || name.count > 200 {
-        return "The custom sound name is invalid."
+        return String(localized: "The custom sound name is invalid.")
       }
     }
     return nil

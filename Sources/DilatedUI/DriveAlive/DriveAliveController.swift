@@ -122,7 +122,7 @@ import Observation
         let result: String
         do {
           try await self.pulse(volume)
-          result = "Active"
+          result = String(localized: "Active")
         } catch { result = error.localizedDescription }
         if !Task.isCancelled, self.generation == current,
           self.eligibleVolumes.contains(where: { $0.id == volume.id })

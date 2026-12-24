@@ -53,7 +53,8 @@ import Observation
   }
 
   #if MAS_CHANNEL
-    static let setupMessage = "The app can't install the rule itself. Use Dilated Closed-Lid Setup."
+    static let setupMessage = String(
+      localized: "The app can't install the rule itself. Use Dilated Closed-Lid Setup.")
 
     /// The sandboxed build never installs or removes the rule; the companion does.
     private func refuseSetup() -> Result {
@@ -92,7 +93,7 @@ import Observation
       return .failed
     case .succeeded:
       guard await acknowledgeRestore() else {
-        lastError = "macOS hasn't confirmed normal sleep yet. Try again."
+        lastError = String(localized: "macOS hasn't confirmed normal sleep yet. Try again.")
         await refresh()
         return .failed
       }
@@ -141,10 +142,14 @@ import Observation
     /// Plain copy for the two states the companion fixes.
     private var scriptCopy: String? {
       switch scriptState {
-      case .scriptMissing: "Closed-lid mode needs the Dilated Closed-Lid Setup companion."
-      case .ruleMissing: "Closed-lid permission isn't set up. Run Dilated Closed-Lid Setup again."
+      case .scriptMissing:
+        String(localized: "Closed-lid mode needs the Dilated Closed-Lid Setup companion.")
+      case .ruleMissing:
+        String(localized: "Closed-lid permission isn't set up. Run Dilated Closed-Lid Setup again.")
       case .agentMissing:
-        "The closed-lid repair agent isn't running. Run Dilated Closed-Lid Setup again."
+        String(
+          localized:
+            "The closed-lid repair agent isn't running. Run Dilated Closed-Lid Setup again.")
       case .ready, nil: nil
       }
     }
@@ -152,13 +157,13 @@ import Observation
 
   public var title: String {
     switch state {
-    case nil: "Checking closed-lid permission"
-    case .ready: "Closed-lid permission is set up"
-    case .notInstalled: "Closed-lid permission isn't set up"
-    case .needsRepair: "Closed-lid permission needs repair"
-    case .blocked: "macOS isn't honoring the permission"
-    case .notAdmin: "Closed-lid needs an administrator account"
-    case .allowedByOtherRule: "Another app's sudo rule allows closed-lid"
+    case nil: String(localized: "Checking closed-lid permission")
+    case .ready: String(localized: "Closed-lid permission is set up")
+    case .notInstalled: String(localized: "Closed-lid permission isn't set up")
+    case .needsRepair: String(localized: "Closed-lid permission needs repair")
+    case .blocked: String(localized: "macOS isn't honoring the permission")
+    case .notAdmin: String(localized: "Closed-lid needs an administrator account")
+    case .allowedByOtherRule: String(localized: "Another app's sudo rule allows closed-lid")
     }
   }
 
@@ -166,24 +171,40 @@ import Observation
     #if MAS_CHANNEL
       if let scriptCopy { return scriptCopy }
       if state == .ready {
-        return
-          "Dilated can turn sleep off for closed-lid holds. If Dilated quits or stops responding, a background agent turns it back on within a few minutes. Regular awake holds never need it."
+        return String(
+          localized:
+            "Dilated can turn sleep off for closed-lid holds. If Dilated quits or stops responding, a background agent turns it back on within a few minutes. Regular awake holds never need it."
+        )
       }
     #endif
     return switch state {
-    case nil: "One moment."
+    case nil: String(localized: "One moment.")
     case .ready:
-      "Dilated can turn sleep off for closed-lid holds. Regular awake holds never need it."
+      String(
+        localized:
+          "Dilated can turn sleep off for closed-lid holds. Regular awake holds never need it.")
     case .notInstalled:
-      "Set up closed-lid permission to keep working with the lid closed. You'll enter your password once. Regular awake holds work without it."
+      String(
+        localized:
+          "Set up closed-lid permission to keep working with the lid closed. You'll enter your password once. Regular awake holds work without it."
+      )
     case .needsRepair:
-      "The permission file isn't what Dilated wrote. Repair it, or remove it."
+      String(localized: "The permission file isn't what Dilated wrote. Repair it, or remove it.")
     case .blocked:
-      "The permission file is in place, but sudo isn't honoring the rule. Repair it, or check that /etc/sudoers includes /etc/sudoers.d."
+      String(
+        localized:
+          "The permission file is in place, but sudo isn't honoring the rule. Repair it, or check that /etc/sudoers includes /etc/sudoers.d."
+      )
     case .notAdmin:
-      "Closed-lid permission only works for administrators. Switch to an administrator account to use it."
+      String(
+        localized:
+          "Closed-lid permission only works for administrators. Switch to an administrator account to use it."
+      )
     case .allowedByOtherRule:
-      "Another app's sudo rule already allows this, so closed-lid works now. Set Up adds Dilated's own rule so it doesn't depend on that app."
+      String(
+        localized:
+          "Another app's sudo rule already allows this, so closed-lid works now. Set Up adds Dilated's own rule so it doesn't depend on that app."
+      )
     }
   }
 
@@ -192,8 +213,8 @@ import Observation
       return nil
     #else
       switch state {
-      case .notInstalled, .allowedByOtherRule: "Set Up"
-      case .needsRepair, .blocked: "Repair"
+      case .notInstalled, .allowedByOtherRule: String(localized: "Set Up")
+      case .needsRepair, .blocked: String(localized: "Repair")
       default: nil
       }
     #endif
@@ -216,27 +237,30 @@ import Observation
       if let scriptCopy { return scriptCopy }
     #endif
     return switch state {
-    case .ready: "Closed-lid permission is set up."
-    case .notInstalled: "Closed-lid permission isn't set up."
-    case .needsRepair: "Closed-lid permission needs repair."
-    case .blocked: "Closed-lid permission is in place, but macOS isn't honoring it."
-    case .notAdmin: "Closed-lid needs an administrator account."
-    case .allowedByOtherRule: "Closed-lid works through another app's sudo rule."
-    case nil: "Closed-lid permission hasn't been checked."
+    case .ready: String(localized: "Closed-lid permission is set up.")
+    case .notInstalled: String(localized: "Closed-lid permission isn't set up.")
+    case .needsRepair: String(localized: "Closed-lid permission needs repair.")
+    case .blocked:
+      String(localized: "Closed-lid permission is in place, but macOS isn't honoring it.")
+    case .notAdmin: String(localized: "Closed-lid needs an administrator account.")
+    case .allowedByOtherRule: String(localized: "Closed-lid works through another app's sudo rule.")
+    case nil: String(localized: "Closed-lid permission hasn't been checked.")
     }
   }
 
   public var recoveryTitle: String? {
     switch recovery {
-    case .foreignSleepDisabled: "Another app has turned off sleep"
-    case .failed: "Dilated couldn't restore normal sleep"
-    default: liveRevertFailure == nil ? nil : "Dilated couldn't restore normal sleep"
+    case .foreignSleepDisabled: String(localized: "Another app has turned off sleep")
+    case .failed: String(localized: "Dilated couldn't restore normal sleep")
+    default:
+      liveRevertFailure == nil ? nil : String(localized: "Dilated couldn't restore normal sleep")
     }
   }
 
   public var recoveryDetail: String? {
     switch recovery {
-    case .foreignSleepDisabled: "Dilated left it alone because it didn't start it."
+    case .foreignSleepDisabled:
+      String(localized: "Dilated left it alone because it didn't start it.")
     case .failed(let reason): reason
     default: liveRevertFailure
     }

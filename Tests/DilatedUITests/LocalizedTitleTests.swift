@@ -42,6 +42,12 @@ import Testing
         == ["Dilated", "Other apps", "System", "Other processes"])
   }
 
+  @Test func expiryActionsKeepTheirStoredNames() {
+    let actions: [ExpiryAction] = [.quarterHour, .hour, .end]
+    #expect(actions.map(\.rawValue) == ["+15m", "+1h", "End"])
+    #expect(actions.map(\.title) == actions.map(\.rawValue))
+  }
+
   @Test(arguments: [(Motion.subtle, "subtle"), (.lively, "lively"), (.off, "off")])
   func storedMotionIsByteIdentical(motion: Motion, stored: String) throws {
     var settings = AppSettings()

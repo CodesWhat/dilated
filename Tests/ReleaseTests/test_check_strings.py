@@ -46,11 +46,10 @@ class CheckStringsTests(unittest.TestCase):
     def write(self, text, path=SOURCE):
         (self.root / path).write_text(text)
 
-    def run_check(self, *arguments, pending=()):
+    def run_check(self, *arguments):
         output, errors = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
-            status = checker.main(list(arguments), root=self.root, extractor=lambda root: self.keys,
-                                  pending=pending)
+            status = checker.main(list(arguments), root=self.root, extractor=lambda root: self.keys)
         return status, output.getvalue() + errors.getvalue()
 
     def catalog(self):
@@ -87,15 +86,6 @@ class CheckStringsTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn(f'{SOURCE}:2: string literal skips localization', output)
 
-    def test_pending_files_are_skipped_and_must_exist(self):
-        self.write('model.message = "Later"\n')
-        self.keys = {SOURCE: {entry('Later text')}}
-        self.assertEqual(self.run_check('--write', pending=(SOURCE,))[0], 0)
-        self.assertEqual(self.catalog()['strings'], {})
-        status, output = self.run_check(pending=(SOURCE, 'Sources/DilatedUI/Gone.swift'))
-        self.assertEqual(status, 1)
-        self.assertIn('Gone.swift: listed in PENDING', output)
-
     def test_hand_edited_value_is_out_of_date(self):
         self.run_check('--write')
         path = self.root / checker.CATALOG
@@ -122,18 +112,17 @@ class CheckStringsTests(unittest.TestCase):
 
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):
-            self.assertEqual(checker.main([], root=self.root, extractor=fail, pending=()), 1)
+            self.assertEqual(checker.main([], root=self.root, extractor=fail), 1)
         self.assertIn('swiftc failed', errors.getvalue())
 
     def test_arguments_are_numbered_only_when_there_are_two(self):
         self.assertEqual(checker.positional('%lld%% left'), '%lld%% left')
         self.assertEqual(checker.positional('%@ and %lld%%'), '%1$@ and %2$lld%%')
 
-    def test_repository_catalog_and_pending_list_are_consistent(self):
+    def test_repository_catalog_is_consistent(self):
         catalog = json.loads((ROOT / checker.CATALOG).read_text())
         for key, value in catalog['strings'].items():
             self.assertEqual(value['localizations']['en']['stringUnit']['value'], checker.positional(key))
-        self.assertEqual([path for path in checker.PENDING if not (ROOT / path).is_file()], [])
 
 
 class BypassTests(unittest.TestCase):
@@ -150,6 +139,30 @@ class BypassTests(unittest.TestCase):
                      '[NSLocalizedDescriptionKey: "Broken"]']:
             with self.subTest(call=call):
                 self.assertEqual(self.lines(call), [1])
+
+    def test_app_helpers_that_take_plain_strings(self):
+        for call in ['menu.addItem(action("Quit", key: "q") {})', 'AwakeMenu.action("Quit") {}',
+                     'menu.addItem(information("Paused"))', 'DriveAliveError("Read only")',
+                     'TriggerConfigurationError("Too many")', 'HistoryError("Gone")',
+                     'throw HelperClientError.rejected("No reply")', 'WatchdogSpawnError(detail: "No copy")',
+                     'command.scriptErrorString = "Unsupported"', 'scriptErrorString = "Unsupported"',
+                     'reply(ok: false, message: "Stopped", code: nil)', 'presetIssue = "Too long"',
+                     'lastError = "Failed"', 'errorMessage = "Failed"',
+                     '.init(kind: .ended, title: "Ended")',
+                     '.init(kind: .ended, title: String(localized: "Ended"), body: "Gone")']:
+            with self.subTest(call=call):
+                self.assertEqual(self.lines(call), [1])
+        self.assertEqual(self.lines('.init(\n  kind: .ended, title: String(localized: "Ended"),\n  body: "Gone")'), [3])
+        for call in ['button.action(for: "id")', 'let transaction = action', 'Alert(message: { Text(value) })',
+                     'reply(message: String(localized: "Stopped"), code: "unavailable")',
+                     'if presetIssue == "Too long" {}']:
+            with self.subTest(call=call):
+                self.assertEqual(self.lines(call), [])
+
+    def test_a_comment_on_its_own_line_allows_the_next_line_only(self):
+        self.assertEqual(self.lines('  // not localized: saved\n  model.message = "Saved"\n'), [])
+        self.assertEqual(self.lines('// not localized: saved\nmodel.message = "A"\nmodel.message = "B"\n'), [3])
+        self.assertEqual(self.lines('f() // not localized: saved\nmodel.message = "A"\n'), [2])
 
     def test_literals_anywhere_in_the_value_expression(self):
         self.assertEqual(self.lines('model.message = ok ? nil : "Failed"'), [1])

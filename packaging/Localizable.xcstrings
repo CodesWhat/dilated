@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    " or " : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " or "
+          }
+        }
+      }
+    },
+    "%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@"
+          }
+        }
+      }
+    },
     "%@ (%d)" : {
       "localizations" : {
         "en" : {
@@ -51,6 +71,26 @@
         }
       }
     },
+    "%@ Couldn't restore saved shortcuts: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ Couldn't restore saved shortcuts: %2$@"
+          }
+        }
+      }
+    },
+    "%@ Dilated keeps retrying. Restore normal sleep asks for your password. Quit and update stay blocked until sleep is confirmed normal." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Dilated keeps retrying. Restore normal sleep asks for your password. Quit and update stay blocked until sleep is confirmed normal."
+          }
+        }
+      }
+    },
     "%@ Everything below is optional, and you can change it later in Settings." : {
       "localizations" : {
         "en" : {
@@ -61,12 +101,72 @@
         }
       }
     },
+    "%@ active reason. Open Dilated to review or stop them." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ active reason. Open Dilated to review or stop them."
+          }
+        }
+      }
+    },
+    "%@ active reasons. Open Dilated to review or stop them." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ active reasons. Open Dilated to review or stop them."
+          }
+        }
+      }
+    },
+    "%@ ends at %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ends at %2$@."
+          }
+        }
+      }
+    },
+    "%@ finished" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ finished"
+          }
+        }
+      }
+    },
     "%@ hooks" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ hooks"
+          }
+        }
+      }
+    },
+    "%@ hour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hour"
+          }
+        }
+      }
+    },
+    "%@ hours" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hours"
           }
         }
       }
@@ -97,6 +197,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ is running"
+          }
+        }
+      }
+    },
+    "%@ is unavailable. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is unavailable. %2$@"
+          }
+        }
+      }
+    },
+    "%@ is waiting for input" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is waiting for input"
+          }
+        }
+      }
+    },
+    "%@ is working" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is working"
+          }
+        }
+      }
+    },
+    "%@ isn't available in this edition." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ isn't available in this edition."
           }
         }
       }
@@ -151,12 +291,52 @@
         }
       }
     },
+    "%@ minute" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ minute"
+          }
+        }
+      }
+    },
     "%@ minutes" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ minutes"
+          }
+        }
+      }
+    },
+    "%@ more in Settings…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ more in Settings…"
+          }
+        }
+      }
+    },
+    "%@ second" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ second"
+          }
+        }
+      }
+    },
+    "%@ seconds" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ seconds"
           }
         }
       }
@@ -191,6 +371,16 @@
         }
       }
     },
+    "%@ · any matching model" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · any matching model"
+          }
+        }
+      }
+    },
     "%@, %@, %@" : {
       "localizations" : {
         "en" : {
@@ -201,12 +391,42 @@
         }
       }
     },
+    "%@: still running with %@ more waiting, so newer runs are skipped." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: still running with %2$@ more waiting, so newer runs are skipped."
+          }
+        }
+      }
+    },
     "%@h %@m" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@h %2$@m"
+          }
+        }
+      }
+    },
+    "%@h %@m %@s" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@h %2$@m %3$@s"
+          }
+        }
+      }
+    },
+    "%@m" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@m"
           }
         }
       }
@@ -341,6 +561,56 @@
         }
       }
     },
+    "+1 hour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+1 hour"
+          }
+        }
+      }
+    },
+    "+15 minutes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+15 minutes"
+          }
+        }
+      }
+    },
+    "+15m" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+15m"
+          }
+        }
+      }
+    },
+    "+1h" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+1h"
+          }
+        }
+      }
+    },
+    ". Closed-lid armed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ". Closed-lid armed."
+          }
+        }
+      }
+    },
     "1 hour" : {
       "localizations" : {
         "en" : {
@@ -361,12 +631,32 @@
         }
       }
     },
+    "12-hour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12-hour"
+          }
+        }
+      }
+    },
     "15, 30, 60" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "15, 30, 60"
+          }
+        }
+      }
+    },
+    "24-hour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24-hour"
           }
         }
       }
@@ -407,6 +697,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "90 days"
+          }
+        }
+      }
+    },
+    "A different command already exists at %@. It was left unchanged." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A different command already exists at %@. It was left unchanged."
+          }
+        }
+      }
+    },
+    "A little longer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A little longer"
           }
         }
       }
@@ -467,6 +777,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "About"
+          }
+        }
+      }
+    },
+    "About Dilated" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About Dilated"
           }
         }
       }
@@ -571,6 +891,16 @@
         }
       }
     },
+    "Add minutes to a timed awake hold." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add minutes to a timed awake hold."
+          }
+        }
+      }
+    },
     "Add trigger…" : {
       "localizations" : {
         "en" : {
@@ -607,6 +937,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "After a minute of inactivity, move the pointer one pixel and back. This can delay automatic lock. Turns off when the last hold ends."
+          }
+        }
+      }
+    },
+    "Agent activity" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent activity"
           }
         }
       }
@@ -691,6 +1031,16 @@
         }
       }
     },
+    "Allow Bluetooth access to choose a paired device." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Bluetooth access to choose a paired device."
+          }
+        }
+      }
+    },
     "Allow Calendar access" : {
       "localizations" : {
         "en" : {
@@ -701,12 +1051,32 @@
         }
       }
     },
+    "Allow Dilated in System Settings → Privacy & Security → Accessibility, then turn on Mouse jiggler again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Dilated in System Settings → Privacy & Security → Accessibility, then turn on Mouse jiggler again."
+          }
+        }
+      }
+    },
     "Allow Location access" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Allow Location access"
+          }
+        }
+      }
+    },
+    "Allow Location access to read Wi-Fi network names." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Location access to read Wi-Fi network names."
           }
         }
       }
@@ -731,12 +1101,52 @@
         }
       }
     },
+    "Allow closed-lid automation links in Closed Lid settings first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow closed-lid automation links in Closed Lid settings first."
+          }
+        }
+      }
+    },
     "Allow display sleep" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Allow display sleep"
+          }
+        }
+      }
+    },
+    "Allow display sleep for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow display sleep for %@"
+          }
+        }
+      }
+    },
+    "Allow full Calendar access to match your events." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow full Calendar access to match your events."
+          }
+        }
+      }
+    },
+    "Allowed by macOS" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed by macOS"
           }
         }
       }
@@ -801,6 +1211,16 @@
         }
       }
     },
+    "Always while open" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always while open"
+          }
+        }
+      }
+    },
     "An earlier copy of your automation rules is available." : {
       "localizations" : {
         "en" : {
@@ -811,12 +1231,62 @@
         }
       }
     },
+    "An update is available. Review it when you're ready." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An update is available. Review it when you're ready."
+          }
+        }
+      }
+    },
+    "And %@ more." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "And %@ more."
+          }
+        }
+      }
+    },
     "Animation" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Animation"
+          }
+        }
+      }
+    },
+    "Another app has turned off sleep" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app has turned off sleep"
+          }
+        }
+      }
+    },
+    "Another app's sudo rule allows closed-lid" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app's sudo rule allows closed-lid"
+          }
+        }
+      }
+    },
+    "Another app's sudo rule already allows this, so closed-lid works now. Set Up adds Dilated's own rule so it doesn't depend on that app." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app's sudo rule already allows this, so closed-lid works now. Set Up adds Dilated's own rule so it doesn't depend on that app."
           }
         }
       }
@@ -1021,6 +1491,126 @@
         }
       }
     },
+    "Available in the installed Dilated app" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available in the installed Dilated app"
+          }
+        }
+      }
+    },
+    "Awake" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake"
+          }
+        }
+      }
+    },
+    "Awake changes weren’t saved" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake changes weren’t saved"
+          }
+        }
+      }
+    },
+    "Awake for %@ more" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake for %@ more"
+          }
+        }
+      }
+    },
+    "Awake hold" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake hold"
+          }
+        }
+      }
+    },
+    "Awake hold ended" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake hold ended"
+          }
+        }
+      }
+    },
+    "Awake hold ending soon" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake hold ending soon"
+          }
+        }
+      }
+    },
+    "Awake indefinitely" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake indefinitely"
+          }
+        }
+      }
+    },
+    "Awake reasons" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake reasons"
+          }
+        }
+      }
+    },
+    "Awake rule" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake rule"
+          }
+        }
+      }
+    },
+    "Awake state is unavailable." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake state is unavailable."
+          }
+        }
+      }
+    },
+    "Awake status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake status"
+          }
+        }
+      }
+    },
     "BANNERS" : {
       "localizations" : {
         "en" : {
@@ -1101,6 +1691,16 @@
         }
       }
     },
+    "Battery is at %@%%. Start Anyway overrides the floor for this hold only." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery is at %@%%. Start Anyway overrides the floor for this hold only."
+          }
+        }
+      }
+    },
     "Battery level" : {
       "localizations" : {
         "en" : {
@@ -1117,6 +1717,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Battery, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
+          }
+        }
+      }
+    },
+    "Bluetooth access allowed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth access allowed."
+          }
+        }
+      }
+    },
+    "Bluetooth access denied. Allow Dilated in Privacy & Security → Bluetooth." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth access denied. Allow Dilated in Privacy & Security → Bluetooth."
+          }
+        }
+      }
+    },
+    "Bluetooth access is restricted on this Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth access is restricted on this Mac."
+          }
+        }
+      }
+    },
+    "Bluetooth device monitoring isn't available. Check access and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth device monitoring isn't available. Check access and try again."
+          }
+        }
+      }
+    },
+    "Bluetooth is off. Turn it on to use device conditions." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth is off. Turn it on to use device conditions."
+          }
+        }
+      }
+    },
+    "Bluetooth is restarting. Device conditions are waiting." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth is restarting. Device conditions are waiting."
+          }
+        }
+      }
+    },
+    "Bluetooth isn't available on this Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth isn't available on this Mac."
+          }
+        }
+      }
+    },
+    "Bug eyes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bug eyes"
           }
         }
       }
@@ -1201,6 +1881,36 @@
         }
       }
     },
+    "Calendar access allowed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calendar access allowed."
+          }
+        }
+      }
+    },
+    "Calendar access denied. Allow Dilated in Privacy & Security → Calendars." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calendar access denied. Allow Dilated in Privacy & Security → Calendars."
+          }
+        }
+      }
+    },
+    "Calendar access is restricted on this Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calendar access is restricted on this Mac."
+          }
+        }
+      }
+    },
     "Calendar event" : {
       "localizations" : {
         "en" : {
@@ -1251,12 +1961,42 @@
         }
       }
     },
+    "Can" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Cancelled. Nothing changed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelled. Nothing changed."
+          }
+        }
+      }
+    },
+    "Cat cans" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cat cans"
           }
         }
       }
@@ -1277,6 +2017,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cause: %@"
+          }
+        }
+      }
+    },
+    "Change closed-lid for a specific active hold. Requires closed-lid permission and battery warning review. Never changes future defaults." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change closed-lid for a specific active hold. Requires closed-lid permission and battery warning review. Never changes future defaults."
           }
         }
       }
@@ -1341,12 +2091,62 @@
         }
       }
     },
+    "Checking Bluetooth availability…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking Bluetooth availability…"
+          }
+        }
+      }
+    },
+    "Checking closed-lid permission" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking closed-lid permission"
+          }
+        }
+      }
+    },
     "Checking the lock delay…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Checking the lock delay…"
+          }
+        }
+      }
+    },
+    "Choose" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose"
+          }
+        }
+      }
+    },
+    "Choose 1 to 1,440 minutes, or Off." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose 1 to 1,440 minutes, or Off."
+          }
+        }
+      }
+    },
+    "Choose a Keep Drives Awake interval from 30 seconds to 1 hour." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a Keep Drives Awake interval from 30 seconds to 1 hour."
           }
         }
       }
@@ -1367,6 +2167,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose a USB device"
+          }
+        }
+      }
+    },
+    "Choose a download folder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a download folder"
+          }
+        }
+      }
+    },
+    "Choose a downloading file" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a downloading file"
+          }
+        }
+      }
+    },
+    "Choose a duration phrase or minutes, not both." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a duration phrase or minutes, not both."
+          }
+        }
+      }
+    },
+    "Choose a file or a browser's partial download package." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a file or a browser's partial download package."
+          }
+        }
+      }
+    },
+    "Choose a hold or enter its ID." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a hold or enter its ID."
           }
         }
       }
@@ -1421,6 +2271,26 @@
         }
       }
     },
+    "Choose a regular audio file." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a regular audio file."
+          }
+        }
+      }
+    },
+    "Choose a regular file or download folder, without symbolic links." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a regular file or download folder, without symbolic links."
+          }
+        }
+      }
+    },
     "Choose a regular preferences file smaller than 64 KB." : {
       "localizations" : {
         "en" : {
@@ -1437,6 +2307,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose a script"
+          }
+        }
+      }
+    },
+    "Choose a sound up to 2 MB." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a sound up to 2 MB."
+          }
+        }
+      }
+    },
+    "Choose a supported audio file up to 10 seconds long." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a supported audio file up to 10 seconds long."
+          }
+        }
+      }
+    },
+    "Choose an expiry warning from 1 minute to 24 hours." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an expiry warning from 1 minute to 24 hours."
+          }
+        }
+      }
+    },
+    "Choose an inactivity interval from 5 seconds to 1 hour." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an inactivity interval from 5 seconds to 1 hour."
           }
         }
       }
@@ -1481,12 +2391,42 @@
         }
       }
     },
+    "Choose reminders from 1 minute to 24 hours, or Off." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose reminders from 1 minute to 24 hours, or Off."
+          }
+        }
+      }
+    },
     "Choose the root folder of %@ to let Dilated write to it." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose the root folder of %@ to let Dilated write to it."
+          }
+        }
+      }
+    },
+    "Choose the root folder of %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the root folder of %@."
+          }
+        }
+      }
+    },
+    "Choose up to 20 distinct mounted volumes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose up to 20 distinct mounted volumes."
           }
         }
       }
@@ -1651,6 +2591,26 @@
         }
       }
     },
+    "Clock · 1:30" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clock · 1:30"
+          }
+        }
+      }
+    },
+    "Clock · 1:30:00" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clock · 1:30:00"
+          }
+        }
+      }
+    },
     "Closed" : {
       "localizations" : {
         "en" : {
@@ -1731,6 +2691,96 @@
         }
       }
     },
+    "Closed-lid didn't respond in time. Its safety lease will expire." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid didn't respond in time. Its safety lease will expire."
+          }
+        }
+      }
+    },
+    "Closed-lid disarmed. Arm this trigger again to continue." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid disarmed. Arm this trigger again to continue."
+          }
+        }
+      }
+    },
+    "Closed-lid ended. Enable it again to continue." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid ended. Enable it again to continue."
+          }
+        }
+      }
+    },
+    "Closed-lid is already active or changing." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid is already active or changing."
+          }
+        }
+      }
+    },
+    "Closed-lid is already changing. Wait for it to finish." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid is already changing. Wait for it to finish."
+          }
+        }
+      }
+    },
+    "Closed-lid is off and the permission has been removed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid is off and the permission has been removed."
+          }
+        }
+      }
+    },
+    "Closed-lid is still changing. Wait for confirmation before querying it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid is still changing. Wait for confirmation before querying it."
+          }
+        }
+      }
+    },
+    "Closed-lid isn't ready. Check Closed Lid settings before arming a trigger." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid isn't ready. Check Closed Lid settings before arming a trigger."
+          }
+        }
+      }
+    },
+    "Closed-lid mode is armed for this run." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid mode is armed for this run."
+          }
+        }
+      }
+    },
     "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. The session keeps running. " : {
       "localizations" : {
         "en" : {
@@ -1747,6 +2797,246 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed-lid mode needs the Dilated Closed-Lid Setup companion, a separate download. Dilated doesn't install anything itself. Arm closed-lid for each run of the app."
+          }
+        }
+      }
+    },
+    "Closed-lid mode needs the Dilated Closed-Lid Setup companion." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid mode needs the Dilated Closed-Lid Setup companion."
+          }
+        }
+      }
+    },
+    "Closed-lid mode now uses a one-time administrator approval instead of a helper. Set it up in Settings → Closed Lid." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid mode now uses a one-time administrator approval instead of a helper. Set it up in Settings → Closed Lid."
+          }
+        }
+      }
+    },
+    "Closed-lid needs an AppleScript hold or exactly one active hold. Supply a hold ID in Shortcuts when several holds are active." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid needs an AppleScript hold or exactly one active hold. Supply a hold ID in Shortcuts when several holds are active."
+          }
+        }
+      }
+    },
+    "Closed-lid needs an administrator account" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid needs an administrator account"
+          }
+        }
+      }
+    },
+    "Closed-lid needs an administrator account." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid needs an administrator account."
+          }
+        }
+      }
+    },
+    "Closed-lid needs an update. Restart Dilated." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid needs an update. Restart Dilated."
+          }
+        }
+      }
+    },
+    "Closed-lid permission hasn't been checked." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission hasn't been checked."
+          }
+        }
+      }
+    },
+    "Closed-lid permission is in place, but macOS isn't honoring it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission is in place, but macOS isn't honoring it."
+          }
+        }
+      }
+    },
+    "Closed-lid permission is set up" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission is set up"
+          }
+        }
+      }
+    },
+    "Closed-lid permission is set up." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission is set up."
+          }
+        }
+      }
+    },
+    "Closed-lid permission isn't set up" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission isn't set up"
+          }
+        }
+      }
+    },
+    "Closed-lid permission isn't set up." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission isn't set up."
+          }
+        }
+      }
+    },
+    "Closed-lid permission isn't set up. Run Dilated Closed-Lid Setup again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission isn't set up. Run Dilated Closed-Lid Setup again."
+          }
+        }
+      }
+    },
+    "Closed-lid permission needs repair" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission needs repair"
+          }
+        }
+      }
+    },
+    "Closed-lid permission needs repair." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission needs repair."
+          }
+        }
+      }
+    },
+    "Closed-lid permission only works for administrators. Switch to an administrator account to use it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission only works for administrators. Switch to an administrator account to use it."
+          }
+        }
+      }
+    },
+    "Closed-lid permission setup is still running." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission setup is still running."
+          }
+        }
+      }
+    },
+    "Closed-lid permission state is unknown." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid permission state is unknown."
+          }
+        }
+      }
+    },
+    "Closed-lid returned an invalid reply." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid returned an invalid reply."
+          }
+        }
+      }
+    },
+    "Closed-lid setup is off in the UI smoke run." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid setup is off in the UI smoke run."
+          }
+        }
+      }
+    },
+    "Closed-lid stopped" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid stopped"
+          }
+        }
+      }
+    },
+    "Closed-lid stopped. Enable closed-lid again to continue." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid stopped. Enable closed-lid again to continue."
+          }
+        }
+      }
+    },
+    "Closed-lid triggers disarmed: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid triggers disarmed: %@"
+          }
+        }
+      }
+    },
+    "Closed-lid works through another app's sudo rule." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid works through another app's sudo rule."
           }
         }
       }
@@ -1781,6 +3071,16 @@
         }
       }
     },
+    "Command and agent holds renew through their own tools." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command and agent holds renew through their own tools."
+          }
+        }
+      }
+    },
     "Command line" : {
       "localizations" : {
         "en" : {
@@ -1807,6 +3107,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Command line tool"
+          }
+        }
+      }
+    },
+    "Compact · 1h 30m" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compact · 1h 30m"
+          }
+        }
+      }
+    },
+    "Compact · 1h 30m 0s" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compact · 1h 30m 0s"
           }
         }
       }
@@ -1921,12 +3241,72 @@
         }
       }
     },
+    "Couldn't apply awake state." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't apply awake state."
+          }
+        }
+      }
+    },
+    "Couldn't apply display sleep state." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't apply display sleep state."
+          }
+        }
+      }
+    },
+    "Couldn't apply trigger state." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't apply trigger state."
+          }
+        }
+      }
+    },
+    "Couldn't clear package preparation: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't clear package preparation: %@"
+          }
+        }
+      }
+    },
+    "Couldn't clear saved holds: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't clear saved holds: %@"
+          }
+        }
+      }
+    },
     "Couldn't clear the sleep and wake log: %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't clear the sleep and wake log: %@"
+          }
+        }
+      }
+    },
+    "Couldn't confirm closed-lid is off. Dilated is staying open: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't confirm closed-lid is off. Dilated is staying open: %@"
           }
         }
       }
@@ -1971,6 +3351,66 @@
         }
       }
     },
+    "Couldn't keep the Mac awake." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't keep the Mac awake."
+          }
+        }
+      }
+    },
+    "Couldn't load history: %@ Clear history to start again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load history: %@ Clear history to start again."
+          }
+        }
+      }
+    },
+    "Couldn't load the custom icon. Using %@ until you import or select another icon." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load the custom icon. Using %@ until you import or select another icon."
+          }
+        }
+      }
+    },
+    "Couldn't load the idle PNG. Using the active PNG until you import it again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load the idle PNG. Using the active PNG until you import it again."
+          }
+        }
+      }
+    },
+    "Couldn't load triggers: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load triggers: %@"
+          }
+        }
+      }
+    },
+    "Couldn't open the scripts folder: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't open the scripts folder: %@"
+          }
+        }
+      }
+    },
     "Couldn't prepare the custom icon." : {
       "localizations" : {
         "en" : {
@@ -1991,12 +3431,82 @@
         }
       }
     },
+    "Couldn't prepare the package. Dilated is staying open: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't prepare the package. Dilated is staying open: %@"
+          }
+        }
+      }
+    },
+    "Couldn't prepare the update. Dilated is staying open: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't prepare the update. Dilated is staying open: %@"
+          }
+        }
+      }
+    },
+    "Couldn't read download activity." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read download activity."
+          }
+        }
+      }
+    },
+    "Couldn't read mounted volumes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read mounted volumes."
+          }
+        }
+      }
+    },
     "Couldn't read paired devices. Check access and try again." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't read paired devices. Check access and try again."
+          }
+        }
+      }
+    },
+    "Couldn't read saved holds. Automation is paused: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read saved holds. Automation is paused: %@"
+          }
+        }
+      }
+    },
+    "Couldn't read settings. Open Settings to recover before starting a hold." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read settings. Open Settings to recover before starting a hold."
+          }
+        }
+      }
+    },
+    "Couldn't read settings: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read settings: %@"
           }
         }
       }
@@ -2021,12 +3531,172 @@
         }
       }
     },
+    "Couldn't read the lock delay. Check Lock Screen settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read the lock delay. Check Lock Screen settings."
+          }
+        }
+      }
+    },
+    "Couldn't read the mounted filesystem table." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read the mounted filesystem table."
+          }
+        }
+      }
+    },
+    "Couldn't remove the closed-lid permission." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't remove the closed-lid permission."
+          }
+        }
+      }
+    },
     "Couldn't resize the custom icon." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't resize the custom icon."
+          }
+        }
+      }
+    },
+    "Couldn't restore the Dilated Focus filter: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't restore the Dilated Focus filter: %@"
+          }
+        }
+      }
+    },
+    "Couldn't save awake state." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save awake state."
+          }
+        }
+      }
+    },
+    "Couldn't save awake state: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save awake state: %@"
+          }
+        }
+      }
+    },
+    "Couldn't save closed-lid state." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save closed-lid state."
+          }
+        }
+      }
+    },
+    "Couldn't save history: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save history: %@"
+          }
+        }
+      }
+    },
+    "Couldn't save notification settings: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save notification settings: %@"
+          }
+        }
+      }
+    },
+    "Couldn't save settings: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save settings: %@"
+          }
+        }
+      }
+    },
+    "Couldn't set up sleep recovery at login. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't set up sleep recovery at login. %@"
+          }
+        }
+      }
+    },
+    "Couldn't start the crash-recovery watchdog (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't start the crash-recovery watchdog (%@)."
+          }
+        }
+      }
+    },
+    "Couldn't start the screen saver when the lid closed. Your Mac may not be locked." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't start the screen saver when the lid closed. Your Mac may not be locked."
+          }
+        }
+      }
+    },
+    "Couldn't watch the lid. Closing it won't start the screen saver, so your Mac may not be locked." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't watch the lid. Closing it won't start the screen saver, so your Mac may not be locked."
+          }
+        }
+      }
+    },
+    "Couldn't watch this download. Choose a local file or folder you can read." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't watch this download. Choose a local file or folder you can read."
+          }
+        }
+      }
+    },
+    "Couldn’t update launch at login: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t update launch at login: %@"
           }
         }
       }
@@ -2087,6 +3757,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Custom and Cat cans icons stay still. Reduce Motion always uses a still frame."
+          }
+        }
+      }
+    },
+    "Cut" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cut"
           }
         }
       }
@@ -2231,12 +3911,222 @@
         }
       }
     },
+    "Dilated can only add events. Allow full access in Privacy & Security → Calendars." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated can only add events. Allow full access in Privacy & Security → Calendars."
+          }
+        }
+      }
+    },
+    "Dilated can turn sleep off for closed-lid holds. If Dilated quits or stops responding, a background agent turns it back on within a few minutes. Regular awake holds never need it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated can turn sleep off for closed-lid holds. If Dilated quits or stops responding, a background agent turns it back on within a few minutes. Regular awake holds never need it."
+          }
+        }
+      }
+    },
+    "Dilated can turn sleep off for closed-lid holds. Regular awake holds never need it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated can turn sleep off for closed-lid holds. Regular awake holds never need it."
+          }
+        }
+      }
+    },
+    "Dilated couldn't confirm its old background helper is gone. Turn off Dilated under Login Items & Extensions in System Settings, then try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated couldn't confirm its old background helper is gone. Turn off Dilated under Login Items & Extensions in System Settings, then try again."
+          }
+        }
+      }
+    },
+    "Dilated couldn't finish the command." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated couldn't finish the command."
+          }
+        }
+      }
+    },
+    "Dilated couldn't restore normal sleep" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated couldn't restore normal sleep"
+          }
+        }
+      }
+    },
+    "Dilated couldn't start" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated couldn't start"
+          }
+        }
+      }
+    },
+    "Dilated couldn't turn sleep back on" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated couldn't turn sleep back on"
+          }
+        }
+      }
+    },
+    "Dilated didn't return a hold ID." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated didn't return a hold ID."
+          }
+        }
+      }
+    },
+    "Dilated hasn't finished starting. Try again after it opens." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated hasn't finished starting. Try again after it opens."
+          }
+        }
+      }
+    },
+    "Dilated is finishing a closed-lid permission change." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is finishing a closed-lid permission change."
+          }
+        }
+      }
+    },
+    "Dilated is finishing an update or quitting." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is finishing an update or quitting."
+          }
+        }
+      }
+    },
+    "Dilated is free and open source. If it saves you time, you can support it on " : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is free and open source. If it saves you time, you can support it on "
+          }
+        }
+      }
+    },
     "Dilated is idle" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dilated is idle"
+          }
+        }
+      }
+    },
+    "Dilated is installing an update." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is installing an update."
+          }
+        }
+      }
+    },
+    "Dilated is keeping your Mac awake." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is keeping your Mac awake."
+          }
+        }
+      }
+    },
+    "Dilated is quitting." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is quitting."
+          }
+        }
+      }
+    },
+    "Dilated is unavailable or quitting." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is unavailable or quitting."
+          }
+        }
+      }
+    },
+    "Dilated is unavailable." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is unavailable."
+          }
+        }
+      }
+    },
+    "Dilated left it alone because it didn't start it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated left it alone because it didn't start it."
+          }
+        }
+      }
+    },
+    "Dilated no longer has access to the chosen file or folder. Choose it again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated no longer has access to the chosen file or folder. Choose it again."
+          }
+        }
+      }
+    },
+    "Dilated scripting commands must be delivered on the application thread." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated scripting commands must be delivered on the application thread."
           }
         }
       }
@@ -2281,6 +4171,16 @@
         }
       }
     },
+    "Dilated: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated: %@"
+          }
+        }
+      }
+    },
     "Dim idle icon" : {
       "localizations" : {
         "en" : {
@@ -2297,6 +4197,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dim the glyph when idle"
+          }
+        }
+      }
+    },
+    "Disabled in macOS notification settings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disabled in macOS notification settings"
           }
         }
       }
@@ -2391,12 +4301,42 @@
         }
       }
     },
+    "Donate" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Donate"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Done"
+          }
+        }
+      }
+    },
+    "Download watch ended: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download watch ended: %@"
+          }
+        }
+      }
+    },
+    "Download watch ended: scan stalled" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download watch ended: scan stalled"
           }
         }
       }
@@ -2437,6 +4377,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drifted. Hook commands changed or are incomplete."
+          }
+        }
+      }
+    },
+    "Duration and interval must be finite and nonnegative." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration and interval must be finite and nonnegative."
+          }
+        }
+      }
+    },
+    "Duration in minutes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration in minutes"
+          }
+        }
+      }
+    },
+    "Duration must be positive and no more than ten years, or use duration:0, interval:0." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration must be positive and no more than ten years, or use duration:0, interval:0."
+          }
+        }
+      }
+    },
+    "Duration must be positive and no more than ten years. Leave it empty for indefinite." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration must be positive and no more than ten years. Leave it empty for indefinite."
+          }
+        }
+      }
+    },
+    "Duration phrase" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration phrase"
           }
         }
       }
@@ -2551,6 +4541,16 @@
         }
       }
     },
+    "Edit Triggers…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Triggers…"
+          }
+        }
+      }
+    },
     "Edit shortcut…" : {
       "localizations" : {
         "en" : {
@@ -2571,12 +4571,72 @@
         }
       }
     },
+    "Enable Closed-Lid" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable Closed-Lid"
+          }
+        }
+      }
+    },
     "Enable Keep Drives Awake" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enable Keep Drives Awake"
+          }
+        }
+      }
+    },
+    "Enable a Dilated rule during this Focus. Stop, paused rules and the automation switch still apply." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable a Dilated rule during this Focus. Stop, paused rules and the automation switch still apply."
+          }
+        }
+      }
+    },
+    "Enable closed-lid" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable closed-lid"
+          }
+        }
+      }
+    },
+    "Enable closed-lid again to continue." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable closed-lid again to continue."
+          }
+        }
+      }
+    },
+    "Enable closed-lid from the menu once to review the battery warning." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable closed-lid from the menu once to review the battery warning."
+          }
+        }
+      }
+    },
+    "Enable this trigger and its closed-lid option first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable this trigger and its closed-lid option first."
           }
         }
       }
@@ -2631,6 +4691,26 @@
         }
       }
     },
+    "End %@ (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "End all app-managed awake holds and pause automation until you choose Resume automation in Dilated." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End all app-managed awake holds and pause automation until you choose Resume automation in Dilated."
+          }
+        }
+      }
+    },
     "End only the waiting agent’s hold. A new prompt starts another hold." : {
       "localizations" : {
         "en" : {
@@ -2641,12 +4721,42 @@
         }
       }
     },
+    "End this hold after the download stops changing for this many seconds (5–3600). A stalled download also ends the hold. Other awake holds keep running." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End this hold after the download stops changing for this many seconds (5–3600). A stalled download also ends the hold. Other awake holds keep running."
+          }
+        }
+      }
+    },
+    "End time" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End time"
+          }
+        }
+      }
+    },
     "End-time clock" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "End-time clock"
+          }
+        }
+      }
+    },
+    "Ends %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ends %@"
           }
         }
       }
@@ -2671,12 +4781,32 @@
         }
       }
     },
+    "Enter 90m, 2h30, for 1 hour or until 5pm." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter 90m, 2h30, for 1 hour or until 5pm."
+          }
+        }
+      }
+    },
     "Enter a network name" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter a network name"
+          }
+        }
+      }
+    },
+    "Enter a time such as 17:00, 5pm or tomorrow 9am. A past time means tomorrow." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a time such as 17:00, 5pm or tomorrow 9am. A past time means tomorrow."
           }
         }
       }
@@ -2761,6 +4891,46 @@
         }
       }
     },
+    "Extend awake hold" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extend awake hold"
+          }
+        }
+      }
+    },
+    "Extension must be positive and no more than ten years." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extension must be positive and no more than ten years."
+          }
+        }
+      }
+    },
+    "Finder couldn't open it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder couldn't open it."
+          }
+        }
+      }
+    },
+    "Finish the current closed-lid permission change before arming a trigger." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish the current closed-lid permission change before arming a trigger."
+          }
+        }
+      }
+    },
     "Fonts and adapted code." : {
       "localizations" : {
         "en" : {
@@ -2771,12 +4941,52 @@
         }
       }
     },
+    "For a duration…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For a duration…"
+          }
+        }
+      }
+    },
     "For any active hold. Off means no reminders." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "For any active hold. Off means no reminders."
+          }
+        }
+      }
+    },
+    "For example 2h30 or until 5pm. Choose either this or minutes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example 2h30 or until 5pm. Choose either this or minutes."
+          }
+        }
+      }
+    },
+    "For sleep recovery at login, allow Dilated in System Settings → General → Login Items & Extensions." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For sleep recovery at login, allow Dilated in System Settings → General → Login Items & Extensions."
+          }
+        }
+      }
+    },
+    "Format default" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format default"
           }
         }
       }
@@ -2851,6 +5061,26 @@
         }
       }
     },
+    "Get active holds, deadlines, automation pause and the last observed closed-lid permission state." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get active holds, deadlines, automation pause and the last observed closed-lid permission state."
+          }
+        }
+      }
+    },
+    "Get awake status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get awake status"
+          }
+        }
+      }
+    },
     "Get current Wi-Fi network" : {
       "localizations" : {
         "en" : {
@@ -2901,6 +5131,16 @@
         }
       }
     },
+    "Grant access to this volume to allow writes. Choose its root folder." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grant access to this volume to allow writes. Choose its root folder."
+          }
+        }
+      }
+    },
     "Grant access…" : {
       "localizations" : {
         "en" : {
@@ -2921,12 +5161,62 @@
         }
       }
     },
+    "Hide" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        }
+      }
+    },
     "History" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "History"
+          }
+        }
+      }
+    },
+    "History is unavailable." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History is unavailable."
+          }
+        }
+      }
+    },
+    "Hold" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold"
+          }
+        }
+      }
+    },
+    "Hold ID" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold ID"
+          }
+        }
+      }
+    },
+    "Hold ID must be a UUID returned by Dilated." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold ID must be a UUID returned by Dilated."
           }
         }
       }
@@ -3081,12 +5371,32 @@
         }
       }
     },
+    "Import a valid active PNG before adding an idle PNG." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import a valid active PNG before adding an idle PNG."
+          }
+        }
+      }
+    },
     "Import active PNG…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Import active PNG…"
+          }
+        }
+      }
+    },
+    "Import an active PNG first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import an active PNG first."
           }
         }
       }
@@ -3127,6 +5437,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Include Control or Command with a key."
+          }
+        }
+      }
+    },
+    "Include Control or Command with a key. Record another shortcut." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include Control or Command with a key. Record another shortcut."
           }
         }
       }
@@ -3291,6 +5611,16 @@
         }
       }
     },
+    "Installed the command line tool at %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed the command line tool at %@."
+          }
+        }
+      }
+    },
     "Installed. %@ turns can request awake holds." : {
       "localizations" : {
         "en" : {
@@ -3307,6 +5637,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installed. Restart OpenCode to load this plugin."
+          }
+        }
+      }
+    },
+    "Installing the update. Dilated will reopen when it's ready." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installing the update. Dilated will reopen when it's ready."
+          }
+        }
+      }
+    },
+    "Invalid Keep Drives Awake file location." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid Keep Drives Awake file location."
+          }
+        }
+      }
+    },
+    "Invalid duration value." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid duration value."
+          }
+        }
+      }
+    },
+    "Invalid options record." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid options record."
+          }
+        }
+      }
+    },
+    "It didn't finish in time and was stopped." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It didn't finish in time and was stopped."
+          }
+        }
+      }
+    },
+    "It didn't finish within 5 minutes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It didn't finish within 5 minutes."
+          }
+        }
+      }
+    },
+    "It isn't in the scripts folder, or it isn't executable." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It isn't in the scripts folder, or it isn't executable."
           }
         }
       }
@@ -3361,6 +5761,16 @@
         }
       }
     },
+    "Keep awake" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep awake"
+          }
+        }
+      }
+    },
     "Keep awake after wake" : {
       "localizations" : {
         "en" : {
@@ -3387,6 +5797,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep awake for"
+          }
+        }
+      }
+    },
+    "Keep awake for 1 hour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep awake for 1 hour"
+          }
+        }
+      }
+    },
+    "Keep awake for 15 minutes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep awake for 15 minutes"
+          }
+        }
+      }
+    },
+    "Keep awake until" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep awake until"
+          }
+        }
+      }
+    },
+    "Keep awake while downloading" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep awake while downloading"
           }
         }
       }
@@ -3421,12 +5871,32 @@
         }
       }
     },
+    "Keep the Mac awake, allowing display sleep by default. Stop pauses automation until you resume it in Dilated." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep the Mac awake, allowing display sleep by default. Stop pauses automation until you resume it in Dilated."
+          }
+        }
+      }
+    },
     "Keep the display awake" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep the display awake"
+          }
+        }
+      }
+    },
+    "Keep up to 100 triggers." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep up to 100 triggers."
           }
         }
       }
@@ -3461,12 +5931,42 @@
         }
       }
     },
+    "Keep working with the lid closed on battery?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep working with the lid closed on battery?"
+          }
+        }
+      }
+    },
     "Keep your Mac ventilated. Don't put it in a bag while it works. Dilated checks battery, temperature and its 90-second lease on its own. If Dilated quits or crashes, it restores normal sleep the next time it opens." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep your Mac ventilated. Don't put it in a bag while it works. Dilated checks battery, temperature and its 90-second lease on its own. If Dilated quits or crashes, it restores normal sleep the next time it opens."
+          }
+        }
+      }
+    },
+    "Keep your Mac ventilated. Don't put it in a bag while it's working. Closed-lid mode replaces macOS sleep protections with Dilated's battery, temperature and time limits." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep your Mac ventilated. Don't put it in a bag while it's working. Closed-lid mode replaces macOS sleep protections with Dilated's battery, temperature and time limits."
+          }
+        }
+      }
+    },
+    "Keeping awake" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeping awake"
           }
         }
       }
@@ -3551,6 +6051,16 @@
         }
       }
     },
+    "Leave empty to keep awake indefinitely." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave empty to keep awake indefinitely."
+          }
+        }
+      }
+    },
     "Left click" : {
       "localizations" : {
         "en" : {
@@ -3597,6 +6107,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lively"
+          }
+        }
+      }
+    },
+    "Location Services is off. Enable it in Privacy & Security → Location Services." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location Services is off. Enable it in Privacy & Security → Location Services."
+          }
+        }
+      }
+    },
+    "Location access allowed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location access allowed."
+          }
+        }
+      }
+    },
+    "Location access denied. Allow Dilated in Privacy & Security → Location Services." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location access denied. Allow Dilated in Privacy & Security → Location Services."
+          }
+        }
+      }
+    },
+    "Location access is restricted on this Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location access is restricted on this Mac."
           }
         }
       }
@@ -3881,6 +6431,16 @@
         }
       }
     },
+    "Minutes to add" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minutes to add"
+          }
+        }
+      }
+    },
     "Minutes waiting before release" : {
       "localizations" : {
         "en" : {
@@ -3957,6 +6517,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mouse jiggler"
+          }
+        }
+      }
+    },
+    "Mouse jiggler stopped. Check Dilated’s Accessibility permission." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse jiggler stopped. Check Dilated’s Accessibility permission."
           }
         }
       }
@@ -4151,6 +6721,16 @@
         }
       }
     },
+    "No apps running" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No apps running"
+          }
+        }
+      }
+    },
     "No coding agents found. You can add hooks later in Automation." : {
       "localizations" : {
         "en" : {
@@ -4177,6 +6757,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No paired devices are available. Pair the device in macOS Bluetooth settings first."
+          }
+        }
+      }
+    },
+    "No partial downloads were found in that folder." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No partial downloads were found in that folder."
           }
         }
       }
@@ -4231,6 +6821,26 @@
         }
       }
     },
+    "None" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        }
+      }
+    },
+    "Not Now" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        }
+      }
+    },
     "Not assigned" : {
       "localizations" : {
         "en" : {
@@ -4251,12 +6861,32 @@
         }
       }
     },
+    "Not checked" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not checked"
+          }
+        }
+      }
+    },
     "Not mounted. No writes." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not mounted. No writes."
+          }
+        }
+      }
+    },
+    "Not requested" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not requested"
           }
         }
       }
@@ -4287,6 +6917,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notifications & Sounds"
+          }
+        }
+      }
+    },
+    "Notifications are ready." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications are ready."
+          }
+        }
+      }
+    },
+    "Notifications aren't allowed. Enable them in Settings when you're ready." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications aren't allowed. Enable them in Settings when you're ready."
+          }
+        }
+      }
+    },
+    "Notifications aren't allowed. You can change this in macOS Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications aren't allowed. You can change this in macOS Settings."
           }
         }
       }
@@ -4381,6 +7041,16 @@
         }
       }
     },
+    "One moment." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One moment."
+          }
+        }
+      }
+    },
     "Only changes end time, not countdown durations." : {
       "localizations" : {
         "en" : {
@@ -4471,6 +7141,16 @@
         }
       }
     },
+    "Open Dilated to change its awake state." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Dilated to change its awake state."
+          }
+        }
+      }
+    },
     "Open Location settings" : {
       "localizations" : {
         "en" : {
@@ -4501,12 +7181,32 @@
         }
       }
     },
+    "Open Menu Bar Menu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Menu Bar Menu"
+          }
+        }
+      }
+    },
     "Open System Settings, then Notifications → Dilated." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open System Settings, then Notifications → Dilated."
+          }
+        }
+      }
+    },
+    "Open menu bar menu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open menu bar menu"
           }
         }
       }
@@ -4521,12 +7221,42 @@
         }
       }
     },
+    "Open the installed Dilated app to use notifications." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the installed Dilated app to use notifications."
+          }
+        }
+      }
+    },
     "OpenCode plugin" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "OpenCode plugin"
+          }
+        }
+      }
+    },
+    "Options must be a record of duration, interval and displaySleepAllowed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options must be a record of duration, interval and displaySleepAllowed."
+          }
+        }
+      }
+    },
+    "Or use the ID returned by Start keeping awake." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or use the ID returned by Start keeping awake."
           }
         }
       }
@@ -4651,6 +7381,16 @@
         }
       }
     },
+    "Package preparation is off in the UI smoke run." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Package preparation is off in the UI smoke run."
+          }
+        }
+      }
+    },
     "Paired Bluetooth connected: %@" : {
       "localizations" : {
         "en" : {
@@ -4681,6 +7421,16 @@
         }
       }
     },
+    "Paste" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste"
+          }
+        }
+      }
+    },
     "Pause" : {
       "localizations" : {
         "en" : {
@@ -4697,6 +7447,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause %@"
+          }
+        }
+      }
+    },
+    "Pause all for 1 hour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause all for 1 hour"
+          }
+        }
+      }
+    },
+    "Pause all until tomorrow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause all until tomorrow"
           }
         }
       }
@@ -4801,6 +7571,56 @@
         }
       }
     },
+    "Prepared for removal. Closed-lid permission, login item and owned command line link are removed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepared for removal. Closed-lid permission, login item and owned command line link are removed."
+          }
+        }
+      }
+    },
+    "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button in Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button in Settings."
+          }
+        }
+      }
+    },
+    "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission."
+          }
+        }
+      }
+    },
+    "Prepared for removal. Use Dilated Closed-Lid Setup to remove its closed-lid components. Shared permissions may remain." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepared for removal. Use Dilated Closed-Lid Setup to remove its closed-lid components. Shared permissions may remain."
+          }
+        }
+      }
+    },
+    "Prepared for update. Unexpired timers will keep their original deadlines." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepared for update. Unexpired timers will keep their original deadlines."
+          }
+        }
+      }
+    },
     "Press a key combination…" : {
       "localizations" : {
         "en" : {
@@ -4901,12 +7721,32 @@
         }
       }
     },
+    "Provide an integer duration and its interval together." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Provide an integer duration and its interval together."
+          }
+        }
+      }
+    },
     "Quartz session idle time, checked every five seconds. This reads elapsed time without recording input or changing presence." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quartz session idle time, checked every five seconds. This reads elapsed time without recording input or changing presence."
+          }
+        }
+      }
+    },
+    "Quit Dilated" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit Dilated"
           }
         }
       }
@@ -5007,6 +7847,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record sleep and wake"
+          }
+        }
+      }
+    },
+    "Recover unreadable settings first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recover unreadable settings first."
+          }
+        }
+      }
+    },
+    "Recover unreadable settings in Settings before making changes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recover unreadable settings in Settings before making changes."
           }
         }
       }
@@ -5201,6 +8061,46 @@
         }
       }
     },
+    "Removed the command line tool from %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed the command line tool from %@."
+          }
+        }
+      }
+    },
+    "Removing the closed-lid permission was cancelled. Run prepare-uninstall again, or leave out --remove-lid-permission." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removing the closed-lid permission was cancelled. Run prepare-uninstall again, or leave out --remove-lid-permission."
+          }
+        }
+      }
+    },
+    "Renewals can't enable closed-lid. Start a new hold or use the menu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renewals can't enable closed-lid. Start a new hold or use the menu."
+          }
+        }
+      }
+    },
+    "Repair" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repair"
+          }
+        }
+      }
+    },
     "Repair %@" : {
       "localizations" : {
         "en" : {
@@ -5361,12 +8261,32 @@
         }
       }
     },
+    "Rest" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rest"
+          }
+        }
+      }
+    },
     "Restore" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore"
+          }
+        }
+      }
+    },
+    "Restore Normal Sleep" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Normal Sleep"
           }
         }
       }
@@ -5441,6 +8361,16 @@
         }
       }
     },
+    "Resume triggers" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume triggers"
+          }
+        }
+      }
+    },
     "Resume when you return" : {
       "localizations" : {
         "en" : {
@@ -5487,6 +8417,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Right opens menu"
+          }
+        }
+      }
+    },
+    "Rule" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule"
           }
         }
       }
@@ -5571,6 +8511,16 @@
         }
       }
     },
+    "SSID 0x%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSID 0x%@"
+          }
+        }
+      }
+    },
     "START" : {
       "localizations" : {
         "en" : {
@@ -5647,6 +8597,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save, then arm closed-lid on this trigger. Stop, relaunch, safety stops and edits disarm it."
+          }
+        }
+      }
+    },
+    "Saved shortcuts were disabled: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved shortcuts were disabled: %@"
           }
         }
       }
@@ -5761,12 +8721,32 @@
         }
       }
     },
+    "Seconds without download activity" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seconds without download activity"
+          }
+        }
+      }
+    },
     "See the processes asking macOS to stay awake." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "See the processes asking macOS to stay awake."
+          }
+        }
+      }
+    },
+    "Select All" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select All"
           }
         }
       }
@@ -5811,6 +8791,56 @@
         }
       }
     },
+    "Set Keep Awake control" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Keep Awake control"
+          }
+        }
+      }
+    },
+    "Set Keep Awake widget" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Keep Awake widget"
+          }
+        }
+      }
+    },
+    "Set Up" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Up"
+          }
+        }
+      }
+    },
+    "Set closed-lid" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set closed-lid"
+          }
+        }
+      }
+    },
+    "Set closed-lid mode" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set closed-lid mode"
+          }
+        }
+      }
+    },
     "Set limits for battery use and Low Power Mode." : {
       "localizations" : {
         "en" : {
@@ -5827,6 +8857,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set up closed-lid permission in Closed Lid first. Arming is never saved across relaunch."
+          }
+        }
+      }
+    },
+    "Set up closed-lid permission in Dilated first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up closed-lid permission in Dilated first."
+          }
+        }
+      }
+    },
+    "Set up closed-lid permission to keep working with the lid closed. You'll enter your password once. Regular awake holds work without it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up closed-lid permission to keep working with the lid closed. You'll enter your password once. Regular awake holds work without it."
           }
         }
       }
@@ -5851,6 +8901,16 @@
         }
       }
     },
+    "Settings don't need recovery." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings don't need recovery."
+          }
+        }
+      }
+    },
     "Settings reset. Automation is paused. Previous settings: %@" : {
       "localizations" : {
         "en" : {
@@ -5867,6 +8927,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings reset. Previous settings: %@"
+          }
+        }
+      }
+    },
+    "Settings were not reset, but closed-lid mode was turned off. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings were not reset, but closed-lid mode was turned off. %@"
+          }
+        }
+      }
+    },
+    "Settings were not reset. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings were not reset. %@"
+          }
+        }
+      }
+    },
+    "Settings…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings…"
           }
         }
       }
@@ -5917,6 +9007,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shortcut name for action %lld"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
           }
         }
       }
@@ -6001,6 +9101,56 @@
         }
       }
     },
+    "Sleep now" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep now"
+          }
+        }
+      }
+    },
+    "Sleep recovery at login is unavailable. Open Dilated after a restart to check sleep." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep recovery at login is unavailable. Open Dilated after a restart to check sleep."
+          }
+        }
+      }
+    },
+    "Sleeping normally" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleeping normally"
+          }
+        }
+      }
+    },
+    "Small" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small"
+          }
+        }
+      }
+    },
+    "Some previous shortcuts could not be restored." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some previous shortcuts could not be restored."
+          }
+        }
+      }
+    },
     "Sound output" : {
       "localizations" : {
         "en" : {
@@ -6061,6 +9211,26 @@
         }
       }
     },
+    "Spiral eyes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spiral eyes"
+          }
+        }
+      }
+    },
+    "Standard" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        }
+      }
+    },
     "Start" : {
       "localizations" : {
         "en" : {
@@ -6071,12 +9241,92 @@
         }
       }
     },
+    "Start 15 min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start 15 min"
+          }
+        }
+      }
+    },
+    "Start Anyway" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Anyway"
+          }
+        }
+      }
+    },
+    "Start a 15-minute hold. Turning off ends all app-managed holds and pauses automation until you resume in Dilated." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a 15-minute hold. Turning off ends all app-managed holds and pauses automation until you resume in Dilated."
+          }
+        }
+      }
+    },
+    "Start a 15-minute hold. Turning off ends all holds and pauses automation. Resume automation in Dilated." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a 15-minute hold. Turning off ends all holds and pauses automation. Resume automation in Dilated."
+          }
+        }
+      }
+    },
     "Start a hold first. Requires Accessibility access." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start a hold first. Requires Accessibility access."
+          }
+        }
+      }
+    },
+    "Start an awake hold first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start an awake hold first."
+          }
+        }
+      }
+    },
+    "Start below your battery floor?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start below your battery floor?"
+          }
+        }
+      }
+    },
+    "Start keeping awake" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start keeping awake"
+          }
+        }
+      }
+    },
+    "Start or stop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start or stop"
           }
         }
       }
@@ -6107,6 +9357,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start screen saver while keeping awake"
+          }
+        }
+      }
+    },
+    "Start with default duration" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start with default duration"
           }
         }
       }
@@ -6167,6 +9427,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Static transparent PNGs, each up to 512 × 512 pixels and 2 MB. The idle PNG is optional; without one, the active PNG is used for both states. Colors follow the menu bar. Idle dimming is set below."
+          }
+        }
+      }
+    },
+    "Still keeping awake" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still keeping awake"
+          }
+        }
+      }
+    },
+    "Stop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
+    "Stop all & pause automation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop all & pause automation"
+          }
+        }
+      }
+    },
+    "Stop keeping awake" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop keeping awake"
+          }
+        }
+      }
+    },
+    "Stop keeping awake and pause automation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop keeping awake and pause automation"
           }
         }
       }
@@ -6271,6 +9581,26 @@
         }
       }
     },
+    "Support Dilated" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Support Dilated"
+          }
+        }
+      }
+    },
+    "Switched to built-in icons, but a PNG file couldn't be removed: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switched to built-in icons, but a PNG file couldn't be removed: %@"
+          }
+        }
+      }
+    },
     "System" : {
       "localizations" : {
         "en" : {
@@ -6301,12 +9631,72 @@
         }
       }
     },
+    "That name can't be sent." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That name can't be sent."
+          }
+        }
+      }
+    },
+    "That shortcut is already assigned to another Dilated action." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That shortcut is already assigned to another Dilated action."
+          }
+        }
+      }
+    },
+    "The Dilated Focus rule no longer exists." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Dilated Focus rule no longer exists."
+          }
+        }
+      }
+    },
     "The Mac locks when the screen saver starts if \"Require password after screen saver begins or display is turned off\" is on and set to Immediately in System Settings > Lock Screen." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The Mac locks when the screen saver starts if \"Require password after screen saver begins or display is turned off\" is on and set to Immediately in System Settings > Lock Screen."
+          }
+        }
+      }
+    },
+    "The Shortcut failed (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Shortcut failed (%@)."
+          }
+        }
+      }
+    },
+    "The app can't install the rule itself. Use Dilated Closed-Lid Setup." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app can't install the rule itself. Use Dilated Closed-Lid Setup."
+          }
+        }
+      }
+    },
+    "The awake hold ended." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The awake hold ended."
           }
         }
       }
@@ -6321,12 +9711,142 @@
         }
       }
     },
+    "The change took effect, but restarting Dilated may restore the previous timer. Check the hold in Dilated." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The change took effect, but restarting Dilated may restore the previous timer. Check the hold in Dilated."
+          }
+        }
+      }
+    },
+    "The chosen file or folder is gone. Choose it again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The chosen file or folder is gone. Choose it again."
+          }
+        }
+      }
+    },
+    "The closed-lid repair agent isn't running. Run Dilated Closed-Lid Setup again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The closed-lid repair agent isn't running. Run Dilated Closed-Lid Setup again."
+          }
+        }
+      }
+    },
+    "The command line tool is already installed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The command line tool is already installed."
+          }
+        }
+      }
+    },
     "The command line tool isn't available in this copy of Dilated." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The command line tool isn't available in this copy of Dilated."
+          }
+        }
+      }
+    },
+    "The command line tool isn't installed at %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The command line tool isn't installed at %@."
+          }
+        }
+      }
+    },
+    "The crash-recovery watchdog isn't available in this copy of Dilated." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The crash-recovery watchdog isn't available in this copy of Dilated."
+          }
+        }
+      }
+    },
+    "The custom sound name is invalid." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The custom sound name is invalid."
+          }
+        }
+      }
+    },
+    "The helper isn't ready to enable." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The helper isn't ready to enable."
+          }
+        }
+      }
+    },
+    "The helper refused the request." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The helper refused the request."
+          }
+        }
+      }
+    },
+    "The new icon is saved, but its previous file couldn't be removed: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The new icon is saved, but its previous file couldn't be removed: %@"
+          }
+        }
+      }
+    },
+    "The new sound is saved, but the previous imported file couldn't be removed: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The new sound is saved, but the previous imported file couldn't be removed: %@"
+          }
+        }
+      }
+    },
+    "The permission file is in place, but sudo isn't honoring the rule. Repair it, or check that /etc/sudoers includes /etc/sudoers.d." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The permission file is in place, but sudo isn't honoring the rule. Repair it, or check that /etc/sudoers includes /etc/sudoers.d."
+          }
+        }
+      }
+    },
+    "The permission file isn't what Dilated wrote. Repair it, or remove it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The permission file isn't what Dilated wrote. Repair it, or remove it."
           }
         }
       }
@@ -6361,6 +9881,66 @@
         }
       }
     },
+    "The selected download folder is unavailable." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected download folder is unavailable."
+          }
+        }
+      }
+    },
+    "The selected menu bar glyph couldn't be loaded." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected menu bar glyph couldn't be loaded."
+          }
+        }
+      }
+    },
+    "The selected sound couldn't be decoded." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected sound couldn't be decoded."
+          }
+        }
+      }
+    },
+    "The selected sound couldn't be played." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected sound couldn't be played."
+          }
+        }
+      }
+    },
+    "The selected volume was removed or changed before the write." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected volume was removed or changed before the write."
+          }
+        }
+      }
+    },
+    "The sound couldn't be found." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sound couldn't be found."
+          }
+        }
+      }
+    },
     "These preferences already match this Mac." : {
       "localizations" : {
         "en" : {
@@ -6391,6 +9971,16 @@
         }
       }
     },
+    "This folder has too many entries. Choose an individual download instead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This folder has too many entries. Choose an individual download instead."
+          }
+        }
+      }
+    },
     "This name uses %lld bytes. Use at most 32." : {
       "localizations" : {
         "en" : {
@@ -6417,6 +10007,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This stays paused across relaunch and reboot."
+          }
+        }
+      }
+    },
+    "This version of macOS has no lock screen call." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of macOS has no lock screen call."
+          }
+        }
+      }
+    },
+    "This volume is read-only." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This volume is read-only."
+          }
+        }
+      }
+    },
+    "This volume isn't mounted, or its identity is ambiguous." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This volume isn't mounted, or its identity is ambiguous."
+          }
+        }
+      }
+    },
+    "This volume isn't mounted. Choose it again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This volume isn't mounted. Choose it again."
           }
         }
       }
@@ -6467,6 +10097,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Time text size"
+          }
+        }
+      }
+    },
+    "Toggle display sleep for active holds" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toggle display sleep for active holds"
           }
         }
       }
@@ -6551,6 +10191,26 @@
         }
       }
     },
+    "Triggers don't need recovery." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Triggers don't need recovery."
+          }
+        }
+      }
+    },
+    "Triggers on" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Triggers on"
+          }
+        }
+      }
+    },
     "Triggers only work while Dilated is running." : {
       "localizations" : {
         "en" : {
@@ -6587,6 +10247,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turn off"
+          }
+        }
+      }
+    },
+    "Turn off closed-lid and finish permission changes before preparing the package." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off closed-lid and finish permission changes before preparing the package."
+          }
+        }
+      }
+    },
+    "Turn off closed-lid and finish permission changes before updating." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off closed-lid and finish permission changes before updating."
           }
         }
       }
@@ -6631,6 +10311,16 @@
         }
       }
     },
+    "URL automation is turned off in Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL automation is turned off in Settings."
+          }
+        }
+      }
+    },
     "USB connected: %@" : {
       "localizations" : {
         "en" : {
@@ -6671,6 +10361,26 @@
         }
       }
     },
+    "Undo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo"
+          }
+        }
+      }
+    },
+    "Unknown or repeated option. Use duration, interval and displaySleepAllowed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown or repeated option. Use duration, interval and displaySleepAllowed."
+          }
+        }
+      }
+    },
     "Unknown process" : {
       "localizations" : {
         "en" : {
@@ -6691,12 +10401,42 @@
         }
       }
     },
+    "Unsupported AppleScript command." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsupported AppleScript command."
+          }
+        }
+      }
+    },
+    "Unsupported Dilated scripting command." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsupported Dilated scripting command."
+          }
+        }
+      }
+    },
     "Until" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Until"
+          }
+        }
+      }
+    },
+    "Until a time…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until a time…"
           }
         }
       }
@@ -6721,6 +10461,46 @@
         }
       }
     },
+    "Update Available…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Available…"
+          }
+        }
+      }
+    },
+    "Updates aren't enabled in this test build." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updates aren't enabled in this test build."
+          }
+        }
+      }
+    },
+    "Updates come from the Mac App Store." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updates come from the Mac App Store."
+          }
+        }
+      }
+    },
+    "Updating closed-lid mode…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating closed-lid mode…"
+          }
+        }
+      }
+    },
     "Use %@" : {
       "localizations" : {
         "en" : {
@@ -6737,6 +10517,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use Control or Command. Manual starts still work while automation is paused. Shortcuts don’t require Accessibility permission."
+          }
+        }
+      }
+    },
+    "Use Mac setting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Mac setting"
           }
         }
       }
@@ -6791,6 +10581,16 @@
         }
       }
     },
+    "Use default" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use default"
+          }
+        }
+      }
+    },
     "Use idle icon" : {
       "localizations" : {
         "en" : {
@@ -6817,6 +10617,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use sound"
+          }
+        }
+      }
+    },
+    "Use up to 10 durations between 1 and 10080 minutes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use up to 10 durations between 1 and 10080 minutes."
           }
         }
       }
@@ -6941,6 +10751,16 @@
         }
       }
     },
+    "Waiting for closed-lid mode and permission changes to finish." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for closed-lid mode and permission changes to finish."
+          }
+        }
+      }
+    },
     "Waiting for conditions" : {
       "localizations" : {
         "en" : {
@@ -6991,6 +10811,26 @@
         }
       }
     },
+    "Watch .crdownload, .part, .download and .partial items in this folder." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch .crdownload, .part, .download and .partial items in this folder."
+          }
+        }
+      }
+    },
+    "Watch this file until it stops changing." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch this file until it stops changing."
+          }
+        }
+      }
+    },
     "Website" : {
       "localizations" : {
         "en" : {
@@ -7017,6 +10857,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "What's keeping your Mac awake, and why."
+          }
+        }
+      }
+    },
+    "When holds finish" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When holds finish"
           }
         }
       }
@@ -7051,6 +10901,16 @@
         }
       }
     },
+    "Which awake hold?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which awake hold?"
+          }
+        }
+      }
+    },
     "While Dilated keeps awake" : {
       "localizations" : {
         "en" : {
@@ -7061,12 +10921,52 @@
         }
       }
     },
+    "While a file downloads…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While a file downloads…"
+          }
+        }
+      }
+    },
+    "While a folder downloads…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While a folder downloads…"
+          }
+        }
+      }
+    },
     "While a window is open" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "While a window is open"
+          }
+        }
+      }
+    },
+    "While an app runs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While an app runs"
+          }
+        }
+      }
+    },
+    "While keeping awake" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While keeping awake"
           }
         }
       }
@@ -7171,12 +11071,52 @@
         }
       }
     },
+    "You choose when to download and install updates. Timers keep their original deadlines." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You choose when to download and install updates. Timers keep their original deadlines."
+          }
+        }
+      }
+    },
+    "Your Mac doesn't ask for a password after the screen saver starts." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac doesn't ask for a password after the screen saver starts."
+          }
+        }
+      }
+    },
     "Your Mac keeps working while the screen sleeps." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your Mac keeps working while the screen sleeps."
+          }
+        }
+      }
+    },
+    "Your Mac locks as soon as the screen saver starts." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac locks as soon as the screen saver starts."
+          }
+        }
+      }
+    },
+    "Your Mac stays unlocked for %@ after the screen saver starts." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac stays unlocked for %@ after the screen saver starts."
           }
         }
       }
@@ -7201,12 +11141,162 @@
         }
       }
     },
+    "Your previous shortcuts are unchanged." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your previous shortcuts are unchanged."
+          }
+        }
+      }
+    },
+    "arm closed-lid to use it" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "arm closed-lid to use it"
+          }
+        }
+      }
+    },
+    "automation paused" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "automation paused"
+          }
+        }
+      }
+    },
+    "closed-lid armed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "closed-lid armed"
+          }
+        }
+      }
+    },
+    "closed-lid waiting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "closed-lid waiting"
+          }
+        }
+      }
+    },
+    "dilated helper is deprecated. Use dilated lid-permission." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dilated helper is deprecated. Use dilated lid-permission."
+          }
+        }
+      }
+    },
+    "displaySleepAllowed must be true or false." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "displaySleepAllowed must be true or false."
+          }
+        }
+      }
+    },
+    "donate directly" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "donate directly"
+          }
+        }
+      }
+    },
     "hooks" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "hooks"
+          }
+        }
+      }
+    },
+    "interval must be a number, such as minutes or hours." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "interval must be a number, such as minutes or hours."
+          }
+        }
+      }
+    },
+    "macOS couldn't start the shortcuts command." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS couldn't start the shortcuts command."
+          }
+        }
+      }
+    },
+    "macOS has no display to turn off." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS has no display to turn off."
+          }
+        }
+      }
+    },
+    "macOS hasn't confirmed closed-lid is off." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hasn't confirmed closed-lid is off."
+          }
+        }
+      }
+    },
+    "macOS hasn't confirmed normal sleep yet. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hasn't confirmed normal sleep yet. Try again."
+          }
+        }
+      }
+    },
+    "macOS hasn't confirmed normal sleep." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hasn't confirmed normal sleep."
+          }
+        }
+      }
+    },
+    "macOS isn't honoring the permission" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS isn't honoring the permission"
           }
         }
       }
@@ -7231,6 +11321,26 @@
         }
       }
     },
+    "macOS refused to lock the screen (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS refused to lock the screen (%@)."
+          }
+        }
+      }
+    },
+    "macOS refused to turn off the display (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS refused to turn off the display (%@)."
+          }
+        }
+      }
+    },
     "macOS requires Location access for Wi-Fi names. Dilated doesn't request geographic coordinates. IP, gateway and DNS conditions work without this permission." : {
       "localizations" : {
         "en" : {
@@ -7247,6 +11357,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "not selected"
+          }
+        }
+      }
+    },
+    "paused until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "paused until %@"
           }
         }
       }

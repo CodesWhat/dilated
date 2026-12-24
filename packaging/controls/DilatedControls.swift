@@ -1,10 +1,12 @@
-import AppKit
 import DilatedCore
 import SwiftUI
 import WidgetKit
 
 @main struct DilatedControls: WidgetBundle {
-  var body: some Widget { AwakeControl() }
+  var body: some Widget {
+    AwakeControl()
+    AwakeWidget()
+  }
 }
 
 struct AwakeControl: ControlWidget {
@@ -35,10 +37,8 @@ struct AwakeControlValueProvider: ControlValueProvider {
 
   func currentValue() async throws -> AwakeControlValue {
     guard let state = AwakeControlStateStore.shared()?.read() else { return .init() }
-    let app = NSRunningApplication(processIdentifier: state.appPID)
-    let live =
-      app?.bundleIdentifier == AwakeControlStateStore.hostBundleID && app?.isTerminated == false
     return AwakeControlValue(
-      awake: state.isAwake(at: Date(), hostIsRunning: live), paused: state.automationPaused)
+      awake: state.isAwake(at: Date(), hostIsRunning: state.hostIsRunning),
+      paused: state.automationPaused)
   }
 }

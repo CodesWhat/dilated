@@ -18,7 +18,9 @@ struct SetAwakeControlIntent: SetValueIntent {
     #if DILATED_CONTROL_EXTENSION
       throw NSError(
         domain: "com.codeswhat.dilated.control", code: 1,
-        userInfo: [NSLocalizedDescriptionKey: "Open Dilated to change its awake state."])
+        userInfo: [
+          NSLocalizedDescriptionKey: String(localized: "Open Dilated to change its awake state.")
+        ])
     #else
       try await AutomationService.shared.setAwakeFromControl(value)
     #endif

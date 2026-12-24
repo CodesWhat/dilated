@@ -11,7 +11,8 @@ extension AppModel {
   func eventScripts() -> [String] { eventRunner.scripts() }
   func openEventScriptsFolder() {
     do { try eventRunner.openScriptsFolder() } catch {
-      eventActionIssue = "Couldn't open the scripts folder: \(error.localizedDescription)"
+      eventActionIssue = String(
+        localized: "Couldn't open the scripts folder: \(error.localizedDescription)")
       onChange?()
     }
   }

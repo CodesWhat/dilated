@@ -45,11 +45,14 @@ struct DisplayIdleRequest {
 
   func send() throws {
     let wrangler = find()
-    guard wrangler != 0 else { throw InputError("macOS has no display to turn off.") }
+    guard wrangler != 0 else {
+      throw InputError(String(localized: "macOS has no display to turn off."))
+    }
     defer { release(wrangler) }
     let status = set(wrangler)
     guard status == KERN_SUCCESS else {
-      throw InputError("macOS refused to turn off the display (\(status)).")
+      throw InputError(
+        String(localized: "macOS refused to turn off the display (\(String(status)))."))
     }
   }
 }
@@ -70,9 +73,13 @@ struct DisplayIdleRequest {
     }
 
     static func lock(_ function: Function?) throws {
-      guard let function else { throw InputError("This version of macOS has no lock screen call.") }
+      guard let function else {
+        throw InputError(String(localized: "This version of macOS has no lock screen call."))
+      }
       let status = function()
-      guard status == 0 else { throw InputError("macOS refused to lock the screen (\(status)).") }
+      guard status == 0 else {
+        throw InputError(String(localized: "macOS refused to lock the screen (\(String(status)))."))
+      }
     }
   }
 #endif

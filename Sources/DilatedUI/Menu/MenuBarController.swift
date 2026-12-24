@@ -111,7 +111,7 @@ import AppKit
     statusItem.button?.target = self
     statusItem.button?.action = #selector(clicked)
     statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-    statusItem.button?.setAccessibilityLabel("Dilated")
+    statusItem.button?.setAccessibilityLabel("Dilated")  // not localized: product name
     refresh()
   }
   @objc private func clicked() {
@@ -244,7 +244,8 @@ import AppKit
       lastAlpha = alpha
     }
     let description =
-      "Dilated: \(model.statusText)" + (model.closedLid.active ? ". Closed-lid armed." : "")
+      String(localized: "Dilated: \(model.statusText)")
+      + (model.closedLid.active ? String(localized: ". Closed-lid armed.") : "")
       + (model.attention.map { ". \($0)" } ?? "")
     if description != lastDescription {
       statusItem.button?.toolTip = description
@@ -332,7 +333,7 @@ import AppKit
       }
     }
     guard let image = cache[key] else {
-      model.message = "The selected menu bar glyph couldn't be loaded."
+      model.message = String(localized: "The selected menu bar glyph couldn't be loaded.")
       return
     }
     statusItem.button?.image = image

@@ -30,7 +30,7 @@ struct SetAwakeFocusFilterIntent: SetFocusFilterIntent {
   @Parameter(title: "Rule") var rule: FocusTriggerEntity?
   @AppDependency var service: AutomationService
   var displayRepresentation: DisplayRepresentation {
-    .init(title: "Awake rule", subtitle: "\(rule?.name ?? "None")")
+    .init(title: "Awake rule", subtitle: "\(rule?.name ?? String(localized: "None"))")
   }
   @MainActor func perform() async throws -> some IntentResult {
     try await service.setFocusRule(id: rule?.id)

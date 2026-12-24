@@ -7,7 +7,8 @@ Keys come from the compiler (-emit-localized-strings), so only what type checks 
 Both channels are compiled because each has text behind MAS_CHANNEL. The check fails on a key that
 isn't in the catalog, a catalog key no source uses, a string literal handed to a watched call that
 takes a plain String, and a literal the compiler should have extracted but didn't.
-`// not localized: reason` allows one line. --write updates the catalog.
+`// not localized: reason` allows one line: its own, or the one under a comment that stands alone.
+--write updates the catalog.
 Needs the resolved Sparkle artifact in .build, which any `swift build` leaves there.
 """
 import argparse
@@ -23,54 +24,6 @@ CATALOG = 'packaging/Localizable.xcstrings'
 SOURCE_ROOTS = ('Sources/DilatedUI', 'Sources/Dilated', 'packaging/controls')
 SPARKLE = '.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64'
 CHANNELS = {'direct': [], 'mas': ['-D', 'MAS_CHANNEL']}
-
-# Files whose text isn't converted yet. Their keys and literals are not checked.
-PENDING = (
-    'Sources/Dilated/AwakeIntents.swift',
-    'Sources/Dilated/FocusFilter.swift',
-    'Sources/Dilated/SetAwakeControlIntent.swift',
-    'Sources/DilatedUI/AppModel.swift',
-    'Sources/DilatedUI/ApplicationDelegate.swift',
-    'Sources/DilatedUI/Automation/AgentActivity.swift',
-    'Sources/DilatedUI/Automation/AppModel+EventActions.swift',
-    'Sources/DilatedUI/Automation/AutomationService.swift',
-    'Sources/DilatedUI/Automation/AwakeControlPublisher.swift',
-    'Sources/DilatedUI/Automation/Bluetooth.swift',
-    'Sources/DilatedUI/Automation/CalendarEvents.swift',
-    'Sources/DilatedUI/Automation/DilatedScriptCommand.swift',
-    'Sources/DilatedUI/Automation/Downloads.swift',
-    'Sources/DilatedUI/Automation/EventActionDispatcher.swift',
-    'Sources/DilatedUI/Automation/EventActionRunner.swift',
-    'Sources/DilatedUI/Automation/LeavingActions.swift',
-    'Sources/DilatedUI/Automation/ScriptStartOptions.swift',
-    'Sources/DilatedUI/Automation/SecurityScopedBookmarks.swift',
-    'Sources/DilatedUI/Automation/USBDevices.swift',
-    'Sources/DilatedUI/Automation/WiFi.swift',
-    'Sources/DilatedUI/ClosedLid/ClosedLidController.swift',
-    'Sources/DilatedUI/ClosedLid/ClosedLidPermissionModel.swift',
-    'Sources/DilatedUI/ClosedLid/ClosedLidTransporting.swift',
-    'Sources/DilatedUI/ClosedLid/ClosedLidWatchdogSpawner.swift',
-    'Sources/DilatedUI/ClosedLid/HelperMigration.swift',
-    'Sources/DilatedUI/ClosedLid/LidCloseScreenSaver.swift',
-    'Sources/DilatedUI/ClosedLid/LoginRecovery.swift',
-    'Sources/DilatedUI/CommandLineInstallation.swift',
-    'Sources/DilatedUI/Dock/DockIconMode.swift',
-    'Sources/DilatedUI/DriveAlive/DriveAlive.swift',
-    'Sources/DilatedUI/DriveAlive/DriveAliveController.swift',
-    'Sources/DilatedUI/Feedback/FeedbackController.swift',
-    'Sources/DilatedUI/Feedback/FeedbackSettings.swift',
-    'Sources/DilatedUI/Feedback/NativeFeedback.swift',
-    'Sources/DilatedUI/Glyph.swift',
-    'Sources/DilatedUI/Menu/AwakeMenu.swift',
-    'Sources/DilatedUI/Menu/CountdownFormat.swift',
-    'Sources/DilatedUI/Menu/LoginItem.swift',
-    'Sources/DilatedUI/Menu/MenuBarController.swift',
-    'Sources/DilatedUI/Menu/ShortcutPreferences.swift',
-    'Sources/DilatedUI/SupportLinks.swift',
-    'Sources/DilatedUI/UISmokeIsolation.swift',
-    'Sources/DilatedUI/Updates/AppUpdater.swift',
-    'packaging/controls/DilatedControls.swift',
-)
 
 # Calls and properties that take a plain String and show it. The value expression that follows each
 # match must not hold a literal with words in it, unless it's wrapped in String(localized:).
@@ -88,6 +41,15 @@ WATCHED = (
     ('InputError', r'\bInputError\s*\(\s*'),
     ('errorDescription', r'\berrorDescription\s*=(?!=)\s*'),
     ('NSError description', r'\bNSLocalizedDescriptionKey\s*:\s*'),
+    ('menu item title', r'(?:\bAwakeMenu\.action|(?<![.\w])(?:action|information))\s*\(\s*'),
+    ('error message', r'\b(?:DriveAliveError|TriggerConfigurationError|HistoryError)\s*\(\s*|'
+                      r'\bHelperClientError\.rejected\s*\(\s*|\bWatchdogSpawnError\s*\(\s*detail:\s*'),
+    ('AppleScript error', r'\.scriptErrorString\s*=(?!=)\s*|(?<![.\w])scriptErrorString\s*=(?!=)\s*'),
+    ('message argument', r'\bmessage:\s*(?![\s{])'),
+    ('issue or error text', r'\b(?:\w+Issue|lastError|errorMessage)\s*=(?!=)\s*'),
+    ('notification title', r'\bkind:[^,\n]*,\s*title:\s*'),
+    ('notification body', r'\bkind:[^,\n]*,\s*title:[^\n]*?\bbody:\s*(?![\s])'),
+    ('notification body', r'\bkind:[^,\n]*,\s*title:[^\n]*,\s*\n\s*body:\s*(?![\s])'),
 )
 # A computed errorDescription: every literal in its body is shown to the user.
 ERROR_BODY = re.compile(r'\berrorDescription\s*:\s*String\?\s*\{')
@@ -145,7 +107,10 @@ def scan(text):
                 end = text.find('\n', index)
                 end = length if end < 0 else end
                 if ALLOW.match(text, index):
-                    allowed.add(text.count('\n', 0, index) + 1)
+                    line = text.count('\n', 0, index) + 1
+                    # A comment on its own line allows the line under it.
+                    alone = not text[text.rfind('\n', 0, index) + 1:index].strip()
+                    allowed.add(line + 1 if alone else line)
                 blank(index, end)
                 index = end
             elif text.startswith('/*', index):
@@ -343,7 +308,8 @@ def extract(root):
                            out, True)
             compile_module('Dilated', swift('Sources/Dilated'), flags, out, True)
             compile_module('DilatedControls',
-                           swift('packaging/controls') + [root / 'Sources/Dilated/SetAwakeControlIntent.swift'],
+                           swift('packaging/controls')
+                           + [root / f'Sources/Dilated/SetAwake{kind}Intent.swift' for kind in ('Control', 'Widget')],
                            flags + ['-parse-as-library', '-application-extension', '-D', 'DILATED_CONTROL_EXTENSION'],
                            out, True)
             read_stringsdata(out, root, keys)
@@ -383,30 +349,24 @@ def serialize(catalog):
     return json.dumps(catalog, ensure_ascii=False, indent=2, separators=(',', ' : ')) + '\n'
 
 
-def run(root, extracted, pending, write=False):
+def run(root, extracted, write=False):
     """Return the failures, one line each."""
     problems = []
     files = {str(path.relative_to(root)): path for path in source_files(root)}
-    for entry in pending:
-        if entry not in files:
-            problems.append(f'{entry}: listed in PENDING but not a source file')
     keys = {}
     users = {}
     for source, found in sorted(extracted.items()):
-        if source in pending:
-            continue
         for key, comment, _, _ in sorted(found):
             keys[key] = keys.get(key) or comment
             users.setdefault(key, source)
     for source, path in files.items():
-        if source not in pending:
-            text = path.read_text()
-            problems += [f'{source}:{line}: string literal skips localization ({name})'
-                         for line, name in bypasses(text)]
-            locations = {(line, column) for _, _, line, column in extracted.get(source, ())}
-            problems += [f'{source}:{line}: the compiler did not extract this string. Wrap each branch in '
-                         'its own String(localized:) or take a non-optional LocalizedStringResource'
-                         for line in missed(text, locations)]
+        text = path.read_text()
+        problems += [f'{source}:{line}: string literal skips localization ({name})'
+                     for line, name in bypasses(text)]
+        locations = {(line, column) for _, _, line, column in extracted.get(source, ())}
+        problems += [f'{source}:{line}: the compiler did not extract this string. Wrap each branch in '
+                     'its own String(localized:) or take a non-optional LocalizedStringResource'
+                     for line in missed(text, locations)]
     catalog_path = root / CATALOG
     text = catalog_path.read_text() if catalog_path.is_file() else ''
     existing = json.loads(text) if text else {'strings': {}}
@@ -422,13 +382,13 @@ def run(root, extracted, pending, write=False):
     return problems
 
 
-def main(argv=None, root=ROOT, extractor=extract, pending=PENDING):
+def main(argv=None, root=ROOT, extractor=extract):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--write', action='store_true', help='update the catalog')
     args = parser.parse_args(argv)
     root = Path(root).resolve()
     try:
-        problems = run(root, extractor(root), set(pending), write=args.write)
+        problems = run(root, extractor(root), write=args.write)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print(f'check-strings: FAIL: {error}', file=sys.stderr)
         return 1
@@ -439,7 +399,7 @@ def main(argv=None, root=ROOT, extractor=extract, pending=PENDING):
               'python3 -I scripts/check-strings.py --write', file=sys.stderr)
         return 1
     count = len(json.loads((root / CATALOG).read_text())['strings'])
-    print(f'check-strings: OK {count} keys, {len(pending)} files pending')
+    print(f'check-strings: OK {count} keys')
     return 0
 
 

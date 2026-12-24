@@ -127,8 +127,11 @@ The [automation reference](docs/AUTOMATION.md) has every command, trigger condit
 
 Since beta.13, macOS 26 Control Center includes a **Keep Awake** toggle. On starts a
 15-minute hold if none is active. Repeated On requests keep the existing deadline.
-Off stops all app-managed holds and pauses automation. Choose **Resume
-automation** in Dilated before using On again.
+Off stops all app-managed holds and pauses automation. On still works while paused,
+and automation stays paused until you choose **Resume automation** in Dilated.
+
+There's also a **Keep Awake** desktop widget in small and medium. It counts down to
+the end time, starts a 15-minute hold and stops the same way the control does.
 
 <hr>
 

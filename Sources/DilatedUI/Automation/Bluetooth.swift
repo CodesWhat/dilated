@@ -31,14 +31,15 @@ enum BluetoothStatus: Equatable {
 
   var message: String {
     switch self {
-    case .notDetermined: "Allow Bluetooth access to choose a paired device."
-    case .denied: "Bluetooth access denied. Allow Dilated in Privacy & Security → Bluetooth."
-    case .restricted: "Bluetooth access is restricted on this Mac."
-    case .unknown: "Checking Bluetooth availability…"
-    case .resetting: "Bluetooth is restarting. Device conditions are waiting."
-    case .unsupported: "Bluetooth isn't available on this Mac."
-    case .poweredOff: "Bluetooth is off. Turn it on to use device conditions."
-    case .poweredOn: "Bluetooth access allowed."
+    case .notDetermined: String(localized: "Allow Bluetooth access to choose a paired device.")
+    case .denied:
+      String(localized: "Bluetooth access denied. Allow Dilated in Privacy & Security → Bluetooth.")
+    case .restricted: String(localized: "Bluetooth access is restricted on this Mac.")
+    case .unknown: String(localized: "Checking Bluetooth availability…")
+    case .resetting: String(localized: "Bluetooth is restarting. Device conditions are waiting.")
+    case .unsupported: String(localized: "Bluetooth isn't available on this Mac.")
+    case .poweredOff: String(localized: "Bluetooth is off. Turn it on to use device conditions.")
+    case .poweredOn: String(localized: "Bluetooth access allowed.")
     }
   }
 }
@@ -156,6 +157,7 @@ struct NativeBluetoothDevice: Identifiable, Equatable, Sendable {
     guard paired, let identity = BluetoothDeviceIdentity(address: address) else { return nil }
     id = identity
     let cleaned = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    // not localized: saved in triggers
     self.name = cleaned.isEmpty ? "Bluetooth device" : String(cleaned.prefix(255))
     self.connected = connected
   }
@@ -262,7 +264,9 @@ private final class BluetoothNotificationTarget: NSObject, @unchecked Sendable {
     cancelConnect = connect(signal)
     guard cancelConnect != nil, read() != nil else {
       stop()
-      throw InputError("Bluetooth device monitoring isn't available. Check access and try again.")
+      throw InputError(
+        String(
+          localized: "Bluetooth device monitoring isn't available. Check access and try again."))
     }
   }
 

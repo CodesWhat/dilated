@@ -48,6 +48,8 @@ targets:
     sources:
       - path: ../../packaging/controls/DilatedControls.swift
       - path: ../../Sources/Dilated/SetAwakeControlIntent.swift
+      - path: ../../packaging/controls/AwakeWidget.swift
+      - path: ../../Sources/Dilated/SetAwakeWidgetIntent.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(DILATED_HOST_BUNDLE_ID).controls"

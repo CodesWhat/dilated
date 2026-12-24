@@ -9,6 +9,8 @@ import struct
 import subprocess
 
 APP_GROUP = '3524374A2S.com.codeswhat.dilated.controls'
+# The control's and the widget's intents, with the system protocols each needs.
+INTENTS = {'SetAwakeControlIntent': {'com.apple.link.systemProtocol.SetValue'}, 'SetAwakeWidgetIntent': set()}
 
 
 def validate_entitlements(entitlements):
@@ -48,14 +50,18 @@ def validate(app, signed=False):
             raise ValueError('Control extension must have a thin arm64 executable')
         for bundle in (app, extension):
             metadata = json.loads((bundle / 'Contents/Resources/Metadata.appintents/extract.actionsdata').read_bytes())
-            action = metadata['actions'].get('SetAwakeControlIntent', {})
-            parameters = action.get('parameters', [])
-            if (action.get('supportedModes') != 2 or action.get('isDiscoverable') is not False
-                    or 'com.apple.link.systemProtocol.SetValue' not in action.get('systemProtocols', [])
-                    or len(parameters) != 1 or parameters[0].get('name') != 'value'
-                    or parameters[0].get('isOptional') is not False
-                    or parameters[0].get('valueType') != {'primitive': {'wrapper': {'typeIdentifier': 1}}}):
-                raise ValueError(f'Control intent metadata is invalid in {bundle.name}')
+            for name, protocols in INTENTS.items():
+                action = metadata['actions'].get(name, {})
+                parameters = action.get('parameters', [])
+                if (action.get('supportedModes') != 2 or action.get('isDiscoverable') is not False
+                        or not protocols <= set(action.get('systemProtocols', []))
+                        or len(parameters) != 1 or parameters[0].get('name') != 'value'
+                        or parameters[0].get('isOptional') is not False
+                        or parameters[0].get('valueType') != {'primitive': {'wrapper': {'typeIdentifier': 1}}}):
+                    raise ValueError(f'{name} intent metadata is invalid in {bundle.name}')
+            catalog = bundle / 'Contents/Resources/en.lproj/Localizable.strings'
+            if not catalog.is_file() or not plistlib.loads(catalog.read_bytes()):
+                raise ValueError(f'String catalog is missing or empty in {bundle.name}')
         if signed:
             validate_signatures(app, extension, host_id)
     except (OSError, KeyError, TypeError, plistlib.InvalidFileException) as error:

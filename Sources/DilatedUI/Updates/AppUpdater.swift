@@ -41,21 +41,27 @@ enum UpdateLaunchPolicy {
   public var statusText: String {
     guard isAvailable else {
       #if MAS_CHANNEL
-        return "Updates come from the Mac App Store."
+        return String(localized: "Updates come from the Mac App Store.")
       #else
-        return "Updates aren't enabled in this test build."
+        return String(localized: "Updates aren't enabled in this test build.")
       #endif
     }
-    if blocksNewWork { return "Installing the update. Dilated will reopen when it's ready." }
+    if blocksNewWork {
+      return String(localized: "Installing the update. Dilated will reopen when it's ready.")
+    }
     if pendingInstall != nil {
-      return "Waiting for closed-lid mode and permission changes to finish."
+      return String(localized: "Waiting for closed-lid mode and permission changes to finish.")
     }
     if currentActivity != .idle {
-      return "Turn off closed-lid and finish permission changes before updating."
+      return String(localized: "Turn off closed-lid and finish permission changes before updating.")
     }
     if let errorMessage { return errorMessage }
-    if hasUpdate { return "An update is available. Review it when you're ready." }
-    return "You choose when to download and install updates. Timers keep their original deadlines."
+    if hasUpdate {
+      return String(localized: "An update is available. Review it when you're ready.")
+    }
+    return String(
+      localized:
+        "You choose when to download and install updates. Timers keep their original deadlines.")
   }
 
   convenience init() {
@@ -134,8 +140,8 @@ enum UpdateLaunchPolicy {
       throw NSError(
         domain: "DilatedUpdates", code: 1,
         userInfo: [
-          NSLocalizedDescriptionKey:
-            "Turn off closed-lid and finish permission changes before updating."
+          NSLocalizedDescriptionKey: String(
+            localized: "Turn off closed-lid and finish permission changes before updating.")
         ])
     }
   }
@@ -158,7 +164,8 @@ enum UpdateLaunchPolicy {
     blocksNewWork = false
     hasUpdate = false
     errorMessage =
-      (error as NSError?)?.domain == "DilatedUpdates" ? nil : error?.localizedDescription
+      (error as NSError?)?.domain == "DilatedUpdates"  // not localized: error domain
+      ? nil : error?.localizedDescription
     refreshDriver()
     onChange?()
   }

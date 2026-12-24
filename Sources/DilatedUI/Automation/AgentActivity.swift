@@ -12,9 +12,9 @@
 
       var title: String {
         switch phase {
-        case .working: "\(label) is working"
-        case .waiting: "\(label) is waiting for input"
-        case .finished: "\(label) finished"
+        case .working: String(localized: "\(label) is working")
+        case .waiting: String(localized: "\(label) is waiting for input")
+        case .finished: String(localized: "\(label) finished")
         }
       }
     }

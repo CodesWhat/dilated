@@ -88,7 +88,8 @@ public struct AwakeHoldChoice: Sendable {
         try model.applyFocusRule(id: id)
       } catch {
         guard !Task.isCancelled, generation == focusGeneration else { return }
-        model?.message = "Couldn't restore the Dilated Focus filter: \(error.localizedDescription)"
+        model?.message = String(
+          localized: "Couldn't restore the Dilated Focus filter: \(error.localizedDescription)")
       }
     }
     focusRestoration = task
@@ -98,10 +99,13 @@ public struct AwakeHoldChoice: Sendable {
     let deadline = ContinuousClock.now.advanced(by: readinessTimeout)
     while true {
       try Task.checkCancellation()
-      if isUnavailable { throw InputError("Dilated is unavailable or quitting.") }
+      if isUnavailable {
+        throw InputError(String(localized: "Dilated is unavailable or quitting."))
+      }
       if let model { return model }
       guard ContinuousClock.now < deadline else {
-        throw InputError("Dilated hasn't finished starting. Try again after it opens.")
+        throw InputError(
+          String(localized: "Dilated hasn't finished starting. Try again after it opens."))
       }
       try await Task.sleep(for: .milliseconds(20))
     }
@@ -112,10 +116,13 @@ public struct AwakeHoldChoice: Sendable {
     let model = try await ready()
     let response = await model.control(
       .init(
-        action: .start, label: "Shortcut", duration: duration,
+        action: .start, label: "Shortcut",  // not localized: saved hold label
+        duration: duration,
         displayAwake: displayAwake ?? !model.settings.allowDisplaySleep), origin: .shortcut)
     try requireSuccess(response)
-    guard let id = response.id else { throw InputError("Dilated didn't return a hold ID.") }
+    guard let id = response.id else {
+      throw InputError(String(localized: "Dilated didn't return a hold ID."))
+    }
     return id
   }
   @discardableResult public func start(
@@ -123,11 +130,13 @@ public struct AwakeHoldChoice: Sendable {
   ) async throws -> UUID {
     let text = phrase?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     guard text.isEmpty || minutes == nil else {
-      throw InputError("Choose a duration phrase or minutes, not both.")
+      throw InputError(String(localized: "Choose a duration phrase or minutes, not both."))
     }
     if let minutes, !minutes.isFinite || minutes <= 0 || minutes > 5_259_600 {
       throw InputError(
-        "Duration must be positive and no more than ten years. Leave it empty for indefinite.")
+        String(
+          localized:
+            "Duration must be positive and no more than ten years. Leave it empty for indefinite."))
     }
     let seconds = text.isEmpty ? minutes.map { $0 * 60 } : try TimeInput.sessionDuration(text)
     return try await start(duration: seconds, displayAwake: displayAwake)
@@ -140,24 +149,24 @@ public struct AwakeHoldChoice: Sendable {
     let model = try await ready()
     try requireSuccess(await model.control(.init(action: .stopAll)))
   }
-  public func setAwakeFromControl(_ awake: Bool) async throws {
+  /// Also serves the desktop widget, which passes its own hold label.
+  public func setAwakeFromControl(_ awake: Bool, label: String = "Control Center") async throws {
     let model = try await ready()
     if !awake {
       try requireSuccess(await model.control(.init(action: .stopAll)))
     } else {
       try requireSuccess(await model.control(.init(action: .status)))
-      if model.engine.holds.isEmpty {
-        try requireSuccess(
-          await model.control(
-            .init(action: .start, label: "Control Center", duration: 900), origin: .shortcut))
-      }
+      if model.engine.holds.isEmpty { try model.startTapHold(label: label) }
     }
   }
   public func status() async throws -> String {
     let model = try await ready()
     let response = await model.control(.init(action: .status))
     try requireSuccess(response)
-    guard let snapshot = response.snapshot else { throw InputError("Awake state is unavailable.") }
+    guard let snapshot = response.snapshot else {
+      throw InputError(String(localized: "Awake state is unavailable."))
+    }
+    // not localized: shortcuts read this result, as scripts read the CLI's output.
     let holds = snapshot.holds.map { hold in
       let end = hold.expiry.map { ISO8601DateFormatter().string(from: $0) } ?? "indefinitely"
       return "\(hold.id.uuidString): \(hold.label), \(hold.source.rawValue), \(end)"
@@ -181,14 +190,16 @@ public struct AwakeHoldChoice: Sendable {
     let model = try await ready()
     let response = await model.control(.init(action: .status))
     try requireSuccess(response)
-    guard let snapshot = response.snapshot else { throw InputError("Awake state is unavailable.") }
+    guard let snapshot = response.snapshot else {
+      throw InputError(String(localized: "Awake state is unavailable."))
+    }
     return snapshot.holds.filter {
       !extendableOnly || ($0.expiry != nil && $0.source != .lease && $0.source != .runner)
     }.map { AwakeHoldChoice(id: $0.id, label: $0.label, expiry: $0.expiry) }
   }
   public func extend(id: UUID, minutes: Double) async throws {
     guard minutes.isFinite, minutes > 0, minutes <= 5_259_600 else {
-      throw InputError("Extension must be positive and no more than ten years.")
+      throw InputError(String(localized: "Extension must be positive and no more than ten years."))
     }
     try await ready().extendAutomationHold(id: id, seconds: minutes * 60)
   }
@@ -232,13 +243,15 @@ public struct AwakeHoldChoice: Sendable {
     case .triggersEnabled: return .boolean(model.settings.triggersEnabled)
     case .closedLidEnabled:
       guard !model.closedLid.busy, !model.closedLid.pendingEnable else {
-        throw InputError("Closed-lid is still changing. Wait for confirmation before querying it.")
+        throw InputError(
+          String(
+            localized: "Closed-lid is still changing. Wait for confirmation before querying it."))
       }
       guard let helper = model.closedLid.state else {
-        throw InputError("Closed-lid permission state is unknown.")
+        throw InputError(String(localized: "Closed-lid permission state is unknown."))
       }
       guard helper.enabled || helper.readback.confirmedDisabled else {
-        throw InputError("Closed-lid permission state is unknown.")
+        throw InputError(String(localized: "Closed-lid permission state is unknown."))
       }
       return .boolean(helper.enabled)
     case .remaining:
@@ -247,12 +260,13 @@ public struct AwakeHoldChoice: Sendable {
       if holds.contains(where: { $0.source == .trigger }) { return .integer(-1) }
       let seconds = holds.compactMap(\.expiry).map { $0.timeIntervalSince(model.now) }.max() ?? 0
       return .integer(Int(ceil(max(0, min(seconds, 315_576_000)))))
-    default: throw InputError("Unsupported AppleScript command.")
+    default: throw InputError(String(localized: "Unsupported AppleScript command."))
     }
   }
   private func requireSuccess(_ response: ControlResponse) throws {
     guard response.ok else {
-      throw InputError(response.message ?? "Dilated couldn't finish the command.")
+      throw InputError(
+        response.message ?? String(localized: "Dilated couldn't finish the command."))
     }
   }
 }

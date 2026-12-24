@@ -260,6 +260,29 @@ import os
     #expect(fixture.transport.actions.filter { $0 == .enable }.count == 1)
   }
 
+  @Test func aCancelledQuitKeepsPublishingTheAwakeState() async throws {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(), closedLid: fixture.controller(),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    let store = AwakeControlStateStore(directory: directory)
+    let publisher = AwakeControlPublisher(store: store, appPID: 42, reload: {})
+    model.onChange = { [weak model] in
+      if let model { publisher.publish(model.engine.snapshot) }
+    }
+    model.start(duration: 120)
+    try await model.setClosedLid(id: model.engine.holds[0].id, enabled: true)
+    await fixture.power.denyReset()
+    #expect(await model.prepareToQuit() == false)
+    #expect(store.read()?.isAwake(at: Date(), hostIsRunning: true) == true)
+    model.stopAll()
+    #expect(store.read()?.automationPaused == true)
+  }
+
   @Test func aFailedQuitDisarmsTriggersWaitingForFutureConditions() async throws {
     let fixture = await ControllerFixture()
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

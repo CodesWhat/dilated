@@ -4,9 +4,9 @@ public enum CountdownHourCycle: String, Codable, CaseIterable, Sendable {
   case system, twelveHour, twentyFourHour
   var label: String {
     switch self {
-    case .system: "Use Mac setting"
-    case .twelveHour: "12-hour"
-    case .twentyFourHour: "24-hour"
+    case .system: String(localized: "Use Mac setting")
+    case .twelveHour: String(localized: "12-hour")
+    case .twentyFourHour: String(localized: "24-hour")
     }
   }
   func locale(_ base: Locale) -> Locale {
@@ -19,7 +19,9 @@ public enum CountdownHourCycle: String, Codable, CaseIterable, Sendable {
 
 public enum CountdownTextSize: String, Codable, CaseIterable, Sendable {
   case small, standard
-  var label: String { self == .small ? "Small" : "Standard" }
+  var label: String {
+    self == .small ? String(localized: "Small") : String(localized: "Standard")
+  }
   var pointSize: CGFloat { self == .small ? 11 : 12 }
 }
 
@@ -27,9 +29,9 @@ public enum CountdownSeconds: String, Codable, CaseIterable, Sendable {
   case automatic, show, hide
   var label: String {
     switch self {
-    case .automatic: "Format default"
-    case .show: "Show"
-    case .hide: "Hide"
+    case .automatic: String(localized: "Format default")
+    case .show: String(localized: "Show")
+    case .hide: String(localized: "Hide")
     }
   }
 }
@@ -40,9 +42,12 @@ public enum CountdownFormat: String, Codable, CaseIterable, Sendable {
   var label: String { label(seconds: .automatic) }
   func label(seconds: CountdownSeconds) -> String {
     switch self {
-    case .compact: seconds == .show ? "Compact · 1h 30m 0s" : "Compact · 1h 30m"
-    case .clock: seconds == .hide ? "Clock · 1:30" : "Clock · 1:30:00"
-    case .endTime: "End time"
+    case .compact:
+      seconds == .show
+        ? String(localized: "Compact · 1h 30m 0s") : String(localized: "Compact · 1h 30m")
+    case .clock:
+      seconds == .hide ? String(localized: "Clock · 1:30") : String(localized: "Clock · 1:30:00")
+    case .endTime: String(localized: "End time")
     }
   }
 
@@ -65,12 +70,18 @@ public enum CountdownFormat: String, Codable, CaseIterable, Sendable {
     if seconds == .hide {
       let minutes = (total + 59) / 60
       if self == .clock { return String(format: "%d:%02d", minutes / 60, minutes % 60) }
-      return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
+      return minutes >= 60
+        ? String(localized: "\(String(minutes / 60))h \(String(minutes % 60))m")
+        : String(localized: "\(String(minutes))m")
     }
     if self == .compact {
       return total >= 3600
-        ? "\(total / 3600)h \((total % 3600) / 60)m \(total % 60)s"
-        : total >= 60 ? "\(total / 60)m \(total % 60)s" : "\(total)s"
+        ? String(
+          localized:
+            "\(String(total / 3600))h \(String((total % 3600) / 60))m \(String(total % 60))s")
+        : total >= 60
+          ? String(localized: "\(String(total / 60))m \(String(total % 60))s")
+          : String(localized: "\(String(total))s")
     }
     return total >= 3600
       ? String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)

@@ -33,7 +33,12 @@ class ControlsBundleTests(unittest.TestCase):
                        'parameters': [{'name': 'value', 'isOptional': False,
                                        'valueType': {'primitive': {'wrapper': {'typeIdentifier': 1}}}}]}
         for bundle in (self.app, self.extension):
-            self.write_actions(bundle, {'SetAwakeControlIntent': self.action})
+            self.write_actions(bundle, self.actions())
+            self.write_plist(bundle / 'Contents/Resources/en.lproj/Localizable.strings', {'On': 'On'})
+
+    def actions(self, **changed):
+        widget = dict(self.action, systemProtocols=[])
+        return {'SetAwakeControlIntent': self.action, 'SetAwakeWidgetIntent': widget, **changed}
 
     def write_plist(self, path, value):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -74,10 +79,31 @@ class ControlsBundleTests(unittest.TestCase):
             self.write_actions(bundle, {})
             with self.assertRaisesRegex(ValueError, 'intent'):
                 controls.validate(self.app)
-            self.write_actions(bundle, {'SetAwakeControlIntent': dict(self.action, supportedModes=1)})
+            self.write_actions(bundle, self.actions(SetAwakeControlIntent=dict(self.action, supportedModes=1)))
             with self.assertRaisesRegex(ValueError, 'intent'):
                 controls.validate(self.app)
-            self.write_actions(bundle, {'SetAwakeControlIntent': self.action})
+            self.write_actions(bundle, self.actions())
+
+    def test_widget_intent_must_be_in_both_targets(self):
+        for bundle in (self.app, self.extension):
+            for actions in [{'SetAwakeControlIntent': self.action},
+                            self.actions(SetAwakeWidgetIntent=dict(self.action, supportedModes=1)),
+                            self.actions(SetAwakeWidgetIntent=dict(self.action, isDiscoverable=True))]:
+                with self.subTest(bundle=bundle.name, actions=sorted(actions)):
+                    self.write_actions(bundle, actions)
+                    with self.assertRaisesRegex(ValueError, 'SetAwakeWidgetIntent'):
+                        controls.validate(self.app)
+                    self.write_actions(bundle, self.actions())
+
+    def test_string_catalog_must_exist_in_both_targets(self):
+        for bundle in (self.app, self.extension):
+            catalog = bundle / 'Contents/Resources/en.lproj/Localizable.strings'
+            for break_catalog in (catalog.unlink, lambda: self.write_plist(catalog, {})):
+                with self.subTest(bundle=bundle.name):
+                    break_catalog()
+                    with self.assertRaisesRegex(ValueError, 'String catalog|incomplete'):
+                        controls.validate(self.app)
+                    self.write_plist(catalog, {'On': 'On'})
 
     def test_only_exact_group_and_sandbox_are_accepted(self):
         valid = {'com.apple.security.app-sandbox': True,

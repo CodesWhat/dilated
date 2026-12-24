@@ -92,6 +92,8 @@ def validate_automation_bundle(app):
         expected = {'StartAwakeIntent', 'StopAwakeIntent', 'AwakeStatusIntent', 'ExtendAwakeIntent',
                     'SetClosedLidIntent'}
         actions = metadata['actions']
+        # controls-bundle.py checks these two: they run in the foreground and aren't discoverable.
+        foreground = {'SetAwakeControlIntent', 'SetAwakeWidgetIntent'}
         focus = actions.get('SetAwakeFocusFilterIntent', {})
         parameters = focus.get('parameters', [])
         extend = {item['name']: item for item in actions.get('ExtendAwakeIntent', {}).get('parameters', [])}
@@ -99,7 +101,7 @@ def validate_automation_bundle(app):
         lid_parameters = {item['name']: item for item in closed_lid.get('parameters', [])}
         hold_type = {'entity': {'wrapper': {'typeName': 'AwakeHoldEntity'}}}
         if (not info.get('NSAppleScriptEnabled') or info.get('OSAScriptingDefinition') != 'Dilated.sdef'
-                or set(actions) != expected | {'SetAwakeFocusFilterIntent', 'SetAwakeControlIntent'}
+                or set(actions) != expected | {'SetAwakeFocusFilterIntent'} | foreground
                 or not metadata.get('autoShortcutProviderMangledName')
                 or {item['actionIdentifier'] for item in metadata['autoShortcuts']} != expected
                 or focus.get('systemProtocols') != ['com.apple.link.systemProtocol.FocusConfiguration']
@@ -115,7 +117,7 @@ def validate_automation_bundle(app):
                 or closed_lid.get('isAuthPolExplicit') is not True
                 or closed_lid.get('authenticationPolicy') not in (1, 2)
                 or any(action.get('supportedModes') != 1 or not action.get('isDiscoverable')
-                       for name, action in actions.items() if name != 'SetAwakeControlIntent')):
+                       for name, action in actions.items() if name not in foreground)):
             raise ValueError('Invalid intent or scripting configuration')
         codes = {'DilA' + code for code in ['cAct', 'cmOn', 'cOff', 'STRm', 'DSOK', 'AWDS', 'PTDS',
                                           'CDMK', 'ECDM', 'DCDM', 'SisT', 'TrEn', 'EnTr', 'DsTr']}

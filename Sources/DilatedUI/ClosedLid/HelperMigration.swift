@@ -104,6 +104,7 @@
     /// Called after "Restore normal sleep" succeeds, so a stale "sleep is still off" notice goes away.
     public func sleepRestored() {
       guard record?.outcome == .needsRestore else { return }
+      // not localized: saved in helper-migration.json
       save(.init(outcome: .restoredSleep, message: "Normal sleep is back on.", date: now()))
     }
 
@@ -135,6 +136,7 @@
       do { try await service.unregister() } catch { failure = error.localizedDescription }
       let gone = await confirmJobGone()
       guard gone else {
+        // not localized: saved in helper-migration.json
         let detail = failure ?? "launchd still lists the job."
         Logger(subsystem: HelperIdentity.appID, category: "HelperMigration").error(
           "Helper still present after unregister: \(detail, privacy: .public)")
@@ -142,21 +144,25 @@
           .init(
             outcome: .failed,
             message:
+              // not localized: saved in helper-migration.json
               "Dilated couldn't remove its old background helper (\(detail)). Turn off Dilated under Login Items & Extensions in System Settings.",
             date: now()))
         return
       }
       guard sleepWasDisabled, Self.sleepIsDisabled(readPower()), !hasSessionMarker() else {
+        // not localized: saved in helper-migration.json
         save(.init(outcome: .removed, message: "Removed the old background helper.", date: now()))
         return
       }
       switch await revertUnderLock() {
       case .sessionStarted:
+        // not localized: saved in helper-migration.json
         save(.init(outcome: .removed, message: "Removed the old background helper.", date: now()))
       case .reverted:
         save(
           .init(
             outcome: .restoredSleep,
+            // not localized: saved in helper-migration.json
             message: "Removed the old background helper and turned normal sleep back on.",
             date: now()))
       case .failed:
@@ -164,6 +170,7 @@
           .init(
             outcome: .needsRestore,
             message:
+              // not localized: saved in helper-migration.json
               "Removed the old background helper, but it left sleep turned off. Use Restore normal sleep.",
             date: now()))
       }
