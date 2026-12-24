@@ -150,20 +150,22 @@ private func script(_ name: String) -> EventAction {
       #expect(try String(contentsOf: output, encoding: .utf8) == "run\n--\n--help $(x)\n")
     }
 
-    @Test func theShortcutCommandSaysWhatWentWrong() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func theShortcutCommandSaysWhatWentWrong() async throws {
       let folder = try ScriptFolder()
       defer { folder.remove() }
       try folder.add("says", "#!/bin/sh\necho 'no such shortcut' >&2\nexit 1\n")
       try folder.add("quiet", "#!/bin/sh\nexit 4\n")
-      try folder.add("slow", "#!/bin/sh\nexec /bin/sleep 30\n")
-      for (name, expected) in [
-        ("says", "no such shortcut"), ("quiet", "The Shortcut failed (4)."),
-        ("slow", "It didn't finish in time and was stopped."),
-        ("absent", "macOS couldn't start the shortcuts command."),
+      try folder.add("slow", "#!/bin/sh\nexec /bin/sleep 300\n")
+      // Only "slow" is meant to hit its deadline, so the others get one no stall can reach.
+      for (name, timeout, expected) in [
+        ("says", 300.0, "no such shortcut"), ("quiet", 300, "The Shortcut failed (4)."),
+        ("slow", 1, "It didn't finish in time and was stopped."),
+        ("absent", 300, "macOS couldn't start the shortcuts command."),
       ] {
         let error = await #expect(throws: InputError.self) {
           try await LiveEventActionRunner.runShortcutCommand(
-            "x", executable: folder.url.appendingPathComponent(name), timeout: 1)
+            "x", executable: folder.url.appendingPathComponent(name), timeout: timeout)
         }
         #expect(error?.text == expected)
       }

@@ -32,9 +32,12 @@ struct PowerDriverTests {
     }
   }
 
-  @Test func anOverdueChildIsKilledAndReaped() async throws {
+  @Test(.timeLimit(.minutes(1)))
+  func anOverdueChildIsKilledAndReaped() async throws {
+    // Long enough that no stall lets the child finish before its deadline is handled.
     let result = try await BoundedProcess.run(
-      executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["5"], timeout: 0.05)
+      executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["300"], timeout: 0.05)
+    defer { if kill(result.processID, 0) == 0 { kill(result.processID, SIGKILL) } }
     #expect(result.timedOut)
     #expect(kill(result.processID, 0) == -1)
     #expect(errno == ESRCH)

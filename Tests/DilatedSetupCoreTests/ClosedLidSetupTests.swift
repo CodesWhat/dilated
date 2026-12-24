@@ -838,7 +838,7 @@ struct ClosedLidSetupLiveFileSystemTests {
     let fast = await SetupProcess.run("/usr/bin/true", [], timeout: 30)
     #expect(fast?.status == 0)
     #expect(fast?.timedOut == false)
-    let slow = await SetupProcess.run("/bin/sleep", ["30"], timeout: 0.3)
+    let slow = await SetupProcess.run("/bin/sleep", ["300"], timeout: 0.3)
     #expect(slow?.timedOut == true)
     #expect(await SetupProcess.run("/nonexistent/tool", []) == nil)
   }
@@ -847,32 +847,48 @@ struct ClosedLidSetupLiveFileSystemTests {
   func setupProcessKillsAChildThatIgnoresTerm() async {
     let clock = ContinuousClock()
     var result: SetupProcess.Result?
+    let stubborn = PIDReport()
+    defer { stubborn.cleanUp() }
+    // The child ignores TERM and lives for 300 s, so only SIGKILL can end it early. The 2 s
+    // deadline gives it time to set the trap first.
     let elapsed = await clock.measure {
       result = await SetupProcess.run(
-        "/bin/sh", ["-c", "trap '' TERM; sleep 8"], timeout: 0.3)
+        "/bin/sh",
+        ["-c", "trap '' TERM; echo $$ > \"$0\"; exec /bin/sleep 300", stubborn.file.path],
+        timeout: 2)
     }
     #expect(result?.timedOut == true)
-    #expect(elapsed < .milliseconds(300 + 150 + 1000))
+    #expect(result?.status == SIGKILL)
+    #expect(elapsed < .seconds(300))
+    #expect(stubborn.isGone)
   }
 
   @Test(.timeLimit(.minutes(1)))
   func setupProcessStopsReadingWhenADescendantKeepsTheOutputOpen() async {
     let clock = ContinuousClock()
     var exited: SetupProcess.Result?
+    let holder = PIDReport()
+    let orphan = PIDReport()
+    defer { for report in [holder, orphan] { report.cleanUp() } }
     let afterExit = await clock.measure {
       exited = await SetupProcess.run(
-        "/bin/sh", ["-c", "echo hi; sleep 8 &"], timeout: 5)
+        "/bin/sh", ["-c", "echo hi; sleep 300 & echo $! > \"$0\"", holder.file.path],
+        timeout: 300)
     }
     #expect(exited?.status == 0)
     #expect(exited?.timedOut == false)
     #expect(exited?.output == "hi\n")
-    #expect(afterExit < .seconds(2))
+    // The sleep holds the pipe for 300 s, so returning sooner means the read was stopped.
+    #expect(afterExit < .seconds(300))
+    #expect(holder.pid != nil)
     var running: SetupProcess.Result?
     let afterTimeout = await clock.measure {
-      running = await SetupProcess.run("/bin/sh", ["-c", "sleep 8 & wait"], timeout: 0.3)
+      running = await SetupProcess.run(
+        "/bin/sh", ["-c", "sleep 300 & echo $! > \"$0\"; wait", orphan.file.path], timeout: 2)
     }
     #expect(running?.timedOut == true)
-    #expect(afterTimeout < .milliseconds(300 + 150 + 1000))
+    #expect(afterTimeout < .seconds(300))
+    #expect(orphan.pid != nil)
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -883,9 +899,9 @@ struct ClosedLidSetupLiveFileSystemTests {
     // The child touches the marker once it's running, so the cancel can't beat the launch.
     let task = Task {
       await SetupProcess.run(
-        "/bin/sh", ["-c", "touch '\(marker.path)'; exec sleep 30"], timeout: 30)
+        "/bin/sh", ["-c", "touch '\(marker.path)'; exec sleep 300"], timeout: 300)
     }
-    let deadline = ContinuousClock.now.advanced(by: .seconds(20))
+    let deadline = ContinuousClock.now.advanced(by: .seconds(45))
     while !FileManager.default.fileExists(atPath: marker.path), ContinuousClock.now < deadline {
       try await Task.sleep(for: .milliseconds(10))
     }
@@ -895,7 +911,7 @@ struct ClosedLidSetupLiveFileSystemTests {
     let result = await task.value
     #expect(result != nil)
     #expect(result?.timedOut == false)
-    #expect(started.duration(to: .now) < .seconds(10))
+    #expect(started.duration(to: .now) < .seconds(300))
   }
 
   @Test(.timeLimit(.minutes(1)))
