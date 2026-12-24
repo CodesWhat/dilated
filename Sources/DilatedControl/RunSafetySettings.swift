@@ -1,20 +1,23 @@
 import DilatedCore
 import Foundation
 
-/// The battery and Low Power Mode settings `dilated run` reads from the app's settings.json when the
+/// The battery, heat and Low Power Mode settings `dilated run` reads from the app's settings.json when the
 /// app isn't reachable, so the local engine refuses the same holds the app would.
 public struct RunSafetySettings: Equatable, Sendable {
   public var batteryFloor: Int?
   /// Absent means true, matching how the app decodes its settings.
   public var batteryFloorIgnoresAC = true
   public var overrideLowPower = false
+  public var heatStop = false
 
   public init(
-    batteryFloor: Int? = nil, batteryFloorIgnoresAC: Bool = true, overrideLowPower: Bool = false
+    batteryFloor: Int? = nil, batteryFloorIgnoresAC: Bool = true, overrideLowPower: Bool = false,
+    heatStop: Bool = false
   ) {
     self.batteryFloor = batteryFloor
     self.batteryFloorIgnoresAC = batteryFloorIgnoresAC
     self.overrideLowPower = overrideLowPower
+    self.heatStop = heatStop
   }
 
   /// A missing file means the defaults. An unreadable or malformed one throws.
@@ -31,11 +34,13 @@ public struct RunSafetySettings: Equatable, Sendable {
       result.batteryFloorIgnoresAC = ignoresAC
     }
     result.overrideLowPower = settings["overrideLowPower"] as? Bool == true
+    result.heatStop = settings["heatStop"] as? Bool == true
     return result
   }
 
   public func engine(power: PowerState) -> WakeEngine {
     WakeEngine(
-      power: power, batteryFloor: batteryFloor, batteryFloorIgnoresAC: batteryFloorIgnoresAC)
+      power: power, batteryFloor: batteryFloor, batteryFloorIgnoresAC: batteryFloorIgnoresAC,
+      heatStop: heatStop)
   }
 }

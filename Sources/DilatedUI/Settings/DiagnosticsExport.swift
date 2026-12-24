@@ -51,6 +51,8 @@ struct DiagnosticsExport: Codable, Sendable {
   var snapshot: EngineSnapshot
   var attention: String?
   var settings: SettingsProfile
+  /// Kept beside `settings` because the preferences file leaves it out.
+  var heatStop: Bool
   var triggers: [Trigger]
   var closedLid: ClosedLid
   var history: [SessionRecord]
@@ -181,6 +183,7 @@ extension AppModel {
         channel: Self.channelName, macOS: Self.macOSVersion),
       snapshot: redactor.snapshot(engine.snapshot), attention: attention.map(redactor.text),
       settings: SettingsProfile(settings: settings),
+      heatStop: settings.heatStop,
       triggers: triggerRules.map {
         .init(
           name: redactor.text($0.name), enabled: $0.enabled,

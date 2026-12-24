@@ -206,15 +206,19 @@ public enum NativeClosedLidPower {
     }
     environment.batteryPercent = SystemPower.read().batteryPercent
     environment.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
-    switch ProcessInfo.processInfo.thermalState {
-    case .nominal: environment.thermal = .nominal
-    case .fair: environment.thermal = .fair
-    case .serious: environment.thermal = .serious
-    case .critical: environment.thermal = .critical
-    @unknown default: environment.thermal = .unknown
-    }
+    environment.thermal = thermal(ProcessInfo.processInfo.thermalState)
     environment.lidClosed = lidClosed()
     return environment
+  }
+
+  static func thermal(_ state: ProcessInfo.ThermalState) -> ClosedLidThermal {
+    switch state {
+    case .nominal: .nominal
+    case .fair: .fair
+    case .serious: .serious
+    case .critical: .critical
+    @unknown default: .unknown
+    }
   }
 
   public static func lidClosed() -> Bool? { rootProperty("AppleClamshellState") }

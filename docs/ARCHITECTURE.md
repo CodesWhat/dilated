@@ -428,7 +428,7 @@ or retries. New matching holds schedule work from existing commits. Permission
 work finishes before queued trigger work proceeds; all requests share one lease.
 
 Stop, quit/update preparation, permission changes, policy changes and
-safety/lost-lease events revoke arming. Ordinary battery/Low Power Mode hold
+safety/lost-lease events revoke arming. Ordinary battery, heat and Low Power Mode hold
 stops also revoke trigger arming, independently of history preferences. Rule edits
 revoke that rule's permission only after the configuration is saved. Disarming
 a rule or turning off its active hold's closed-lid option preserves base awake

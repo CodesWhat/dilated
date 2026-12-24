@@ -3,7 +3,9 @@ import IOKit.ps
 
 public enum SystemPower {
   public static func read() -> PowerState {
-    var state = PowerState(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
+    var state = PowerState(
+      lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
+      thermal: NativeClosedLidPower.thermal(ProcessInfo.processInfo.thermalState))
     guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else {
       state.sourceUnavailable = true
       return state

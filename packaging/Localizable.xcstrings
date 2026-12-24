@@ -1711,12 +1711,12 @@
         }
       }
     },
-    "Battery, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off." : {
+    "Battery, heat, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Battery, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
+            "value" : "Battery, heat, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
           }
         }
       }
@@ -4777,6 +4777,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ends awake holds below this level. Start Anyway overrides it for one hold."
+          }
+        }
+      }
+    },
+    "Ends every hold when macOS reports serious thermal pressure. Closed-lid has its own heat limit, which is always on." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ends every hold when macOS reports serious thermal pressure. Closed-lid has its own heat limit, which is always on."
           }
         }
       }
@@ -8841,12 +8851,12 @@
         }
       }
     },
-    "Set limits for battery use and Low Power Mode." : {
+    "Set limits for battery use, heat and Low Power Mode." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set limits for battery use and Low Power Mode."
+            "value" : "Set limits for battery use, heat and Low Power Mode."
           }
         }
       }
@@ -9507,6 +9517,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop when switching users"
+          }
+        }
+      }
+    },
+    "Stop when the Mac gets too hot" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop when the Mac gets too hot"
           }
         }
       }

@@ -583,6 +583,13 @@ Intentional Quit ends app-managed holds and discards saved timers. Standalone
 their original deadlines if guards permit; indefinite manual holds do not.
 A planned in-app update also restores timed holds only, with their original
 deadlines. Closed-lid requests are never restored from saved timers.
+Stop when the Mac gets too hot, in Battery & Safety, is off by default. When on,
+serious or critical thermal pressure ends every hold, including overridden ones,
+with the History reason Mac too hot. Automation isn't paused, so matching triggers
+start again once the Mac cools below serious; other holds don't. Until then new
+starts and renewals fail, with `code: "tooHot"` over the control socket. Turn the
+setting off to override it. Closed-lid has its own thermal limit, which is always
+on.
 Low Power Mode ends holds without an explicit override. Battery guard overrides
 from the app's Start Anyway prompt apply only to the approved hold.
 The ordinary battery floor is ignored on AC by default. Turn off Ignore battery
