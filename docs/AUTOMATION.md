@@ -302,8 +302,7 @@ developer team identity. Use a developer-signed build for real runtime checks.
 
 The dictionary exposes these commands under Dilated's own `DilA` event class. Scripts
 written against other apps need the target app and command names updated. The initial
-surface excludes screen-saver and Keep Drives Awake commands while those mechanisms remain
-unimplemented.
+surface excludes screen-saver and Keep Drives Awake commands.
 
 | Commands | Behavior |
 |---|---|

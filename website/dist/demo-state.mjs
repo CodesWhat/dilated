@@ -84,6 +84,7 @@ export function menuModel(state, now) {
       { kind: 'separator' },
       { kind: 'item', key: 'file-download', label: 'While a file downloads… (App only)', appOnly: true },
       { kind: 'item', key: 'folder-download', label: 'While a folder downloads… (App only)', appOnly: true },
+      { kind: 'item', key: 'app-runs', label: 'While an app runs (App only)', appOnly: true },
     ],
   });
   if (holds.length > 0) {
@@ -116,6 +117,7 @@ export function menuModel(state, now) {
       checked: target.closedLid, action: { type: 'lid', id: target.id },
     });
   }
+  items.push({ kind: 'item', key: 'holds-finish', label: 'When holds finish (App only)', appOnly: true });
   items.push({ kind: 'separator' });
   items.push({ kind: 'item', key: 'inspector', label: 'Why is my Mac awake?', action: close });
   items.push({ kind: 'item', key: 'settings', label: 'Settings…', shortcut: '⌘ ,', action: close });
