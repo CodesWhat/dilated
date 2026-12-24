@@ -4,6 +4,7 @@ import DilatedControl
 import DilatedCore
 import SwiftUI
 import Testing
+import ViewInspector
 
 @testable import DilatedUI
 
@@ -196,6 +197,75 @@ import Testing
     #expect(bitmap.pixelsWide >= 700)
     #expect(model.history.records.count == 1 && model.history.active.count == 1)
     #expect(model.history.powerEvents == history.powerEvents)
+  }
+
+  private func historyTexts(_ model: AppModel) throws -> [String] {
+    try HistorySettings(model: model).inspect().findAll(ViewType.Text.self).compactMap {
+      try? $0.string()
+    }
+  }
+
+  @Test func damagedSleepAndWakeLogShowsItsMessageAndClearButton() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try Data("malformed log\n".utf8).write(
+      to: directory.appendingPathComponent("history-power.jsonl"))
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    let issue = try #require(model.history.powerIssue)
+    let texts = try historyTexts(model)
+    #expect(texts.contains(issue))
+    #expect(
+      texts.contains(
+        "Clear the damaged sleep and wake log to resume recording. You can still use and export awake history."
+      ))
+    #expect(!texts.contains { $0.hasPrefix("No sleep or wake events") })
+    _ = try HistorySettings(model: model).inspect().find(
+      button: "Clear damaged sleep and wake log…")
+  }
+
+  @Test(arguments: [false, true])
+  func emptySleepAndWakeHistoryExplainsWhetherRecordingIsOn(recording: Bool) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    model.settings.powerHistoryEnabled = recording
+    let on = "No sleep or wake events recorded yet."
+    let off = "Turn on sleep and wake recording to add events here."
+    let texts = try historyTexts(model)
+    #expect(texts.contains(recording ? on : off))
+    #expect(!texts.contains(recording ? off : on))
+    #expect(throws: (any Error).self) {
+      try HistorySettings(model: model).inspect().find(
+        button: "Clear damaged sleep and wake log…")
+    }
+  }
+
+  @Test(arguments: [25, 26])
+  func sleepAndWakeHistoryOffersMoreOnlyAboveTwentyFiveEvents(count: Int) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var history = SessionHistory()
+    for index in 0..<count {
+      history.recordPowerEvent(
+        .init(
+          kind: .wake, at: Date().addingTimeInterval(Double(index - count)),
+          cause: "Cause \(index)",
+          assertionTypes: []))
+    }
+    try HistoryStore(directory: directory).save(history)
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    let texts = try historyTexts(model)
+    // A row's layout alternatives each repeat its text, so count distinct details.
+    #expect(Set(texts.filter { $0.contains("Cause: ") }).count == 25)
+    // Newest first, so only the oldest event falls past the first page.
+    #expect(texts.contains { $0.contains("Cause: Cause \(count - 1)\n") })
+    #expect(texts.contains { $0.contains("Cause: Cause 0\n") } == (count == 25))
+    let more = try? HistorySettings(model: model).inspect().find(button: "Show more events")
+    #expect((more != nil) == (count > 25))
   }
 
   @Test func settingsRenderInLightAndDarkWithoutShowingAWindow() throws {
