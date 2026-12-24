@@ -5,6 +5,8 @@ import Testing
 @testable import DilatedUI
 
 @MainActor struct LocalClosedLidTransportTests {
+  private let folders = TestFolders()
+
   @Test func enableAndDisableRunThroughTheSudoRunner() async throws {
     let fixture = await LocalFixture()
     let controller = fixture.controller()
@@ -71,7 +73,7 @@ import Testing
   @Test func aLaunchWithNoPermissionNeverRunsTheCommand() async throws {
     let runner = FakeSudoRunner()
     await runner.deny()
-    let fixture = GuardedFixture(runner: runner, tickInterval: .milliseconds(5))
+    let fixture = GuardedFixture(folders: folders, runner: runner, tickInterval: .milliseconds(5))
     defer { fixture.controller.invalidate() }
     try await Task.sleep(for: .milliseconds(150))
     try await fixture.controller.refresh()
@@ -138,7 +140,7 @@ import Testing
 
   @Test func quitIsNotBlockedBySleepAnotherAppDisabled() async throws {
     let runner = FakeSudoRunner()
-    let fixture = GuardedFixture(runner: runner, tickInterval: .milliseconds(5))
+    let fixture = GuardedFixture(folders: folders, runner: runner, tickInterval: .milliseconds(5))
     let model = AppModel(
       endpoint: .init(stateDirectory: fixture.directory), power: { .init() },
       closedLid: fixture.controller)
@@ -157,7 +159,7 @@ import Testing
   @Test func aForeignDisableAtLaunchIsPushedAndDoesNotBlockUpdates() async throws {
     let runner = FakeSudoRunner()
     await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
-    let fixture = GuardedFixture(runner: runner, tickInterval: .milliseconds(5))
+    let fixture = GuardedFixture(folders: folders, runner: runner, tickInterval: .milliseconds(5))
     let model = AppModel(
       endpoint: .init(stateDirectory: fixture.directory), power: { .init() },
       closedLid: fixture.controller)
@@ -172,7 +174,7 @@ import Testing
   @Test func aTransientFailedRestoreClearsItsStaleStateWithoutAnyRequest() async throws {
     let runner = FakeSudoRunner()
     let fixture = GuardedFixture(
-      runner: runner, tickInterval: .milliseconds(5),
+      folders: folders, runner: runner, tickInterval: .milliseconds(5),
       backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)))
     let model = AppModel(
       endpoint: .init(stateDirectory: fixture.directory), power: { .init() },
@@ -193,7 +195,7 @@ import Testing
   @Test func aFailedLiveRevertOffersRestoreRaisesTheAlertAndBlocksQuitAndUpdate() async throws {
     let runner = FakeSudoRunner()
     let fixture = GuardedFixture(
-      runner: runner, tickInterval: .milliseconds(5),
+      folders: folders, runner: runner, tickInterval: .milliseconds(5),
       backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)))
     let permission = readyPermissionModel()
     let model = AppModel(
@@ -225,7 +227,7 @@ import Testing
   @Test func sleepRestoredByTheServiceRetryClearsTheFailedState() async throws {
     let runner = FakeSudoRunner()
     let fixture = GuardedFixture(
-      runner: runner, tickInterval: .milliseconds(5),
+      folders: folders, runner: runner, tickInterval: .milliseconds(5),
       backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)))
     let permission = readyPermissionModel()
     let model = AppModel(
@@ -246,7 +248,7 @@ import Testing
     @Test func aSuccessfulRestoreClearsTheFailedStateAndUnblocksQuit() async throws {
       let runner = FakeSudoRunner()
       let fixture = GuardedFixture(
-        runner: runner, tickInterval: .milliseconds(5),
+        folders: folders, runner: runner, tickInterval: .milliseconds(5),
         backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)))
       let controller = fixture.controller
       // The admin prompt's pmset works even though the sudo rule doesn't.
@@ -281,7 +283,7 @@ import Testing
   @Test func aForeignDisableThatClearsAllowsAnEnableAfterAStatusRequest() async throws {
     let runner = FakeSudoRunner()
     await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
-    let fixture = GuardedFixture(runner: runner, tickInterval: .milliseconds(5))
+    let fixture = GuardedFixture(folders: folders, runner: runner, tickInterval: .milliseconds(5))
     defer { fixture.controller.invalidate() }
     await waitUntil {
       await MainActor.run { fixture.controller.state?.foreignSleepDisabled == true }
@@ -293,12 +295,19 @@ import Testing
     try await fixture.controller.enable(policy: .init())
     #expect(fixture.controller.active)
     #expect(await runner.calls == [.setSleepDisabled(true)])
+    // Let the revert finish while the folder exists, or its lock file brings the folder back.
+    let store = ClosedLidMarkerStore(directory: fixture.directory)
+    fixture.controller.invalidate()
+    await waitUntil {
+      let calls = await runner.calls
+      return calls.last == .setSleepDisabled(false) && store.read() == nil
+    }
   }
 
   @Test func aRequestMidRetryDoesNotSuppressTheResolvedPush() async throws {
     let runner = FakeSudoRunner()
     let fixture = GuardedFixture(
-      runner: runner, tickInterval: .milliseconds(5),
+      folders: folders, runner: runner, tickInterval: .milliseconds(5),
       backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)))
     defer { fixture.controller.invalidate() }
     try await fixture.controller.enable(policy: .init())
@@ -355,7 +364,7 @@ import Testing
 
   @Test func aQueuedCleanSnapshotCannotOverwriteANewerFailedReply() async throws {
     let runner = FakeSudoRunner()
-    let fixture = GuardedFixture(runner: runner, tickInterval: .milliseconds(5))
+    let fixture = GuardedFixture(folders: folders, runner: runner, tickInterval: .milliseconds(5))
     let model = AppModel(
       endpoint: .init(stateDirectory: fixture.directory), power: { .init() },
       closedLid: fixture.controller)
@@ -398,6 +407,7 @@ import Testing
     }
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       "local-lid-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
     let controller = ClosedLidController.configured(stateDirectory: directory)
     defer { controller.invalidate() }
     #expect(controller.localTransport != nil)
@@ -534,13 +544,14 @@ private final class CountingLauncher: UserScriptLaunching, @unchecked Sendable {
 
 /// The real session guard over a fake runner, behind the local transport.
 @MainActor struct GuardedFixture {
-  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-    "lid-guarded-\(UUID().uuidString)")
+  let directory: URL
   let controller: ClosedLidController
   init(
-    runner: FakeSudoRunner, tickInterval: Duration, backoff: RetryBackoff = RetryBackoff(),
+    folders: TestFolders, runner: FakeSudoRunner, tickInterval: Duration,
+    backoff: RetryBackoff = RetryBackoff(),
     staleMarker: Bool = false
   ) {
+    directory = folders.url("lid-guarded-")
     let store = ClosedLidMarkerStore(directory: directory)
     if staleMarker {
       try? store.write(

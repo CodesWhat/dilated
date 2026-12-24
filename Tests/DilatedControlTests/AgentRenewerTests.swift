@@ -98,8 +98,7 @@ private func settle(_ condition: () -> Bool) async -> Bool {
 private final class RenewerRig: @unchecked Sendable {
   let app = RenewerApp()
   let world = RenewerWorld()
-  let directory = FileManager.default.temporaryDirectory
-    .appendingPathComponent("agent-renewer-\(UUID().uuidString)")
+  let directory: URL
   let agentPID: Int32 = 4242
   let spawned = SpawnLog()
 
@@ -112,7 +111,10 @@ private final class RenewerRig: @unchecked Sendable {
     }
   }
 
-  init() { world.spawn(agentPID) }
+  init(folders: TestFolders) {
+    directory = folders.url("agent-renewer-")
+    world.spawn(agentPID)
+  }
 
   func lifecycle(spawning: Bool = false) -> AgentLifecycle {
     let app = app
@@ -155,8 +157,10 @@ private final class RenewerRig: @unchecked Sendable {
 }
 
 struct AgentRenewerTests {
+  private let folders = TestFolders()
+
   @Test func renewsEveryTwoMinutesWhileThePidIsAlive() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     _ = try await rig.lifecycle().run(rig.command(.begin), now: rig.app.now)
     let task = await rig.start()
     #expect(rig.world.tickInterval == .seconds(120))
@@ -170,7 +174,7 @@ struct AgentRenewerTests {
   }
 
   @Test func interruptedHookTurnEventuallyStopsEvenWhileClaudeLives() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     var begin = rig.command(.begin)
     begin.decidedByHook = true
     _ = try await rig.lifecycle().run(begin, now: rig.app.now)
@@ -189,7 +193,7 @@ struct AgentRenewerTests {
   }
 
   @Test func toolHookRestartsAnExpiredRenewerBeforeTheLeaseLapses() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     let lifecycle = rig.lifecycle(spawning: true)
     let begin = try ClaudeHookInput.command(
       data: Data(#"{"session_id":"r1","hook_event_name":"UserPromptSubmit"}"#.utf8),
@@ -213,7 +217,7 @@ struct AgentRenewerTests {
   }
 
   @Test func realHookActivityExtendsTheQuietTurnWindow() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     var begin = rig.command(.begin)
     begin.decidedByHook = true
     _ = try await rig.lifecycle().run(begin, now: rig.app.now)
@@ -233,7 +237,7 @@ struct AgentRenewerTests {
   }
 
   @Test func stopsRenewingOnceEndRemovesTheRecord() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     let lifecycle = rig.lifecycle()
     _ = try await lifecycle.run(rig.command(.begin), now: rig.app.now)
     let task = await rig.start()
@@ -247,7 +251,7 @@ struct AgentRenewerTests {
   }
 
   @Test func stopsRenewingOnceThePidExits() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     _ = try await rig.lifecycle().run(rig.command(.begin), now: rig.app.now)
     let task = await rig.start()
     #expect(await rig.tickAndWait(renewals: 1))
@@ -257,7 +261,7 @@ struct AgentRenewerTests {
   }
 
   @Test func aTickAfterTheAgentVanishedRenewsNothing() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     _ = try await rig.lifecycle().run(rig.command(.begin), now: rig.app.now)
     let task = await rig.start()
     // The pid is gone and a tick lands before the exit event does.
@@ -268,7 +272,7 @@ struct AgentRenewerTests {
   }
 
   @Test func exitsWhenTheHoldIsNotFound() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     _ = try await rig.lifecycle().run(rig.command(.begin), now: rig.app.now)
     let task = await rig.start()
     // Past the TTL the app has dropped the hold, so the renew comes back not-found.
@@ -280,7 +284,7 @@ struct AgentRenewerTests {
   }
 
   @Test func exitsWhenAutomationIsPausedAndCreatesNothing() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     _ = try await rig.lifecycle().run(rig.command(.begin), now: rig.app.now)
     let task = await rig.start()
     rig.app.stopAll()
@@ -291,7 +295,7 @@ struct AgentRenewerTests {
   }
 
   @Test func exitsAfterTheAppIsUnavailableTwiceInARow() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     _ = try await rig.lifecycle().run(rig.command(.begin), now: rig.app.now)
     let task = await rig.start()
     let base = rig.app.attempts
@@ -309,7 +313,7 @@ struct AgentRenewerTests {
   }
 
   @Test func noSecondRenewerOnADuplicateBegin() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     let lifecycle = rig.lifecycle(spawning: true)
     let begin = rig.command(.begin, pid: rig.agentPID)
     let first = try await lifecycle.run(begin, now: rig.app.now)
@@ -329,7 +333,7 @@ struct AgentRenewerTests {
   }
 
   @Test func beginWithoutAPidStartsNoRenewer() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     let lifecycle = rig.lifecycle(spawning: true)
     _ = try await lifecycle.run(rig.command(.begin), now: rig.app.now)
     #expect(rig.spawned.count == 0)
@@ -337,7 +341,7 @@ struct AgentRenewerTests {
   }
 
   @Test func theLeaseLapsesWithinOneTTLAfterTheAgentIsKilled() async throws {
-    let rig = RenewerRig()
+    let rig = RenewerRig(folders: folders)
     _ = try await rig.lifecycle().run(rig.command(.begin), now: rig.app.now)
     let task = await rig.start()
     for expected in 1...5 { #expect(await rig.tickAndWait(renewals: expected)) }

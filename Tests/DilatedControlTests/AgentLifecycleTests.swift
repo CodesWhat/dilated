@@ -17,11 +17,11 @@ private final class FakeApp: @unchecked Sendable {
 
 private final class Rig: @unchecked Sendable {
   let app = FakeApp()
+  private let folders = TestFolders()
   let directory: URL
   let lifecycle: AgentLifecycle
   init() {
-    let directory = FileManager.default.temporaryDirectory
-      .appendingPathComponent("agent-lifecycle-\(UUID().uuidString)")
+    let directory = folders.url("agent-lifecycle-")
     self.directory = directory
     let app = app
     lifecycle = AgentLifecycle(stateDirectory: directory) { app.send($0) }

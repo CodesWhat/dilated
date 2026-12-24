@@ -54,8 +54,10 @@ struct SocketTests {
     #expect(response.ok)
   }
 
+  private let folders = TestFolders()
+
   private func scratch() -> URL {
-    FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    folders.url()
   }
 
   @Test func theEndpointLivesUnderThePerUserTemporaryDirectoryAndFitsSockaddr() {
