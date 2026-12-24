@@ -6,10 +6,13 @@ import Testing
 @testable import DilatedUI
 
 @MainActor struct AutomationServiceTests {
-  private func fixture(failAssertions: Bool = false) -> (URL, AppModel, AutomationService) {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  private func fixture(
+    failAssertions: Bool = false, power: PowerState = .init(),
+    in directory: URL = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString)
+  ) -> (URL, AppModel, AutomationService) {
     let model = AppModel(
-      endpoint: .init(stateDirectory: directory), power: { .init() },
+      endpoint: .init(stateDirectory: directory), power: { power },
       assertions: AutomationAssertions(fails: failAssertions))
     let service = AutomationService()
     service.bind(model)
@@ -25,7 +28,7 @@ import Testing
     try await service.setAwakeFromControl(true)
     let hold = try #require(model.engine.holds.first)
     #expect(hold.label == "Control Center")
-    #expect(hold.source == .shortcut)
+    #expect(hold.source == .manual)
     #expect(abs(try #require(hold.expiry).timeIntervalSince(hold.createdAt) - 900) < 0.01)
     try await service.setAwakeFromControl(true)
     #expect(model.engine.holds == [hold])
@@ -34,13 +37,93 @@ import Testing
     try await service.setAwakeFromControl(false)
     #expect(model.engine.holds.isEmpty)
     #expect(model.engine.automationPaused)
-    await #expect(throws: (any Error).self) { try await service.setAwakeFromControl(true) }
-    #expect(model.engine.holds.isEmpty)
     model.start(duration: 120)
     let manual = model.engine.holds
     try await service.setAwakeFromControl(true)
     #expect(model.engine.holds == manual)
     #expect(model.engine.automationPaused)
+  }
+
+  @Test func widgetStartUsesItsOwnLabelAndKeepsAnExistingHold() async throws {
+    let (directory, model, service) = fixture()
+    defer {
+      model.shutdown()
+      try? FileManager.default.removeItem(at: directory)
+    }
+    try await service.setAwakeFromControl(true, label: "Widget")
+    let hold = try #require(model.engine.holds.first)
+    #expect(hold.label == "Widget")
+    #expect(hold.source == .manual)
+    #expect(abs(try #require(hold.expiry).timeIntervalSince(hold.createdAt) - 900) < 0.01)
+    try await service.setAwakeFromControl(true, label: "Widget")
+    #expect(model.engine.holds == [hold])
+  }
+
+  @Test(arguments: ["Control Center", "Widget"])
+  func aTapStartsWhilePausedWithoutResumingAutomation(label: String) async throws {
+    let (directory, model, service) = fixture()
+    defer {
+      model.shutdown()
+      try? FileManager.default.removeItem(at: directory)
+    }
+    try await service.setAwakeFromControl(false, label: label)
+    #expect(model.engine.automationPaused)
+    try await service.setAwakeFromControl(true, label: label)
+    #expect(model.engine.holds.map(\.label) == [label])
+    #expect(model.engine.holds.first?.source == .manual)
+    #expect(model.engine.automationPaused)
+  }
+
+  @Test(arguments: [
+    (PowerState(onBattery: true, batteryPercent: 1), WakeError.lowBattery),
+    (PowerState(lowPowerMode: true), WakeError.lowPowerMode),
+  ])
+  func aTapStillHonorsThePowerGuards(power: PowerState, error: WakeError) async throws {
+    let (directory, model, service) = fixture(power: power)
+    defer {
+      model.shutdown()
+      try? FileManager.default.removeItem(at: directory)
+    }
+    model.settings.batteryFloor = 20
+    model.refreshPower()
+    var offered = false
+    model.onBatteryOverrideNeeded = { _ in offered = true }
+    await #expect(throws: error) { try await service.setAwakeFromControl(true, label: "Widget") }
+    #expect(model.engine.holds.isEmpty)
+    #expect(!offered)
+  }
+
+  @Test func aTapThatCannotKeepTheMacAwakeLeavesNoHold() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let assertions = AutomationAssertions()
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: assertions)
+    let service = AutomationService()
+    service.bind(model)
+    defer {
+      model.shutdown()
+      try? FileManager.default.removeItem(at: directory)
+    }
+    // The status read succeeds, then the start's own assertion fails.
+    assertions.failsAfter = 1
+    await #expect { try await service.setAwakeFromControl(true) } throws: {
+      ($0 as? InputError)?.text == "Fixture assertion failure"
+    }
+    #expect(assertions.failsAfter == nil)
+    #expect(model.engine.holds.isEmpty)
+  }
+
+  @Test func aTapIsRefusedWhileSettingsNeedRecovery() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try Data("broken".utf8).write(to: directory.appendingPathComponent("settings.json"))
+    let (_, model, service) = fixture(in: directory)
+    defer {
+      model.shutdown()
+      try? FileManager.default.removeItem(at: directory)
+    }
+    await #expect(throws: InputError.self) { try await service.setAwakeFromControl(true) }
+    #expect(model.engine.holds.isEmpty)
   }
 
   @Test func controlOnReplacesExpiredHoldBeforeNextPeriodicTick() async throws {

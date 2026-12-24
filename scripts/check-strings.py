@@ -308,7 +308,8 @@ def extract(root):
                            out, True)
             compile_module('Dilated', swift('Sources/Dilated'), flags, out, True)
             compile_module('DilatedControls',
-                           swift('packaging/controls') + [root / 'Sources/Dilated/SetAwakeControlIntent.swift'],
+                           swift('packaging/controls')
+                           + [root / f'Sources/Dilated/SetAwake{kind}Intent.swift' for kind in ('Control', 'Widget')],
                            flags + ['-parse-as-library', '-application-extension', '-D', 'DILATED_CONTROL_EXTENSION'],
                            out, True)
             read_stringsdata(out, root, keys)

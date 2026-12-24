@@ -5,17 +5,17 @@ import IOKit.ps
 import os
 
 @MainActor public final class ApplicationDelegate: NSObject, NSApplicationDelegate {
-  private var model: AppModel?
+  var model: AppModel?
   private var server: LocalSocketServer?
   private var menu: MenuBarController?
   private var settings: SettingsWindow?
   private var dock: DockPresence?
-  private var awakeControlPublisher: AwakeControlPublisher?
+  var awakeControlPublisher: AwakeControlPublisher?
   private let shortcuts = GlobalShortcuts()
   private lazy var shortcutBindings = ShortcutBindings(registrar: shortcuts)
   private var powerSource: CFRunLoopSource?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
-  private var started = false
+  var started = false
   private var awaitingQuit = false
 
   /// The sandboxed Mac App Store build doesn't ship the CLI, and its automation goes through AppleEvents and
@@ -307,7 +307,7 @@ import os
     AutomationService.shared.unavailable()
     guard started else { return }
     model?.shutdown()
-    if let model { awakeControlPublisher?.publish(model.engine.snapshot) }
+    awakeControlPublisher?.quit()
     server?.stop()
     shortcutBindings.stop()
     menu?.stop()

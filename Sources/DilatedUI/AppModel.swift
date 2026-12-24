@@ -676,6 +676,31 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
   }
+  /// A tap on the Control Center control or the desktop widget is a person starting by hand, so the
+  /// hold is manual: it may start while automation is paused and doesn't resume it. Unlike `start`,
+  /// failures go to the caller instead of offering the battery override.
+  func startTapHold(label: String) throws {
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
+    applyPower(readPower())
+    let hold: Hold
+    do {
+      hold = try engine.start(
+        source: .manual, label: label, duration: 900,
+        displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower)
+    } catch {
+      commit()
+      throw error
+    }
+    message = nil
+    guard !commit() else { return }
+    // The caller is told the start failed, so don't leave the hold running.
+    let failure = message
+    engine.stop(id: hold.id)
+    commit()
+    throw InputError(failure ?? String(localized: "Dilated couldn't finish the command."))
+  }
   /// Holds the Mac awake until `app` quits. The hold is manual and indefinite, so it isn't restored
   /// after a relaunch. Choosing an app that already has a hold returns that hold.
   @discardableResult func startAppRun(_ app: RunningApp, batteryOverride: Bool = false) -> UUID? {

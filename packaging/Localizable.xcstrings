@@ -8801,6 +8801,16 @@
         }
       }
     },
+    "Set Keep Awake widget" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Keep Awake widget"
+          }
+        }
+      }
+    },
     "Set Up" : {
       "localizations" : {
         "en" : {
@@ -9231,6 +9241,16 @@
         }
       }
     },
+    "Start 15 min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start 15 min"
+          }
+        }
+      }
+    },
     "Start Anyway" : {
       "localizations" : {
         "en" : {
@@ -9421,6 +9441,16 @@
         }
       }
     },
+    "Stop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
     "Stop all & pause automation" : {
       "localizations" : {
         "en" : {
@@ -9437,6 +9467,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop keeping awake"
+          }
+        }
+      }
+    },
+    "Stop keeping awake and pause automation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop keeping awake and pause automation"
           }
         }
       }

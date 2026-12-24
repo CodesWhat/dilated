@@ -68,7 +68,8 @@ class CheckMasBundleTests(unittest.TestCase):
         for bundle in (self.app, control):
             metadata = bundle / 'Contents/Resources/Metadata.appintents'
             metadata.mkdir(parents=True, exist_ok=True)
-            (metadata / 'extract.actionsdata').write_text(json.dumps({'actions': {'SetAwakeControlIntent': action}}))
+            (metadata / 'extract.actionsdata').write_text(json.dumps({'actions': {
+                'SetAwakeControlIntent': action, 'SetAwakeWidgetIntent': action}}))
             catalog = bundle / 'Contents/Resources/en.lproj/Localizable.strings'
             catalog.parent.mkdir()
             catalog.write_bytes(plistlib.dumps({'On': 'On'}))

@@ -8,6 +8,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Added
 
+- A Keep Awake desktop widget in small and medium. It shows whether your Mac is awake and counts down to the end time. It can start a 15-minute hold, or stop all holds and pause automation.
 - Run a Shortcut or your own script when a hold starts or ends, closed-lid mode stops or, in the direct download, an agent finishes. Add actions in Settings → Automation → When something happens.
 - "When holds finish" can now turn off the display, start the screen saver or, in the direct download, lock the screen, as well as sleep. From the command line, use `dilated leaving --action`.
 - The direct download can keep your Mac awake during Gemini CLI, Copilot CLI and Cursor turns. Install hooks in Settings → Automation and restart the tool.
@@ -27,6 +28,10 @@ All notable changes to Dilated are documented here. The format follows
 - The menu's Sleep when holds finish item is now the Sleep choice under When holds finish.
 - The website points to GitHub when release details fail to load. The preview marks options that require the app.
 - Stop instructions now distinguish app-managed holds from standalone commands. The removal guide explains which edition removes each closed-lid component and when to check for normal sleep.
+
+### Fixed
+
+- The Control Center control can start a hold while automation is paused. Automation stays paused.
 
 ## [2.3.2] - 2026-12-21
 

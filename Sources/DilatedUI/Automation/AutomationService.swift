@@ -149,19 +149,14 @@ public struct AwakeHoldChoice: Sendable {
     let model = try await ready()
     try requireSuccess(await model.control(.init(action: .stopAll)))
   }
-  public func setAwakeFromControl(_ awake: Bool) async throws {
+  /// Also serves the desktop widget, which passes its own hold label.
+  public func setAwakeFromControl(_ awake: Bool, label: String = "Control Center") async throws {
     let model = try await ready()
     if !awake {
       try requireSuccess(await model.control(.init(action: .stopAll)))
     } else {
       try requireSuccess(await model.control(.init(action: .status)))
-      if model.engine.holds.isEmpty {
-        try requireSuccess(
-          await model.control(
-            // not localized: saved hold label
-            .init(action: .start, label: "Control Center", duration: 900),
-            origin: .shortcut))
-      }
+      if model.engine.holds.isEmpty { try model.startTapHold(label: label) }
     }
   }
   public func status() async throws -> String {

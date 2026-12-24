@@ -8,12 +8,29 @@ ID; labels are descriptive and do not merge ownership.
 On macOS 26 or later, add Dilated's **Keep Awake** control through Control Center's
 Edit Controls gallery. Turning it on starts a 15-minute hold if none is active.
 Repeated On requests keep the existing deadline. Turning it off stops every
-app-managed hold and pauses automation. Choose **Resume automation** in Dilated
-before starting another automated hold. A manual timer can still run while paused.
-The control uses the same power guards as Shortcuts and never enables closed-lid mode.
+app-managed hold and pauses automation. Turning it on again works while paused: a
+tap counts as a manual start. Automation stays paused until you choose **Resume
+automation** in Dilated. The hold follows your display sleep setting and counts as a
+manual hold for history and notifications. The control uses the same power guards as
+a manual start, without the battery override, and never enables closed-lid mode.
 It shows Paused after Stop. The app must be running for an awake state to be valid;
 the control checks the host and deadline when it reloads. It doesn't add a background
 polling timer.
+
+## Desktop widget
+
+Add Dilated's **Keep Awake** widget from the widget gallery, in small or medium. It
+shows Awake with a countdown to the end time, Awake with Indefinitely or Off. Off
+reads **Automation paused** underneath while automation is paused. It shows Off when
+Dilated isn't running.
+
+The **Start 15 min** button starts a 15-minute hold labeled Widget if none is active.
+**Stop** does what turning the control off does: it ends every app-managed hold and
+pauses automation. **Start 15 min** works while paused and leaves automation paused,
+the same as the control. Clicking anywhere else opens Dilated.
+
+The widget checks again at least every 15 minutes while it shows Awake or Paused.
+macOS decides when the check runs, so it can lag after a crash.
 
 ## Command line tool
 
