@@ -85,7 +85,7 @@ import Foundation
         }
         return
       }
-      let response: ControlResponse
+      var response: ControlResponse
       do {
         response = try LocalSocketClient.send(request, to: endpoint)
       } catch let error as AppConnectionUnavailable {
@@ -95,15 +95,24 @@ import Foundation
         try await launchApp(endpoint: endpoint)
         response = try LocalSocketClient.send(request, to: endpoint)
       }
+      // An app from before --action ignores the field and would sleep, so disarm it again.
+      if response.ok, request.action == .leaving, let wanted = request.leavingAction,
+        wanted != .sleep, response.leavingAction != wanted
+      {
+        _ = try LocalSocketClient.send(ControlRequest(action: .cancelLeaving), to: endpoint)
+        response = ControlResponse(
+          ok: false, message: "Restart Dilated to use this action.", code: "unsupported")
+      }
       if response.ok, request.action == .prepareUpdate || request.action == .prepareUninstall {
         try await finishPackagePreparation(pid: response.appPID)
       }
       if input.json {
         print(String(decoding: try WireJSON.encode(response), as: UTF8.self))
       } else if response.ok {
-        if [.leaving, .cancelLeaving].contains(request.action) {
-          print(
-            request.action == .leaving ? "Sleep when idle is armed." : "Sleep when idle cancelled.")
+        if request.action == .leaving {
+          print("\((request.leavingAction ?? .sleep).armedTitle).")
+        } else if request.action == .cancelLeaving {
+          print((response.leavingAction ?? .sleep).cancelledMessage)
         } else if request.action == .lidPermissionStatus, let word = response.lidPermission {
           print(word)
         } else if [.lidPermissionInstall, .lidPermissionRemove].contains(request.action) {
@@ -128,7 +137,9 @@ import Foundation
             }
           }
           if response.helper?.enabled == true { print("Closed-lid armed.") }
-          if response.leavingPending == true { print("Sleep when idle is armed.") }
+          if response.leavingPending == true {
+            print("\((response.leavingAction ?? .sleep).armedTitle).")
+          }
         }
       }
       guard response.ok else {
@@ -309,7 +320,7 @@ import Foundation
   }
   private static let help = """
     Usage: dilated status [--json] [--assertions]
-           dilated leaving [--cancel] [--json]
+           dilated leaving [--action sleep|lock|display-off|screen-saver] [--cancel] [--json]
            dilated on [--for 2h | --until 17:00] [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid]
            dilated off [--id ID | --label NAME]
            dilated hold --ttl 10m | --for "until 5pm" [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid]
@@ -323,6 +334,8 @@ import Foundation
            dilated prepare-uninstall [--remove-lid-permission] [--json]
            dilated package-check
 
+    leaving runs one action after the last hold ends: sleep unless --action says otherwise.
+    lock isn't available in the App Store edition.
     status --assertions lists every process's power assertions (read-only); Dilated's are starred.
     Starts allow display sleep unless --display-awake is supplied.
     --override-low-power explicitly allows a new hold in Low Power Mode.

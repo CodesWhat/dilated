@@ -103,7 +103,9 @@ public struct WakeEngine: Sendable {
   static let releasedLimit = 64
   public static let releasedMaxAge: TimeInterval = 24 * 3600
   public private(set) var automationPaused = false
-  public private(set) var leavingPending = false
+  /// The armed "When holds finish" action, or nil when none is.
+  public private(set) var leavingAction: LeavingAction?
+  public var leavingPending: Bool { leavingAction != nil }
   private var leavingIdleSince: TimeInterval?
   public private(set) var userReturnRestoration: UserReturnRestoration?
   public private(set) var attention: String?
@@ -341,12 +343,12 @@ public struct WakeEngine: Sendable {
     holds.removeAll()
     userReturnRestoration = nil
   }
-  public mutating func leaveWhenIdle() {
-    leavingPending = true
+  public mutating func leaveWhenIdle(_ action: LeavingAction = .sleep) {
+    leavingAction = action
     leavingIdleSince = nil
   }
   public mutating func cancelLeaving() {
-    leavingPending = false
+    leavingAction = nil
     leavingIdleSince = nil
   }
   /// The 5s grace is measured on `uptime` (a monotonic clock) so a wall-clock change can't shorten or lengthen it.
@@ -364,12 +366,13 @@ public struct WakeEngine: Sendable {
     }
     return uptime - leavingIdleSince >= 5
   }
-  public mutating func takeLeavingSleepRequest(
+  /// Hands over the armed action once its grace has passed, and disarms it.
+  public mutating func takeLeavingRequest(
     uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
-  ) -> Bool {
-    guard leavingSleepReady(uptime: uptime) else { return false }
+  ) -> LeavingAction? {
+    guard leavingSleepReady(uptime: uptime), let action = leavingAction else { return nil }
     cancelLeaving()
-    return true
+    return action
   }
   public mutating func tick(now: Date = Date()) {
     for hold in holds where hold.expiry.map({ $0 <= now }) == true {

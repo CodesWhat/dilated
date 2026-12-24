@@ -79,6 +79,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var closedLidScreenSaver = false
   public var presets = [15, 30, 60, 120, 240, 480]
   public var shortcuts = AwakeShortcut.defaults
+  /// Local to this Mac: left out of the preferences file and diagnostics.
+  public var eventActions: [EventAction] = []
   public init() {}
   public init(from decoder: any Decoder) throws {
     self.init()
@@ -174,6 +176,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       try values.decodeIfPresent([ShortcutAction: AwakeShortcut].self, forKey: .shortcuts)
       ?? shortcuts
     presets = try values.decodeIfPresent([Int].self, forKey: .presets) ?? presets
+    eventActions = EventAction.saved(in: values, forKey: .eventActions)
     defaultMinutes = min(10080, max(0, defaultMinutes))
     screenSaverIdleMinutes = ScreenSaverIdle.normalized(screenSaverIdleMinutes)
     batteryFloor = batteryFloor == 0 ? 0 : min(100, max(10, batteryFloor))
@@ -204,6 +207,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     #endif
     if let error = value.feedback.validationMessage { throw InputError(error) }
     if let error = value.driveAlive.validationMessage { throw InputError(error) }
+    if let error = EventAction.validationMessage(for: value.eventActions) {
+      throw InputError(error)
+    }
     try writeSettings(value)
     let old = preferences
     preferences = value
@@ -223,6 +229,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
       historyNeedsCompaction = true
     }
     if old.triggersEnabled != value.triggersEnabled { reconcileTriggers(lastTriggerInputs) }
+    if old.eventActions != value.eventActions {
+      eventDispatcher.keep(value.eventActions)
+      eventActionIssue = nil
+    }
     refreshPower()
     configureLidScreenSaver()
   }
@@ -285,6 +295,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private let assertions: any AssertionControlling
   @ObservationIgnored private let leavingClock: () -> TimeInterval
   @ObservationIgnored private let requestSleep: () throws -> Void
+  @ObservationIgnored private let requestLeaving: LeavingRequest
+  @ObservationIgnored let eventRunner: any EventActionRunner
+  @ObservationIgnored let eventDispatcher: EventActionDispatcher
+  /// The last Shortcut or script that couldn't run, shown in Settings.
+  var eventActionIssue: String?
+  /// Set once `begin()` has drained the restored holds, so they don't fire actions.
+  @ObservationIgnored private var eventsReady = false
   /// Replaces the real agent-settings cleanup when a package is prepared through `control`.
   @ObservationIgnored private let agentHooksRemover: (() -> Void)?
   @ObservationIgnored private var leavingTask: Task<Void, Never>?
@@ -437,6 +454,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     updater: AppUpdater? = nil,
     leavingClock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
     requestSleep: @escaping () throws -> Void = { try NativePowerRunner.requestSystemSleep() },
+    requestLeaving: LeavingRequest? = nil,
+    eventRunner: (any EventActionRunner)? = nil,
     agentHooksRemover: (() -> Void)? = nil,
     isolatedForUISmoke: Bool = false
   ) {
@@ -451,6 +470,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     self.assertions = assertions
     self.leavingClock = leavingClock
     self.requestSleep = requestSleep
+    self.requestLeaving =
+      requestLeaving ?? { try NativeLeavingActions().perform($0, failed: $1) }
+    let runner = eventRunner ?? LiveEventActionRunner()
+    self.eventRunner = runner
+    self.eventDispatcher = EventActionDispatcher(runner: runner)
     self.agentHooksRemover = agentHooksRemover
     let notifications = NativeFeedbackService()
     self.feedback = FeedbackController(
@@ -525,6 +549,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     Self.log.info(
       "launch restore: holds=\(snapshot.holds.count, privacy: .public) paused=\(snapshot.automationPaused, privacy: .public) settingsUnreadable=\(recoveryIssue != nil, privacy: .public) savedHoldsUnreadable=\(loadMessage?.hasPrefix("Couldn't read saved holds") == true, privacy: .public)"
     )
+    eventDispatcher.report = { [weak self] issue in
+      self?.eventActionIssue = issue
+      self?.onChange?()
+    }
     notifications.onAction = { [weak self] notice, action in
       self?.handleExpiryAction(notice, action: action)
     }
@@ -540,6 +568,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       self.engine.clearClosedLidRequests()
       self.message = reason
       self.commit()
+      self.fireEvent(.closedLidStopped, reason: reason)
       self.feedback.closedLidEnded(reason, playSound: !self.settings.closedLidWarningSound)
       if self.settings.closedLidWarningSound { NSSound.beep() }
       self.configureLidScreenSaver()
@@ -570,6 +599,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       if let record = helperMigration.record, record.needsAttention { message = record.message }
     #endif
     commit()
+    eventsReady = true
     if settings.startAtLaunch { automaticStart(label: "At launch") }
     Task { [weak self] in
       guard let self, !self.isolatedForUISmoke else { return }
@@ -993,23 +1023,27 @@ public struct AppSettings: Codable, Equatable, Sendable {
     } catch { message = error.localizedDescription }
     onChange?()
   }
-  public func leaveWhenIdle() throws {
+  public func leaveWhenIdle(_ action: LeavingAction = .sleep) throws {
     guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
-    engine.leaveWhenIdle()
+    guard LeavingAction.offered.contains(action) else {
+      throw InputError("\(action.title) isn't available in this edition.")
+    }
+    engine.leaveWhenIdle(action)
     guard commit(saveState: false) else {
       cancelLeaving()
-      throw InputError(message ?? "Couldn't arm sleep when idle.")
+      throw InputError(message ?? action.armFailure)
     }
   }
   public func cancelLeaving() {
     engine.cancelLeaving()
     commit(saveState: false)
   }
-  private func queueLeavingSleep() {
+  private func queueLeavingAction() {
     guard leavingTask == nil else { return }
     leavingTask = Task { [weak self] in
       guard let self else { return }
       defer { leavingTask = nil }
+      var action = engine.leavingAction ?? .sleep
       do {
         try await synchronizeClosedLid()
         try Task.checkCancellation()
@@ -1019,12 +1053,21 @@ public struct AppSettings: Codable, Equatable, Sendable {
           cancelLeaving()
           return
         }
-        guard engine.takeLeavingSleepRequest(uptime: leavingClock()) else { return }
-        try requestSleep()
+        guard let taken = engine.takeLeavingRequest(uptime: leavingClock()) else { return }
+        action = taken
+        if taken == .sleep {
+          try requestSleep()
+        } else {
+          try requestLeaving(taken) { [weak self] in
+            guard let self, !self.stopped else { return }
+            self.message = "\(taken.failure)."
+            self.onChange?()
+          }
+        }
       } catch {
         guard !Task.isCancelled, !stopped else { return }
         engine.cancelLeaving()
-        message = "Couldn't sleep when idle: \(error.localizedDescription)"
+        message = "\(action.failure): \(error.localizedDescription)"
       }
       commit(saveState: false)
     }
@@ -1264,7 +1307,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         }
       }
     #endif
-    if engine.leavingSleepReady(uptime: leavingClock()) { queueLeavingSleep() }
+    if engine.leavingSleepReady(uptime: leavingClock()) { queueLeavingAction() }
     onChange?()
     rescheduleTick()
   }
@@ -1435,7 +1478,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     response.helper = closedLid.state
     if request.action == .status { response.appPID = ProcessInfo.processInfo.processIdentifier }
     #if !MAS_CHANNEL
-      if response.ok, let transition { feedback.agentChanged(transition) }
+      if response.ok, let transition {
+        feedback.agentChanged(transition)
+        if transition.phase == .finished {
+          fireEvent(.agentFinished, label: transition.label)
+        }
+      }
     #endif
     if response.ok, request.action == .status, settingsRecoveryIssue != nil {
       response.message = attention
@@ -1589,6 +1637,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     configureLidScreenSaver()
     feedback.stop()
     driveAlive.stop()
+    eventDispatcher.stop()
     #if !MAS_CHANNEL
       setMouseJiggler(false)
     #endif
@@ -1765,9 +1814,23 @@ public struct AppSettings: Codable, Equatable, Sendable {
     historyNeedsCompaction = true
   }
 
+  /// Runs the actions for an event. Quitting, updating and removal stay quiet.
+  private func fireEvent(_ event: EventAction.Event, label: String = "", reason: String = "") {
+    guard eventsReady, !stopped, !preparingToQuit, !updater.blocksNewWork else { return }
+    eventDispatcher.dispatch(event, actions: settings.eventActions, label: label, reason: reason)
+  }
+
   private func recordHistory(agentTransition: UUID? = nil) {
     let events = engine.takeHistoryEvents()
     guard settingsRecoveryIssue == nil else { return }
+    for event in events {
+      switch event.kind {
+      case .started: fireEvent(.holdStarted, label: event.hold.label)
+      case .ended:
+        fireEvent(.holdEnded, label: event.hold.label, reason: event.endReason?.rawValue ?? "")
+      case .extended: break
+      }
+    }
     for event in events {
       guard let reason = event.endReason, reason != .stopped, reason != .expired else { continue }
       Self.log.info(

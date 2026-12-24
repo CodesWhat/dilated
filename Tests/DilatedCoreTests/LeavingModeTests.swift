@@ -22,11 +22,43 @@ struct LeavingModeTests {
     #expect(duringGrace)
     let afterGrace = engine.leavingSleepReady(uptime: 25)
     #expect(afterGrace)
-    let firstRequest = engine.takeLeavingSleepRequest(uptime: 25)
-    #expect(firstRequest)
+    let firstRequest = engine.takeLeavingRequest(uptime: 25)
+    #expect(firstRequest == .sleep)
     #expect(!engine.leavingPending)
-    let secondRequest = !engine.takeLeavingSleepRequest(uptime: 100)
-    #expect(secondRequest)
+    let secondRequest = engine.takeLeavingRequest(uptime: 100)
+    #expect(secondRequest == nil)
+  }
+
+  @Test(arguments: LeavingAction.allCases)
+  func theTakeReturnsTheArmedActionOnceAfterTheSameGrace(action: LeavingAction) {
+    var engine = WakeEngine()
+    #expect(engine.leavingAction == nil)
+    engine.leaveWhenIdle(action)
+    #expect(engine.leavingAction == action && engine.leavingPending)
+    let atStart = engine.takeLeavingRequest(uptime: 0)
+    let inGrace = engine.takeLeavingRequest(uptime: 4)
+    #expect(atStart == nil && inGrace == nil)
+    let taken = engine.takeLeavingRequest(uptime: 5)
+    #expect(taken == action && engine.leavingAction == nil)
+  }
+
+  @Test func wordingNamesEachActionAndSleepKeepsItsOld() {
+    #expect(LeavingAction.sleep.armedTitle == "Sleep when idle is armed")
+    #expect(LeavingAction.sleep.cancelTitle == "Cancel sleep when idle")
+    #expect(LeavingAction.sleep.cancelledMessage == "Sleep when idle cancelled.")
+    #expect(LeavingAction.sleep.failure == "Couldn't sleep when idle")
+    #expect(LeavingAction.lock.armFailure == "Couldn't arm lock when idle.")
+    #expect(LeavingAction.lock.failure == "Couldn't lock the screen when idle")
+    #expect(LeavingAction.displayOff.armedTitle == "Display off when idle is armed")
+    #expect(LeavingAction.displayOff.failure == "Couldn't turn off the display when idle")
+    #expect(LeavingAction.screenSaver.cancelTitle == "Cancel screen saver when idle")
+    #expect(LeavingAction.screenSaver.failure == "Couldn't start the screen saver when idle")
+    #expect(
+      LeavingAction.allCases.map(\.title) == [
+        "Sleep", "Lock screen", "Turn off display", "Start screen saver",
+      ])
+    #expect(
+      LeavingAction.allCases.map(\.rawValue) == ["sleep", "lock", "display-off", "screen-saver"])
   }
 
   @Test func aWallClockJumpDoesNotChangeGraceReadiness() throws {
@@ -55,8 +87,8 @@ struct LeavingModeTests {
     _ = try engine.start(source: .manual, label: "New work", now: now.addingTimeInterval(22))
     #expect(!engine.leavingPending)
     engine.stopAll(now: now.addingTimeInterval(23))
-    let afterStop = !engine.takeLeavingSleepRequest(uptime: 100)
-    #expect(afterStop)
+    let afterStop = engine.takeLeavingRequest(uptime: 100)
+    #expect(afterStop == nil)
   }
 
   @Test func cancelStopQuitAndRelaunchNeverKeepALeavingRequest() {

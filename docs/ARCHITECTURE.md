@@ -40,6 +40,22 @@ schemas and unreadable files block saves instead of replacing saved rules.
 Schema 2 marks Focus-owned rules and schema 3 marks negated conditions, so a
 reader that doesn't know either one refuses the file and keeps it.
 
+`WakeEngine` holds the one armed "When holds finish" action (`LeavingAction`)
+and hands it over once, five seconds after the last hold ends. The model sends
+sleep to `requestSleep` and the rest to an injected `LeavingRequest`. Turning off
+the display sets `IORequestIdle` on `IODisplayWrangler`, which the App Sandbox
+allows. Lock looks up `SACLockScreenImmediate` at run time and is compiled out of
+the App Store build.
+
+Event actions live in settings as `EventAction` values: an event, a kind and a
+name, never a path. The model raises hold events from the same engine events
+history records, and only between launch and quit, update or removal.
+`EventActionDispatcher` queues each action separately with a five-minute limit,
+and `EventActionRunner` is the only part that reaches the system: `NSUserUnixTask`
+from the Application Scripts folder with arguments as argv, and Shortcuts through
+`/usr/bin/shortcuts` or, in the App Store build, a `shortcuts://` link. Tests and
+the UI smoke run inject stand-ins.
+
 There is no privileged helper. Closed-lid power changes run inside the app
 through `sudo -n /usr/bin/pmset -a disablesleep 0|1`, allowed by a fixed sudoers
 rule at `/private/etc/sudoers.d/dilated` (root:wheel, 0440, `%admin` only, those

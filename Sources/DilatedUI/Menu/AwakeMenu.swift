@@ -48,7 +48,7 @@ import DilatedCore
     #endif
     if model.closedLid.active { menu.addItem(information("Closed-lid armed")) }
     if model.engine.automationPaused { menu.addItem(information("Automation paused")) }
-    if model.engine.leavingPending { menu.addItem(information("Sleep when idle is armed")) }
+    if let armed = model.engine.leavingAction { menu.addItem(information(armed.armedTitle)) }
     if let attention = model.attention { menu.addItem(information(attention)) }
     menu.addItem(.separator())
     menu.addItem(
@@ -132,13 +132,10 @@ import DilatedCore
     if model.closedLid.active || model.closedLid.state?.readback.effectiveDisabled == true {
       menu.addItem(action("Sleep now") { Task { await model.sleepNow() } })
     }
-    if model.engine.leavingPending {
-      menu.addItem(action("Cancel sleep when idle") { model.cancelLeaving() })
+    if let armed = model.engine.leavingAction {
+      menu.addItem(action(armed.cancelTitle) { model.cancelLeaving() })
     } else {
-      menu.addItem(
-        action("Sleep when holds finish") {
-          do { try model.leaveWhenIdle() } catch { model.message = error.localizedDescription }
-        })
+      menu.addItem(leavingItem(model: model))
     }
     if let triggers = triggersItem(model: model, openTriggers: openTriggers) {
       menu.addItem(triggers)
@@ -165,6 +162,22 @@ import DilatedCore
 
   private static let appRunLimit = 12
   private static let triggerLimit = 8
+
+  private static func leavingItem(model: AppModel) -> NSMenuItem {
+    let submenu = NSMenu()
+    submenu.autoenablesItems = false
+    for choice in LeavingAction.offered {
+      submenu.addItem(
+        action(choice.title) {
+          do { try model.leaveWhenIdle(choice) } catch {
+            model.message = error.localizedDescription
+          }
+        })
+    }
+    let item = NSMenuItem(title: "When holds finish", action: nil, keyEquivalent: "")
+    item.submenu = submenu
+    return item
+  }
 
   private static func runningAppsItem(model: AppModel) -> NSMenuItem {
     let submenu = NSMenu()

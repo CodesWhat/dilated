@@ -153,6 +153,44 @@ import ViewInspector
     #expect(model.engine.holds.isEmpty && !model.feedback.requestingPermission)
   }
 
+  @Test func eventActionsRenderWithoutRunningAnything() throws {
+    _ = NSApplication.shared
+    FontRegistry.registerBundledFonts()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let runner = FakeEventRunner()
+    runner.files = ["notify.sh"]
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, eventRunner: runner)
+    defer { model.shutdown() }
+    model.settings.eventActions = [
+      .init(event: .holdStarted, kind: .shortcut, name: "Lights on"),
+      .init(event: .holdEnded, kind: .script, name: "notify.sh"),
+      .init(event: .closedLidStopped, kind: .script, name: "gone.sh"),
+    ]
+    model.eventActionIssue = "gone.sh: It isn't in the scripts folder, or it isn't executable."
+    for dark in [false, true] {
+      let view = NSHostingView(
+        rootView: EventActionSettings(model: model).padding(28).frame(width: 660)
+          .background(DesignPalette.bg).foregroundStyle(DesignPalette.ink)
+          .font(DesignFont.sans(13)).environment(\.colorScheme, dark ? .dark : .light))
+      view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      view.setFrameSize(view.fittingSize)
+      view.layoutSubtreeIfNeeded()
+      let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+      view.cacheDisplay(in: view.bounds, to: bitmap)
+      #expect(bitmap.pixelsWide >= 660 && bitmap.pixelsHigh >= 200)
+      if let output = ProcessInfo.processInfo.environment["DILATED_SETTINGS_PREVIEWS"] {
+        let destination = URL(fileURLWithPath: output)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        try #require(bitmap.representation(using: .png, properties: [:])).write(
+          to: destination.appendingPathComponent(
+            dark ? "event-actions-dark.png" : "event-actions-light.png"))
+      }
+    }
+    #expect(runner.runs.isEmpty && model.engine.holds.isEmpty)
+  }
+
   @Test func driveAliveSettingsRenderWithWritesDisabled() throws {
     _ = NSApplication.shared
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

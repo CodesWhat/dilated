@@ -85,6 +85,7 @@ import SwiftUI
           AgentHooksSettings(report: { model.message = $0 }, tool: .copilot)
         }
       #endif
+      EventActionSettings(model: model)
     }
   }
   #if !MAS_CHANNEL
