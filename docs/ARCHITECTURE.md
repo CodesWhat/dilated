@@ -161,8 +161,10 @@ an independent hold for every matching rule. Stops suppress only that rule until
 conditions change or it is explicitly resumed; global Stop retains the durable
 automation pause. Each condition evaluates to true, false or unavailable, and a
 rule matches only when all are true. `not` swaps true and false and leaves
-unavailable alone, so missing data can't start a hold. Condition holds are never
-replayed from disk. Only rule
+unavailable alone, so missing data can't start a hold. A rule already holding
+keeps its hold for up to 60 seconds of uptime while its only unavailable
+conditions are process or calendar readings that are still being fetched.
+Condition holds are never replayed from disk. Only rule
 configuration persists, and native inputs are read again after launch/wake.
 
 `TriggerMonitor` uses Workspace, display, clock and SystemConfiguration events.
@@ -219,6 +221,8 @@ Permission loss or disabling the rules drops the cache and any fetch in flight.
 
 Camera, microphone and audio playback conditions share one CoreAudio and
 CoreMediaIO reader, which registers only the listeners the enabled rules need.
+Its listeners, and the audio output condition's, are C functions with a never reused
+ID as client data, because Swift can't remove the block variants.
 It leaves Dilated's own audio process out. Output flags change often, so playback
 re-evaluates only when the answer to "is anything playing" moves.
 

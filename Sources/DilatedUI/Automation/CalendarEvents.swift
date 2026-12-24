@@ -236,6 +236,10 @@ struct CalendarWindow: Equatable, Sendable {
       && window.trailMinutes <= fetchedWindow.trailMinutes
   }
 
+  /// A fetch is running and the cache can't say whether an event is on until it returns. A failed
+  /// read is cached like any other, so fetching again after one doesn't count.
+  var isPending: Bool { fetching && !isCurrent }
+
   /// Fetches again after a wake or clock change, when the cache can't be trusted meanwhile.
   func expire() {
     fetchedWindow = nil

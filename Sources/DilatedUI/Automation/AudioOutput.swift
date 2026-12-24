@@ -72,8 +72,9 @@ enum AudioOutputCatalog {
 }
 
 @MainActor final class AudioOutputObserver {
+  /// Adds or removes the system object's listener for a selector, identified by its client data.
   typealias Registration =
-    @MainActor (AudioObjectPropertySelector, @escaping AudioObjectPropertyListenerBlock) -> OSStatus
+    @MainActor (AudioObjectPropertySelector, UnsafeMutableRawPointer) -> OSStatus
 
   private let changed: () -> Void
   private let register: Registration
@@ -83,20 +84,17 @@ enum AudioOutputCatalog {
     kAudioHardwarePropertyServiceRestarted,
   ]
   private var generation = UUID()
-  private var listeners: [(AudioObjectPropertySelector, AudioObjectPropertyListenerBlock)] = []
+  /// Closures that remove the listeners.
+  private var listeners: [() -> Void] = []
   var isMonitoring: Bool { listeners.count == Self.selectors.count }
 
   init(
     changed: @escaping () -> Void,
-    register: @escaping Registration = { selector, callback in
-      var property = AudioOutputCatalog.address(selector)
-      return AudioObjectAddPropertyListenerBlock(
-        AudioObjectID(kAudioObjectSystemObject), &property, .main, callback)
+    register: @escaping Registration = {
+      PropertyListeners.registerAudio(AudioObjectID(kAudioObjectSystemObject), $0, $1)
     },
-    unregister: @escaping Registration = { selector, callback in
-      var property = AudioOutputCatalog.address(selector)
-      return AudioObjectRemovePropertyListenerBlock(
-        AudioObjectID(kAudioObjectSystemObject), &property, .main, callback)
+    unregister: @escaping Registration = {
+      PropertyListeners.unregisterAudio(AudioObjectID(kAudioObjectSystemObject), $0, $1)
     }
   ) {
     self.changed = changed
@@ -115,23 +113,23 @@ enum AudioOutputCatalog {
     let generation = UUID()
     self.generation = generation
     for selector in Self.selectors {
-      let callback: AudioObjectPropertyListenerBlock = { [weak self] count, addresses in
-        MainActor.assumeIsolated {
-          guard let self, self.isMonitoring, self.generation == generation else { return }
-          if UnsafeBufferPointer(start: addresses, count: Int(count)).contains(where: {
-            $0.mSelector == kAudioHardwarePropertyServiceRestarted
-          }) {
-            self.stop()
-            self.setEnabled(true)
-          }
-          self.changed()
+      let handler: @MainActor () -> Void = { [weak self] in
+        guard let self, self.isMonitoring, self.generation == generation else { return }
+        if selector == kAudioHardwarePropertyServiceRestarted {
+          self.stop()
+          self.setEnabled(true)
         }
+        self.changed()
       }
-      guard register(selector, callback) == noErr else {
+      let remove = PropertyListeners.add(
+        handler,
+        register: { register(selector, $0) },
+        unregister: { [unregister] in unregister(selector, $0) })
+      guard let remove else {
         stop()
         return
       }
-      listeners.append((selector, callback))
+      listeners.append(remove)
     }
   }
 
@@ -139,6 +137,6 @@ enum AudioOutputCatalog {
     generation = UUID()
     let registered = listeners
     listeners = []
-    for (selector, callback) in registered { _ = unregister(selector, callback) }
+    for remove in registered { remove() }
   }
 }
