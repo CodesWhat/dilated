@@ -217,6 +217,9 @@ func observeWorkspaceRunningApplications(
     observeRunningApplications: @escaping RunningApplicationsObserver =
       observeWorkspaceRunningApplications,
     installPollTimer: @escaping (Timer) -> Void = { RunLoop.main.add($0, forMode: .common) },
+    installNetworkCallback: (SCDynamicStore) -> Void = {
+      SCDynamicStoreSetDispatchQueue($0, .main)
+    },
     changed: @escaping () -> Void
   ) {
     self.changed = changed
@@ -262,7 +265,7 @@ func observeWorkspaceRunningApplications(
       }, &context)
     if let network {
       SCDynamicStoreSetNotificationKeys(network, nil, ["State:/Network/.*"] as CFArray)
-      SCDynamicStoreSetDispatchQueue(network, .main)
+      installNetworkCallback(network)
     }
   }
 
