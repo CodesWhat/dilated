@@ -101,6 +101,52 @@ import ViewInspector
     }
   }
 
+  /// The pages shown in the README. Set `DILATED_SETTINGS_PREVIEWS` to write them out.
+  @Test(arguments: [
+    (SettingsPage.overview, "overview"), (.keepAwake, "keep-awake"),
+    (.triggers, "triggers"), (.safety, "safety"),
+  ])
+  func readmePagesRenderAtTheDefaultWindowSize(page: SettingsPage, name: String) throws {
+    _ = NSApplication.shared
+    FontRegistry.registerBundledFonts()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    model.settings.onboardingComplete = true
+    model.settings.defaultMinutes = 15
+    model.stopAll()
+    let navigation = SettingsNavigation()
+    navigation.show(page)
+    let size = SettingsTheme.windowSize
+    let view = NSHostingView(
+      rootView: SettingsContent(model: model, solid: true, navigation: navigation)
+        .frame(width: size.width, height: size.height)
+        .environment(\.colorScheme, .light).environment(\.controlActiveState, .key)
+        .environment(\.appearsActive, true))
+    let window = NSWindow(
+      contentRect: NSRect(origin: .zero, size: size), styleMask: [], backing: .buffered,
+      defer: false)
+    window.appearance = NSAppearance(named: .aqua)
+    window.contentView = view
+    view.setFrameSize(size)
+    view.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    window.makeFirstResponder(nil)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    view.layoutSubtreeIfNeeded()
+    let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: bitmap)
+    #expect(!window.isVisible && model.engine.holds.isEmpty)
+    #expect(bitmap.pixelsWide >= 900 && bitmap.pixelsHigh >= 620)
+    if let output = ProcessInfo.processInfo.environment["DILATED_SETTINGS_PREVIEWS"] {
+      let destination = URL(fileURLWithPath: output)
+      try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+      try #require(bitmap.representation(using: .png, properties: [:])).write(
+        to: destination.appendingPathComponent("readme-\(name).png"))
+    }
+  }
+
   @Test func triggerEditorRendersRealConditionsWithoutStartingAHold() throws {
     _ = NSApplication.shared
     FontRegistry.registerBundledFonts()

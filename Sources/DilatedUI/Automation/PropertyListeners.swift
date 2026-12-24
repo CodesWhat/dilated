@@ -37,17 +37,19 @@ import Foundation
 
   static func registerAudio(
     _ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+    scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
     _ client: UnsafeMutableRawPointer
   ) -> OSStatus {
-    var address = AudioOutputCatalog.address(selector)
+    var address = AudioOutputCatalog.address(selector, scope: scope)
     return AudioObjectAddPropertyListener(object, &address, audioPropertyListener, client)
   }
 
   static func unregisterAudio(
     _ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+    scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
     _ client: UnsafeMutableRawPointer
   ) -> OSStatus {
-    var address = AudioOutputCatalog.address(selector)
+    var address = AudioOutputCatalog.address(selector, scope: scope)
     return AudioObjectRemovePropertyListener(object, &address, audioPropertyListener, client)
   }
 
