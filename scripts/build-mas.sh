@@ -94,6 +94,7 @@ dilated_copy_shell_parts "$app" "$shell_app"
 cp "$shell_app/Contents/Info.plist" "$app/Contents/Info.plist"
 python3 scripts/bundle-metadata.py stamp "$app/Contents/Info.plist" --display-version --mas-build
 dilated_copy_static_resources "$app"
+dilated_add_string_catalog "$app"
 python3 scripts/package-release.py --check-automation "$app"
 python3 scripts/controls-bundle.py "$app"
 dilated_add_ui_bundle "$app" "$bin_dir" --mas-build

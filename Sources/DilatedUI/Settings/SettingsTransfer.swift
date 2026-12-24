@@ -36,8 +36,11 @@ import UniformTypeIdentifiers
       defer { if scoped { url.stopAccessingSecurityScopedResource() } }
       do {
         try profile.write(to: url)
-        model.message = "Preferences exported."
-      } catch { model.message = "Couldn't export preferences: \(error.localizedDescription)" }
+        model.message = String(localized: "Preferences exported.")
+      } catch {
+        model.message = String(
+          localized: "Couldn't export preferences: \(error.localizedDescription)")
+      }
     }
   }
   private func read() {
@@ -50,7 +53,8 @@ import UniformTypeIdentifiers
       let scoped = url.startAccessingSecurityScopedResource()
       defer { if scoped { url.stopAccessingSecurityScopedResource() } }
       do { pending = PendingImport(profile: try SettingsProfile.read(from: url)) } catch {
-        model.message = "Couldn't import preferences: \(error.localizedDescription)"
+        model.message = String(
+          localized: "Couldn't import preferences: \(error.localizedDescription)")
       }
     }
   }
@@ -78,12 +82,12 @@ import UniformTypeIdentifiers
           VStack(alignment: .leading, spacing: 14) {
             ForEach(changes) { change in
               VStack(alignment: .leading, spacing: 4) {
-                Text(change.label).font(.headline)
+                Text(verbatim: change.label).font(.headline)
                 HStack(alignment: .top) {
-                  Text(change.before).foregroundStyle(.secondary)
+                  Text(verbatim: change.before).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                   Text("→").accessibilityHidden(true)
-                  Text(change.after).frame(maxWidth: .infinity, alignment: .leading)
+                  Text(verbatim: change.after).frame(maxWidth: .infinity, alignment: .leading)
                 }
               }.accessibilityElement(children: .combine)
             }
@@ -91,7 +95,7 @@ import UniformTypeIdentifiers
         }.frame(maxHeight: 300)
       }
       if let issue {
-        Text(issue).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: issue).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
       }
       HStack {
         Spacer()

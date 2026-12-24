@@ -191,6 +191,32 @@ import ViewInspector
     #expect(!rule.matches(input, now: start.addingTimeInterval(660)))
   }
 
+  @Test func anOldOrExpiredCacheCantSayNoEventIsOn() async throws {
+    let fixture = CalendarFixture()
+    defer { fixture.monitor.stop() }
+    let negated = TriggerRule(
+      name: "Free",
+      criteria: [.not(.calendarEvent(leadMinutes: 5, trailMinutes: 10, includeAllDay: false))])
+    fixture.monitor.configure(rules: [negated])
+    #expect(!negated.matches(fixture.monitor.read(), now: fixture.time))
+    #expect(try await fixture.finished(1))
+    #expect(negated.matches(fixture.monitor.read(), now: fixture.time))
+
+    fixture.reader.hold()
+    fixture.time += 901
+    #expect(!negated.matches(fixture.monitor.read(), now: fixture.time))
+    fixture.reader.release()
+    #expect(try await stallTolerantWait { fixture.monitor.calendarEvents.isCurrent })
+    #expect(negated.matches(fixture.monitor.read(), now: fixture.time))
+
+    fixture.reader.hold()
+    fixture.workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+    #expect(try await stallTolerantWait { !fixture.monitor.calendarEvents.isCurrent })
+    #expect(!negated.matches(fixture.monitor.read(), now: fixture.time))
+    fixture.reader.release()
+    #expect(try await stallTolerantWait { fixture.monitor.calendarEvents.isCurrent })
+  }
+
   @Test func aChangeDuringAFetchDropsItsResult() async throws {
     let fixture = CalendarFixture()
     defer { fixture.monitor.stop() }

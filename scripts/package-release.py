@@ -128,6 +128,19 @@ def validate_automation_bundle(app):
         raise RuntimeError(f'The app has missing or invalid automation metadata: {error}') from error
 
 
+def validate_string_catalog(app):
+    """The compiled catalog has to be in the main bundle, where Text and String(localized:) look."""
+    try:
+        with (app / 'Contents/Info.plist').open('rb') as file:
+            info = plistlib.load(file)
+        with (app / 'Contents/Resources/en.lproj/Localizable.strings').open('rb') as file:
+            strings = plistlib.load(file)
+    except (OSError, plistlib.InvalidFileException, ValueError) as error:
+        raise RuntimeError(f'The app is missing its compiled string catalog: {error}') from error
+    if not strings or 'en' not in info.get('CFBundleLocalizations', []):
+        raise RuntimeError('The app needs a non-empty string catalog and en in CFBundleLocalizations')
+
+
 def verify_requirement(executable, requirement):
     run(['codesign', '--verify', '--strict', '-R', '=' + requirement, str(executable)])
 
@@ -135,6 +148,7 @@ def verify_requirement(executable, requirement):
 def verify_app(app, output, label):
     validate_retired_helper_bundle(app)
     validate_automation_bundle(app)
+    validate_string_catalog(app)
     run([sys.executable, str(Path(__file__).with_name('controls-bundle.py')), str(app), '--signed'])
     run(['codesign', '--verify', '--deep', '--strict', str(app)])
     requirement = 'identifier "com.codeswhat.dilated" and anchor apple generic and certificate leaf[subject.OU] = "3524374A2S"'
@@ -269,6 +283,7 @@ def main():
     args = parser.parse_args()
     if args.check_automation:
         validate_automation_bundle(args.check_automation)
+        validate_string_catalog(args.check_automation)
         return
     if args.output_dir is None:
         parser.error('--output-dir is required when building a release')

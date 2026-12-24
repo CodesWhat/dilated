@@ -40,14 +40,16 @@ struct SettingsProfile: Codable, Equatable, Sendable {
 
   private func validate() throws {
     guard schemaVersion == 1 else {
-      throw InputError("This preferences file uses an unsupported version.")
+      throw InputError(String(localized: "This preferences file uses an unsupported version."))
     }
     guard (0...10080).contains(defaultMinutes), (1...10).contains(presets.count),
       Set(presets).count == presets.count, presets.allSatisfy({ (1...10080).contains($0) }),
       DockIconMode(rawValue: dockMode) != nil,
       screenSaverIdleMinutes.map(ScreenSaverIdle.choices.contains) ?? true
     else {
-      throw InputError("The preferences file contains invalid durations or appearance settings.")
+      throw InputError(
+        String(localized: "The preferences file contains invalid durations or appearance settings.")
+      )
     }
   }
 
@@ -59,17 +61,20 @@ struct SettingsProfile: Codable, Equatable, Sendable {
   }
   static func decode(_ data: Data) throws -> Self {
     guard data.count <= 65536 else {
-      throw InputError("Choose a preferences file smaller than 64 KB.")
+      throw InputError(String(localized: "Choose a preferences file smaller than 64 KB."))
     }
     let profile = try JSONDecoder().decode(Self.self, from: data)
     try profile.validate()
     return profile
   }
   static func read(from url: URL) throws -> Self {
-    guard url.isFileURL else { throw InputError("Choose a local preferences file.") }
+    guard url.isFileURL else {
+      throw InputError(String(localized: "Choose a local preferences file."))
+    }
     let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
     guard values.isRegularFile == true, let size = values.fileSize, size <= 65536 else {
-      throw InputError("Choose a regular preferences file smaller than 64 KB.")
+      throw InputError(
+        String(localized: "Choose a regular preferences file smaller than 64 KB."))
     }
     let file = try FileHandle(forReadingFrom: url)
     defer { try? file.close() }
@@ -110,7 +115,7 @@ struct SettingsProfile: Codable, Equatable, Sendable {
   func changes(from current: AppSettings) -> [Change] {
     let old = SettingsProfile(settings: current)
     let previous = old.descriptions(
-      icon: current.useCustomGlyph ? "Custom PNG" : current.glyph.label)
+      icon: current.useCustomGlyph ? String(localized: "Custom PNG") : current.glyph.label)
     var incoming = self
     incoming.screenSaverAfterIdle = screenSaverAfterIdle ?? current.screenSaverAfterIdle
     incoming.screenSaverIdleMinutes = screenSaverIdleMinutes ?? current.screenSaverIdleMinutes
@@ -121,25 +126,45 @@ struct SettingsProfile: Codable, Equatable, Sendable {
   }
   /// The idle time shows while the saver is off too, so a profile that only changes it still previews as a change.
   private var screenSaverDescription: String {
-    let idle = "\(screenSaverIdleMinutes ?? ScreenSaverIdle.defaultMinutes) min idle"
-    return screenSaverAfterIdle == true ? "After \(idle)" : "Off (\(idle))"
+    let minutes = String(screenSaverIdleMinutes ?? ScreenSaverIdle.defaultMinutes)
+    let idle = String(localized: "\(minutes) min idle")
+    return screenSaverAfterIdle == true
+      ? String(localized: "After \(idle)") : String(localized: "Off (\(idle))")
   }
   private func descriptions(icon: String) -> [(String, String)] {
-    [
-      ("Default duration", defaultMinutes == 0 ? "Indefinite" : "\(defaultMinutes) minutes"),
-      ("Duration presets", presets.sorted().map { "\($0) min" }.joined(separator: ", ")),
-      ("Allow display sleep", allowDisplaySleep ? "On" : "Off"),
-      ("Start screen saver while awake", screenSaverDescription),
-      ("Menu bar icon", icon), ("Icon motion", motion.rawValue.capitalized),
-      ("Show countdown", countdown ? "On" : "Off"),
-      ("Countdown format", countdownFormat.label), ("Countdown seconds", countdownSeconds.label),
-      ("Clock format", countdownHourCycle.label), ("Countdown text size", countdownTextSize.label),
-      ("Menu opens with", swapClicks ? "Right click" : "Left click"),
-      ("Dim idle icon", lowOpacityIdle ? "On" : "Off"),
+    let on = String(localized: "On")
+    let off = String(localized: "Off")
+    let minutes = String(defaultMinutes)
+    let dock =
+      dockMode == "always"
+      ? String(localized: "Always")
+      : dockMode == "never"
+        ? String(localized: "Never") : String(localized: "While a window is open")
+    return [
       (
-        "Show in Dock",
-        dockMode == "always" ? "Always" : dockMode == "never" ? "Never" : "While a window is open"
+        String(localized: "Default duration"),
+        defaultMinutes == 0
+          ? String(localized: "Indefinite") : String(localized: "\(minutes) minutes")
       ),
+      (
+        String(localized: "Duration presets"),
+        presets.sorted().map { String(localized: "\(String($0)) min") }.joined(separator: ", ")
+      ),
+      (String(localized: "Allow display sleep"), allowDisplaySleep ? on : off),
+      (String(localized: "Start screen saver while awake"), screenSaverDescription),
+      (String(localized: "Menu bar icon"), icon),
+      (String(localized: "Icon motion"), String(localized: motion.title)),
+      (String(localized: "Show countdown"), countdown ? on : off),
+      (String(localized: "Countdown format"), countdownFormat.label),
+      (String(localized: "Countdown seconds"), countdownSeconds.label),
+      (String(localized: "Clock format"), countdownHourCycle.label),
+      (String(localized: "Countdown text size"), countdownTextSize.label),
+      (
+        String(localized: "Menu opens with"),
+        swapClicks ? String(localized: "Right click") : String(localized: "Left click")
+      ),
+      (String(localized: "Dim idle icon"), lowOpacityIdle ? on : off),
+      (String(localized: "Show in Dock"), dock),
     ]
   }
 }

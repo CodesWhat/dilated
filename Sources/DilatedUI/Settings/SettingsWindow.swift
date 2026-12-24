@@ -22,7 +22,7 @@ import SwiftUI
       contentRect: NSRect(origin: .zero, size: SettingsTheme.windowSize),
       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
       backing: .buffered, defer: false)
-    window.title = "Dilated Settings"
+    window.title = String(localized: "Dilated Settings")
     window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden
     window.contentMinSize = SettingsTheme.minimumSize
@@ -135,16 +135,37 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   case automation = "Automation"
   case advanced = "Advanced"
   case about = "About"
+  var title: LocalizedStringResource {
+    switch self {
+    case .overview: "Overview"
+    case .inspector: "Why Awake"
+    case .statistics: "History"
+    case .general: "General"
+    case .menuBar: "Menu Bar"
+    case .keepAwake: "Keep Awake"
+    case .safety: "Battery & Safety"
+    case .closedLid: "Closed Lid"
+    case .hotKeys: "Keyboard Shortcuts"
+    case .notifications: "Notifications & Sounds"
+    case .triggers: "Triggers"
+    case .driveAlive: "Keep Drives Awake"
+    case .automation: "Automation"
+    case .advanced: "Advanced"
+    case .about: "About"
+    }
+  }
   var section: String? {
     switch self {
-    case .overview: "Activity"
-    case .general: "Preferences"
-    case .triggers: "Automation"
-    case .advanced: "Support"
+    case .overview: String(localized: "Activity")
+    case .general: String(localized: "Preferences")
+    case .triggers: String(localized: "Automation")
+    case .advanced: String(localized: "Support")
     default: nil
     }
   }
-  var sidebarTitle: String { self == .notifications ? "Notifications" : rawValue }
+  var sidebarTitle: String {
+    self == .notifications ? String(localized: "Notifications") : String(localized: title)
+  }
   var id: String { rawValue }
   var symbol: String {
     switch self {
@@ -167,21 +188,22 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   }
   var detail: String {
     switch self {
-    case .overview: "What's keeping your Mac awake, and why."
-    case .general: "Make Dilated fit how you work."
-    case .menuBar: "A small sign that your Mac is staying awake."
-    case .keepAwake: "Choose what happens when you start keeping awake."
-    case .safety: "Set limits for battery use and Low Power Mode."
-    case .closedLid: "Keep work running with the lid shut, within your safety limits."
-    case .hotKeys: "Assign shortcuts to your awake controls."
-    case .triggers: "Keep awake while your conditions match."
-    case .driveAlive: "Keep selected drives active with small periodic writes."
-    case .notifications: "Choose when Dilated speaks up."
-    case .inspector: "See the processes asking macOS to stay awake."
-    case .statistics: "Recent awake reasons, end causes and local totals."
-    case .automation: "Keep work alive from scripts and agents."
-    case .advanced: "Inspect the current state and export diagnostics."
-    case .about: "Version, license and links."
+    case .overview: String(localized: "What's keeping your Mac awake, and why.")
+    case .general: String(localized: "Make Dilated fit how you work.")
+    case .menuBar: String(localized: "A small sign that your Mac is staying awake.")
+    case .keepAwake: String(localized: "Choose what happens when you start keeping awake.")
+    case .safety: String(localized: "Set limits for battery use and Low Power Mode.")
+    case .closedLid:
+      String(localized: "Keep work running with the lid shut, within your safety limits.")
+    case .hotKeys: String(localized: "Assign shortcuts to your awake controls.")
+    case .triggers: String(localized: "Keep awake while your conditions match.")
+    case .driveAlive: String(localized: "Keep selected drives active with small periodic writes.")
+    case .notifications: String(localized: "Choose when Dilated speaks up.")
+    case .inspector: String(localized: "See the processes asking macOS to stay awake.")
+    case .statistics: String(localized: "Recent awake reasons, end causes and local totals.")
+    case .automation: String(localized: "Keep work alive from scripts and agents.")
+    case .advanced: String(localized: "Inspect the current state and export diagnostics.")
+    case .about: String(localized: "Version, license and links.")
     }
   }
 }
@@ -233,7 +255,7 @@ struct PageIdentity: Hashable {
             Image(nsImage: eyes).resizable().interpolation(.none)
               .frame(width: 36, height: 34).accessibilityHidden(true)
           }
-          Text("dilated").font(DesignFont.wordmark(38)).fixedSize()
+          Text(verbatim: "dilated").font(DesignFont.wordmark(38)).fixedSize()
         }
         .foregroundStyle(DesignPalette.sideSelection)
         .padding(.horizontal, 22).padding(.top, 8)
@@ -249,19 +271,22 @@ struct PageIdentity: Hashable {
           {
             welcome
           }
-          Text((page ?? .overview).rawValue.uppercased()).font(DesignFont.heading(34))
-            .accessibilityAddTraits(.isHeader).accessibilityIdentifier(
-              "pane." + (page ?? .overview).rawValue)
-          Text((page ?? .overview).detail).foregroundStyle(DesignPalette.ink2).padding(.top, -14)
+          Text(verbatim: String(localized: (page ?? .overview).title).uppercased()).font(
+            DesignFont.heading(34)
+          )
+          .accessibilityAddTraits(.isHeader).accessibilityIdentifier(
+            "pane." + (page ?? .overview).rawValue)
+          Text(verbatim: (page ?? .overview).detail).foregroundStyle(DesignPalette.ink2).padding(
+            .top, -14)
           if model.settingsRecoveryIssue != nil {
             settingsRecovery
           } else {
             if let recoveryNote {
-              Text(recoveryNote).textSelection(.enabled).fixedSize(
+              Text(verbatim: recoveryNote).textSelection(.enabled).fixedSize(
                 horizontal: false, vertical: true)
             }
             if let attention = model.attention {
-              Text(attention).fixedSize(horizontal: false, vertical: true).padding(12)
+              Text(verbatim: attention).fixedSize(horizontal: false, vertical: true).padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading).background(
                   .quaternary, in: RoundedRectangle(cornerRadius: 10))
             }
@@ -303,11 +328,13 @@ struct PageIdentity: Hashable {
         VStack(spacing: 2) {
           ForEach(SettingsPage.allCases) { item in
             if let section = item.section {
-              Text(section.uppercased()).font(SettingsFont.mono(10)).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(
-                  .top, 8
-                )
-                .accessibilityAddTraits(.isHeader)
+              Text(verbatim: section.uppercased()).font(SettingsFont.mono(10)).foregroundStyle(
+                .secondary
+              )
+              .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(
+                .top, 8
+              )
+              .accessibilityAddTraits(.isHeader)
             }
             Button {
               page = item
@@ -315,7 +342,7 @@ struct PageIdentity: Hashable {
             } label: {
               HStack(spacing: 10) {
                 Image(systemName: item.symbol).frame(width: 18).accessibilityHidden(true)
-                Text(item.sidebarTitle).font(DesignFont.sans(13, .semibold))
+                Text(verbatim: item.sidebarTitle).font(DesignFont.sans(13, .semibold))
                 Spacer(minLength: 0)
               }
               .padding(.horizontal, 10).padding(.vertical, 4)
@@ -336,6 +363,7 @@ struct PageIdentity: Hashable {
             .focusEffectDisabled()
             .help(item.detail)
             .focused($focusedPage, equals: item)
+            // Verbatim English: test_accessibility_labels pins this form.
             .accessibilityLabel(item.rawValue)
             .accessibilityIdentifier("settings." + item.rawValue)
             .id(item)
@@ -368,15 +396,17 @@ struct PageIdentity: Hashable {
       Text(
         "No saved timers were restored. Holds and automation stay off until you recover settings, so unreadable battery and safety preferences can't be bypassed."
       ).fixedSize(horizontal: false, vertical: true)
-      Text(model.settingsRecoveryIssue ?? "").foregroundStyle(DesignPalette.ink2)
+      Text(verbatim: model.settingsRecoveryIssue ?? "").foregroundStyle(DesignPalette.ink2)
         .fixedSize(horizontal: false, vertical: true)
       if let message = model.message, !message.hasPrefix("Couldn't read settings:") {
-        Text(message).fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: message).fixedSize(horizontal: false, vertical: true)
       }
       Text(
         "Reset saves a private copy of the unreadable file and restores defaults. Triggers and history are kept. Automation stays paused until you resume it."
       ).fixedSize(horizontal: false, vertical: true)
-      if let recoveryError { Text(recoveryError).fixedSize(horizontal: false, vertical: true) }
+      if let recoveryError {
+        Text(verbatim: recoveryError).fixedSize(horizontal: false, vertical: true)
+      }
       Button("Reset unreadable settings…") { confirmSettingsReset = true }
         .buttonStyle(.borderedProminent)
         .alert("Reset unreadable settings?", isPresented: $confirmSettingsReset) {
@@ -384,8 +414,9 @@ struct PageIdentity: Hashable {
             do {
               let backup = try model.resetUnreadableSettings()
               recoveryError = nil
-              recoveryNote =
-                "Settings reset. Automation is paused. Previous settings: \(backup.path)"
+              recoveryNote = String(
+                localized:
+                  "Settings reset. Automation is paused. Previous settings: \(backup.path)")
             } catch { recoveryError = error.localizedDescription }
           }
           Button("Cancel", role: .cancel) {}
@@ -447,10 +478,10 @@ struct PageIdentity: Hashable {
             .onSubmit(commitPresets)
         }
         if let values = AppModel.presetValues(presets) {
-          SettingsNote(
-            text: "Menu · " + values.map(AwakeMenu.durationTitle).joined(separator: "  ·  "))
+          let titles = values.map(AwakeMenu.durationTitle).joined(separator: "  ·  ")
+          SettingsNote(verbatim: String(localized: "Menu · \(titles)"))
         } else if presetsLoaded {
-          SettingsNote(text: AppModel.presetsError, tone: DesignPalette.danger)
+          SettingsNote(verbatim: AppModel.presetsError, tone: DesignPalette.danger)
         }
       }
       #if !MAS_CHANNEL
@@ -493,8 +524,9 @@ struct PageIdentity: Hashable {
         SettingsRow(title: "Screen saver after") {
           Picker("Screen saver after", selection: $model.settings.screenSaverIdleMinutes) {
             ForEach(ScreenSaverIdle.choices, id: \.self) {
-              Text($0 == 60 ? "1 hour idle" : "\($0) \($0 == 1 ? "minute" : "minutes") idle").tag(
-                $0)
+              Text(
+                $0 == 60 ? "1 hour idle" : $0 == 1 ? "\($0) minute idle" : "\($0) minutes idle"
+              ).tag($0)
             }
           }.labelsHidden().fixedSize().disabled(!model.settings.screenSaverAfterIdle)
         }
@@ -526,14 +558,18 @@ struct PageIdentity: Hashable {
   private var diagnosticsGroup: some View {
     SettingsGroup(eyebrow: "DIAGNOSTICS") {
       SettingsRow(title: "Active power assertions") {
-        Text(model.nativeAssertionTypes.sorted().joined(separator: ", ")).font(DesignFont.mono(11))
-          .textSelection(.enabled)
+        Text(verbatim: model.nativeAssertionTypes.sorted().joined(separator: ", ")).font(
+          DesignFont.mono(11)
+        )
+        .textSelection(.enabled)
       }
       SettingsRow(title: "Power source") {
         Text(model.engine.power.onBattery ? "Battery" : "Power adapter")
       }
       SettingsRow(title: "Battery") {
-        Text(model.engine.power.batteryPercent.map { "\($0)%" } ?? "Not available")
+        Text(
+          verbatim: model.engine.power.batteryPercent.map { "\($0)%" }
+            ?? String(localized: "Not available"))
       }
       SettingsRow(
         title: "Export diagnostics",
@@ -562,23 +598,31 @@ struct PageIdentity: Hashable {
               Task {
                 do {
                   let backup = try await model.resetAllSettings()
-                  advancedNote = "Settings reset. Previous settings: \(backup.path)"
+                  advancedNote = String(
+                    localized: "Settings reset. Previous settings: \(backup.path)")
                 } catch { advancedNote = error.localizedDescription }
               }
             }
             Button("Cancel", role: .cancel) {}
           } message: {
-            Text(
-              (model.resetEndsClosedLid
-                ? "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. The session keeps running. "
-                : "")
-                + "Your current settings are saved privately first. Running holds, triggers and history are kept. Review Battery & Safety afterwards."
+            let closedLid =
+              model.resetEndsClosedLid
+              ? String(
+                localized:
+                  "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. The session keeps running. "
+              ) : ""
+            let saved = String(
+              localized:
+                "Your current settings are saved privately first. Running holds, triggers and history are kept. Review Battery & Safety afterwards."
             )
+            Text(verbatim: closedLid + saved)
           }
       }
       if let advancedNote {
-        Text(advancedNote).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-          .padding(.horizontal, 14).padding(.bottom, 12)
+        Text(verbatim: advancedNote).textSelection(.enabled).fixedSize(
+          horizontal: false, vertical: true
+        )
+        .padding(.horizontal, 14).padding(.bottom, 12)
       }
     }
   }

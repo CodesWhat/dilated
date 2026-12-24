@@ -92,7 +92,7 @@ class BuildRunTests(unittest.TestCase):
         packaging.mkdir()
         shutil.copy(ROOT / 'packaging/Version.plist', packaging / 'Version.plist')
         (self.root / 'products/Dilated_DilatedUI.bundle').mkdir(parents=True)
-        for name in ['cp', 'ditto', 'rm', 'codesign', 'plutil']:
+        for name in ['cp', 'ditto', 'rm', 'codesign', 'plutil', 'xcrun']:
             self.stub(name, 'exit 0')
         self.stub('python3', f'if [[ "$1" == "-" || "$1" == "-c" ]]; then exec "{sys.executable}" "$@"; fi')
         self.stub('git', 'echo 1234567890')

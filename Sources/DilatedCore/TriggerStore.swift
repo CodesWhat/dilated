@@ -64,7 +64,8 @@ public struct TriggerStore: Sendable {
       !rule.focusControlled
         && rule.criteria.allSatisfy { criterion in
           switch criterion {
-          case .networkThroughput, .diskThroughput, .mediaInUse, .remoteSession, .calendarEvent:
+          case .not, .networkThroughput, .diskThroughput, .mediaInUse, .remoteSession,
+            .calendarEvent:
             false
           case .application, .process, .processInstance, .schedule, .power, .battery, .displays,
             .mirrored, .network, .gateway, .dns, .wifi, .volume, .audioOutput, .usb, .bluetooth,
@@ -204,11 +205,13 @@ public struct TriggerStore: Sendable {
 
   /// Version 1.0.0 ignores `focusControlled` and rejects any schemaVersion other than 1, so a
   /// file holding Focus-controlled rules is stamped 2. After a downgrade 1.0.0 then refuses the
-  /// file and keeps it, instead of running those rules unconditionally.
-  private static let supportedSchemas = [1, 2]
+  /// file and keeps it, instead of running those rules unconditionally. A file holding a negated
+  /// condition is stamped 3, which readers that only know 1 and 2 refuse and keep.
+  private static let supportedSchemas = [1, 2, 3]
 
   private func schema(for rules: [TriggerRule]) -> Int {
-    rules.contains(where: \.focusControlled) ? 2 : 1
+    if rules.contains(where: { $0.criteria.contains(where: \.isNegated) }) { return 3 }
+    return rules.contains(where: \.focusControlled) ? 2 : 1
   }
 
   private func readLegacy() throws -> [TriggerRule] {

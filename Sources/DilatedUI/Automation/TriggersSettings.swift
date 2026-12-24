@@ -42,7 +42,7 @@ import UniformTypeIdentifiers
             Button("Restore last good…") { confirmingRestore = true }
           }
           if let restoreError {
-            Text(restoreError).foregroundStyle(DesignPalette.danger).fixedSize(
+            Text(verbatim: restoreError).foregroundStyle(DesignPalette.danger).fixedSize(
               horizontal: false, vertical: true)
           }
         }
@@ -55,15 +55,16 @@ import UniformTypeIdentifiers
           }
           Button("Cancel", role: .cancel) {}
         } message: {
-          Text(recovery.confirmation)
+          Text(verbatim: recovery.confirmation)
         }
       }
       ForEach(model.triggerRules) { rule in
-        SettingsGroup(eyebrow: rule.name.uppercased()) {
+        SettingsGroup(verbatim: rule.name.uppercased()) {
           SettingsRow(
-            title: rule.name,
-            detail: model.engine.automationPaused
-              ? "Automation paused" : model.triggerStatuses[rule.id] ?? "Waiting for conditions"
+            verbatim: rule.name,
+            verbatimDetail: model.engine.automationPaused
+              ? String(localized: "Automation paused")
+              : model.triggerStatuses[rule.id] ?? String(localized: "Waiting for conditions")
           ) {
             Toggle(
               "Enable \(rule.name)",
@@ -95,7 +96,7 @@ import UniformTypeIdentifiers
               .font(.caption).foregroundStyle(.secondary)
           }
           ForEach(Array(rule.criteria.enumerated()), id: \.offset) { _, criterion in
-            Text(criterion.summary).foregroundStyle(.secondary).fixedSize(
+            Text(verbatim: criterion.summary).foregroundStyle(.secondary).fixedSize(
               horizontal: false, vertical: true
             )
             .padding(.vertical, 4)
@@ -109,7 +110,7 @@ import UniformTypeIdentifiers
       HStack {
         Menu("Add trigger…") {
           ForEach(TriggerKind.offered, id: \.rawValue) { kind in
-            Button(kind.rawValue) {
+            Button(String(localized: kind.title)) {
               editing = Self.newRule(kind.initial)
             }
           }
@@ -118,7 +119,9 @@ import UniformTypeIdentifiers
         #if !MAS_CHANNEL
           Menu("Agent preset…") {
             ForEach([AgentHookTool.claude, .codex, .opencode], id: \.rawValue) { tool in
-              Button(tool.title + " CLI") { editing = AgentPreset.rule(process: tool.rawValue) }
+              Button(String(localized: "\(tool.title) CLI")) {
+                editing = AgentPreset.rule(process: tool.rawValue)
+              }
             }
           }
         #endif
@@ -143,6 +146,7 @@ import UniformTypeIdentifiers
     }
   }
   static func newRule(_ criterion: TriggerCriterion) -> TriggerRule {
+    // The default name is saved in the trigger file, so it isn't localized.
     var rule = TriggerRule(name: "New trigger", criteria: [criterion])
     if criterion.needsLoadDwell { rule.dwellSeconds = 30 }
     return rule
@@ -194,6 +198,7 @@ import UniformTypeIdentifiers
   #if DEBUG
     var didAppear: ((Self) -> Void)?
     var criterionDidAppear: ((any View) -> Void)?
+    var cardDidResize: ((TriggerCriteriaRows.Row.ID, CGFloat) -> Void)?
   #endif
   @State var rule: TriggerRule
   @State private var criteria: TriggerCriteriaRows
@@ -220,6 +225,30 @@ import UniformTypeIdentifiers
     #endif
   }
 
+  @ViewBuilder private func conditionCard(_ row: Binding<TriggerCriteriaRows.Row>) -> some View {
+    let card = VStack(alignment: .leading, spacing: 10) {
+      criterionEditor(row.value.inner)
+      Toggle("Match when this isn't true", isOn: row.value.negated)
+      if row.wrappedValue.value.isNegated {
+        Text("If Dilated can't check this condition, the trigger doesn't match.")
+          .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+      Button("Remove condition") { criteria.remove(id: row.wrappedValue.id) }
+        .accessibilityLabel("Remove condition: \(row.wrappedValue.value.summary)")
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(14).background(DesignPalette.surface, in: RoundedRectangle(cornerRadius: 6))
+    #if DEBUG
+      card.onGeometryChange(for: CGFloat.self) {
+        $0.size.width
+      } action: {
+        cardDidResize?(row.wrappedValue.id, $0)
+      }
+    #else
+      card
+    #endif
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Text("EDIT TRIGGER").font(DesignFont.heading(28))
@@ -227,16 +256,10 @@ import UniformTypeIdentifiers
       SettingsNote(text: "All conditions must match.")
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          ForEach($criteria.rows) { $row in
-            VStack(alignment: .leading, spacing: 10) {
-              criterionEditor($row.value)
-              Button("Remove condition") { criteria.remove(id: row.id) }
-                .accessibilityLabel("Remove condition: \(row.value.summary)")
-            }.padding(14).background(DesignPalette.surface, in: RoundedRectangle(cornerRadius: 6))
-          }
+          ForEach($criteria.rows) { $row in conditionCard($row) }
           Menu("Add condition") {
             ForEach(TriggerKind.offered, id: \.rawValue) { kind in
-              Button(kind.rawValue) { criteria.append(kind.initial) }
+              Button(String(localized: kind.title)) { criteria.append(kind.initial) }
             }
           }.fixedSize()
             .disabled(!criteria.canAdd)
@@ -268,7 +291,7 @@ import UniformTypeIdentifiers
         }
       }
       if let error {
-        Text(error).foregroundStyle(DesignPalette.danger).fixedSize(
+        Text(verbatim: error).foregroundStyle(DesignPalette.danger).fixedSize(
           horizontal: false, vertical: true)
       }
       HStack {
@@ -303,15 +326,24 @@ import UniformTypeIdentifiers
 }
 
 extension TriggerCriterion {
+  /// The condition under the toggle. Replacing it keeps the toggle's state.
+  var inner: TriggerCriterion {
+    get { base }
+    set { self = isNegated ? .not(newValue.base) : newValue }
+  }
+  var negated: Bool {
+    get { isNegated }
+    set { self = newValue ? .not(base) : base }
+  }
   fileprivate var needsLoadDwell: Bool {
-    switch self {
+    switch base {
     case .cpu, .networkThroughput, .diskThroughput: true
     default: false
     }
   }
 }
 
-private enum TriggerKind: String, CaseIterable {
+enum TriggerKind: String, CaseIterable {
   case application = "Application"
   case process = "Process"
   case schedule = "Schedule"
@@ -343,6 +375,33 @@ private enum TriggerKind: String, CaseIterable {
     #else
       allCases
     #endif
+  }
+  var title: LocalizedStringResource {
+    switch self {
+    case .application: "Application"
+    case .process: "Process"
+    case .schedule: "Schedule"
+    case .power: "Power source"
+    case .processInstance: "Specific process"
+    case .mirrored: "Display mirroring"
+    case .battery: "Battery level"
+    case .displays: "Displays"
+    case .network: "IP address or subnet"
+    case .gateway: "Gateway"
+    case .dns: "DNS server"
+    case .wifi: "Wi-Fi network"
+    case .volume: "Mounted volume"
+    case .audioOutput: "Audio output"
+    case .usb: "USB device"
+    case .bluetooth: "Paired Bluetooth device"
+    case .cpu: "CPU load"
+    case .networkThroughput: "Network throughput"
+    case .diskThroughput: "Disk throughput"
+    case .idle: "Idle time"
+    case .mediaInUse: "Camera or microphone in use"
+    case .remoteSession: "Remote session"
+    case .calendarEvent: "Calendar event"
+    }
   }
   var initial: TriggerCriterion {
     switch self {
@@ -383,8 +442,10 @@ private enum TriggerKind: String, CaseIterable {
   #endif
   @State private var audioOutputs: [NativeAudioOutput] = []
   @State private var usbDevices: [NativeUSBDevice] = []
-  private var kind: TriggerKind {
+  private var kind: TriggerKind { Self.kind(of: criterion) }
+  private static func kind(of criterion: TriggerCriterion) -> TriggerKind {
     switch criterion {
+    case .not(let inner): kind(of: inner)
     case .application: .application
     case .process: .process
     case .processInstance: .processInstance
@@ -413,7 +474,9 @@ private enum TriggerKind: String, CaseIterable {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Picker("Condition", selection: Binding(get: { kind }, set: { criterion = $0.initial })) {
-        ForEach(TriggerKind.offered, id: \.self) { Text($0.rawValue).tag($0) }
+        ForEach(TriggerKind.offered, id: \.self) {
+          Text(verbatim: String(localized: $0.title)).tag($0)
+        }
       }
       switch criterion {
       case .application(let bundleID, let frontmostOnly):
@@ -465,6 +528,9 @@ private enum TriggerKind: String, CaseIterable {
             ).foregroundStyle(.secondary)
             .onAppear { processes = ProcessCatalog.pickerList() }
       #endif
+      // The card binds this editor to the inner condition, so there's no `not` to draw.
+      case .not:
+        EmptyView()
       case .mirrored(let mirrored):
         Toggle(
           "Displays are mirrored",
@@ -537,7 +603,7 @@ private enum TriggerKind: String, CaseIterable {
           if !audioOutputs.contains(where: { $0.uid == uid }) {
             Text(uid.isEmpty ? "Choose an output" : "\(name) (unavailable)").tag(uid)
           }
-          ForEach(audioOutputs) { output in Text(output.name).tag(output.uid) }
+          ForEach(audioOutputs) { output in Text(verbatim: output.name).tag(output.uid) }
         }
         Button("Refresh outputs") { audioOutputs = AudioOutputCatalog.read() ?? [] }
         Text("Matches the Mac’s selected sound output. It doesn’t require audio to be playing.")
@@ -557,7 +623,8 @@ private enum TriggerKind: String, CaseIterable {
           if !usbDevices.contains(where: { $0.identity == device }) {
             Text(device.isValid ? "\(name) (not connected)" : "Choose a USB device").tag(device)
           }
-          ForEach(usbDevices) { connected in Text(connected.label).tag(connected.identity) }
+          ForEach(usbDevices) { connected in Text(verbatim: connected.label).tag(connected.identity)
+          }
         }
         Button("Refresh devices") { usbDevices = USBDeviceCatalog.read() ?? [] }
         Text(
@@ -674,12 +741,14 @@ private enum TriggerKind: String, CaseIterable {
     #endif
   }
   private func throughputEditor(
-    _ title: String, kilobytes: Int, atLeast: Bool, help: String,
+    _ title: LocalizedStringResource, kilobytes: Int, atLeast: Bool, help: LocalizedStringResource,
     make: @escaping (Int, Bool) -> TriggerCriterion
   ) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      Picker(title, selection: Binding(get: { atLeast }, set: { criterion = make(kilobytes, $0) }))
-      {
+      Picker(
+        String(localized: title),
+        selection: Binding(get: { atLeast }, set: { criterion = make(kilobytes, $0) })
+      ) {
         Text("At least").tag(true)
         Text("At most").tag(false)
       }
@@ -687,10 +756,10 @@ private enum TriggerKind: String, CaseIterable {
         TextField(
           "KB/s", value: Binding(get: { kilobytes }, set: { criterion = make($0, atLeast) }),
           format: .number.grouping(.never)
-        ).frame(width: 120).accessibilityLabel("\(title) in KB/s")
+        ).frame(width: 120).accessibilityLabel("\(String(localized: title)) in KB/s")
         Text("KB/s")
       }
-      Text(help).font(.caption).foregroundStyle(.secondary)
+      Text(verbatim: String(localized: help)).font(.caption).foregroundStyle(.secondary)
     }
   }
   private func scheduleEditor(_ schedule: WeeklySchedule) -> some View {
@@ -750,55 +819,89 @@ private enum TriggerKind: String, CaseIterable {
 }
 
 extension TriggerCriterion {
+  /// Numbers go in as strings so a large one isn't digit grouped.
   var summary: String {
     switch self {
+    case .not(let inner): String(localized: "Not: \(inner.summary)")
     case .application(let bundleID, let frontmost):
-      "\(bundleID) is \(frontmost ? "frontmost" : "running")"
-    case .process(let name): "\(name) is running"
-    case .processInstance(let identity): "Process \(identity.pid) is running"
-    case .mirrored(let mirrored): mirrored ? "Displays are mirrored" : "Displays are not mirrored"
-    case .schedule(let schedule):
-      "Schedule: \(schedule.weekdays.sorted().map { Calendar.current.shortWeekdaySymbols[$0 - 1] }.joined(separator: ", ")) · \(Self.time(schedule.startMinute))–\(Self.time(schedule.endMinute))"
-    case .power(let onBattery): onBattery ? "On battery" : "Power adapter connected"
-    case .battery(let minimum, let maximum): "Battery \(minimum)–\(maximum)%"
+      frontmost
+        ? String(localized: "\(bundleID) is frontmost")
+        : String(localized: "\(bundleID) is running")
+    case .process(let name): String(localized: "\(name) is running")
+    case .processInstance(let identity):
+      String(localized: "Process \(String(identity.pid)) is running")
+    case .mirrored(let mirrored):
+      mirrored
+        ? String(localized: "Displays are mirrored")
+        : String(localized: "Displays are not mirrored")
+    case .schedule(let schedule): Self.scheduleSummary(schedule)
+    case .power(let onBattery):
+      onBattery
+        ? String(localized: "On battery") : String(localized: "Power adapter connected")
+    case .battery(let minimum, let maximum):
+      String(localized: "Battery \(String(minimum))–\(String(maximum))%")
     case .displays(let minimum, let maximum, let external):
-      "\(minimum)–\(maximum) \(external ? "external " : "")displays"
-    case .network(let address): "IP address in \(address)"
-    case .gateway(let address): "Gateway in \(address)"
-    case .dns(let address): "DNS server in \(address)"
-    case .wifi(let ssid): "Wi-Fi network is \(WiFiSSID.label(ssid))"
-    case .volume(let path): "Volume mounted at \(path)"
-    case .audioOutput(_, let name): "Sound output is \(name)"
+      external
+        ? String(localized: "\(String(minimum))–\(String(maximum)) external displays")
+        : String(localized: "\(String(minimum))–\(String(maximum)) displays")
+    case .network(let address): String(localized: "IP address in \(address)")
+    case .gateway(let address): String(localized: "Gateway in \(address)")
+    case .dns(let address): String(localized: "DNS server in \(address)")
+    case .wifi(let ssid): String(localized: "Wi-Fi network is \(WiFiSSID.label(ssid))")
+    case .volume(let path): String(localized: "Volume mounted at \(path)")
+    case .audioOutput(_, let name): String(localized: "Sound output is \(name)")
     case .usb(let device, let name):
-      "USB connected: \(name)" + (device.serialNumber == nil ? " (any matching model)" : "")
-    case .bluetooth(_, let name): "Paired Bluetooth connected: \(name)"
-    case .cpu(let percent, let atLeast): "CPU use \(atLeast ? "at least" : "at most") \(percent)%"
+      device.serialNumber == nil
+        ? String(localized: "USB connected: \(name) (any matching model)")
+        : String(localized: "USB connected: \(name)")
+    case .bluetooth(_, let name): String(localized: "Paired Bluetooth connected: \(name)")
+    case .cpu(let percent, let atLeast):
+      atLeast
+        ? String(localized: "CPU use at least \(String(percent))%")
+        : String(localized: "CPU use at most \(String(percent))%")
     case .networkThroughput(let kilobytes, let atLeast):
-      "Network \(atLeast ? "at least" : "at most") \(kilobytes) KB/s"
+      atLeast
+        ? String(localized: "Network at least \(String(kilobytes)) KB/s")
+        : String(localized: "Network at most \(String(kilobytes)) KB/s")
     case .diskThroughput(let kilobytes, let atLeast):
-      "Disk \(atLeast ? "at least" : "at most") \(kilobytes) KB/s"
+      atLeast
+        ? String(localized: "Disk at least \(String(kilobytes)) KB/s")
+        : String(localized: "Disk at most \(String(kilobytes)) KB/s")
     case .idle(let seconds, let atLeast):
-      "Idle \(atLeast ? "at least" : "at most") \(seconds / 60) minutes"
+      atLeast
+        ? String(localized: "Idle at least \(String(seconds / 60)) minutes")
+        : String(localized: "Idle at most \(String(seconds / 60)) minutes")
     case .mediaInUse(let source):
       switch source {
-      case .either: "Camera or microphone in use"
-      case .camera: "Camera in use"
-      case .microphone: "Microphone in use"
+      case .either: String(localized: "Camera or microphone in use")
+      case .camera: String(localized: "Camera in use")
+      case .microphone: String(localized: "Microphone in use")
       }
     case .remoteSession(let kind):
       switch kind {
-      case .either: "SSH or Screen Sharing session"
-      case .ssh: "SSH session"
-      case .screenSharing: "Screen Sharing session"
+      case .either: String(localized: "SSH or Screen Sharing session")
+      case .ssh: String(localized: "SSH session")
+      case .screenSharing: String(localized: "Screen Sharing session")
       }
     case .calendarEvent(let lead, let trail, _):
       Self.calendarSummary(lead: lead, trail: trail)
     }
   }
+  private static func scheduleSummary(_ schedule: WeeklySchedule) -> String {
+    let days = schedule.weekdays.sorted().map { Calendar.current.shortWeekdaySymbols[$0 - 1] }
+      .joined(separator: ", ")
+    return String(
+      localized:
+        "Schedule: \(days) · \(time(schedule.startMinute))–\(time(schedule.endMinute))")
+  }
   private static func calendarSummary(lead: Int, trail: Int) -> String {
-    let extra = [(lead, "before"), (trail, "after")].filter { $0.0 != 0 }
-      .map { "\($0.0) min \($0.1)" }.joined(separator: ", ")
-    return "During a calendar event" + (extra.isEmpty ? "" : " (\(extra))")
+    var parts: [String] = []
+    if lead != 0 { parts.append(String(localized: "\(String(lead)) min before")) }
+    if trail != 0 { parts.append(String(localized: "\(String(trail)) min after")) }
+    let extra = parts.joined(separator: ", ")
+    return extra.isEmpty
+      ? String(localized: "During a calendar event")
+      : String(localized: "During a calendar event (\(extra))")
   }
   private static func time(_ minute: Int) -> String {
     String(format: "%02d:%02d", minute / 60, minute % 60)

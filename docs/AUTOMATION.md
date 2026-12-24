@@ -38,6 +38,8 @@ Removal preserves other commands and the executable inside the app bundle.
 | `dilated hold --label agent --ttl 10m` | Create a renewable hold and print its ID |
 | `dilated hold --id ID --ttl 10m` | Renew that hold from now |
 | `dilated release --id ID` | End the identified hold |
+| `dilated leaving [--action NAME]` | Sleep, lock, turn off the display or start the screen saver [when holds finish](#when-holds-finish) |
+| `dilated leaving --cancel` | Cancel that request |
 | `dilated run -- make test` | Keep the Mac awake while the command runs and return its exit status. Ending the hold early leaves the command running. |
 | `dilated lid-permission status --json` | Report the sudo rule state: `ready`, `notInstalled`, `needsRepair`, `blocked`, `notAdmin` or `allowedByOtherRule` |
 | `dilated lid-permission install` | Install or repair the sudo rule, asking for an administrator password |
@@ -160,19 +162,78 @@ deadline. Extending it after the warning clears the banner without another warni
 For timers started by scripts or shortcuts, turn on **Include agent and script
 activity** too. Renewable leases and runner holds stay quiet.
 
-## Sleep when holds finish
+## When holds finish
 
-Choose **Sleep when holds finish** in the menu or run `dilated leaving`. Existing
-holds continue, including agent renewals. Once the last hold ends, Dilated waits
-five seconds and requests system sleep once. An indefinite hold keeps it waiting.
-The menu and `dilated status` show when the request is armed.
+Choose **When holds finish** in the menu, then pick what Dilated should do once
+the last hold ends. From the command line, run `dilated leaving [--action NAME]`.
+
+| Menu | `--action` | What happens |
+|---|---|---|
+| Sleep | `sleep` (default) | Requests system sleep |
+| Lock screen | `lock` | Locks the screen. Direct download only, because the App Store build can't use the private macOS call |
+| Turn off display | `display-off` | Turns the display off. Whether that locks the Mac follows your Lock Screen settings |
+| Start screen saver | `screen-saver` | Starts the screen saver, unless it's already running |
+
+Existing holds continue, including agent renewals. Once the last hold ends,
+Dilated waits five seconds and runs the action once. An indefinite hold keeps it
+waiting. The menu and `dilated status` name the armed action.
 
 New holds, Stop, quitting and any system sleep cancel the request. Use the menu's
-**Cancel sleep when idle** or `dilated leaving --cancel` to cancel it explicitly.
-It doesn't survive relaunch. Closed-lid cleanup keeps its existing sleep path;
-the system sleep notification cancels Leaving so waking won't trigger a second
-sleep. A refused sleep is reported without automatic retries. This feature adds
-no scheduled wake or display-off behavior.
+cancel item (**Cancel sleep when idle**, or the one naming your action) or
+`dilated leaving --cancel` to cancel it explicitly. It doesn't survive relaunch.
+Closed-lid cleanup keeps its existing sleep path; the system sleep notification
+cancels the request so waking won't run it a second time. A refused action is
+reported without automatic retries. Nothing here schedules a wake.
+
+If an older Dilated is still running, it ignores `--action` and would sleep. The
+command line tool cancels the request and asks you to restart Dilated.
+
+## Event actions
+
+In **Settings → Automation → When something happens**, add up to 20 actions. Each
+one runs a Shortcut or a script when:
+
+| Event | Script's first argument | When |
+|---|---|---|
+| A hold starts | `hold-started` | Any new hold. Extending or renewing one doesn't count, and neither do holds restored at launch |
+| A hold ends | `hold-ended` | A hold ends for any reason except quitting, updating or removing Dilated |
+| Closed-lid mode stops | `closed-lid-stopped` | A closed-lid session is ended for you, for example by a safety limit |
+| An agent finishes | `agent-finished` | Direct download only. A hooked coding agent finishes, whatever your notification settings are |
+
+**Scripts** must be executable files in Dilated's scripts folder. Choose **Open
+scripts folder** to create it and show it in Finder. Settings store only the file
+name, and the closed-lid setup's `dilated-power` script can't be chosen. Scripts
+run outside the App Sandbox as you, so only add ones you trust. Each gets three
+arguments, passed as they are with no shell in between:
+
+1. `$1`: the event, from the table above
+2. `$2`: the hold's label, the agent's name for `agent-finished`, or empty
+3. `$3`: why a hold ended (`stopped`, `expired`, `lowBattery` and so on), the
+   closed-lid stop message, or empty
+
+```sh
+#!/bin/sh
+# Save as an executable file in the scripts folder.
+echo "$(date) $1 '$2' $3" >> "$HOME/dilated-events.log"
+```
+
+**Shortcuts** are run by name and get no input. The direct download runs
+`shortcuts run`, so a failure is reported. The App Store build opens a
+`shortcuts://run-shortcut` link without bringing Shortcuts forward, and can't
+tell whether the Shortcut succeeded.
+
+One action handles its events in order, one at a time, with at most eight
+waiting; further ones are skipped. A script or Shortcut still running after five
+minutes frees its place. A Shortcut started by the direct download is stopped; a
+script is left to finish. The last failure shows under the list. A failing action
+never changes your holds. **Run now** runs one with `$2` and `$3` empty.
+
+Don't start a hold from an action that runs when a hold starts, or end one from an
+action that runs when a hold ends. Each run would set off the next. The same goes
+for a pair of actions that start and end holds in turn.
+
+Actions stay on this Mac: they aren't in the preferences file, and diagnostics
+leave out their names.
 
 ## Shortcuts actions
 
@@ -299,6 +360,19 @@ specific process instance, weekly/overnight schedules, battery/power, display
 counts and mirroring, and IPv4/IPv6 addresses, CIDR subnets, gateways or DNS servers.
 Choose an app with the file picker or enter its bundle identifier. Process-instance
 selection records both PID and start time; it won't follow a reused PID.
+
+Each condition has a Match when this isn't true toggle, shown as "Not:" in the
+rule list. If Dilated can't check a condition, it doesn't match, with or without
+the toggle. That covers missing permission, a reading that hasn't arrived yet or
+has failed, and a calendar cache that's too old to trust. Being offline is a real
+reading, so a negated IP address, gateway or DNS server condition matches then.
+A negated process condition waits for the first process scan, and after a wake or
+a newly added process rule, for a fresh one. It also won't match while a process
+with that name belongs to another user that Dilated can't inspect. Process
+conditions never match in the Mac App Store version, negated or not. A negated
+Bluetooth condition needs at least one paired device. Rules with a negated
+condition are kept out of the older-version compatibility file, and versions of
+Dilated without the toggle won't load a rule set that has one.
 
 Dwell delays a start until conditions remain true. Grace delays the end after
 conditions stop matching. Schedule windows use local time, including overnight

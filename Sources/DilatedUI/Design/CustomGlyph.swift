@@ -29,7 +29,8 @@ public struct CustomGlyph: Codable, Equatable, Sendable {
   private var folder: URL { directory.appendingPathComponent("glyphs", isDirectory: true) }
   nonisolated static func readInput(_ file: URL) throws -> Data {
     try CustomAssetFile.read(
-      file, notRegular: "Choose a regular PNG file.", tooLarge: "Choose a PNG up to 2 MB.")
+      file, notRegular: String(localized: "Choose a regular PNG file."),
+      tooLarge: String(localized: "Choose a PNG up to 2 MB."))
   }
   func save(_ data: Data, name: String) throws -> CustomGlyph {
     let image = try Self.decode(data)
@@ -40,13 +41,14 @@ public struct CustomGlyph: Codable, Equatable, Sendable {
       let destination = CGImageDestinationCreateWithData(
         output, UTType.png.identifier as CFString, 1, nil)
     else {
-      throw InputError("Couldn't prepare the custom icon.")
+      throw InputError(String(localized: "Couldn't prepare the custom icon."))
     }
     CGImageDestinationAddImage(destination, normalized, nil)
     guard CGImageDestinationFinalize(destination) else {
-      throw InputError("Couldn't encode the custom icon.")
+      throw InputError(String(localized: "Couldn't encode the custom icon."))
     }
     let label = String(name.prefix(200))
+    // The stand-in name is saved with the settings, so it isn't localized.
     let glyph = CustomGlyph(name: label.isEmpty ? "Custom PNG" : label)
     let file = folder.appendingPathComponent(glyph.id.uuidString + ".png")
     try CustomAssetFile.write(output as Data, to: file)
@@ -56,7 +58,7 @@ public struct CustomGlyph: Codable, Equatable, Sendable {
     let data = try Self.readInput(folder.appendingPathComponent(glyph.id.uuidString + ".png"))
     let decoded = try Self.decode(data)
     guard decoded.width == 32, decoded.height == 30 else {
-      throw InputError("The saved custom icon is invalid. Import it again.")
+      throw InputError(String(localized: "The saved custom icon is invalid. Import it again."))
     }
     let image = NSImage(size: NSSize(width: 16, height: 15))
     for (width, height) in [(16, 15), (32, 30)] {
@@ -66,7 +68,7 @@ public struct CustomGlyph: Codable, Equatable, Sendable {
       image.addRepresentation(representation)
     }
     image.isTemplate = true
-    image.accessibilityDescription = "Dilated, \(glyph.name)"
+    image.accessibilityDescription = String(localized: "Dilated, \(glyph.name)")
     return image
   }
   func remove(_ glyph: CustomGlyph) throws {
@@ -83,7 +85,9 @@ public struct CustomGlyph: Codable, Equatable, Sendable {
       let height = properties[kCGImagePropertyPixelHeight as String] as? NSNumber,
       (1...512).contains(width.intValue), (1...512).contains(height.intValue),
       let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-    else { throw InputError("Choose one static PNG, up to 512 × 512 pixels and 2 MB.") }
+    else {
+      throw InputError(String(localized: "Choose one static PNG, up to 512 × 512 pixels and 2 MB."))
+    }
     try validateAlpha(image)
     return image
   }
@@ -94,7 +98,7 @@ public struct CustomGlyph: Codable, Equatable, Sendable {
         space: CGColorSpaceCreateDeviceRGB(),
         bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue
           | CGImageAlphaInfo.premultipliedLast.rawValue)
-    else { throw InputError("Couldn't prepare the icon pixels.") }
+    else { throw InputError(String(localized: "Couldn't prepare the icon pixels.")) }
     context.clear(CGRect(x: 0, y: 0, width: width, height: height))
     return context
   }
@@ -102,7 +106,7 @@ public struct CustomGlyph: Codable, Equatable, Sendable {
     let context = try context(width: image.width, height: image.height)
     context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
     guard let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else {
-      throw InputError("Couldn't read the icon pixels.")
+      throw InputError(String(localized: "Couldn't read the icon pixels."))
     }
     var visible = false
     var clear = false
@@ -111,7 +115,7 @@ public struct CustomGlyph: Codable, Equatable, Sendable {
       clear = clear || bytes[offset] == 0
       if visible && clear { return }
     }
-    throw InputError("Use a visible icon on a transparent background.")
+    throw InputError(String(localized: "Use a visible icon on a transparent background."))
   }
   private static func canvas(_ image: CGImage, width: Int, height: Int) throws -> CGImage {
     let context = try context(width: width, height: height)
@@ -128,7 +132,7 @@ public struct CustomGlyph: Codable, Equatable, Sendable {
     context.setFillColor(CGColor(gray: 0, alpha: 1))
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
     guard let result = context.makeImage() else {
-      throw InputError("Couldn't resize the custom icon.")
+      throw InputError(String(localized: "Couldn't resize the custom icon."))
     }
     return result
   }

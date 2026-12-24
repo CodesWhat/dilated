@@ -72,13 +72,13 @@ import Foundation
     addAudio(
       AudioObjectID(kAudioObjectSystemObject),
       Self.audioAddress(kAudioHardwarePropertyProcessObjectList), refresh)
-    for process in Self.audioProcessIDs() {
+    for process in Self.audioProcessIDs() ?? [] {
       addAudio(process, Self.audioAddress(kAudioProcessPropertyIsRunningInput), notify)
     }
     addCamera(
       CMIOObjectID(kCMIOObjectSystemObject),
       Self.cameraAddress(CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices)), refresh)
-    for device in Self.cameraDeviceIDs() {
+    for device in Self.cameraDeviceIDs() ?? [] {
       addCamera(
         device,
         Self.cameraAddress(
@@ -139,27 +139,32 @@ import Foundation
     .init(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
   }
 
-  private static func audioProcessIDs() -> [AudioObjectID] {
+  private static func audioProcessIDs() -> [AudioObjectID]? {
     var address = audioAddress(kAudioHardwarePropertyProcessObjectList)
     var size: UInt32 = 0
     let system = AudioObjectID(kAudioObjectSystemObject)
-    guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0
-    else { return [] }
+    guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else {
+      return nil
+    }
+    guard size > 0 else { return [] }
     var processes = [AudioObjectID](
       repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
     guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &processes) == noErr
-    else { return [] }
+    else { return nil }
     return Array(processes.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
   }
 
+  /// `nil` when the flag can't be read.
   private static func audioFlag(
     _ process: AudioObjectID, _ selector: AudioObjectPropertySelector
-  ) -> Bool {
+  ) -> Bool? {
     var address = audioAddress(selector)
     var value: UInt32 = 0
     var size = UInt32(MemoryLayout<UInt32>.size)
-    return AudioObjectGetPropertyData(process, &address, 0, nil, &size, &value) == noErr
-      && value != 0
+    guard AudioObjectGetPropertyData(process, &address, 0, nil, &size, &value) == noErr else {
+      return nil
+    }
+    return value != 0
   }
 
   static func audioProcesses() -> [MediaProcessSnapshot]? {
@@ -169,10 +174,15 @@ import Foundation
       AudioObjectGetPropertyDataSize(
         AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr
     else { return nil }
-    return audioProcessIDs().map {
-      MediaProcessSnapshot(
-        isRunningInput: audioFlag($0, kAudioProcessPropertyIsRunningInput),
-        isRunningOutput: audioFlag($0, kAudioProcessPropertyIsRunningOutput))
+    guard let processes = audioProcessIDs() else {
+      return [.init(isRunningInput: false, isRunningOutput: false, inputUnreadable: true)]
+    }
+    return processes.map {
+      let input = audioFlag($0, kAudioProcessPropertyIsRunningInput)
+      return MediaProcessSnapshot(
+        isRunningInput: input == true,
+        isRunningOutput: audioFlag($0, kAudioProcessPropertyIsRunningOutput) == true,
+        inputUnreadable: input == nil)
     }
   }
 
@@ -186,33 +196,44 @@ import Foundation
     .init(mSelector: selector, mScope: scope, mElement: element)
   }
 
-  private static func cameraDeviceIDs() -> [CMIOObjectID] {
+  private static func cameraDeviceIDs() -> [CMIOObjectID]? {
     var address = cameraAddress(CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices))
     var size: UInt32 = 0
     let system = CMIOObjectID(kCMIOObjectSystemObject)
-    guard CMIOObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0
-    else { return [] }
+    guard CMIOObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else {
+      return nil
+    }
+    guard size > 0 else { return [] }
     var devices = [CMIOObjectID](
       repeating: 0, count: Int(size) / MemoryLayout<CMIOObjectID>.size)
     var used: UInt32 = 0
     guard CMIOObjectGetPropertyData(system, &address, 0, nil, size, &used, &devices) == noErr
-    else { return [] }
+    else { return nil }
     return Array(devices.prefix(Int(used) / MemoryLayout<CMIOObjectID>.size))
   }
 
-  private static func cameraRunning(_ device: CMIOObjectID) -> Bool {
+  /// `nil` when the flag can't be read.
+  private static func cameraRunning(_ device: CMIOObjectID) -> Bool? {
     var address = cameraAddress(
       CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere),
       scope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeWildcard),
       element: CMIOObjectPropertyElement(kCMIOObjectPropertyElementWildcard))
     var value: UInt32 = 0
     var used: UInt32 = 0
-    return CMIOObjectGetPropertyData(
-      device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &used, &value) == noErr
-      && value != 0
+    guard
+      CMIOObjectGetPropertyData(
+        device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &used, &value) == noErr
+    else { return nil }
+    return value != 0
   }
 
   static func cameraDevices() -> [MediaDeviceSnapshot]? {
-    cameraDeviceIDs().map { MediaDeviceSnapshot(isRunning: cameraRunning($0)) }
+    guard let devices = cameraDeviceIDs() else {
+      return [.init(isRunning: false, unreadable: true)]
+    }
+    return devices.map {
+      let running = cameraRunning($0)
+      return MediaDeviceSnapshot(isRunning: running == true, unreadable: running == nil)
+    }
   }
 }

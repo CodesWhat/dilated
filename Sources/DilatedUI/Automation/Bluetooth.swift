@@ -334,7 +334,9 @@ private final class BluetoothNotificationTarget: NSObject, @unchecked Sendable {
     guard let access else { return nil }
     access.refresh()
     guard access.status == .poweredOn else { return nil }
-    return session?.read().map { Set($0.filter(\.connected).map(\.id)) }
+    // An empty list can also be a failed paired-device read, so it counts as unknown.
+    guard let devices = session?.read(), !devices.isEmpty else { return nil }
+    return Set(devices.filter(\.connected).map(\.id))
   }
 
   func stop() {

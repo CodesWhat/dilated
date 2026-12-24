@@ -47,7 +47,7 @@ import SwiftUI
               ], id: \.self
             ) { command in
               HStack {
-                Text(command).font(DesignFont.mono(12)).textSelection(.enabled)
+                Text(verbatim: command).font(DesignFont.mono(12)).textSelection(.enabled)
                 Spacer()
                 Button("Copy") {
                   NSPasteboard.general.clearContents()
@@ -85,6 +85,7 @@ import SwiftUI
           AgentHooksSettings(report: { model.message = $0 }, tool: .copilot)
         }
       #endif
+      EventActionSettings(model: model)
     }
   }
   #if !MAS_CHANNEL

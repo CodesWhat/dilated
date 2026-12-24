@@ -283,6 +283,58 @@ struct CLICommandProcessTests {
     #expect(result.output == "Sleeping normally.\nSleep when idle is armed.\n")
   }
 
+  @Test func leavingWithAnActionNamesItWhenArmingShowingAndCancelling() async throws {
+    let workspace = try CLIWorkspace.make()
+    defer { workspace.finish() }
+    let armed = try await workspace.run(["leaving", "--action", "display-off"])
+    #expect(armed.status == 0)
+    #expect(armed.output == "Display off when idle is armed.\n")
+    let status = try await workspace.run(["status"])
+    #expect(status.output.isEmpty || status.output.contains("Sleeping normally."))
+    let cancelled = try await workspace.run(["leaving", "--cancel"])
+    #expect(cancelled.output == "Display off when idle cancelled.\n")
+    #expect(
+      try #require(workspace.app).received.map(\.leavingAction) == [.displayOff, nil, nil])
+  }
+
+  @Test func statusNamesTheArmedAction() async throws {
+    let workspace = try CLIWorkspace.make()
+    defer { workspace.finish() }
+    var response = ControlResponse(ok: true, snapshot: EngineSnapshot())
+    response.leavingPending = true
+    response.leavingAction = .screenSaver
+    try #require(workspace.app).answer(.status, with: response)
+    let result = try await workspace.run(["status"])
+    #expect(result.output == "Sleeping normally.\nScreen saver when idle is armed.\n")
+  }
+
+  @Test(arguments: [false, true])
+  func anOlderAppThatWouldSleepIsDisarmedAndReported(json: Bool) async throws {
+    let workspace = try CLIWorkspace.make()
+    defer { workspace.finish() }
+    let app = try #require(workspace.app)
+    app.answer(.leaving, with: ControlResponse(ok: true, snapshot: EngineSnapshot()))
+    let result = try await workspace.run(
+      ["leaving", "--action", "screen-saver"] + (json ? ["--json"] : []))
+    #expect(result.status == 1)
+    #expect(app.received.map(\.action) == [.leaving, .cancelLeaving])
+    if json {
+      #expect(result.output.contains("Restart Dilated to use this action."))
+    } else {
+      #expect(result.errors == "dilated: Restart Dilated to use this action.\n")
+    }
+  }
+
+  @Test func anOlderAppIsFineForSleep() async throws {
+    let workspace = try CLIWorkspace.make()
+    defer { workspace.finish() }
+    let app = try #require(workspace.app)
+    app.answer(.leaving, with: ControlResponse(ok: true, snapshot: EngineSnapshot()))
+    let result = try await workspace.run(["leaving", "--action", "sleep"])
+    #expect(result.status == 0 && result.output == "Sleep when idle is armed.\n")
+    #expect(app.received.map(\.action) == [.leaving])
+  }
+
   @Test func statusSaysWhenAutomationIsPaused() async throws {
     let workspace = try CLIWorkspace.make()
     defer { workspace.finish() }

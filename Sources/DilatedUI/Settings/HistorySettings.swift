@@ -20,7 +20,7 @@ import UniformTypeIdentifiers
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       if let issue = model.historyIssue {
-        Text(issue).foregroundStyle(DesignPalette.danger).fixedSize(
+        Text(verbatim: issue).foregroundStyle(DesignPalette.danger).fixedSize(
           horizontal: false, vertical: true)
       }
       HStack {
@@ -30,26 +30,28 @@ import UniformTypeIdentifiers
             ["manual", "cli", "lease", "runner", "url", "trigger", "shortcut", "appleScript"],
             id: \.self
           ) {
-            Text(sourceName($0)).tag($0)
+            Text(verbatim: sourceName($0)).tag($0)
           }
         }.frame(maxWidth: 240)
         Spacer()
         Button("Export JSON…", action: export)
         Button("Clear history…") { confirmingClear = true }
       }
-      if let exportIssue { Text(exportIssue).foregroundStyle(DesignPalette.danger) }
+      if let exportIssue { Text(verbatim: exportIssue).foregroundStyle(DesignPalette.danger) }
       SettingsGroup(eyebrow: "RECENT REASONS") {
         if reasons.isEmpty {
           Text("No recorded reasons yet.").foregroundStyle(DesignPalette.ink2).padding(14)
         } else {
           ForEach(Array(reasons.prefix(visibleCount))) { record in
+            let started = record.startedAt.formatted(date: .abbreviated, time: .standard)
+            let ended = record.endReason?.title ?? String(localized: "Active")
             SettingsRow(
-              title: record.label,
-              detail:
-                "\(sourceName(record.source.rawValue)) · \(record.startedAt.formatted(date: .abbreviated, time: .standard))\n\(record.endReason?.title ?? "Active")"
+              verbatim: record.label,
+              verbatimDetail: "\(sourceName(record.source.rawValue)) · \(started)\n\(ended)"
             ) {
               Text(
-                duration(max(0, (record.endedAt ?? model.now).timeIntervalSince(record.startedAt)))
+                verbatim: duration(
+                  max(0, (record.endedAt ?? model.now).timeIntervalSince(record.startedAt)))
               )
               .font(DesignFont.mono(12)).monospacedDigit()
             }
@@ -62,12 +64,14 @@ import UniformTypeIdentifiers
       SettingsGroup(eyebrow: "SLEEP AND WAKE") {
         if let issue = model.history.powerIssue {
           VStack(alignment: .leading, spacing: 10) {
-            Text(issue).foregroundStyle(DesignPalette.danger)
+            Text(verbatim: issue).foregroundStyle(DesignPalette.danger)
             Text(
               "Clear the damaged sleep and wake log to resume recording. You can still use and export awake history."
             )
             .foregroundStyle(DesignPalette.ink2)
-            if let powerClearIssue { Text(powerClearIssue).foregroundStyle(DesignPalette.danger) }
+            if let powerClearIssue {
+              Text(verbatim: powerClearIssue).foregroundStyle(DesignPalette.danger)
+            }
             Button("Clear damaged sleep and wake log…") { confirmingPowerClear = true }
           }.fixedSize(horizontal: false, vertical: true).padding(14)
         } else if model.history.powerEvents.isEmpty {
@@ -78,8 +82,9 @@ import UniformTypeIdentifiers
           ).foregroundStyle(DesignPalette.ink2).padding(14)
         } else {
           ForEach(Array(model.history.powerEvents.reversed().prefix(visiblePowerCount))) { event in
-            SettingsRow(title: event.kind == .sleep ? "Sleep" : "Wake", detail: powerDetail(event))
-            {
+            SettingsRow(
+              title: event.kind == .sleep ? "Sleep" : "Wake", verbatimDetail: powerDetail(event)
+            ) {
               EmptyView()
             }
           }
@@ -152,7 +157,8 @@ import UniformTypeIdentifiers
           try model.clearDamagedPowerHistory()
           powerClearIssue = nil
         } catch {
-          powerClearIssue = "Couldn't clear the sleep and wake log: \(error.localizedDescription)"
+          powerClearIssue = String(
+            localized: "Couldn't clear the sleep and wake log: \(error.localizedDescription)")
         }
       }
       Button("Cancel", role: .cancel) {}
@@ -162,19 +168,24 @@ import UniformTypeIdentifiers
   }
   private func powerDetail(_ event: PowerHistoryRecord) -> String {
     let timestamp = event.at.formatted(date: .abbreviated, time: .standard)
-    let cause = event.cause.map { "Cause: \($0)" } ?? "Cause unavailable"
+    let cause =
+      event.cause.map { String(localized: "Cause: \($0)") }
+      ?? String(localized: "Cause unavailable")
+    let labels = event.holdLabels.joined(separator: ", ")
     let holds =
       event.holdLabels.isEmpty
-      ? "No Dilated holds" : "Holds: " + event.holdLabels.joined(separator: ", ")
+      ? String(localized: "No Dilated holds") : String(localized: "Holds: \(labels)")
     let requests = event.assertionTypes.map { AwakeInspectorModel.Row.explanation(for: $0) }
     let assertions =
-      requests.isEmpty ? "No active power requests" : requests.joined(separator: " · ")
+      requests.isEmpty
+      ? String(localized: "No active power requests") : requests.joined(separator: " · ")
     return [timestamp, cause, holds, assertions].joined(separator: "\n")
   }
-  private func total(_ title: String, value: String) -> some View {
+  private func total(_ title: LocalizedStringResource, value: String) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(value).font(DesignFont.heading(28)).monospacedDigit()
-      Text(title).font(DesignFont.sans(12)).foregroundStyle(DesignPalette.ink2)
+      Text(verbatim: value).font(DesignFont.heading(28)).monospacedDigit()
+      Text(verbatim: String(localized: title)).font(DesignFont.sans(12)).foregroundStyle(
+        DesignPalette.ink2)
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
   private func sourceName(_ source: String) -> String {
@@ -182,9 +193,14 @@ import UniformTypeIdentifiers
   }
   private func duration(_ seconds: TimeInterval) -> String {
     let seconds = Int(max(0, min(seconds, Double(Int.max / 2))))
+    // Numbers go in as strings so a long total isn't digit grouped.
+    let (hours, minutes, rest) = (
+      String(seconds / 3600), String(seconds % 3600 / 60), String(seconds % 60)
+    )
     return seconds >= 3600
-      ? "\(seconds / 3600)h \(seconds % 3600 / 60)m"
-      : seconds >= 60 ? "\(seconds / 60)m \(seconds % 60)s" : "\(seconds)s"
+      ? String(localized: "\(hours)h \(minutes)m")
+      : seconds >= 60
+        ? String(localized: "\(minutes)m \(rest)s") : String(localized: "\(rest)s")
   }
   private func export() {
     let panel = NSSavePanel()
@@ -197,7 +213,10 @@ import UniformTypeIdentifiers
         try FileManager.default.setAttributes(
           [.posixPermissions: 0o600], ofItemAtPath: destination.path)
         exportIssue = nil
-      } catch { exportIssue = "Couldn't export history: \(error.localizedDescription)" }
+      } catch {
+        exportIssue = String(
+          localized: "Couldn't export history: \(error.localizedDescription)")
+      }
     }
   }
 }

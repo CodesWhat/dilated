@@ -14,7 +14,7 @@ import SwiftUI
   }
 
   static func accessibilityValue(for shortcut: AwakeShortcut?) -> String {
-    shortcut?.displayName ?? "Not assigned"
+    shortcut?.displayName ?? String(localized: "Not assigned")
   }
 
   static func passesRecorderKeyThrough(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
@@ -36,16 +36,23 @@ import SwiftUI
       ShortcutRecorderView(model: model, action: action)
     }
   }
-  private func shortcutGroup(_ title: String, _ actions: [ShortcutAction]) -> some View {
+  private func shortcutGroup(_ title: LocalizedStringResource, _ actions: [ShortcutAction])
+    -> some View
+  {
     SettingsGroup(eyebrow: title) {
       ForEach(actions) { action in
         SettingsRow(
-          title: action.label,
-          detail: action == .toggle
-            ? "Starts the default duration or stops all app-managed holds and pauses automation."
+          verbatim: action.label,
+          verbatimDetail: action == .toggle
+            ? String(
+              localized:
+                "Starts the default duration or stops all app-managed holds and pauses automation.")
             : nil
         ) {
-          Button(model.settings.shortcuts[action]?.displayName ?? "Record shortcut…") {
+          Button(
+            model.settings.shortcuts[action]?.displayName
+              ?? String(localized: "Record shortcut…")
+          ) {
             editing = action
           }
           .accessibilityIdentifier("shortcut." + action.rawValue)
@@ -70,14 +77,21 @@ import SwiftUI
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       Text("KEYBOARD SHORTCUT").font(DesignFont.heading(28))
-      Text(action.label).font(DesignFont.sans(16, .semibold))
-      Button(recording ? "Press a key combination…" : draft?.displayName ?? "Not assigned") {
+      Text(verbatim: action.label).font(DesignFont.sans(16, .semibold))
+      Button(
+        recording
+          ? String(localized: "Press a key combination…")
+          : draft?.displayName ?? String(localized: "Not assigned")
+      ) {
         recording = true
         error = nil
       }.font(.system(size: 20, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 12)
       Text(
-        error
-          ?? "Include Control or Command, then release the keys. Escape cancels. Dilated's global shortcuts are paused while this sheet is open."
+        verbatim: error
+          ?? String(
+            localized:
+              "Include Control or Command, then release the keys. Escape cancels. Dilated's global shortcuts are paused while this sheet is open."
+          )
       )
       .fixedSize(horizontal: false, vertical: true).foregroundStyle(
         error == nil ? DesignPalette.ink2 : DesignPalette.danger)
@@ -116,7 +130,7 @@ import SwiftUI
             recording = false
             error = nil
           } else if !event.isARepeat {
-            error = "Include Control or Command with a key."
+            error = String(localized: "Include Control or Command with a key.")
           }
           return true
         }

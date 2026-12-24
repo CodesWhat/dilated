@@ -24,11 +24,14 @@ public struct ControlRequest: Codable, Sendable {
   public var closedLid: Bool
   /// Only read for `prepareUninstall`: also remove the sudo rule, which asks for an admin password.
   public var removeLidPermission: Bool
+  /// Only read for `leaving`. Absent means sleep.
+  public var leavingAction: LeavingAction?
   public init(
     action: ControlAction, id: UUID? = nil, label: String = "Command line",
     duration: TimeInterval? = nil,
     until: String? = nil, displayAwake: Bool = false, lowPowerOverride: Bool = false,
-    closedLid: Bool = false, removeLidPermission: Bool = false
+    closedLid: Bool = false, removeLidPermission: Bool = false,
+    leavingAction: LeavingAction? = nil
   ) {
     self.action = action
     self.id = id
@@ -39,6 +42,7 @@ public struct ControlRequest: Codable, Sendable {
     self.lowPowerOverride = lowPowerOverride
     self.closedLid = closedLid
     self.removeLidPermission = removeLidPermission
+    self.leavingAction = leavingAction
   }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -52,12 +56,16 @@ public struct ControlRequest: Codable, Sendable {
       lowPowerOverride: try values.decodeIfPresent(Bool.self, forKey: .lowPowerOverride) ?? false,
       closedLid: try values.decodeIfPresent(Bool.self, forKey: .closedLid) ?? false,
       removeLidPermission: try values.decodeIfPresent(Bool.self, forKey: .removeLidPermission)
-        ?? false)
+        ?? false,
+      leavingAction: try values.decodeIfPresent(LeavingAction.self, forKey: .leavingAction))
   }
 
 }
 public struct ControlResponse: Codable, Sendable {
   public var leavingPending: Bool?
+  /// The armed action, or on `cancelLeaving` the one just cancelled. Older apps leave it out, and
+  /// they only ever sleep.
+  public var leavingAction: LeavingAction?
   public var ok: Bool
   public var id: UUID?
   public var snapshot: EngineSnapshot?
@@ -110,13 +118,19 @@ public enum ControlRouter {
       }
       engine.tick(now: now)
       var id: UUID?
+      let cancelled = request.action == .cancelLeaving ? engine.leavingAction : nil
       switch request.action {
       case .helperStatus, .helperSetup, .helperRemove, .prepareUpdate, .prepareUninstall:
         throw InputError("Package preparation requires the Dilated app.")
       case .lidPermissionStatus, .lidPermissionInstall, .lidPermissionRemove:
         throw InputError("Closed-lid permission requires the Dilated app.")
       case .status: break
-      case .leaving: engine.leaveWhenIdle()
+      case .leaving:
+        let action = request.leavingAction ?? .sleep
+        guard LeavingAction.offered.contains(action) else {
+          throw InputError("\(action.title) isn't available in the App Store edition.")
+        }
+        engine.leaveWhenIdle(action)
       case .cancelLeaving: engine.cancelLeaving()
       case .stopAll: engine.stopAll(now: now)
       case .release:
@@ -150,7 +164,9 @@ public enum ControlRouter {
           displayAwake: request.displayAwake, lowPowerOverride: request.lowPowerOverride, now: now
         ).id
       }
-      return ControlResponse(ok: true, id: id, snapshot: engine.snapshot)
+      var response = ControlResponse(ok: true, id: id, snapshot: engine.snapshot)
+      response.leavingAction = engine.leavingAction ?? cancelled
+      return response
     } catch {
       return ControlResponse(
         ok: false, snapshot: engine.snapshot, message: error.localizedDescription,
@@ -188,13 +204,7 @@ public struct CLIInput {
       return CLIInput(packageCheck: true)
     }
     if verb == "leaving" {
-      let flags = Array(arguments.dropFirst())
-      guard Set(flags).count == flags.count,
-        flags.allSatisfy({ ["--cancel", "--json"].contains($0) })
-      else { throw InputError("Use dilated leaving [--cancel] [--json].") }
-      return CLIInput(
-        request: .init(action: flags.contains("--cancel") ? .cancelLeaving : .leaving),
-        json: flags.contains("--json"))
+      return try parseLeaving(Array(arguments.dropFirst()))
     }
     if ["prepare-update", "prepare-uninstall"].contains(verb) {
       let flags = Array(arguments.dropFirst())
@@ -332,6 +342,36 @@ public struct CLIInput {
     }
     result.request = request
     return result
+  }
+
+  private static func parseLeaving(_ arguments: [String]) throws -> CLIInput {
+    var flags = arguments
+    var chosen: LeavingAction?
+    if let index = flags.firstIndex(of: "--action") {
+      let offered = LeavingAction.offered
+      guard index + 1 < flags.count, let value = LeavingAction(rawValue: flags[index + 1]),
+        offered.contains(value)
+      else {
+        let names = offered.map(\.rawValue)
+        throw InputError(
+          "Choose --action \(names.dropLast().joined(separator: ", ")) or \(names.last!).")
+      }
+      chosen = value
+      flags.removeSubrange(index...(index + 1))
+    }
+    guard Set(flags).count == flags.count,
+      flags.allSatisfy({ ["--cancel", "--json"].contains($0) })
+    else {
+      let names = LeavingAction.offered.map(\.rawValue).joined(separator: "|")
+      throw InputError("Use dilated leaving [--action \(names)] [--cancel] [--json].")
+    }
+    let cancel = flags.contains("--cancel")
+    guard !cancel || chosen == nil else {
+      throw InputError("--cancel doesn't take --action.")
+    }
+    return CLIInput(
+      request: .init(action: cancel ? .cancelLeaving : .leaving, leavingAction: chosen),
+      json: flags.contains("--json"))
   }
 }
 

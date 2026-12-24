@@ -37,6 +37,24 @@ Focus-owned rules stay in the versioned store and are omitted from the legacy
 projection, so an older build cannot run them outside their Focus.
 A pending projection records both sides of the write; ambiguous edits, future
 schemas and unreadable files block saves instead of replacing saved rules.
+Schema 2 marks Focus-owned rules and schema 3 marks negated conditions, so a
+reader that doesn't know either one refuses the file and keeps it.
+
+`WakeEngine` holds the one armed "When holds finish" action (`LeavingAction`)
+and hands it over once, five seconds after the last hold ends. The model sends
+sleep to `requestSleep` and the rest to an injected `LeavingRequest`. Turning off
+the display sets `IORequestIdle` on `IODisplayWrangler`, which the App Sandbox
+allows. Lock looks up `SACLockScreenImmediate` at run time and is compiled out of
+the App Store build.
+
+Event actions live in settings as `EventAction` values: an event, a kind and a
+name, never a path. The model raises hold events from the same engine events
+history records, and only between launch and quit, update or removal.
+`EventActionDispatcher` queues each action separately with a five-minute limit,
+and `EventActionRunner` is the only part that reaches the system: `NSUserUnixTask`
+from the Application Scripts folder with arguments as argv, and Shortcuts through
+`/usr/bin/shortcuts` or, in the App Store build, a `shortcuts://` link. Tests and
+the UI smoke run inject stand-ins.
 
 There is no privileged helper. Closed-lid power changes run inside the app
 through `sudo -n /usr/bin/pmset -a disablesleep 0|1`, allowed by a fixed sudoers
@@ -132,7 +150,10 @@ the App Shortcuts provider's phrase metadata does not promise Siri phrase suppor
 `TriggerEvaluator` combines conditions with AND within each rule and contributes
 an independent hold for every matching rule. Stops suppress only that rule until
 conditions change or it is explicitly resumed; global Stop retains the durable
-automation pause. Condition holds are never replayed from disk. Only rule
+automation pause. Each condition evaluates to true, false or unavailable, and a
+rule matches only when all are true. `not` swaps true and false and leaves
+unavailable alone, so missing data can't start a hold. Condition holds are never
+replayed from disk. Only rule
 configuration persists, and native inputs are read again after launch/wake.
 
 `TriggerMonitor` uses Workspace, display, clock and SystemConfiguration events.
@@ -513,3 +534,28 @@ There is no watchdog process in this channel (`ClosedLidWatchdogSpawner` is comp
 it. The in-app lease and the relaunch revert still run.
 
 `scripts/check-mas-build.sh` builds this channel in `.build-mas`; CI also runs the `MASChannel` tests there.
+
+## Localization
+
+The app is English only. UI text lives in one catalog, `packaging/Localizable.xcstrings`, whose keys are the English text
+(`%@`, `%lld` and the like for interpolations). `build-app.sh` and `build-mas.sh` compile it into the main bundle's
+`Contents/Resources/en.lproj`, so `Text("…")`, `Button("…")` and `String(localized:)` find it with no `bundle:` argument.
+Unit tests run without it and get the key back.
+
+To add a string, write it as a literal where a localized type is expected, then run
+`python3 -I scripts/check-strings.py --write` after a `swift build` and commit the catalog.
+
+- SwiftUI literals such as `Text("…")` are already localizable.
+- `SettingsRow`, `SettingsGroup` and `SettingsNote` take `LocalizedStringResource` for fixed text and `verbatim` for text
+  the user typed, macOS reported or a model built.
+- Plain `String` text (AppKit titles, alerts, panel prompts, errors) needs `String(localized:)`.
+- Interpolate `String(number)` when a number must not be digit grouped.
+- Don't localize anything saved, compared, logged, sent over the control socket, used as an identifier or printed by the
+  CLI. Scripts read the CLI's output, so it stays as it is. An enum whose raw value is also shown gets a separate `title`.
+
+`scripts/check-strings.py` runs from `verify.sh`. It asks the compiler for the keys (`-emit-localized-strings`, both
+channels) and fails on a key missing from the catalog, a catalog key no source uses, or a literal passed to one of the
+plain-`String` calls listed in its `WATCHED` table. `// not localized: reason` allows one line. Swift 6.4 extracts only
+the first branch of a ternary that fills an optional `LocalizedStringResource`, so the check also fails on a literal
+whose neighbouring branch was extracted and it wasn't, and the shared views take no optional resources. Files listed in
+`PENDING` are not converted yet.

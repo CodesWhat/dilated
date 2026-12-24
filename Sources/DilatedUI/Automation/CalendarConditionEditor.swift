@@ -22,7 +22,7 @@ import SwiftUI
       Toggle(
         "Include all-day events",
         isOn: Binding(get: { all }, set: { update(lead: lead, trail: trail, all: $0) }))
-      Text(access.permission.message).font(.caption).foregroundStyle(.secondary)
+      Text(verbatim: access.permission.message).font(.caption).foregroundStyle(.secondary)
       if access.permission == .notDetermined {
         Button("Allow Calendar access") { access.request() }
       } else if access.permission != .allowed {
