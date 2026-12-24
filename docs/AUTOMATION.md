@@ -391,6 +391,11 @@ Bluetooth condition needs at least one paired device. Rules with a negated
 condition are kept out of the older-version compatibility file, and versions of
 Dilated without the toggle won't load a rule set that has one.
 
+A rule that's already keeping your Mac awake doesn't end just because a process
+scan or calendar fetch is still running, such as right after a wake. If nothing
+else about the rule is false or unreadable, it keeps its hold for up to 60
+seconds while it waits. A scan or fetch that's still running never starts a rule.
+
 Dwell delays a start until conditions remain true. Grace delays the end after
 conditions stop matching. Schedule windows use local time, including overnight
 windows beginning on the selected weekday. Equal start/end times mean the whole

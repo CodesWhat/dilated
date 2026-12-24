@@ -35,6 +35,7 @@ All notable changes to Dilated are documented here. The format follows
 ### Fixed
 
 - The Control Center control can start a hold while automation is paused. Automation stays paused.
+- Triggers that watch the camera, microphone or audio output no longer leave system listeners behind, which built up the longer Dilated ran.
 
 ## [2.3.2] - 2026-12-21
 

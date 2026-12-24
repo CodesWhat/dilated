@@ -6,16 +6,16 @@ import Testing
 @testable import DilatedUI
 
 @MainActor struct AudioOutputTests {
-  @Test func outputListenersAreIdempotentAndIgnoreCallbacksAfterStop() {
-    var callbacks: [AudioObjectPropertyListenerBlock] = []
+  @Test func outputListenersAreIdempotentAndIgnoreCallbacksAfterStop() async {
+    var clients: [UnsafeMutableRawPointer] = []
     var added: [AudioObjectPropertySelector] = []
     var removed: [AudioObjectPropertySelector] = []
     var changes = 0
     let observer = AudioOutputObserver(
       changed: { changes += 1 },
-      register: { selector, callback in
+      register: { selector, client in
         added.append(selector)
-        callbacks.append(callback)
+        clients.append(client)
         return noErr
       },
       unregister: { selector, _ in
@@ -30,28 +30,27 @@ import Testing
         kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices,
         kAudioHardwarePropertyServiceRestarted,
       ])
-    var address = AudioOutputCatalog.address(kAudioHardwarePropertyDefaultOutputDevice)
-    withUnsafePointer(to: &address) { callbacks[0](1, $0) }
+    await deliverAudio(clients[0])
     #expect(changes == 1)
     observer.stop()
     #expect(!observer.isMonitoring)
     #expect(removed == added)
-    withUnsafePointer(to: &address) { callbacks[0](1, $0) }
+    await deliverAudio(clients[0])
     #expect(changes == 1)
     observer.stop()
     #expect(removed == added)
   }
 
-  @Test func serviceRestartReestablishesListenersAndIgnoresOldCallbacks() throws {
-    var callbacks: [AudioObjectPropertySelector: AudioObjectPropertyListenerBlock] = [:]
+  @Test func serviceRestartReestablishesListenersAndIgnoresOldCallbacks() async throws {
+    var clients: [AudioObjectPropertySelector: UnsafeMutableRawPointer] = [:]
     var registrations = 0
     var removals = 0
     var changes = 0
     let observer = AudioOutputObserver(
       changed: { changes += 1 },
-      register: { selector, callback in
+      register: { selector, client in
         registrations += 1
-        callbacks[selector] = callback
+        clients[selector] = client
         return noErr
       },
       unregister: { _, _ in
@@ -60,16 +59,16 @@ import Testing
       })
     defer { observer.stop() }
     observer.setEnabled(true)
-    let previous = try #require(callbacks[kAudioHardwarePropertyDefaultOutputDevice])
-    let restarted = try #require(callbacks[kAudioHardwarePropertyServiceRestarted])
-    var address = AudioOutputCatalog.address(kAudioHardwarePropertyServiceRestarted)
-    withUnsafePointer(to: &address) { restarted(1, $0) }
+    let previous = try #require(clients[kAudioHardwarePropertyDefaultOutputDevice])
+    let restarted = try #require(clients[kAudioHardwarePropertyServiceRestarted])
+    await deliverAudio(restarted)
     #expect(observer.isMonitoring)
     #expect(registrations == 6 && removals == 3)
     #expect(changes == 1)
-    address = AudioOutputCatalog.address(kAudioHardwarePropertyDefaultOutputDevice)
-    withUnsafePointer(to: &address) { previous(1, $0) }
+    await deliverAudio(previous)
     #expect(changes == 1)
+    await deliverAudio(try #require(clients[kAudioHardwarePropertyDefaultOutputDevice]))
+    #expect(changes == 2)
   }
 
   @Test func failedListenerSetupCleansUpPartialRegistration() {
@@ -112,10 +111,13 @@ import Testing
     #expect(Set(outputs.map(\.uid)).count == outputs.count)
     let observer = AudioOutputObserver(changed: {})
     defer { observer.stop() }
+    let listeners = PropertyListeners.count
     observer.setEnabled(true)
     #expect(observer.isMonitoring)
+    #expect(PropertyListeners.count == listeners + 3)
     observer.setEnabled(false)
     #expect(!observer.isMonitoring)
+    #expect(PropertyListeners.count == listeners)
     if let before { #expect(!before.isEmpty) }
   }
 

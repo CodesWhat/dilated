@@ -266,6 +266,8 @@ public struct TriggerInputs: Sendable {
   public var unreadableProcessNames: Set<String> = []
   /// False until the two process sets hold a current scan. Until then an absent process is unknown.
   public var processesAvailable = false
+  /// A scan is running that will replace a missing or outdated process reading.
+  public var processesPending = false
   public var power = PowerState()
   public var displayCount: Int?
   public var externalDisplayCount: Int?
@@ -291,6 +293,8 @@ public struct TriggerInputs: Sendable {
   public var calendarEvents: [CalendarEventSnapshot]?
   /// False when the cached events are too old to say that no event is on.
   public var calendarEventsCurrent = true
+  /// A fetch is running that will replace a missing or outdated set of events.
+  public var calendarEventsPending = false
   public init() {}
 }
 
@@ -344,6 +348,24 @@ public struct TriggerRule: Codable, Equatable, Identifiable, Sendable {
   public func matches(_ input: TriggerInputs, now: Date, calendar: Calendar = .current) -> Bool {
     guard validationMessage == nil else { return false }
     return criteria.allSatisfy { $0.evaluate(input, now: now, calendar: calendar) == true }
+  }
+  /// Nothing is known to be false, and every condition that can't be told yet is waiting for a scan
+  /// or fetch that's running.
+  func awaitsReading(
+    _ input: TriggerInputs, now: Date, calendar: Calendar = .current
+  ) -> Bool {
+    guard validationMessage == nil else { return false }
+    var waiting = false
+    for criterion in criteria {
+      switch criterion.evaluate(input, now: now, calendar: calendar) {
+      case true?: continue
+      case false?: return false
+      case nil:
+        guard criterion.isPending(input) else { return false }
+        waiting = true
+      }
+    }
+    return waiting
   }
 }
 
@@ -431,6 +453,15 @@ extension TriggerCriterion {
     }
   }
 
+  /// Whether the reading this condition needs is still on its way.
+  func isPending(_ input: TriggerInputs) -> Bool {
+    switch base {
+    case .process, .processInstance: input.processesPending
+    case .calendarEvent: input.calendarEventsPending
+    default: false
+    }
+  }
+
   private static func contains(_ range: String, in addresses: Set<String>, available: Bool) -> Bool?
   {
     if addresses.contains(where: { AddressRange(range)?.contains($0) == true }) { return true }
@@ -514,8 +545,11 @@ public struct TriggerEvaluator: Sendable {
     var holdID: UUID?
     var matchedSince: TimeInterval?
     var missingSince: TimeInterval?
+    var pendingSince: TimeInterval?
     var suppressed = false
   }
+  /// The longest a reading that hasn't arrived keeps a hold.
+  private static let pendingLimit: TimeInterval = 60
   private var runtime: [UUID: Runtime] = [:]
   /// Uptime of the last reconcile. A deadline is pending only if it was still ahead of this, so a
   /// deadline that passes between reconcile and scheduling fires immediately instead of vanishing.
@@ -535,6 +569,10 @@ public struct TriggerEvaluator: Sendable {
       let deadline: TimeInterval?
       if state.holdID == nil, !state.suppressed, let began = state.matchedSince {
         deadline = began + state.rule.dwellSeconds
+      } else if state.holdID != nil, let began = state.pendingSince,
+        began + Self.pendingLimit > (reconciledUptime ?? uptime)
+      {
+        deadline = began + Self.pendingLimit
       } else if state.holdID != nil, let began = state.missingSince {
         deadline = began + state.rule.graceSeconds
       } else {
@@ -579,18 +617,39 @@ public struct TriggerEvaluator: Sendable {
         continue
       }
       let matches = rule.matches(inputs, now: now)
+      let pending = !matches && rule.awaitsReading(inputs, now: now)
+      // A rule that's already holding rides out a short gap, such as the first scan after a wake.
+      if pending, let id = state.holdID {
+        let began = state.pendingSince ?? uptime
+        state.pendingSince = began
+        if uptime - began < Self.pendingLimit {
+          if engine.holds.contains(where: { $0.id == id }) {
+            statuses[rule.id] = String(localized: "Keeping awake")
+          } else {
+            state.holdID = nil
+            state.suppressed = true
+            statuses[rule.id] = String(localized: "Stopped until conditions change")
+          }
+          continue
+        }
+      } else {
+        state.pendingSince = nil
+      }
       if !matches {
         state.matchedSince = nil
-        state.suppressed = false
+        // A reading that's on its way hasn't changed the conditions, so a stop still stands.
+        if !pending { state.suppressed = false }
         if state.missingSince == nil { state.missingSince = uptime }
         if uptime - (state.missingSince ?? uptime) >= rule.graceSeconds {
           if let id = state.holdID { engine.stop(id: id, reason: .conditionEnded, now: now) }
           state.holdID = nil
         }
         statuses[rule.id] =
-          state.holdID == nil
-          ? String(localized: "Waiting for conditions")
-          : String(localized: "Ending after grace period")
+          state.suppressed
+          ? String(localized: "Stopped until conditions change")
+          : state.holdID == nil
+            ? String(localized: "Waiting for conditions")
+            : String(localized: "Ending after grace period")
         continue
       }
       state.missingSince = nil

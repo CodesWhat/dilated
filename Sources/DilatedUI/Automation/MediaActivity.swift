@@ -83,35 +83,22 @@ struct NativeAudioProcessSystem: AudioProcessSystem {
     _ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
     _ handler: @escaping @MainActor () -> Void
   ) -> (() -> Void)? {
-    var address = Self.address(selector)
-    let block: AudioObjectPropertyListenerBlock = { _, _ in
-      MainActor.assumeIsolated { handler() }
-    }
-    guard AudioObjectAddPropertyListenerBlock(object, &address, .main, block) == noErr else {
-      return nil
-    }
-    return {
-      var address = address
-      _ = AudioObjectRemovePropertyListenerBlock(object, &address, .main, block)
-    }
+    PropertyListeners.add(
+      handler,
+      register: { PropertyListeners.registerAudio(object, selector, $0) },
+      unregister: { PropertyListeners.unregisterAudio(object, selector, $0) })
   }
 }
 
 /// Reads CoreAudio per-process input and output state and CoreMediaIO "running somewhere" flags. None needs a
 /// permission prompt because nothing opens a device or touches its data.
 @MainActor final class NativeMediaActivity: MediaActivitySource {
-  private struct CameraListener {
-    let object: CMIOObjectID
-    var address: CMIOObjectPropertyAddress
-    let block: CMIOObjectPropertyListenerBlock
-  }
-
   private let audio: any AudioProcessSystem
   private var changed: (() -> Void)?
   private var watching: MediaWatch = []
-  /// Closures that remove the audio listeners.
+  /// Closures that remove the listeners.
   private var audioListeners: [() -> Void] = []
-  private var cameraListeners: [CameraListener] = []
+  private var cameraListeners: [() -> Void] = []
   private var generation = UUID()
   /// The "is audio playing" answer the owner last saw, so output changes that don't move it stay quiet.
   private var lastPlaying: Bool?
@@ -223,22 +210,13 @@ struct NativeAudioProcessSystem: AudioProcessSystem {
     _ object: CMIOObjectID, _ address: CMIOObjectPropertyAddress,
     _ handler: @escaping @MainActor () -> Void
   ) {
-    var address = address
-    let block: CMIOObjectPropertyListenerBlock = { _, _ in
-      MainActor.assumeIsolated { handler() }
+    if let remove = PropertyListeners.camera(object, address, handler) {
+      cameraListeners.append(remove)
     }
-    guard CMIOObjectAddPropertyListenerBlock(object, &address, .main, block) == noErr else {
-      return
-    }
-    cameraListeners.append(CameraListener(object: object, address: address, block: block))
   }
 
   private func removeAll() {
-    for remove in audioListeners { remove() }
-    for var listener in cameraListeners {
-      _ = CMIOObjectRemovePropertyListenerBlock(
-        listener.object, &listener.address, .main, listener.block)
-    }
+    for remove in audioListeners + cameraListeners { remove() }
     audioListeners = []
     cameraListeners = []
   }

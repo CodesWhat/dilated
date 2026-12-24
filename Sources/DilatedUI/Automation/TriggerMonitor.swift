@@ -179,6 +179,8 @@ func observeWorkspaceRunningApplications(
     private var scanIsCurrent: Bool {
       appliedScan > staleScans && processSnapshot?.isEmpty == false
     }
+    /// No scan that began since the last wake or newly watched process has come back.
+    private var awaitsScan: Bool { appliedScan <= staleScans }
     private var readProcesses: @Sendable () -> [NativeProcess] = { ProcessCatalog.read() }
     private var processSnapshot: [NativeProcess]?
     private var scanInFlight = false
@@ -397,12 +399,13 @@ func observeWorkspaceRunningApplications(
       exitedPIDs = exitedPIDs.filter { serial <= $0.value }
       let previous = processSnapshot
       let wasCurrent = scanIsCurrent
+      let wasAwaited = awaitsScan
       let hidden = unreadableNames.intersection(processNames)
       processSnapshot = processes
       unreadableNames = unreadable
       appliedScan = serial
       if previous.map(Set.init) != Set(processes) || wasCurrent != scanIsCurrent
-        || hidden != unreadable.intersection(processNames)
+        || wasAwaited != awaitsScan || hidden != unreadable.intersection(processNames)
       {
         // The owner re-reads synchronously from `changed`. That read must not start another
         // scan, or a list that churns on every scan would rescan back to back.
@@ -447,6 +450,7 @@ func observeWorkspaceRunningApplications(
     if requirements.calendar != nil {
       input.calendarEvents = calendarEvents.read()
       input.calendarEventsCurrent = calendarEvents.isCurrent
+      input.calendarEventsPending = calendarEvents.isPending
     }
     if requirements.audioOutput && audioOutput.isMonitoring {
       input.audioOutputUID = AudioOutputCatalog.defaultUID()
@@ -492,6 +496,7 @@ func observeWorkspaceRunningApplications(
         input.processNames = Set(processes.flatMap { [$0.name, $0.path] }.filter { !$0.isEmpty })
         input.unreadableProcessNames = unreadableNames
         input.processesAvailable = scanIsCurrent
+        input.processesPending = awaitsScan && scanInFlight
         let pids = Set(
           processes.filter {
             processNames.contains($0.name) || processNames.contains($0.path)

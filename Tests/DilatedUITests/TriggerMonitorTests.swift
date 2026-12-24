@@ -1,4 +1,5 @@
 #if !MAS_CHANNEL
+  import AppKit
   import Darwin
   import DilatedCore
   import Foundation
@@ -212,6 +213,78 @@
       #expect(!monitor.read().processInstances.contains { $0.pid == pid })
       #expect(!monitor.read().processNames.contains("sleep"))
       #expect(changes <= 6, "exit callbacks stormed: \(changes)")
+    }
+
+    /// Reads and reconciles on every change, as the app does.
+    @MainActor private final class Automation {
+      let rule = TriggerRule(name: "No make", criteria: [.not(.process(name: "make"))])
+      var monitor: TriggerMonitor?
+      var evaluator = TriggerEvaluator()
+      var engine = WakeEngine(now: Date())
+      func evaluate() {
+        guard let monitor else { return }
+        evaluator.reconcile(rules: [rule], inputs: monitor.read(), engine: &engine)
+      }
+    }
+
+    enum AfterWake: CaseIterable {
+      case stillAbsent, running, failed
+    }
+
+    /// The poll timer and system notifications also call `changed`, so scans start at any time and
+    /// scan numbers aren't fixed. `scanInFlight` forces one that began before the wake.
+    @Test(arguments: AfterWake.allCases, [false, true])
+    func aHeldNegatedRuleSurvivesTheScanAfterAWake(_ after: AfterWake, scanInFlight: Bool)
+      async throws
+    {
+      let probe = ScanProbe([Self.fake(900_020, "bash")])
+      let workspace = NotificationCenter()
+      let automation = Automation()
+      let monitor = TriggerMonitor(
+        readPower: { .init() }, readProcesses: { probe.scan() },
+        workspaceNotifications: workspace, changed: { automation.evaluate() })
+      automation.monitor = monitor
+      defer {
+        monitor.stop()
+        for _ in 0..<4 { probe.release() }
+      }
+      monitor.configure(rules: [automation.rule])
+      #expect(monitor.read().processesPending)
+      probe.release()
+      try await settle { automation.engine.holds.count == 1 }
+      let held = automation.engine.holds.map(\.id)
+      #expect(!monitor.read().processesPending)
+      // The read above started another scan. Let it finish, then start one more if it has to be
+      // running across the wake.
+      try await settle { probe.scans >= 2 }
+      probe.release()
+      try await settle { monitor.scansApplied >= 2 }
+      if scanInFlight { _ = monitor.read() }
+
+      workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+      try await settle { monitor.read().processesPending }
+      #expect(monitor.read().processesPending)
+      automation.evaluate()
+      #expect(automation.engine.holds.map(\.id) == held)
+      switch after {
+      case .stillAbsent: break
+      case .running: probe.set([Self.fake(900_021, "make")])
+      case .failed: probe.set([])
+      }
+      // Any number of older scans can come back first, so release until a current one has.
+      try await settle {
+        probe.release()
+        return !monitor.read().processesPending
+      }
+      #expect(!monitor.read().processesPending)
+      automation.evaluate()
+      if after == .stillAbsent {
+        #expect(automation.engine.holds.map(\.id) == held)
+        #expect(automation.engine.takeHistoryEvents().count == 1)
+      } else {
+        #expect(automation.engine.holds.isEmpty)
+        #expect(automation.engine.takeHistoryEvents().count == 2)
+      }
     }
 
     @Test func pickerListSortsByNaturalNameThenPid() {

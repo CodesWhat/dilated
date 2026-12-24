@@ -217,6 +217,75 @@ import ViewInspector
     #expect(try await stallTolerantWait { fixture.monitor.calendarEvents.isCurrent })
   }
 
+  @Test func aHeldNegatedRuleSurvivesTheFetchAfterAWake() async throws {
+    let fixture = CalendarFixture()
+    defer { fixture.monitor.stop() }
+    let negated = TriggerRule(
+      name: "Free",
+      criteria: [.not(.calendarEvent(leadMinutes: 5, trailMinutes: 10, includeAllDay: false))])
+    var evaluator = TriggerEvaluator()
+    var engine = WakeEngine(now: fixture.time)
+    func evaluate() {
+      evaluator.reconcile(
+        rules: [negated], inputs: fixture.monitor.read(), engine: &engine, now: fixture.time,
+        uptime: 100)
+    }
+    fixture.monitor.configure(rules: [negated])
+    #expect(try await fixture.finished(1))
+    evaluate()
+    let held = engine.holds.map(\.id)
+    #expect(held.count == 1)
+
+    fixture.reader.hold()
+    fixture.workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+    #expect(try await stallTolerantWait { !fixture.monitor.calendarEvents.isCurrent })
+    evaluate()
+    #expect(engine.holds.map(\.id) == held)
+    fixture.reader.release()
+    #expect(try await fixture.finished(2))
+    evaluate()
+    #expect(engine.holds.map(\.id) == held)
+    #expect(engine.takeHistoryEvents().count == 1)
+  }
+
+  @Test func aFetchIsPendingUntilItAnswersAndNotAgainAfterAFailure() async throws {
+    let fixture = CalendarFixture()
+    defer { fixture.monitor.stop() }
+    fixture.reader.hold()
+    fixture.reader.set(nil)
+    fixture.monitor.configure(rules: [rule])
+    #expect(fixture.monitor.read().calendarEventsPending)
+    #expect(try await stallTolerantWait { fixture.reader.ranges.count == 1 })
+    fixture.reader.release()
+    #expect(try await fixture.finished(1))
+    #expect(!fixture.monitor.read().calendarEventsPending)
+    fixture.reader.hold()
+    fixture.time += 301
+    #expect(!fixture.monitor.read().calendarEventsPending)
+    #expect(try await stallTolerantWait { fixture.reader.ranges.count == 2 })
+    fixture.reader.release()
+    #expect(try await fixture.finished(2))
+  }
+
+  @Test(arguments: [false, true])
+  func aPendingFetchEndsWithStopOrAccessLoss(losesAccess: Bool) async throws {
+    let fixture = CalendarFixture()
+    defer { fixture.monitor.stop() }
+    fixture.reader.hold()
+    fixture.monitor.configure(rules: [rule])
+    #expect(fixture.monitor.read().calendarEventsPending)
+    #expect(try await stallTolerantWait { fixture.reader.ranges.count == 1 })
+    if losesAccess {
+      fixture.source.permission = .denied
+    } else {
+      fixture.monitor.configure(rules: [])
+    }
+    #expect(!fixture.monitor.read().calendarEventsPending)
+    #expect(!fixture.monitor.calendarEvents.isPending)
+    fixture.reader.release()
+    #expect(try await fixture.finished(1))
+  }
+
   @Test func aChangeDuringAFetchDropsItsResult() async throws {
     let fixture = CalendarFixture()
     defer { fixture.monitor.stop() }
