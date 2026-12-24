@@ -256,6 +256,25 @@ class ReleaseGuardsTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'must not be bundled'):
             release.validate_retired_helper_bundle(app)
 
+    def test_only_the_packaged_privacy_manifest_can_ship(self):
+        app = self.root / 'Dilated.app'
+        manifest = app / 'Contents/Resources/PrivacyInfo.xcprivacy'
+        manifest.parent.mkdir(parents=True)
+        source = (SCRIPT.parents[1] / 'packaging/PrivacyInfo.xcprivacy').read_bytes()
+        with self.assertRaisesRegex(RuntimeError, 'missing or unreadable'):
+            release.validate_privacy_manifest(app)
+        tracking = plistlib.dumps(dict(plistlib.loads(source), NSPrivacyTracking=True))
+        for data, message in [(b'not a plist', 'missing or unreadable'),
+                              (b'<?xml version="1.0"?><plist><dict><key>', 'missing or unreadable'),
+                              (tracking, 'no tracking'),
+                              (source + b'\n', 'differs from')]:
+            with self.subTest(data=data[:40]):
+                manifest.write_bytes(data)
+                with self.assertRaisesRegex(RuntimeError, message):
+                    release.validate_privacy_manifest(app)
+        manifest.write_bytes(source)
+        release.validate_privacy_manifest(app)
+
     def test_dirty_tracked_or_untracked_source_cannot_ship(self):
         for name in ['source.txt', 'unreviewed.txt']:
             with self.subTest(name=name):

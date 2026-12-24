@@ -308,7 +308,7 @@ file. A changed or unmounted volume cannot silently become a directory on its
 parent filesystem.
 
 A fresh random `.dilated-drive-alive-…` file uses mode 0600, `O_CREAT | O_EXCL |
-O_NOFOLLOW`, writes 8 bytes, calls `fsync`, then unlinks that exact file relative
+O_NOFOLLOW`, writes 8 random bytes, calls `fsync`, then unlinks that exact file relative
 to its root descriptor. Existing files and symlinks aren't overwritten or
 removed, including on a name collision. Error and cancellation paths close
 descriptors and attempt removal of only the file created by this pulse. A crash
@@ -442,6 +442,40 @@ armed run; crash/relaunch never restore arming. Pending replies cannot restore
 permission after Stop/Resume, disarm or edit. Closed-lid failures remain visible and
 require a new explicit arm. The native closed-lid and installed UI acceptance gates
 remain separate from injected tests and offscreen rendering.
+
+## Privacy manifest
+
+`packaging/PrivacyInfo.xcprivacy` goes unchanged into `Contents/Resources` of both editions (the shared step in
+`scripts/build-lib.sh`). Apple's required-reason rule names iOS, iPadOS, tvOS, visionOS and watchOS, not macOS, so the
+file is voluntary. `package-release.py` and `check-mas-bundle.py` fail a bundle whose manifest is missing, unreadable,
+claims tracking or differs from the source.
+
+It declares no tracking, no tracking domains and no collected data. The only network client in either app is Sparkle in
+the direct build, which fetches the update feed and downloads from dilated.app with no system profile.
+
+- **File timestamp, C617.1 and 3B52.1.** C617.1 covers Dilated's own files: trigger backups, session history, agent run
+  records and the control socket folder. In the direct build and the CLI these sit in Application Support and the
+  per-user temporary folder, since neither has a container. 3B52.1 covers what the user picked in an open panel:
+  download watches and imported glyphs and sounds.
+- **System boot time, 35F9.1.** `systemUptime` times triggers, leaving requests, reminders and Keep Drives Awake
+  schedules. It stays on the Mac.
+
+Some metadata reads fit neither file timestamp reason, so the manifest doesn't claim to explain them:
+
+- Both editions read the mode bits of event action scripts in the Application Scripts folder.
+- The direct build reads the owner, mode and size of its sudoers rule.
+- The direct build sorts its own hook backups by modification date in the coding agent's settings folder.
+
+UserDefaults isn't declared. Settings live in `settings.json`, the App Store executable doesn't reference UserDefaults,
+and the direct build only reaches its defaults through Sparkle's automatic-check preference.
+
+Keep Drives Awake identifies volumes with `getfsstat` and `fstatfs`. Apple has no disk space reason for that, so none is
+declared.
+
+`DilatedControls.appex` has no manifest. Its code reads the awake state JSON with `Data(contentsOf:)` and calls no listed
+API. Its binary still references `lstat`, `fstat` and the modification date key from parts of `DilatedCore` that it links
+and never calls. Sparkle 2.11.0's framework ships no manifest of its own. The SwiftPM resource bundle has no executable,
+and Dilated Closed-Lid Setup is a separate app without one.
 
 ## Mac App Store build
 

@@ -47,3 +47,4 @@ plutil -lint packaging/Dilated.entitlements
 plutil -lint packaging/com.codeswhat.dilated.helper.plist
 plutil -lint packaging/com.codeswhat.dilated.login-recovery.plist
 plutil -lint packaging/Version.plist
+plutil -lint packaging/PrivacyInfo.xcprivacy

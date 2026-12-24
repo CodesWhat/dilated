@@ -54,6 +54,8 @@ class CheckMasBundleTests(unittest.TestCase):
         self.write_info()
         self.write_binary(self.app / 'Contents/MacOS/DilatedApp', thin_macho())
         (self.app / 'Contents/Resources/Dilated.sdef').write_text('<dictionary/>')
+        self.privacy = self.app / 'Contents/Resources/PrivacyInfo.xcprivacy'
+        self.privacy.write_bytes((ROOT / 'packaging/PrivacyInfo.xcprivacy').read_bytes())
         control = self.app / 'Contents/PlugIns/DilatedControls.appex'
         control_info = dict(self.info, CFBundleIdentifier=BUNDLE_ID + '.controls',
                             CFBundleExecutable='DilatedControls', LSMinimumSystemVersion='26.0',
@@ -110,6 +112,27 @@ class CheckMasBundleTests(unittest.TestCase):
                     self.assert_fails_with('readable by all users')
                     profile.chmod(0o644)
                     self.assertEqual(self.check(), [])
+
+    def test_missing_privacy_manifest_fails(self):
+        self.privacy.unlink()
+        self.assert_fails_with('privacy manifest is missing or unreadable')
+
+    def test_malformed_privacy_manifest_fails(self):
+        for data in (b'not a plist', b'<?xml version="1.0"?><plist><dict><key>'):
+            with self.subTest(data=data):
+                self.privacy.write_bytes(data)
+                self.assert_fails_with('privacy manifest is missing or unreadable')
+
+    def test_changed_privacy_manifest_fails(self):
+        self.privacy.write_bytes(self.privacy.read_bytes() + b'\n')
+        self.assert_fails_with('differs from packaging/PrivacyInfo.xcprivacy')
+
+    def test_privacy_manifest_claiming_tracking_fails(self):
+        manifest = plistlib.loads(self.privacy.read_bytes())
+        for key, value in [('NSPrivacyTracking', True), ('NSPrivacyTrackingDomains', ['example.invalid'])]:
+            with self.subTest(key=key):
+                self.privacy.write_bytes(plistlib.dumps(dict(manifest, **{key: value})))
+                self.assert_fails_with('no tracking')
 
     def test_foreign_app_group_fails(self):
         self.entitlements['com.apple.security.application-groups'] = ['foreign']

@@ -19,7 +19,7 @@ pre-commit:
         xcrun --find swift-format >/dev/null 2>&1 || { echo "swift-format is required: install Xcode, then xcode-select --install" >&2; exit 1; }
         xcrun swift-format lint --strict {staged_files}
     plist:
-      glob: "*.{plist,entitlements}"
+      glob: "*.{plist,entitlements,xcprivacy}"
       run: |
         command -v plutil >/dev/null 2>&1 || { echo "plutil is required: it ships with macOS" >&2; exit 1; }
         plutil -lint {staged_files}

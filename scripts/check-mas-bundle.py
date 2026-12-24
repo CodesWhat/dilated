@@ -18,6 +18,9 @@ import sys
 _spec = importlib.util.spec_from_file_location('controls_bundle', Path(__file__).with_name('controls-bundle.py'))
 controls = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(controls)
+_spec = importlib.util.spec_from_file_location('package_release', Path(__file__).with_name('package-release.py'))
+release = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(release)
 
 BUNDLE_ID = 'com.codeswhat.dilated.appstore'
 MAIN_EXECUTABLE = 'DilatedApp'
@@ -137,6 +140,11 @@ def check_bundle(app, bundle_id, entitlements):
     elif main_arches != [CPU_ARM64]:
         failures.append(f'Contents/MacOS/{MAIN_EXECUTABLE}: architectures {[hex(a) for a in main_arches]}, '
                         'expected arm64 only')
+
+    try:
+        release.validate_privacy_manifest(app)
+    except (OSError, RuntimeError) as error:
+        failures.append(str(error))
 
     control_executable = None
     try:
