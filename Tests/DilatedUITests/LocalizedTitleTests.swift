@@ -34,7 +34,8 @@ import Testing
         "Display mirroring", "Battery level", "Displays", "IP address or subnet", "Gateway",
         "DNS server", "Wi-Fi network", "Mounted volume", "Audio output", "USB device",
         "Paired Bluetooth device", "CPU load", "Network throughput", "Disk throughput",
-        "Idle time", "Camera or microphone in use", "Remote session", "Calendar event",
+        "Idle time", "Camera or microphone in use", "Audio is playing", "Remote session",
+        "Calendar event",
       ])
     #expect(FeedbackCue.allCases.map(\.rawValue) == ["Start", "End", "Extend"])
     #expect(
@@ -96,6 +97,8 @@ import Testing
     (.mediaInUse(source: .either), "Camera or microphone in use"),
     (.mediaInUse(source: .camera), "Camera in use"),
     (.mediaInUse(source: .microphone), "Microphone in use"),
+    (.audioPlaying, "Audio is playing"),
+    (.not(.audioPlaying), "Not: Audio is playing"),
   ])
   func triggerSummariesKeepTheirEnglish(criterion: TriggerCriterion, summary: String) {
     #expect(criterion.summary == summary)

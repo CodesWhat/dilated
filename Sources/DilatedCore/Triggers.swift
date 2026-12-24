@@ -85,6 +85,7 @@ public indirect enum TriggerCriterion: Codable, Equatable, Sendable {
   case diskThroughput(kilobytesPerSecond: Int, atLeast: Bool)
   case idle(seconds: TimeInterval, atLeast: Bool)
   case mediaInUse(source: MediaSource)
+  case audioPlaying
   case remoteSession(kind: RemoteSessionKind)
   case calendarEvent(leadMinutes: Int, trailMinutes: Int, includeAllDay: Bool)
   /// The opposite of the inner condition, which can't be another `not`.
@@ -178,29 +179,44 @@ public struct MediaProcessSnapshot: Equatable, Sendable {
   public var isRunningOutput: Bool
   /// The input flag couldn't be read, so `isRunningInput` isn't a reading.
   public var inputUnreadable: Bool
-  public init(isRunningInput: Bool, isRunningOutput: Bool, inputUnreadable: Bool = false) {
+  /// The output flag couldn't be read, so `isRunningOutput` isn't a reading.
+  public var outputUnreadable: Bool
+  public init(
+    isRunningInput: Bool, isRunningOutput: Bool, inputUnreadable: Bool = false,
+    outputUnreadable: Bool = false
+  ) {
     self.isRunningInput = isRunningInput
     self.isRunningOutput = isRunningOutput
     self.inputUnreadable = inputUnreadable
+    self.outputUnreadable = outputUnreadable
   }
 }
 
-/// Whether any camera is running, or any process is capturing audio input, right now.
+/// Whether any camera is running, or any process is capturing audio input or playing audio, right now.
 public struct MediaUsage: Equatable, Sendable {
   public var cameraInUse: Bool
   public var microphoneInUse: Bool
   /// Set when "not in use" can't be trusted because part of the read failed.
   public var cameraUnknown = false
   public var microphoneUnknown = false
-  public init(cameraInUse: Bool, microphoneInUse: Bool) {
+  public var audioPlaying: Bool
+  public var audioPlayingUnknown = false
+  public init(cameraInUse: Bool, microphoneInUse: Bool, audioPlaying: Bool = false) {
     self.cameraInUse = cameraInUse
     self.microphoneInUse = microphoneInUse
+    self.audioPlaying = audioPlaying
+  }
+  /// `nil` when nothing is seen playing but part of the read failed.
+  public var audioPlayingState: Bool? {
+    audioPlaying ? true : audioPlayingUnknown ? nil : false
   }
   public init(audioProcesses: [MediaProcessSnapshot], cameras: [MediaDeviceSnapshot]) {
     microphoneInUse = audioProcesses.contains { $0.isRunningInput }
     cameraInUse = cameras.contains { $0.isRunning }
     microphoneUnknown = audioProcesses.contains { $0.inputUnreadable }
     cameraUnknown = cameras.contains { $0.unreadable }
+    audioPlaying = audioProcesses.contains { $0.isRunningOutput }
+    audioPlayingUnknown = audioProcesses.contains { $0.outputUnreadable }
   }
 }
 
@@ -263,6 +279,8 @@ public struct TriggerInputs: Sendable {
   public var mountedVolumes: Set<String>?
   public var audioOutputUID: String?
   public var usbDevices: Set<USBDeviceIdentity>?
+  /// A connected device couldn't be read, so one missing from `usbDevices` isn't known to be absent.
+  public var usbDeviceUnreadable = false
   public var connectedBluetoothDevices: Set<BluetoothDeviceIdentity>?
   public var cpuPercent: Double?
   public var networkBytesPerSecond: Double?
@@ -308,15 +326,19 @@ public struct TriggerRule: Codable, Equatable, Identifiable, Sendable {
   }
   public var validationMessage: String? {
     if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 100 {
-      return "Use a name between 1 and 100 characters."
+      return String(localized: "Use a name between 1 and 100 characters.")
     }
-    if criteria.isEmpty || criteria.count > 12 { return "Choose at least one condition, up to 12." }
+    if criteria.isEmpty || criteria.count > 12 {
+      return String(localized: "Choose at least one condition, up to 12.")
+    }
     if !dwellSeconds.isFinite || !graceSeconds.isFinite
       || !(0...3600).contains(dwellSeconds) || !(0...3600).contains(graceSeconds)
     {
-      return "Dwell and grace must be between 0 and 3600 seconds."
+      return String(localized: "Dwell and grace must be between 0 and 3600 seconds.")
     }
-    if criteria.contains(where: { !$0.isValid }) { return "Check the condition values." }
+    if criteria.contains(where: { !$0.isValid }) {
+      return String(localized: "Check the condition values.")
+    }
     return nil
   }
   public func matches(_ input: TriggerInputs, now: Date, calendar: Calendar = .current) -> Bool {
@@ -372,7 +394,9 @@ extension TriggerCriterion {
       }
     case .audioOutput(let uid, _): return input.audioOutputUID.map { $0 == uid }
     case .usb(let device, _):
-      return input.usbDevices.map { $0.contains(where: device.matches) }
+      guard let devices = input.usbDevices else { return nil }
+      if devices.contains(where: device.matches) { return true }
+      return input.usbDeviceUnreadable ? nil : false
     case .bluetooth(let device, _):
       guard let device else { return nil }
       return input.connectedBluetoothDevices.map { $0.contains(device) }
@@ -394,6 +418,7 @@ extension TriggerCriterion {
       else { return nil }
       return atLeast ? value >= seconds : value <= seconds
     case .mediaInUse(let source): return source.evaluate(input.mediaUsage)
+    case .audioPlaying: return input.mediaUsage?.audioPlayingState
     case .remoteSession(let kind): return kind.evaluate(input.remoteSessions)
     case .calendarEvent(let lead, let trail, let includeAllDay):
       guard let events = input.calendarEvents else { return nil }
@@ -445,7 +470,7 @@ extension TriggerCriterion {
     case .networkThroughput(let kilobytes, _): return (0...10_000_000).contains(kilobytes)
     case .diskThroughput(let kilobytes, _): return (0...10_000_000).contains(kilobytes)
     case .idle(let seconds, _): return seconds.isFinite && (0...315_576_000).contains(seconds)
-    case .mediaInUse, .remoteSession: return true
+    case .mediaInUse, .audioPlaying, .remoteSession: return true
     case .calendarEvent(let lead, let trail, _):
       return (0...120).contains(lead) && (0...120).contains(trail)
     case .not(let inner): return !inner.isNegated && inner.isValid
@@ -548,7 +573,9 @@ public struct TriggerEvaluator: Sendable {
       if unavailable || rule.validationMessage != nil {
         if let id = state.holdID { engine.stop(id: id, reason: .reconfigured, now: now) }
         state = Runtime(rule: rule)
-        statuses[rule.id] = rule.validationMessage ?? (!rule.enabled ? "Off" : "Paused")
+        statuses[rule.id] =
+          rule.validationMessage
+          ?? (!rule.enabled ? String(localized: "Off") : String(localized: "Paused"))
         continue
       }
       let matches = rule.matches(inputs, now: now)
@@ -561,7 +588,9 @@ public struct TriggerEvaluator: Sendable {
           state.holdID = nil
         }
         statuses[rule.id] =
-          state.holdID == nil ? "Waiting for conditions" : "Ending after grace period"
+          state.holdID == nil
+          ? String(localized: "Waiting for conditions")
+          : String(localized: "Ending after grace period")
         continue
       }
       state.missingSince = nil
@@ -570,12 +599,12 @@ public struct TriggerEvaluator: Sendable {
         state.suppressed = true
       }
       if state.suppressed {
-        statuses[rule.id] = "Stopped until conditions change"
+        statuses[rule.id] = String(localized: "Stopped until conditions change")
         continue
       }
       if state.matchedSince == nil { state.matchedSince = uptime }
       guard uptime - (state.matchedSince ?? uptime) >= rule.dwellSeconds else {
-        statuses[rule.id] = "Waiting for dwell period"
+        statuses[rule.id] = String(localized: "Waiting for dwell period")
         continue
       }
       if state.holdID == nil {
@@ -589,7 +618,7 @@ public struct TriggerEvaluator: Sendable {
           continue
         }
       }
-      statuses[rule.id] = "Keeping awake"
+      statuses[rule.id] = String(localized: "Keeping awake")
     }
   }
 }

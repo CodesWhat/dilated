@@ -131,17 +131,21 @@ public enum AgentRenewerCommand {
   /// Syntax only: the agent may already be gone by the time this starts, and `run` handles that.
   public static func parse(_ arguments: [String]) throws -> (agent: String, run: String, pid: Int32)
   {
-    guard matches(arguments), arguments.count == 8 else { throw InputError("Invalid renewer.") }
+    guard matches(arguments), arguments.count == 8 else {
+      throw InputError.commandLine("Invalid renewer.")
+    }
     var values: [String: String] = [:]
     var index = 2
     while index + 1 < arguments.count {
-      guard values[arguments[index]] == nil else { throw InputError("Invalid renewer.") }
+      guard values[arguments[index]] == nil else {
+        throw InputError.commandLine("Invalid renewer.")
+      }
       values[arguments[index]] = arguments[index + 1]
       index += 2
     }
     guard let agent = values["--agent"], let run = values["--run"],
       let pid = values["--pid"].flatMap({ Int32($0) }), pid > 1
-    else { throw InputError("Invalid renewer.") }
+    else { throw InputError.commandLine("Invalid renewer.") }
     try AgentCommand.validate(agent: agent, run: run)
     return (agent, run, pid)
   }
@@ -176,6 +180,7 @@ public enum AgentRenewerSpawner {
     -> Int32
   {
     guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+      // not localized: only the command line can see it
       throw AgentRenewerSpawnError(detail: "The agent renewer isn't available.")
     }
     var attributes: posix_spawnattr_t?
@@ -211,6 +216,7 @@ public enum AgentRenewerSpawner {
     var child: pid_t = 0
     let status = posix_spawn(&child, executable.path, &actions, &attributes, &argv, &envp)
     guard status == 0 else {
+      // not localized: only the command line can see it
       throw AgentRenewerSpawnError(detail: "Couldn't start the agent renewer (\(status)).")
     }
     // Detached from our session and reparented to launchd when we exit, so nothing to reap

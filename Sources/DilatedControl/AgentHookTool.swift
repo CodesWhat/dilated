@@ -5,12 +5,12 @@ public enum AgentHookTool: String, CaseIterable, Sendable {
 
   public var title: String {
     switch self {
-    case .claude: "Claude Code"
-    case .codex: "Codex"
-    case .opencode: "OpenCode"
-    case .gemini: "Gemini CLI"
-    case .copilot: "Copilot CLI"
-    case .cursor: "Cursor"
+    case .claude: "Claude Code"  // not localized: product name
+    case .codex: "Codex"  // not localized: product name
+    case .opencode: "OpenCode"  // not localized: product name
+    case .gemini: "Gemini CLI"  // not localized: product name
+    case .copilot: "Copilot CLI"  // not localized: product name
+    case .cursor: "Cursor"  // not localized: product name
     }
   }
   public var commandName: String { rawValue + "-hook" }

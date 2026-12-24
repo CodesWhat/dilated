@@ -19,7 +19,7 @@ import ViewInspector
       .volume(path: "/"), .audioOutput(uid: "a", name: "A"),
       .usb(device: .init(vendorID: 1, productID: 1), name: "D"), .wifi(ssid: Data([1])),
       .bluetooth(device: nil, name: ""), .mediaInUse(source: .either),
-      .remoteSession(kind: .either),
+      .audioPlaying, .remoteSession(kind: .either),
       .calendarEvent(leadMinutes: 5, trailMinutes: 6, includeAllDay: false),
     ]
     for condition in conditions {

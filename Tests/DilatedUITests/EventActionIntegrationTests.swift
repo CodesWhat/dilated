@@ -53,6 +53,82 @@ import Testing
     #expect(fixture.runner.runs == [ended("Restored", .stopped)])
   }
 
+  @Test func holdsRestoredAfterAUserSwitchStartAgain() async throws {
+    let fixture = EventFixture()
+    defer { fixture.close() }
+    fixture.begin()
+    fixture.model.settings.stopOnUserSwitch = true
+    fixture.model.settings.resumeOnUserReturn = true
+    let rule = TriggerRule(name: "AC", criteria: [.power(onBattery: false)])
+    try fixture.model.saveTrigger(rule)
+    fixture.model.start(duration: 600)
+    fixture.model.reconcileTriggers(.init())
+    try await settleEvents(fixture.model)
+    fixture.model.handleSystemTransition(.userSwitch)
+    try await settleEvents(fixture.model)
+    fixture.model.handleSystemTransition(.userReturn)
+    fixture.model.reconcileTriggers(.init())
+    try await settleEvents(fixture.model)
+    try #require(fixture.model.engine.holds.count == 2)
+    // The trigger starts a new hold and the user's own comes back. Both ended, so both start.
+    #expect(fixture.runner.runs.filter { $0 == started("AC") }.count == 2)
+    #expect(fixture.model.history.active.count == 2)
+    fixture.model.stopAll()
+    try await settleEvents(fixture.model)
+    for reason in [HoldEndReason.userSwitch, .stopped] {
+      #expect(
+        fixture.runner.runs.filter { $0 == ended("Manual timer", reason) }.count == 1)
+    }
+    #expect(
+      fixture.runner.runs.filter { $0.arguments[1] == "Manual timer" }.map(\.name)
+        == ["hold-started", "hold-ended", "hold-started", "hold-ended"])
+  }
+
+  /// An update's preparation fails here when the state file can't be written. The updater is still
+  /// holding new work back at that point.
+  @Test(arguments: [false, true])
+  func eventsRaisedDuringAFailedUpdateQuitRunOnceInOrder(installing: Bool) async throws {
+    let fixture = EventFixture()
+    defer { fixture.close() }
+    var duringPowerRead: (() -> Void)?
+    fixture.duringPowerRead = {
+      let read = duringPowerRead
+      duringPowerRead = nil
+      read?()
+    }
+    fixture.begin()
+    fixture.model.start(duration: 60)
+    try await eventually { fixture.runner.runs.count == 1 }
+    let hold = try #require(fixture.model.engine.holds.first)
+    let file = StateStore(directory: fixture.directory).file
+    try FileManager.default.removeItem(at: file)
+    try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+    if installing { fixture.model.updater.updateWillRelaunch() }
+    duringPowerRead = { [weak model = fixture.model] in
+      model?.closedLid.onEnded?("The battery is low.")
+      model?.stop(id: hold.id)
+      #if !MAS_CHANNEL
+        model?.fireEvent(.agentFinished, label: "Claude Code")
+      #endif
+    }
+    #expect(await fixture.model.prepareToUpdate() == false)
+    #expect(duringPowerRead == nil && fixture.model.engine.holds.isEmpty)
+    try await settleEvents(fixture.model)
+    #expect(await fixture.model.prepareToUpdate() == false)
+    try await settleEvents(fixture.model)
+    var expected = [
+      started("Manual timer"),
+      .init(
+        name: "closed-lid-stopped", arguments: ["closed-lid-stopped", "", "The battery is low."]),
+      ended("Manual timer", .stopped),
+    ]
+    #if !MAS_CHANNEL
+      expected.append(
+        .init(name: "agent-finished", arguments: ["agent-finished", "Claude Code", ""]))
+    #endif
+    #expect(fixture.runner.runs == expected)
+  }
+
   @Test func nothingRunsBeforeTheAppHasBegun() async throws {
     let fixture = EventFixture()
     defer { fixture.close() }
@@ -125,14 +201,31 @@ import Testing
   func quittingAndUpdatingFireNothing(update: Bool) async throws {
     let fixture = EventFixture()
     defer { fixture.close() }
+    var duringPreparation: (() -> Void)?
+    let raise = {
+      let events = duringPreparation
+      duringPreparation = nil
+      events?()
+    }
     fixture.begin()
     fixture.model.start(duration: 60)
-    try await eventually { fixture.runner.runs.count == 1 }
+    fixture.model.start(duration: 60)
+    try await eventually { fixture.runner.runs.count == 2 }
+    let hold = try #require(fixture.model.engine.holds.first)
+    // An update reads the power and a quit saves its holds, both while still preparing.
+    if update { fixture.duringPowerRead = raise } else { fixture.model.onChange = raise }
+    duringPreparation = { [weak model = fixture.model] in
+      model?.closedLid.onEnded?("The battery is low.")
+      model?.stop(id: hold.id)
+      #if !MAS_CHANNEL
+        model?.fireEvent(.agentFinished, label: "Claude Code")
+      #endif
+    }
     let ready =
       update ? await fixture.model.prepareToUpdate() : await fixture.model.prepareToQuit()
-    #expect(ready)
+    #expect(ready && duringPreparation == nil)
     try await settleEvents(fixture.model)
-    #expect(fixture.runner.runs.count == 1)
+    #expect(fixture.runner.runs.count == 2)
   }
 
   @Test func aRejectedReplacementFiresNothing() async throws {

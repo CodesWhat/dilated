@@ -255,7 +255,8 @@ enum DriveAliveWriter {
       close(file)
       if !removed { _ = unlinkat(root, name, 0) }
     }
-    var value = ProcessInfo.processInfo.systemUptime.bitPattern.littleEndian
+    // Any 8 bytes do. Nothing read from this Mac goes onto the volume, which may be a network share.
+    var value = UInt64.random(in: .min ... .max)
     try withUnsafeBytes(of: &value) { bytes in
       var offset = 0
       while offset < bytes.count {

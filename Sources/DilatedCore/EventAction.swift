@@ -18,16 +18,19 @@ public struct EventAction: Codable, Equatable, Identifiable, Sendable {
     }
     public var title: String {
       switch self {
-      case .holdStarted: "A hold starts"
-      case .holdEnded: "A hold ends"
-      case .closedLidStopped: "Closed-lid mode stops"
-      case .agentFinished: "An agent finishes"
+      case .holdStarted: String(localized: "A hold starts")
+      case .holdEnded: String(localized: "A hold ends")
+      case .closedLidStopped: String(localized: "Closed-lid mode stops")
+      case .agentFinished: String(localized: "An agent finishes")
       }
     }
   }
   public enum Kind: String, Codable, CaseIterable, Sendable {
     case shortcut, script
-    public var title: String { self == .shortcut ? "Run a Shortcut" : "Run a script" }
+    public var title: String {
+      self == .shortcut
+        ? String(localized: "Run a Shortcut") : String(localized: "Run a script")
+    }
   }
 
   public static let limit = 20
@@ -48,25 +51,27 @@ public struct EventAction: Codable, Equatable, Identifiable, Sendable {
   public var validationMessage: String? {
     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, trimmed.count <= Self.nameLimit else {
-      return "Use a name of 1 to 200 characters."
+      return String(localized: "Use a name of 1 to 200 characters.")
     }
     guard !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
-    else { return "A name can't contain control characters." }
+    else { return String(localized: "A name can't contain control characters.") }
     guard kind == .script else { return nil }
     guard !name.contains("/"), !name.hasPrefix(".") else {
-      return "Choose a visible file in the scripts folder."
+      return String(localized: "Choose a visible file in the scripts folder.")
     }
     // The closed-lid setup's script changes sleep settings. The disk ignores case, so this does too.
     guard name.lowercased() != LiveUserScriptLauncher.scriptName else {
-      return "\(LiveUserScriptLauncher.scriptName) belongs to closed-lid mode."
+      return String(localized: "\(LiveUserScriptLauncher.scriptName) belongs to closed-lid mode.")
     }
     return nil
   }
 
   public static func validationMessage(for actions: [EventAction]) -> String? {
-    guard actions.count <= limit else { return "Keep up to \(limit) event actions." }
+    guard actions.count <= limit else {
+      return String(localized: "Keep up to \(String(limit)) event actions.")
+    }
     guard Set(actions.map(\.id)).count == actions.count else {
-      return "Two event actions share an ID."
+      return String(localized: "Two event actions share an ID.")
     }
     return actions.lazy.compactMap(\.validationMessage).first
   }

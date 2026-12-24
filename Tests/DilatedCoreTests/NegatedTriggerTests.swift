@@ -8,7 +8,8 @@ import Testing
 private enum Kind: CaseIterable {
   case application, frontmost, process, processInstance, schedule, power, battery, displays,
     externalDisplays, mirrored, network, gateway, dns, wifi, volume, audioOutput, usb, bluetooth,
-    cpu, networkThroughput, diskThroughput, idle, mediaInUse, remoteSession, calendarEvent
+    cpu, networkThroughput, diskThroughput, idle, mediaInUse, audioPlaying, remoteSession,
+    calendarEvent
 }
 
 private struct Fixture {
@@ -43,6 +44,7 @@ private func kind(of criterion: TriggerCriterion) -> Kind {
   case .diskThroughput: .diskThroughput
   case .idle: .idle
   case .mediaInUse: .mediaInUse
+  case .audioPlaying: .audioPlaying
   case .remoteSession: .remoteSession
   case .calendarEvent: .calendarEvent
   case .not(let inner): kind(of: inner)
@@ -182,6 +184,13 @@ private func fixture(_ kind: Kind) -> Fixture {
     return simple(
       .mediaInUse(source: .either), \.mediaUsage,
       holds: .init(cameraInUse: true, microphoneInUse: false),
+      fails: .init(cameraInUse: false, microphoneInUse: false), invalid: [unread])
+  case .audioPlaying:
+    var unread = MediaUsage(cameraInUse: false, microphoneInUse: false)
+    unread.audioPlayingUnknown = true
+    return simple(
+      .audioPlaying, \.mediaUsage,
+      holds: .init(cameraInUse: false, microphoneInUse: false, audioPlaying: true),
       fails: .init(cameraInUse: false, microphoneInUse: false), invalid: [unread])
   case .remoteSession:
     return simple(

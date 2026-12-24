@@ -101,4 +101,31 @@ import Testing
     monitor.configure(rules: [rule])
     #expect(monitor.read().usbDevices == nil && monitor.pollingInterval == nil)
   }
+
+  @Test func aDeviceThatCannotBeReadIsReportedBesideTheOnesThatCan() {
+    let readable: [String: Any] = [
+      kUSBVendorID: 1234, kUSBProductID: 5678, kUSBProductString: "Studio USB",
+    ]
+    let clean = USBDeviceScan(entries: [readable])
+    #expect(clean.devices.map(\.name) == ["Studio USB"] && !clean.hasUnreadable)
+    #expect(!USBDeviceScan(entries: []).hasUnreadable)
+    // No properties at all, and properties with no usable identity.
+    for broken: [String: Any]? in [nil, [kUSBVendorID: 1234], [:]] {
+      let scan = USBDeviceScan(entries: [readable, broken])
+      #expect(scan.devices == clean.devices && scan.hasUnreadable)
+    }
+  }
+
+  @Test func theMonitorPassesAnUnreadableDeviceToTheRules() throws {
+    let scan = USBDeviceScan(entries: [nil])
+    let monitor = TriggerMonitor(readPower: { .init() }, readUSB: { scan }, changed: {})
+    defer { monitor.stop() }
+    let rule = TriggerRule(
+      name: "Undocked",
+      criteria: [.not(.usb(device: .init(vendorID: 1234, productID: 5678), name: "Dock"))])
+    monitor.configure(rules: [rule])
+    let input = monitor.read()
+    #expect(input.usbDevices == [] && input.usbDeviceUnreadable)
+    #expect(!rule.matches(input, now: Date()))
+  }
 }

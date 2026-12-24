@@ -133,6 +133,52 @@ struct HistoryTests {
     #expect(throws: (any Error).self) { try HistoryStore(directory: directory).load(now: origin) }
   }
 
+  /// A newer build can write an end reason this one doesn't know, then be downgraded.
+  @Test func anUnknownEndReasonLoadsAndSurvivesASave() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = HistoryStore(directory: directory)
+    let file = directory.appendingPathComponent("history.jsonl")
+    try writeHistory(endReason: #""fromALaterBuild""#, to: store)
+
+    let loaded = try store.load(now: origin)
+    #expect(loaded.records.count == 1)
+    #expect(loaded.records.first?.endReason?.title == "Ended")
+
+    try store.save(loaded, now: origin)
+    let saved = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+    #expect(saved.contains(#""endReason":"fromALaterBuild""#))
+    #expect(try store.load(now: origin).records == loaded.records)
+    let export = String(decoding: try store.export(loaded, now: origin), as: UTF8.self)
+    #expect(export.contains(#""endReason" : "fromALaterBuild""#))
+  }
+
+  @Test(arguments: ["7", "true", #"["stopped"]"#, "null"])
+  func anEndReasonThatIsNotAStringStillFails(value: String) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = HistoryStore(directory: directory)
+    // `null` is a finished record with no reason, which was never valid.
+    try writeHistory(endReason: value, to: store)
+    #expect(throws: (any Error).self) { try store.load(now: origin) }
+  }
+
+  /// Saves one stopped hold, then puts `endReason` where the file says `"stopped"`.
+  private func writeHistory(endReason: String, to store: HistoryStore) throws {
+    var engine = WakeEngine()
+    var history = SessionHistory()
+    let hold = try engine.start(source: .manual, label: "A", now: origin)
+    engine.stop(id: hold.id, now: origin)
+    history.receive(engine.takeHistoryEvents(), now: origin)
+    try store.save(history, now: origin)
+    let file = store.directory.appendingPathComponent("history.jsonl")
+    let text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+    let known = #""endReason":"stopped""#
+    try #require(text.contains(known))
+    try Data(text.replacingOccurrences(of: known, with: #""endReason":\#(endReason)"#).utf8)
+      .write(to: file)
+  }
+
   @Test(
     .timeLimit(.minutes(1)),
     arguments: ["history.jsonl", "history-active.json", "history-power.jsonl"])

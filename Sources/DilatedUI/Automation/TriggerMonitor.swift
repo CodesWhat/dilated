@@ -87,7 +87,7 @@ struct TriggerRequirements: Equatable {
   var usb = false
   var wifi = false
   var bluetooth = false
-  var media = false
+  var media: MediaWatch = []
   var remoteSessions = false
   var calendar: CalendarWindow?
 
@@ -107,7 +107,8 @@ struct TriggerRequirements: Equatable {
       case .usb: usb = true
       case .wifi: wifi = true
       case .bluetooth: bluetooth = true
-      case .mediaInUse: media = true
+      case .mediaInUse: media.insert(.capture)
+      case .audioPlaying: media.insert(.playback)
       case .remoteSession: remoteSessions = true
       case .calendarEvent(let lead, let trail, _) where criterion.isValid:
         calendar = CalendarWindow(
@@ -140,6 +141,7 @@ func observeWorkspaceRunningApplications(
   private let readPower: () -> PowerState
   private let audioOutput: AudioOutputObserver
   private let usb: USBDeviceObserver
+  private let readUSB: () -> USBDeviceScan?
   private let wifi: WiFiObserver
   private let bluetooth: BluetoothObserver
   let calendarEvents: CalendarEventObserver
@@ -196,6 +198,7 @@ func observeWorkspaceRunningApplications(
   init(
     readPower: @escaping () -> PowerState, wifiAccess: WiFiAccess? = nil,
     readWiFi: (() -> Set<Data>?)? = nil, bluetoothAccess: BluetoothAccess? = nil,
+    readUSB: @escaping () -> USBDeviceScan? = USBDeviceCatalog.scan,
     makeBluetoothSession: (() -> any BluetoothSession)? = nil,
     calendarAccess: CalendarAccess? = nil,
     makeCalendarReader: @escaping () -> any CalendarEventReading = { NativeCalendarEvents() },
@@ -225,6 +228,7 @@ func observeWorkspaceRunningApplications(
     self.readRemoteSessions = readRemoteSessions
     audioOutput = AudioOutputObserver(changed: changed)
     usb = USBDeviceObserver(changed: changed)
+    self.readUSB = readUSB
     wifi = WiFiObserver(access: wifiAccess, readSSIDs: readWiFi, changed: changed)
     bluetooth = BluetoothObserver(
       access: bluetoothAccess, makeSession: makeBluetoothSession, changed: changed)
@@ -300,7 +304,11 @@ func observeWorkspaceRunningApplications(
     wifi.setEnabled(needs.wifi)
     bluetooth.setEnabled(needs.bluetooth)
     calendarEvents.setWindow(needs.calendar)
-    if needs.media { media.start(changed: changed) } else { media.stop() }
+    if needs.media.isEmpty {
+      media.stop()
+    } else {
+      media.start(watching: needs.media, changed: changed)
+    }
     if !requirements.cpu {
       cpuSampler = CPUUsageSampler()
       lastCPUReading = nil
@@ -320,7 +328,7 @@ func observeWorkspaceRunningApplications(
       || requirements.calendar != nil
       || (requirements.wifi && wifi.isAuthorized)
     // Media callbacks are best-effort. A slow re-read also picks up changes on unwatched devices.
-    let interval: TimeInterval? = needsPolling ? 5 : (requirements.media ? 30 : nil)
+    let interval: TimeInterval? = needsPolling ? 5 : (requirements.media.isEmpty ? nil : 30)
     if pollingInterval != interval {
       pollTimer?.invalidate()
       pollTimer = interval.map { interval in
@@ -435,7 +443,7 @@ func observeWorkspaceRunningApplications(
     if requirements.volumes { input.mountedVolumes = NativeActivityInputs.mountedVolumes() }
     if requirements.wifi { input.wifiSSIDs = wifi.read() }
     if requirements.bluetooth { input.connectedBluetoothDevices = bluetooth.read() }
-    if requirements.media { input.mediaUsage = media.read() }
+    if !requirements.media.isEmpty { input.mediaUsage = media.read() }
     if requirements.calendar != nil {
       input.calendarEvents = calendarEvents.read()
       input.calendarEventsCurrent = calendarEvents.isCurrent
@@ -443,8 +451,9 @@ func observeWorkspaceRunningApplications(
     if requirements.audioOutput && audioOutput.isMonitoring {
       input.audioOutputUID = AudioOutputCatalog.defaultUID()
     }
-    if requirements.usb && usb.isMonitoring {
-      input.usbDevices = USBDeviceCatalog.read().map { Set($0.map(\.identity)) }
+    if requirements.usb && usb.isMonitoring, let scan = readUSB() {
+      input.usbDevices = Set(scan.devices.map(\.identity))
+      input.usbDeviceUnreadable = scan.hasUnreadable
     }
     if requirements.idle { input.idleSeconds = NativeActivityInputs.idleSeconds() }
     if requirements.cpu {

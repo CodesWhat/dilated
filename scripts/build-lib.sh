@@ -9,11 +9,12 @@ dilated_copy_shell_parts() {
     ditto "$shell_app/Contents/PlugIns" "$app/Contents/PlugIns"
 }
 
-# dilated_copy_static_resources APP: icon, scripting definition and licenses.
+# dilated_copy_static_resources APP: icon, scripting definition, privacy manifest and licenses.
 dilated_copy_static_resources() {
     local app="$1"
     cp packaging/Dilated.icns "$app/Contents/Resources/Dilated.icns"
     cp packaging/Dilated.sdef "$app/Contents/Resources/Dilated.sdef"
+    cp packaging/PrivacyInfo.xcprivacy "$app/Contents/Resources/PrivacyInfo.xcprivacy"
     cp LICENSE "$app/Contents/Resources/LICENSE"
     cp docs/THIRD-PARTY.md "$app/Contents/Resources/THIRD-PARTY.md"
 }

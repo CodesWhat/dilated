@@ -21,7 +21,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = 'packaging/Localizable.xcstrings'
-SOURCE_ROOTS = ('Sources/DilatedUI', 'Sources/Dilated', 'packaging/controls')
+SOURCE_ROOTS = ('Sources/DilatedCore', 'Sources/DilatedControl', 'Sources/DilatedUI', 'Sources/Dilated',
+                'packaging/controls')
 SPARKLE = '.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64'
 CHANNELS = {'direct': [], 'mas': ['-D', 'MAS_CHANNEL']}
 
@@ -42,8 +43,13 @@ WATCHED = (
     ('errorDescription', r'\berrorDescription\s*=(?!=)\s*'),
     ('NSError description', r'\bNSLocalizedDescriptionKey\s*:\s*'),
     ('menu item title', r'(?:\bAwakeMenu\.action|(?<![.\w])(?:action|information))\s*\(\s*'),
-    ('error message', r'\b(?:DriveAliveError|TriggerConfigurationError|HistoryError)\s*\(\s*|'
-                      r'\bHelperClientError\.rejected\s*\(\s*|\bWatchdogSpawnError\s*\(\s*detail:\s*'),
+    ('error message', r'\b(?:DriveAliveError|TriggerConfigurationError|HistoryError|StoreError)\s*\(\s*|'
+                      r'\bHelperClientError\.rejected\s*\(\s*|'
+                      r'\b(?:WatchdogSpawnError|AgentRenewerSpawnError)\s*\(\s*detail:\s*'),
+    ('socket error', r'(?<!func )\bsocketError\s*\(\s*'),
+    ('reply or error text', r'(?:\bcode:[^,\n]*,|\bAppConnectionUnavailable\s*\()\s*text:\s*(?![\s{])'),
+    ('failure outcome', r'\.failed\s*\(\s*'),
+    ('status or attention', r'\b(?:statuses\[[^\]\n]*\]|attention)\s*=(?!=)\s*'),
     ('AppleScript error', r'\.scriptErrorString\s*=(?!=)\s*|(?<![.\w])scriptErrorString\s*=(?!=)\s*'),
     ('message argument', r'\bmessage:\s*(?![\s{])'),
     ('issue or error text', r'\b(?:\w+Issue|lastError|errorMessage)\s*=(?!=)\s*'),
@@ -51,8 +57,9 @@ WATCHED = (
     ('notification body', r'\bkind:[^,\n]*,\s*title:[^\n]*?\bbody:\s*(?![\s])'),
     ('notification body', r'\bkind:[^,\n]*,\s*title:[^\n]*,\s*\n\s*body:\s*(?![\s])'),
 )
-# A computed errorDescription: every literal in its body is shown to the user.
-ERROR_BODY = re.compile(r'\berrorDescription\s*:\s*String\?\s*\{')
+# A computed property that is shown: every literal in its body reaches the user.
+TEXT_BODY = re.compile(r'\b(errorDescription|validationMessage|confirmation|title|armedTitle|cancelTitle|'
+                       r'cancelledMessage|armFailure|failure)\b[^\n=(){}]*:\s*String\??\s*\{')
 LOCALIZING = re.compile(
     r'\b(?:(?:String|AttributedString)\s*\(\s*localized:|LocalizedString(?:Resource|Key)\s*\()')
 ALLOW = re.compile(r'//\s*not localized:\s*\S')
@@ -223,7 +230,7 @@ def bypasses(text):
         localized.append((opening, closing(code, opening + 1)))
     spans = [(name, match.end(), expression_end(code, match.end()))
              for name, pattern in WATCHED for match in re.finditer(pattern, code)]
-    spans += [('errorDescription', match.end(), closing(code, match.end())) for match in ERROR_BODY.finditer(code)]
+    spans += [(match.group(1), match.end(), closing(code, match.end())) for match in TEXT_BODY.finditer(code)]
     found = {}
     for start, has_words, nested in literals:
         if not has_words:
@@ -300,7 +307,9 @@ def extract(root):
             out.mkdir()
             flags = defines + ['-I', str(out)] + (['-F', str(sparkle)] if channel == 'direct' else [])
             for name in ('DilatedCore', 'DilatedControl', 'DilatedUpdates'):
-                compile_module(name, swift(f'Sources/{name}'), flags + ['-parse-as-library'], out, False)
+                # DilatedUpdates holds no text of its own.
+                compile_module(name, swift(f'Sources/{name}'), flags + ['-parse-as-library'], out,
+                               name != 'DilatedUpdates')
             # SwiftPM generates Bundle.module for a target with resources.
             accessor = out / 'resource_bundle_accessor.swift'
             accessor.write_text('import Foundation\nextension Foundation.Bundle { static let module = Bundle.main }\n')

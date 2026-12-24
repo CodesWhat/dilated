@@ -376,6 +376,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private var stopped = false
   @ObservationIgnored private var preparingToQuit = false
   @ObservationIgnored private var deferredEndReason: HoldEndReason?
+  /// Events raised while a quit, update or package preparation was still undecided, in order.
+  @ObservationIgnored private var heldBackEvents:
+    [(event: EventAction.Event, label: String, reason: String)] = []
   @ObservationIgnored private var savedForUpdate = false
   @ObservationIgnored private var historyShutdownReason = HoldEndReason.quit
   @ObservationIgnored private var lidChange: Task<Void, any Error>?
@@ -881,6 +884,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   private func finishShutdownPreparation(failureMessage: String?) {
     preparingToQuit = false
+    let events = heldBackEvents
+    heldBackEvents = []
+    // Still running, so these weren't part of a quit. The updater can still be holding new work
+    // back after its preparation fails, so this goes past `fireEvent`.
+    if !stopped {
+      for held in events {
+        eventDispatcher.dispatch(
+          held.event, actions: settings.eventActions, label: held.label, reason: held.reason)
+      }
+    }
     let reason = deferredEndReason
     deferredEndReason = nil
     var replayFailure: String?
@@ -1961,10 +1974,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
     historyNeedsCompaction = true
   }
 
-  /// Runs the actions for an event. Quitting, updating and removal stay quiet.
-  private func fireEvent(_ event: EventAction.Event, label: String = "", reason: String = "") {
-    guard eventsReady, !stopped, !preparingToQuit, !updater.blocksNewWork else { return }
-    eventDispatcher.dispatch(event, actions: settings.eventActions, label: label, reason: reason)
+  /// Runs the actions for an event. Quitting, updating and removal stay quiet. Internal so a test
+  /// can raise an agent finish inside a preparation.
+  func fireEvent(_ event: EventAction.Event, label: String = "", reason: String = "") {
+    guard eventsReady, !stopped else { return }
+    if preparingToQuit {
+      // Ends and finishes wait to hear whether the preparation fails.
+      if event != .holdStarted { heldBackEvents.append((event, label, reason)) }
+    } else if !updater.blocksNewWork {
+      eventDispatcher.dispatch(event, actions: settings.eventActions, label: label, reason: reason)
+    }
   }
 
   private func recordHistory(agentTransition: UUID? = nil) {

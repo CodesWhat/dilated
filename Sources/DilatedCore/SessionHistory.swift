@@ -5,26 +5,29 @@ public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
   case sleep, userSwitch, screenLocked, onBattery, quit, update, packageRemoval, helperFailure,
     interrupted,
     recordingDisabled
+  /// Stands for a saved reason this build doesn't know. Nothing ends a hold with it.
+  case unrecognized
 
   public var title: String {
     switch self {
-    case .stopped: "Stopped"
-    case .expired: "Timer ended"
-    case .lowBattery: "Battery guard"
-    case .lowPowerMode: "Low Power Mode"
-    case .tooHot: "Mac too hot"
-    case .conditionEnded: "Conditions ended"
-    case .reconfigured: "Trigger changed or paused"
-    case .sleep: "Mac went to sleep"
-    case .userSwitch: "Switched users"
-    case .screenLocked: "Screen locked"
-    case .onBattery: "Switched to battery"
-    case .quit: "Quit"
-    case .update: "App update"
-    case .packageRemoval: "Prepared for removal"
-    case .helperFailure: "Closed-lid start failed"
-    case .interrupted: "Interrupted, last checkpoint"
-    case .recordingDisabled: "History recording turned off"
+    case .stopped: String(localized: "Stopped")
+    case .expired: String(localized: "Timer ended")
+    case .lowBattery: String(localized: "Battery guard")
+    case .lowPowerMode: String(localized: "Low Power Mode")
+    case .tooHot: String(localized: "Mac too hot")
+    case .conditionEnded: String(localized: "Conditions ended")
+    case .reconfigured: String(localized: "Trigger changed or paused")
+    case .sleep: String(localized: "Mac went to sleep")
+    case .userSwitch: String(localized: "Switched users")
+    case .screenLocked: String(localized: "Screen locked")
+    case .onBattery: String(localized: "Switched to battery")
+    case .quit: String(localized: "Quit")
+    case .update: String(localized: "App update")
+    case .packageRemoval: String(localized: "Prepared for removal")
+    case .helperFailure: String(localized: "Closed-lid start failed")
+    case .interrupted: String(localized: "Interrupted, last checkpoint")
+    case .recordingDisabled: String(localized: "History recording turned off")
+    case .unrecognized: String(localized: "Ended")
     }
   }
 }
@@ -36,7 +39,9 @@ public struct HoldHistoryEvent: Sendable {
   public let hold: Hold
   public let at: Date
   public let endReason: HoldEndReason?
-  public init(hold: Hold, at: Date, endReason: HoldEndReason? = nil, kind: HoldEventKind? = nil) {
+  public init(
+    hold: Hold, at: Date, endReason: HoldEndReason? = nil, kind: HoldEventKind? = nil
+  ) {
     self.kind = kind ?? (endReason == nil ? .started : .ended)
     self.hold = hold
     self.at = at
@@ -52,7 +57,15 @@ public struct SessionRecord: Codable, Equatable, Identifiable, Sendable {
   public var startedAt: Date
   public var lastObservedAt: Date
   public var endedAt: Date?
-  public var endReason: HoldEndReason?
+  /// The reason as saved, so one from a newer build survives a load and save.
+  private var savedEndReason: String?
+  public var endReason: HoldEndReason? {
+    savedEndReason.map { HoldEndReason(rawValue: $0) ?? .unrecognized }
+  }
+  private enum CodingKeys: String, CodingKey {
+    case id, holdID, source, label, startedAt, lastObservedAt, endedAt
+    case savedEndReason = "endReason"
+  }
   public var duration: TimeInterval {
     max(0, (endedAt ?? lastObservedAt).timeIntervalSince(startedAt))
   }
@@ -69,7 +82,7 @@ public struct SessionRecord: Codable, Equatable, Identifiable, Sendable {
     let end = max(startedAt, at)
     endedAt = end
     lastObservedAt = end
-    endReason = reason
+    savedEndReason = reason.rawValue
   }
   var valid: Bool {
     label.count <= 200 && startedAt.timeIntervalSince1970.isFinite
@@ -217,13 +230,14 @@ public struct SessionHistory: Sendable {
 
   mutating func loadPowerEvents(_ events: [PowerHistoryRecord]) throws {
     guard events.allSatisfy(\.valid), Set(events.map(\.id)).count == events.count else {
-      throw HistoryError("Saved sleep and wake history contains invalid events.")
+      throw HistoryError(String(localized: "Saved sleep and wake history contains invalid events."))
     }
     powerEvents = events
   }
 
   mutating func markPowerUnreadable(_ error: any Error) {
-    powerIssue = "Couldn't load sleep and wake history: \(error.localizedDescription)"
+    powerIssue = String(
+      localized: "Couldn't load sleep and wake history: \(error.localizedDescription)")
   }
 
   mutating func resetPowerHistory() {
@@ -280,7 +294,7 @@ public struct HistoryStore: Sendable {
     guard records.allSatisfy({ $0.valid && $0.endedAt != nil }), active.count <= 1024,
       active.allSatisfy({ $0.valid && $0.endedAt == nil }),
       Set(records.map(\.id)).count == records.count
-    else { throw HistoryError("Saved history contains invalid records.") }
+    else { throw HistoryError(String(localized: "Saved history contains invalid records.")) }
     var history = SessionHistory.recovering(records: records, active: active)
     do {
       try history.loadPowerEvents(readRecords(PowerHistoryRecord.self, from: powerFile))
@@ -379,7 +393,7 @@ public struct HistoryStore: Sendable {
       throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
     guard info.st_mode & S_IFMT == S_IFREG else {
-      throw HistoryError("Saved history isn't a regular file.")
+      throw HistoryError(String(localized: "Saved history isn't a regular file."))
     }
     var data = Data()
     var buffer = [UInt8](repeating: 0, count: 64 * 1024)
@@ -393,7 +407,9 @@ public struct HistoryStore: Sendable {
         throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
       }
     }
-    guard data.count <= limit else { throw HistoryError("Saved history exceeds its size limit.") }
+    guard data.count <= limit else {
+      throw HistoryError(String(localized: "Saved history exceeds its size limit."))
+    }
     return data
   }
   private func write(_ data: Data, to file: URL) throws {

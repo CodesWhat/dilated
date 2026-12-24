@@ -62,6 +62,7 @@ public enum PackageHelperCheck {
         domain: "Dilated.Package", code: 1,
         userInfo: [
           NSLocalizedDescriptionKey:
+            // not localized: only dilated package-check shows it
             "Dilated is still running, or its process state is unknown. Quit it before replacing the app."
         ])
     }
@@ -80,6 +81,7 @@ public enum PackageHelperCheck {
 
 private struct PackageHelperError: LocalizedError {
   var errorDescription: String? {
+    // not localized: only dilated package-check shows it
     "Dilated's helper is still registered or running, or its state is unknown. Repeat package preparation before continuing."
   }
 }

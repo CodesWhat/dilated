@@ -18,7 +18,7 @@ public struct TriggerStore: Sendable {
     let record = try JSONDecoder().decode(Record.self, from: Data(contentsOf: file))
     guard Self.supportedSchemas.contains(record.schemaVersion) else {
       throw StoreError(
-        "These triggers need a newer version of Dilated. Saved files were kept.")
+        String(localized: "These triggers need a newer version of Dilated. Saved files were kept."))
     }
     try validate(record.rules)
     try validate(record.legacy)
@@ -26,7 +26,10 @@ public struct TriggerStore: Sendable {
       try validate(pending)
       guard legacy == pending || legacy == record.legacy else {
         throw StoreError(
-          "Trigger files changed during an interrupted save. Restore a full data backup before editing; both files were kept."
+          String(
+            localized:
+              "Trigger files changed during an interrupted save. Restore a full data backup before editing; both files were kept."
+          )
         )
       }
       try persist(record.rules, previous: legacy)
@@ -40,7 +43,10 @@ public struct TriggerStore: Sendable {
       if let index = rules.firstIndex(where: { $0.id == rule.id }) {
         guard baseline[rule.id] != nil else {
           throw StoreError(
-            "Older and newer trigger files contain conflicting rule IDs. Both files were kept.")
+            String(
+              localized:
+                "Older and newer trigger files contain conflicting rule IDs. Both files were kept.")
+          )
         }
         rules[index] = rule
       } else {
@@ -64,8 +70,8 @@ public struct TriggerStore: Sendable {
       !rule.focusControlled
         && rule.criteria.allSatisfy { criterion in
           switch criterion {
-          case .not, .networkThroughput, .diskThroughput, .mediaInUse, .remoteSession,
-            .calendarEvent:
+          case .not, .networkThroughput, .diskThroughput, .mediaInUse, .audioPlaying,
+            .remoteSession, .calendarEvent:
             false
           case .application, .process, .processInstance, .schedule, .power, .battery, .displays,
             .mirrored, .network, .gateway, .dns, .wifi, .volume, .audioOutput, .usb, .bluetooth,
@@ -142,10 +148,15 @@ public struct TriggerStore: Sendable {
     public var confirmation: String {
       let kept =
         currentIsNewerSchema
-        ? "The newer file stays beside it, renamed, and isn't downgraded or deleted."
-        : "The unreadable file stays beside it, renamed, and isn't deleted."
-      return "Restore \(ruleCount) automation rule\(ruleCount == 1 ? "" : "s") saved "
-        + backupDate.formatted(date: .abbreviated, time: .shortened) + "? " + kept
+        ? String(
+          localized: "The newer file stays beside it, renamed, and isn't downgraded or deleted.")
+        : String(localized: "The unreadable file stays beside it, renamed, and isn't deleted.")
+      let date = backupDate.formatted(date: .abbreviated, time: .shortened)
+      let question =
+        ruleCount == 1
+        ? String(localized: "Restore 1 automation rule saved \(date)?")
+        : String(localized: "Restore \(ruleCount) automation rules saved \(date)?")
+      return question + " " + kept
     }
   }
 
@@ -172,10 +183,15 @@ public struct TriggerStore: Sendable {
   /// renamed beside the store, never deleted. Throws without `confirmed`.
   @discardableResult
   public func restoreLastGood(confirmed: Bool) throws -> [TriggerRule] {
-    guard confirmed else { throw StoreError("Restoring triggers needs confirmation.") }
-    guard (try? load()) == nil else { throw StoreError("Triggers load fine; nothing to restore.") }
+    guard confirmed else {
+      throw StoreError(String(localized: "Restoring triggers needs confirmation."))
+    }
+    guard (try? load()) == nil else {
+      throw StoreError(String(localized: "Triggers load fine; nothing to restore."))
+    }
     guard let backup = loadableBackup() else {
-      throw StoreError("No readable trigger backup was found. Saved files were kept.")
+      throw StoreError(
+        String(localized: "No readable trigger backup was found. Saved files were kept."))
     }
     let stamp = String(Int(Date().timeIntervalSince1970 * 1000))
     var moved: [(from: URL, to: URL)] = []
@@ -226,7 +242,7 @@ public struct TriggerStore: Sendable {
       rules.allSatisfy({ $0.validationMessage == nil })
     else {
       throw StoreError(
-        "Saved triggers contain invalid rules. Saved files were kept.")
+        String(localized: "Saved triggers contain invalid rules. Saved files were kept."))
     }
   }
 

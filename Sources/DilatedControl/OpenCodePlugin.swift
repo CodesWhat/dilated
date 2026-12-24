@@ -94,7 +94,8 @@ public struct OpenCodePluginInstallation {
     let data = try content()
     if original == data { return }
     if let original, !original.starts(with: Data(marker.utf8)) {
-      throw InputError("A different plugin already uses this path. It wasn't changed.")
+      throw InputError(
+        String(localized: "A different plugin already uses this path. It wasn't changed."))
     }
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
@@ -107,7 +108,7 @@ public struct OpenCodePluginInstallation {
   public func remove() throws {
     guard let original = try existing() else { return }
     guard original.starts(with: Data(marker.utf8)) else {
-      throw InputError("This file isn't Dilated's plugin. It wasn't removed.")
+      throw InputError(String(localized: "This file isn't Dilated's plugin. It wasn't removed."))
     }
     try backup(original)
     try FileManager.default.removeItem(at: file)

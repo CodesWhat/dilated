@@ -217,6 +217,11 @@ clock or time zone changes and when the rules' lead or trail window changes. The
 shared five-second poller re-evaluates the cache against the current time.
 Permission loss or disabling the rules drops the cache and any fetch in flight.
 
+Camera, microphone and audio playback conditions share one CoreAudio and
+CoreMediaIO reader, which registers only the listeners the enabled rules need.
+It leaves Dilated's own audio process out. Output flags change often, so playback
+re-evaluates only when the answer to "is anything playing" moves.
+
 Paired Bluetooth conditions normalize IOBluetooth device addresses into a
 validated identity rather than using names. CoreBluetooth's static authorization
 check precedes manager allocation. Only an explicit editor action requests
@@ -303,7 +308,7 @@ file. A changed or unmounted volume cannot silently become a directory on its
 parent filesystem.
 
 A fresh random `.dilated-drive-alive-…` file uses mode 0600, `O_CREAT | O_EXCL |
-O_NOFOLLOW`, writes 8 bytes, calls `fsync`, then unlinks that exact file relative
+O_NOFOLLOW`, writes 8 random bytes, calls `fsync`, then unlinks that exact file relative
 to its root descriptor. Existing files and symlinks aren't overwritten or
 removed, including on a name collision. Error and cancellation paths close
 descriptors and attempt removal of only the file created by this pulse. A crash
@@ -438,6 +443,40 @@ permission after Stop/Resume, disarm or edit. Closed-lid failures remain visible
 require a new explicit arm. The native closed-lid and installed UI acceptance gates
 remain separate from injected tests and offscreen rendering.
 
+## Privacy manifest
+
+`packaging/PrivacyInfo.xcprivacy` goes unchanged into `Contents/Resources` of both editions (the shared step in
+`scripts/build-lib.sh`). Apple's required-reason rule names iOS, iPadOS, tvOS, visionOS and watchOS, not macOS, so the
+file is voluntary. `package-release.py` and `check-mas-bundle.py` fail a bundle whose manifest is missing, unreadable,
+claims tracking or differs from the source.
+
+It declares no tracking, no tracking domains and no collected data. The only network client in either app is Sparkle in
+the direct build, which fetches the update feed and downloads from dilated.app with no system profile.
+
+- **File timestamp, C617.1 and 3B52.1.** C617.1 covers Dilated's own files: trigger backups, session history, agent run
+  records and the control socket folder. In the direct build and the CLI these sit in Application Support and the
+  per-user temporary folder, since neither has a container. 3B52.1 covers what the user picked in an open panel:
+  download watches and imported glyphs and sounds.
+- **System boot time, 35F9.1.** `systemUptime` times triggers, leaving requests, reminders and Keep Drives Awake
+  schedules. It stays on the Mac.
+
+Some metadata reads fit neither file timestamp reason, so the manifest doesn't claim to explain them:
+
+- Both editions read the mode bits of event action scripts in the Application Scripts folder.
+- The direct build reads the owner, mode and size of its sudoers rule.
+- The direct build sorts its own hook backups by modification date in the coding agent's settings folder.
+
+UserDefaults isn't declared. Settings live in `settings.json`, the App Store executable doesn't reference UserDefaults,
+and the direct build only reaches its defaults through Sparkle's automatic-check preference.
+
+Keep Drives Awake identifies volumes with `getfsstat` and `fstatfs`. Apple has no disk space reason for that, so none is
+declared.
+
+`DilatedControls.appex` has no manifest. Its code reads the awake state JSON with `Data(contentsOf:)` and calls no listed
+API. Its binary still references `lstat`, `fstat` and the modification date key from parts of `DilatedCore` that it links
+and never calls. Sparkle 2.11.0's framework ships no manifest of its own. The SwiftPM resource bundle has no executable,
+and Dilated Closed-Lid Setup is a separate app without one.
+
 ## Mac App Store build
 
 `DILATED_CHANNEL=mas` defines `MAS_CHANNEL` and drops Sparkle (see `Distribution.current`). These surfaces are
@@ -559,8 +598,9 @@ To add a string, write it as a literal where a localized type is expected, then 
   the user typed, macOS reported or a model built.
 - Plain `String` text (AppKit titles, alerts, panel prompts, errors) needs `String(localized:)`.
 - Interpolate `String(number)` when a number must not be digit grouped.
-- Don't localize anything saved, compared, logged, sent over the control socket, used as an identifier or printed by the
-  CLI. Scripts read the CLI's output, so it stays as it is. An enum whose raw value is also shown gets a separate `title`.
+- Don't localize anything saved, compared, logged, used as an identifier or written for the CLI alone. That includes
+  socket codes. An enum whose raw value is also shown gets a separate `title`.
+- Errors only the command line can show are built with `InputError.commandLine` or carry a `// not localized:` comment.
 
 `scripts/check-strings.py` runs from `verify.sh`. It asks the compiler for the keys (`-emit-localized-strings`, both
 channels) and fails on a key missing from the catalog, a catalog key no source uses, or a literal passed to one of the
@@ -569,7 +609,15 @@ under a comment that stands alone. Swift 6.4 extracts only the first branch of a
 `LocalizedStringResource`, so the check also fails on a literal whose neighbouring branch was extracted and it wasn't,
 and the shared views take no optional resources.
 
-Text defined in `DilatedCore` and `DilatedControl` isn't in the catalog yet, and the check doesn't read those folders.
+Text the app shows from `DilatedCore` and `DilatedControl` is in the catalog too, and resolves against the main bundle of
+whatever links them: the app or the control extension. `DilatedSetup` has no catalog, so it gets the key, which is the
+English. The check doesn't read `DilatedCLI`, `DilatedSetup` or `DilatedSetupCore`.
+
+The CLI ships inside `Dilated.app`, so its `Bundle.main` is the app and would pick up the app's translations of the text
+the two share. It runs in English: `dilated` sets `AppleLanguages` to `en` in its own volatile argument domain before it
+does anything else, which saves nothing. That covers `dilated run` and agent hook output. A reply message composed by the
+running app is the exception, as below.
+
 App messages are localized even when they reach the control socket or an AppleScript error. Hold labels, names saved in
 settings or trigger files, the helper migration record and the result of the Get awake status action stay English.
 The compiler doesn't extract App Intents parameter summaries or App Shortcut phrases, so they aren't in the catalog.

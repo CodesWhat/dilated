@@ -49,7 +49,8 @@ public actor ClosedLidService {
   public func handle(_ request: HelperRequest, owner: UUID) async -> HelperReply {
     guard request.protocolVersion == HelperIdentity.protocolVersion else {
       return reply(
-        false, code: "protocolMismatch", text: "Dilated needs a matching update.")
+        false, code: "protocolMismatch", text: String(localized: "Dilated needs a matching update.")
+      )
     }
     switch request.action {
     case .status:
@@ -63,10 +64,14 @@ public actor ClosedLidService {
       return reply(true)
     case .enable:
       guard phase == .off, resetConfirmed, readback.confirmedDisabled else {
-        return reply(false, code: "notReady", text: message ?? "The helper isn't ready to enable.")
+        return reply(
+          false, code: "notReady",
+          text: message ?? String(localized: "The helper isn't ready to enable."))
       }
       guard let policy = request.policy else {
-        return reply(false, code: "invalidRequest", text: "A closed-lid safety policy is required.")
+        return reply(
+          false, code: "invalidRequest",
+          text: String(localized: "A closed-lid safety policy is required."))
       }
       do {
         try governor.begin(owner: owner, policy: policy, environment: environment(), now: clock())
@@ -87,7 +92,8 @@ public actor ClosedLidService {
         await tick()
         guard governor.lease?.id == id, phase == .on, readback.confirmedEnabled else {
           return reply(
-            false, code: "leaseEnded", text: "Closed-lid ended. Enable it again to continue.")
+            false, code: "leaseEnded",
+            text: String(localized: "Closed-lid ended. Enable it again to continue."))
         }
         return reply(true)
       } catch { return failure(error) }
@@ -97,7 +103,9 @@ public actor ClosedLidService {
         if let id = request.leaseID, id != lease.id { return failure(ClosedLidError.missingLease) }
       }
       guard phase != .starting, phase != .disabling, phase != .sleeping else {
-        return reply(false, code: "busy", text: "The helper is finishing a power operation.")
+        return reply(
+          false, code: "busy", text: String(localized: "The helper is finishing a power operation.")
+        )
       }
       let stopped = governor.stop(reason: .disabled, environment: environment())
       if request.action == .sleep {
@@ -227,7 +235,7 @@ public actor ClosedLidService {
         guard operation == current else { return }
         foreignSleepDisabled = true
         phase = .off
-        message = "Another app has turned sleep off, so Dilated left it alone."
+        message = String(localized: "Another app has turned sleep off, so Dilated left it alone.")
         permissionFailure = false
         return
       }
