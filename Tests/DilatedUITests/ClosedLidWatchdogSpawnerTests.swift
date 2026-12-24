@@ -65,6 +65,26 @@
       #expect(getsid(child) == child)
     }
 
+    @Test func theWatchdogDoesNotHoldTheAppsPipesOpen() throws {
+      let executable = try #require(Self.executable)
+      let fixture = try Fixture()
+      var watchdog: pid_t?
+      defer { fixture.cleanUp(watchdog: watchdog) }
+      let pipe = Pipe()
+      // Its own record, so a parallel test's spawn doesn't replace and stop this one.
+      watchdog = try ClosedLidWatchdogSpawner.spawn(
+        fixture.launch, executable: executable, current: ClosedLidWatchdogSpawner.Current())
+      let child = try #require(watchdog)
+      try pipe.fileHandleForWriting.close()
+      // Bounded, so an inherited write end fails the test instead of blocking its thread. The limit
+      // allows for a child of a parallel test that is still between fork and exec.
+      var end = pollfd(
+        fd: pipe.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+      #expect(poll(&end, 1, 5_000) == 1)
+      #expect(end.revents & Int16(POLLHUP) != 0)
+      #expect(kill(child, 0) == 0)
+    }
+
     @Test func theWatchdogSurvivesItsSpawnerDying() async throws {
       let executable = try #require(Self.executable)
       let fixture = try Fixture()
