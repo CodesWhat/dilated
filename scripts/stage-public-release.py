@@ -474,12 +474,15 @@ def main():
     release.verify_disk_image(directory / manifest['dmg'], directory, 'public-dmg')
     with tempfile.TemporaryDirectory(prefix='dilated-public-check-') as temporary:
         extracted = Path(temporary)
-        release.run(['ditto', '-x', '-k', str(directory / manifest['archive']), str(extracted)], timeout=180)
-        release.verify_app(extracted / 'Dilated.app', directory, 'public-extracted')
-        with (extracted / 'Dilated.app/Contents/Info.plist').open('rb') as file:
-            extracted_info = plistlib.load(file)
-        if extracted_info != info or info.get('DilatedSourceRevision') != source:
-            raise RuntimeError('Extracted app metadata must match the checked source')
+        try:
+            release.run(['ditto', '-x', '-k', str(directory / manifest['archive']), str(extracted)], timeout=180)
+            release.verify_app(extracted / 'Dilated.app', directory, 'public-extracted')
+            with (extracted / 'Dilated.app/Contents/Info.plist').open('rb') as file:
+                extracted_info = plistlib.load(file)
+            if extracted_info != info or info.get('DilatedSourceRevision') != source:
+                raise RuntimeError('Extracted app metadata must match the checked source')
+        finally:
+            release.unregister_app(extracted / 'Dilated.app')
     output = directory / 'public'
     output.mkdir(exist_ok=False)
     releases = output / 'releases' / version
