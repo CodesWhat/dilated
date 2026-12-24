@@ -76,6 +76,7 @@ struct ClickBehaviorPicker: View {
       case .gemini: home.appendingPathComponent(".gemini")
       case .cursor: home.appendingPathComponent(".cursor")
       case .copilot: home.appendingPathComponent(".copilot")
+      case .grok: home.appendingPathComponent(".grok")
       }
     }
 

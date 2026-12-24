@@ -1,7 +1,7 @@
 import Foundation
 
 public enum AgentHookTool: String, CaseIterable, Sendable {
-  case claude, codex, opencode, gemini, copilot, cursor
+  case claude, codex, opencode, gemini, copilot, cursor, grok
 
   public var title: String {
     switch self {
@@ -11,6 +11,7 @@ public enum AgentHookTool: String, CaseIterable, Sendable {
     case .gemini: "Gemini CLI"  // not localized: product name
     case .copilot: "Copilot CLI"  // not localized: product name
     case .cursor: "Cursor"  // not localized: product name
+    case .grok: "Grok Build CLI"  // not localized: product name
     }
   }
   public var commandName: String { rawValue + "-hook" }
@@ -22,6 +23,7 @@ public enum AgentHookTool: String, CaseIterable, Sendable {
     case .gemini: ".gemini/settings.json"
     case .copilot: ".copilot/hooks/dilated.json"
     case .cursor: ".cursor/hooks.json"
+    case .grok: ".grok/hooks/dilated.json"
     }
   }
   var usesFlatHooks: Bool { self == .copilot || self == .cursor }
@@ -52,6 +54,12 @@ public enum AgentHookTool: String, CaseIterable, Sendable {
     case .gemini: ["BeforeAgent", "AfterTool", "Notification", "AfterAgent", "SessionEnd"]
     case .copilot: ["UserPromptSubmit", "PostToolUse", "notification", "Stop", "SessionEnd"]
     case .cursor: ["beforeSubmitPrompt", "postToolUse", "stop", "sessionEnd"]
+    // No PreToolUse, which can block a tool, and no Notification, whose trigger isn't documented.
+    case .grok:
+      [
+        "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure",
+        "SessionEnd",
+      ]
     }
   }
   func matcher(for event: String) -> String? {

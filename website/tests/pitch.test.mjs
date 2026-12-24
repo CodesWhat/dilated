@@ -10,7 +10,7 @@ test('the page pitches lid-closed, agents and triggers', () => {
   }
   assert.match(html, /Control Center/);
   assert.match(html, /Why Awake/);
-  assert.match(html, /Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI and Cursor/);
+  assert.match(html, /Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI/);
   assert.match(html, /href="\.\/closed-lid-setup"/);
   assert.match(html, /href="https:\/\/github\.com\/CodesWhat\/dilated\/blob\/main\/docs\/INSTALLATION\.md"/);
 });

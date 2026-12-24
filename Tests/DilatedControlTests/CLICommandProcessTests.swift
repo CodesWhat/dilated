@@ -140,7 +140,8 @@ struct CLICommandProcessTests {
         result.output.contains(
           """
           It tries to remove the integrations Dilated installed for Claude Code,
-          Codex, OpenCode, Gemini CLI, Copilot CLI and Cursor. Check each tool afterward.
+          Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI.
+          Check each tool afterward.
           """))
       #expect(result.errors.isEmpty)
     }
@@ -524,6 +525,7 @@ struct CLICommandProcessTests {
     for arguments in [
       ["agent", "claude-hook"], ["agent", "claude-hook", "--pid", "abc", "x"],
       ["agent", "claude-hook", "--wrong", "1", "x"],
+      ["agent", "grok-hook"], ["agent", "grok-hook", "--pid", "abc"],
     ] {
       let result = try await workspace.run(arguments)
       #expect(result.status == 0, "\(arguments)")

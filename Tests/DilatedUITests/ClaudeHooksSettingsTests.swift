@@ -36,7 +36,7 @@
       }
     }
 
-    @Test(arguments: [AgentHookTool.gemini, .copilot, .cursor])
+    @Test(arguments: [AgentHookTool.gemini, .copilot, .cursor, .grok])
     func additionalAgentSetup(_ tool: AgentHookTool) throws {
       let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
       defer { try? FileManager.default.removeItem(at: home) }

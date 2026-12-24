@@ -83,6 +83,7 @@ import SwiftUI
           AgentHooksSettings(report: { model.message = $0 }, tool: .gemini)
           AgentHooksSettings(report: { model.message = $0 }, tool: .cursor)
           AgentHooksSettings(report: { model.message = $0 }, tool: .copilot)
+          AgentHooksSettings(report: { model.message = $0 }, tool: .grok)
         }
       #endif
       EventActionSettings(model: model)
