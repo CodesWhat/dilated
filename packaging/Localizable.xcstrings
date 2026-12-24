@@ -6071,12 +6071,32 @@
         }
       }
     },
+    "Idle at least 1 minute" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idle at least 1 minute"
+          }
+        }
+      }
+    },
     "Idle at most %@ minutes" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Idle at most %@ minutes"
+          }
+        }
+      }
+    },
+    "Idle at most 1 minute" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idle at most 1 minute"
           }
         }
       }

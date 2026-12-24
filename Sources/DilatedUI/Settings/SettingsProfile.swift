@@ -134,7 +134,6 @@ struct SettingsProfile: Codable, Equatable, Sendable {
   private func descriptions(icon: String) -> [(String, String)] {
     let on = String(localized: "On")
     let off = String(localized: "Off")
-    let minutes = String(defaultMinutes)
     let dock =
       dockMode == "always"
       ? String(localized: "Always")
@@ -144,7 +143,7 @@ struct SettingsProfile: Codable, Equatable, Sendable {
       (
         String(localized: "Default duration"),
         defaultMinutes == 0
-          ? String(localized: "Indefinite") : String(localized: "\(minutes) minutes")
+          ? String(localized: "Indefinite") : minutesTitle(defaultMinutes)
       ),
       (
         String(localized: "Duration presets"),

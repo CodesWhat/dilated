@@ -108,9 +108,7 @@ import SwiftUI
 
   static func batteryLimitTitle(_ minutes: Int) -> String {
     guard minutes < 60 else { return String(localized: "\(minutes / 60)h \(minutes % 60)m") }
-    let count = String(minutes)
-    return minutes == 1
-      ? String(localized: "\(count) minute") : String(localized: "\(count) minutes")
+    return minutesTitle(minutes)
   }
 
   #if !MAS_CHANNEL

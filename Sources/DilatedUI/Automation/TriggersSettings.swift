@@ -875,10 +875,12 @@ extension TriggerCriterion {
       atLeast
         ? String(localized: "Disk at least \(String(kilobytes)) KB/s")
         : String(localized: "Disk at most \(String(kilobytes)) KB/s")
+    case .idle(60, true): String(localized: "Idle at least 1 minute")
+    case .idle(60, false): String(localized: "Idle at most 1 minute")
     case .idle(let seconds, let atLeast):
       atLeast
-        ? String(localized: "Idle at least \(String(seconds / 60)) minutes")
-        : String(localized: "Idle at most \(String(seconds / 60)) minutes")
+        ? String(localized: "Idle at least \((seconds / 60).formatted()) minutes")
+        : String(localized: "Idle at most \((seconds / 60).formatted()) minutes")
     case .mediaInUse(let source):
       switch source {
       case .either: String(localized: "Camera or microphone in use")
