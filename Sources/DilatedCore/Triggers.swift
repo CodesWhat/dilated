@@ -324,15 +324,19 @@ public struct TriggerRule: Codable, Equatable, Identifiable, Sendable {
   }
   public var validationMessage: String? {
     if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 100 {
-      return "Use a name between 1 and 100 characters."
+      return String(localized: "Use a name between 1 and 100 characters.")
     }
-    if criteria.isEmpty || criteria.count > 12 { return "Choose at least one condition, up to 12." }
+    if criteria.isEmpty || criteria.count > 12 {
+      return String(localized: "Choose at least one condition, up to 12.")
+    }
     if !dwellSeconds.isFinite || !graceSeconds.isFinite
       || !(0...3600).contains(dwellSeconds) || !(0...3600).contains(graceSeconds)
     {
-      return "Dwell and grace must be between 0 and 3600 seconds."
+      return String(localized: "Dwell and grace must be between 0 and 3600 seconds.")
     }
-    if criteria.contains(where: { !$0.isValid }) { return "Check the condition values." }
+    if criteria.contains(where: { !$0.isValid }) {
+      return String(localized: "Check the condition values.")
+    }
     return nil
   }
   public func matches(_ input: TriggerInputs, now: Date, calendar: Calendar = .current) -> Bool {
@@ -565,7 +569,9 @@ public struct TriggerEvaluator: Sendable {
       if unavailable || rule.validationMessage != nil {
         if let id = state.holdID { engine.stop(id: id, reason: .reconfigured, now: now) }
         state = Runtime(rule: rule)
-        statuses[rule.id] = rule.validationMessage ?? (!rule.enabled ? "Off" : "Paused")
+        statuses[rule.id] =
+          rule.validationMessage
+          ?? (!rule.enabled ? String(localized: "Off") : String(localized: "Paused"))
         continue
       }
       let matches = rule.matches(inputs, now: now)
@@ -578,7 +584,9 @@ public struct TriggerEvaluator: Sendable {
           state.holdID = nil
         }
         statuses[rule.id] =
-          state.holdID == nil ? "Waiting for conditions" : "Ending after grace period"
+          state.holdID == nil
+          ? String(localized: "Waiting for conditions")
+          : String(localized: "Ending after grace period")
         continue
       }
       state.missingSince = nil
@@ -587,12 +595,12 @@ public struct TriggerEvaluator: Sendable {
         state.suppressed = true
       }
       if state.suppressed {
-        statuses[rule.id] = "Stopped until conditions change"
+        statuses[rule.id] = String(localized: "Stopped until conditions change")
         continue
       }
       if state.matchedSince == nil { state.matchedSince = uptime }
       guard uptime - (state.matchedSince ?? uptime) >= rule.dwellSeconds else {
-        statuses[rule.id] = "Waiting for dwell period"
+        statuses[rule.id] = String(localized: "Waiting for dwell period")
         continue
       }
       if state.holdID == nil {
@@ -606,7 +614,7 @@ public struct TriggerEvaluator: Sendable {
           continue
         }
       }
-      statuses[rule.id] = "Keeping awake"
+      statuses[rule.id] = String(localized: "Keeping awake")
     }
   }
 }

@@ -51,7 +51,8 @@ public struct SocketEndpoint: Sendable {
     guard lstat(directory.path, &facts) == 0, facts.st_uid == uid,
       (facts.st_mode & S_IFMT) == S_IFDIR, (facts.st_mode & 0o7777) == 0o700
     else {
-      throw InputError("Control directory must be owned by this user with permissions 0700.")
+      throw InputError(
+        String(localized: "Control directory must be owned by this user with permissions 0700."))
     }
   }
 
@@ -89,7 +90,7 @@ private func address(for endpoint: SocketEndpoint) throws -> sockaddr_un {
   address.sun_family = sa_family_t(AF_UNIX)
   let bytes = Array(endpoint.path.utf8) + [0]
   guard bytes.count <= MemoryLayout.size(ofValue: address.sun_path) else {
-    throw InputError("Control socket path is too long.")
+    throw InputError(String(localized: "Control socket path is too long."))
   }
   withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
   address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
@@ -112,14 +113,16 @@ private func readLine(_ fd: Int32) throws -> Data {
   while data.count <= 65536 {
     let count = recv(fd, &buffer, buffer.count, 0)
     if count < 0 && errno == EINTR { continue }
-    guard count > 0 else { throw socketError("Read control response") }
+    guard count > 0 else { throw socketError(String(localized: "Read control response")) }
     data.append(contentsOf: buffer.prefix(count))
     if let end = data.firstIndex(of: 10) {
-      guard end <= 65536 else { throw InputError("Control message exceeds 64 KiB.") }
+      guard end <= 65536 else {
+        throw InputError(String(localized: "Control message exceeds 64 KiB."))
+      }
       return data.prefix(upTo: end)
     }
   }
-  throw InputError("Control message exceeds 64 KiB.")
+  throw InputError(String(localized: "Control message exceeds 64 KiB."))
 }
 
 private func writeLine(_ data: Data, to fd: Int32) throws {
@@ -130,7 +133,7 @@ private func writeLine(_ data: Data, to fd: Int32) throws {
     while offset < bytes.count {
       let count = send(fd, bytes.baseAddress!.advanced(by: offset), bytes.count - offset, 0)
       if count < 0 && errno == EINTR { continue }
-      guard count > 0 else { throw socketError("Write control request") }
+      guard count > 0 else { throw socketError(String(localized: "Write control request")) }
       offset += count
     }
   }
@@ -150,19 +153,19 @@ public final class LocalSocketServer: @unchecked Sendable {
       attributes: [.posixPermissions: 0o700])
     let lockPath = endpoint.stateDirectory.appendingPathComponent("app.lock").path
     let lockFD = open(lockPath, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
-    guard lockFD >= 0 else { throw socketError("Open app lock") }
+    guard lockFD >= 0 else { throw socketError(String(localized: "Open app lock")) }
     guard flock(lockFD, LOCK_EX | LOCK_NB) == 0 else {
       close(lockFD)
-      throw InputError("Dilated is already running for this state directory.")
+      throw InputError(String(localized: "Dilated is already running for this state directory."))
     }
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else {
       close(lockFD)
-      throw socketError("Create control socket")
+      throw socketError(String(localized: "Create control socket"))
     }
     do {
       if mkdir(endpoint.directory.path, 0o700) != 0 && errno != EEXIST {
-        throw socketError("Create control directory")
+        throw socketError(String(localized: "Create control directory"))
       }
       try SocketEndpoint.validateDirectory(endpoint.directory)
     } catch {
@@ -179,7 +182,7 @@ public final class LocalSocketServer: @unchecked Sendable {
         }
       }
       guard result == 0, chmod(endpoint.path, 0o600) == 0, listen(fd, 16) == 0 else {
-        throw socketError("Listen on control socket")
+        throw socketError(String(localized: "Listen on control socket"))
       }
     } catch {
       close(fd)
@@ -257,6 +260,7 @@ public enum LocalSocketClient {
     -> ControlResponse
   {
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+    // not localized: the client side, which only the command line runs
     guard fd >= 0 else { throw socketError("Create control connection") }
     defer { close(fd) }
     let powerOperation = [.stopAll, .release, .toggle].contains(request.action)
@@ -270,6 +274,7 @@ public enum LocalSocketClient {
         : helperOperation ? 60 : request.closedLid ? 20 : powerOperation ? 10 : 3)
     var facts = stat()
     guard lstat(endpoint.directory.path, &facts) == 0 else {
+      // not localized: the client side, which only the command line runs
       throw AppConnectionUnavailable(text: "Connect to Dilated. Start the app first")
     }
     try SocketEndpoint.validateDirectory(endpoint.directory)
@@ -281,6 +286,7 @@ public enum LocalSocketClient {
     }
     guard result == 0 else {
       throw AppConnectionUnavailable(
+        // not localized: the client side, which only the command line runs
         text: socketError("Connect to Dilated. Start the app first").localizedDescription)
     }
     try requirePeer(fd)
@@ -293,7 +299,7 @@ public enum LocalSocketClient {
     var peerUID: uid_t = 0
     var peerGID: gid_t = 0
     guard getpeereid(fd, &peerUID, &peerGID) == 0, peerUID == uid else {
-      throw InputError("The control socket isn't owned by this user. Refusing to send.")
+      throw InputError.commandLine("The control socket isn't owned by this user. Refusing to send.")
     }
   }
 }

@@ -8,23 +8,23 @@ public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
 
   public var title: String {
     switch self {
-    case .stopped: "Stopped"
-    case .expired: "Timer ended"
-    case .lowBattery: "Battery guard"
-    case .lowPowerMode: "Low Power Mode"
-    case .tooHot: "Mac too hot"
-    case .conditionEnded: "Conditions ended"
-    case .reconfigured: "Trigger changed or paused"
-    case .sleep: "Mac went to sleep"
-    case .userSwitch: "Switched users"
-    case .screenLocked: "Screen locked"
-    case .onBattery: "Switched to battery"
-    case .quit: "Quit"
-    case .update: "App update"
-    case .packageRemoval: "Prepared for removal"
-    case .helperFailure: "Closed-lid start failed"
-    case .interrupted: "Interrupted, last checkpoint"
-    case .recordingDisabled: "History recording turned off"
+    case .stopped: String(localized: "Stopped")
+    case .expired: String(localized: "Timer ended")
+    case .lowBattery: String(localized: "Battery guard")
+    case .lowPowerMode: String(localized: "Low Power Mode")
+    case .tooHot: String(localized: "Mac too hot")
+    case .conditionEnded: String(localized: "Conditions ended")
+    case .reconfigured: String(localized: "Trigger changed or paused")
+    case .sleep: String(localized: "Mac went to sleep")
+    case .userSwitch: String(localized: "Switched users")
+    case .screenLocked: String(localized: "Screen locked")
+    case .onBattery: String(localized: "Switched to battery")
+    case .quit: String(localized: "Quit")
+    case .update: String(localized: "App update")
+    case .packageRemoval: String(localized: "Prepared for removal")
+    case .helperFailure: String(localized: "Closed-lid start failed")
+    case .interrupted: String(localized: "Interrupted, last checkpoint")
+    case .recordingDisabled: String(localized: "History recording turned off")
     }
   }
 }
@@ -217,13 +217,14 @@ public struct SessionHistory: Sendable {
 
   mutating func loadPowerEvents(_ events: [PowerHistoryRecord]) throws {
     guard events.allSatisfy(\.valid), Set(events.map(\.id)).count == events.count else {
-      throw HistoryError("Saved sleep and wake history contains invalid events.")
+      throw HistoryError(String(localized: "Saved sleep and wake history contains invalid events."))
     }
     powerEvents = events
   }
 
   mutating func markPowerUnreadable(_ error: any Error) {
-    powerIssue = "Couldn't load sleep and wake history: \(error.localizedDescription)"
+    powerIssue = String(
+      localized: "Couldn't load sleep and wake history: \(error.localizedDescription)")
   }
 
   mutating func resetPowerHistory() {
@@ -280,7 +281,7 @@ public struct HistoryStore: Sendable {
     guard records.allSatisfy({ $0.valid && $0.endedAt != nil }), active.count <= 1024,
       active.allSatisfy({ $0.valid && $0.endedAt == nil }),
       Set(records.map(\.id)).count == records.count
-    else { throw HistoryError("Saved history contains invalid records.") }
+    else { throw HistoryError(String(localized: "Saved history contains invalid records.")) }
     var history = SessionHistory.recovering(records: records, active: active)
     do {
       try history.loadPowerEvents(readRecords(PowerHistoryRecord.self, from: powerFile))
@@ -379,7 +380,7 @@ public struct HistoryStore: Sendable {
       throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
     guard info.st_mode & S_IFMT == S_IFREG else {
-      throw HistoryError("Saved history isn't a regular file.")
+      throw HistoryError(String(localized: "Saved history isn't a regular file."))
     }
     var data = Data()
     var buffer = [UInt8](repeating: 0, count: 64 * 1024)
@@ -393,7 +394,9 @@ public struct HistoryStore: Sendable {
         throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
       }
     }
-    guard data.count <= limit else { throw HistoryError("Saved history exceeds its size limit.") }
+    guard data.count <= limit else {
+      throw HistoryError(String(localized: "Saved history exceeds its size limit."))
+    }
     return data
   }
   private func write(_ data: Data, to file: URL) throws {

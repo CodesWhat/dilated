@@ -71,7 +71,7 @@ private struct CLIWorkspace {
       .appendingPathComponent("dilated")
   }
 
-  func run(_ arguments: [String]) async throws -> CLIResult {
+  func run(_ arguments: [String], executable: URL = Self.executable) async throws -> CLIResult {
     let outputFile = directory.appendingPathComponent("stdout-\(UUID().uuidString.prefix(6))")
     let errorFile = directory.appendingPathComponent("stderr-\(UUID().uuidString.prefix(6))")
     FileManager.default.createFile(atPath: outputFile.path, contents: nil)
@@ -83,7 +83,7 @@ private struct CLIWorkspace {
       try? errors.close()
     }
     let process = Process()
-    process.executableURL = Self.executable
+    process.executableURL = executable
     process.arguments = arguments
     var environment = ["DILATED_STATE_DIR": directory.path, "PATH": "/usr/bin:/bin"]
     // Keeps the child's coverage data next to the test run's when coverage is on.
@@ -163,6 +163,39 @@ struct CLICommandProcessTests {
       #expect(result.errors == expected, "\(arguments)")
       #expect(result.output.isEmpty, "\(arguments)")
     }
+  }
+
+  /// The CLI ships inside Dilated.app, where Bundle.main is the app and finds its catalog. Its output
+  /// stays English however the app is translated.
+  @Test func staysEnglishInsideAnAppTranslatedIntoTheUsersLanguage() async throws {
+    let workspace = try CLIWorkspace.make(withApp: false)
+    defer { workspace.finish() }
+    let app = workspace.directory.appendingPathComponent("Dilated.app")
+    let contents = app.appendingPathComponent("Contents")
+    let executable = contents.appendingPathComponent("MacOS/dilated")
+    let french = contents.appendingPathComponent("Resources/fr.lproj")
+    for directory in [executable.deletingLastPathComponent(), french] {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+    try FileManager.default.copyItem(at: CLIWorkspace.executable, to: executable)
+    let info: [String: Any] = [
+      "CFBundleIdentifier": "invalid.dilated.cli-language", "CFBundleExecutable": "dilated",
+      "CFBundlePackageType": "APPL", "CFBundleDevelopmentRegion": "en",
+      "CFBundleLocalizations": ["en", "fr"],
+    ]
+    try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(
+      to: contents.appendingPathComponent("Info.plist"))
+    try Data(#""Duration must be a positive, finite amount of time." = "En français.";"#.utf8)
+      .write(to: french.appendingPathComponent("Localizable.strings"))
+    #expect(Bundle(url: app)?.localizations.contains("fr") == true)
+
+    // -AppleLanguages sets one process's language and leaves the Mac's alone. The parser stops at
+    // the bad duration, before it reaches these two arguments.
+    let result = try await workspace.run(
+      ["on", "--for", "bogus", "-AppleLanguages", "(fr)"], executable: executable)
+
+    #expect(result.status == 1)
+    #expect(result.errors == "dilated: Duration must be a positive, finite amount of time.\n")
   }
 
   @Test func statusWithoutTheAppFailsInsteadOfLaunchingIt() async throws {

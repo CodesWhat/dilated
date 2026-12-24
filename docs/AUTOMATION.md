@@ -614,7 +614,8 @@ the response also includes diagnostic state.
 
 App messages are localized, including the ones in `message` and in AppleScript
 errors. Scripts should check `ok` and `code`, not the text of `message`. CLI
-usage and output stay English.
+usage and the text `dilated` writes itself stay English. When it passes on a
+`message` from the app, that message is in the app's language.
 
 Unreadable app settings block new holds and renewals with `code: "settingsRecovery"`.
 Status and Stop remain available. Recover settings in the app before retrying;

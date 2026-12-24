@@ -41,10 +41,10 @@ public struct AgentCommand: Equatable, Sendable {
     guard !text.isEmpty, text.utf8.count <= 10, text.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
       let value = Int32(text), value > 1
     else {
-      throw InputError("--pid must be the numeric ID of your agent process.")
+      throw InputError.commandLine("--pid must be the numeric ID of your agent process.")
     }
     guard pids.owner(value) == pids.uid() else {
-      throw InputError("--pid must be a running process you own.")
+      throw InputError.commandLine("--pid must be a running process you own.")
     }
     return value
   }
@@ -58,10 +58,10 @@ public struct AgentCommand: Equatable, Sendable {
         }
     }
     guard ok(agent, limit: 32) else {
-      throw InputError("--agent must be 1-32 letters, digits, hyphens or underscores.")
+      throw InputError.commandLine("--agent must be 1-32 letters, digits, hyphens or underscores.")
     }
     guard ok(run, limit: 64) else {
-      throw InputError("--run must be 1-64 letters, digits, hyphens or underscores.")
+      throw InputError.commandLine("--run must be 1-64 letters, digits, hyphens or underscores.")
     }
   }
 
@@ -69,7 +69,7 @@ public struct AgentCommand: Equatable, Sendable {
   public static func parse(_ arguments: [String], pids: AgentPIDs = .system) throws -> AgentCommand
   {
     guard arguments.count >= 2, let verb = Verb(rawValue: arguments[1]) else {
-      throw InputError(usage)
+      throw InputError.commandLine(usage)
     }
     var agent: String?
     var run: String?
@@ -81,29 +81,35 @@ public struct AgentCommand: Equatable, Sendable {
       index += 1
       switch flag {
       case "--json":
-        guard !json else { throw InputError("Unknown or repeated option: \(flag)") }
+        guard !json else { throw InputError.commandLine("Unknown or repeated option: \(flag)") }
         json = true
       case "--pid":
         guard verb == .begin, pid == nil, index < arguments.count else {
-          throw InputError("Unknown or repeated option: \(flag)")
+          throw InputError.commandLine("Unknown or repeated option: \(flag)")
         }
         pid = try validate(pid: arguments[index], pids: pids)
         index += 1
       case "--agent", "--run":
-        guard index < arguments.count else { throw InputError("Missing value for \(flag).") }
+        guard index < arguments.count else {
+          throw InputError.commandLine("Missing value for \(flag).")
+        }
         let value = arguments[index]
         index += 1
         if flag == "--agent" {
-          guard agent == nil else { throw InputError("Unknown or repeated option: \(flag)") }
+          guard agent == nil else {
+            throw InputError.commandLine("Unknown or repeated option: \(flag)")
+          }
           agent = value
         } else {
-          guard run == nil else { throw InputError("Unknown or repeated option: \(flag)") }
+          guard run == nil else {
+            throw InputError.commandLine("Unknown or repeated option: \(flag)")
+          }
           run = value
         }
-      default: throw InputError("Unknown or repeated option: \(flag)")
+      default: throw InputError.commandLine("Unknown or repeated option: \(flag)")
       }
     }
-    guard let agent, let run else { throw InputError(usage) }
+    guard let agent, let run else { throw InputError.commandLine(usage) }
     try validate(agent: agent, run: run)
     return AgentCommand(verb: verb, agent: agent, run: run, json: json, pid: pid)
   }
@@ -183,10 +189,12 @@ public struct AgentLifecycle {
     // names the inode we locked, or two runs could hold "the same" lock on different files.
     for _ in 0..<5 {
       let candidate = open(path, O_CREAT | O_RDWR, 0o600)
-      guard candidate >= 0 else { throw InputError("Couldn't open the agent run lock.") }
+      guard candidate >= 0 else {
+        throw InputError.commandLine("Couldn't open the agent run lock.")
+      }
       guard flock(candidate, LOCK_EX) == 0 else {
         close(candidate)
-        throw InputError("Couldn't lock the agent run state.")
+        throw InputError.commandLine("Couldn't lock the agent run state.")
       }
       var held = stat()
       var named = stat()
@@ -199,7 +207,9 @@ public struct AgentLifecycle {
       flock(candidate, LOCK_UN)
       close(candidate)
     }
-    guard descriptor >= 0 else { throw InputError("Couldn't lock the agent run state.") }
+    guard descriptor >= 0 else {
+      throw InputError.commandLine("Couldn't lock the agent run state.")
+    }
     defer { close(descriptor) }
     defer { flock(descriptor, LOCK_UN) }
     return try await body()
@@ -364,6 +374,7 @@ public struct AgentLifecycle {
         return renewed
       case .end:
         guard let record = load(command) else {
+          // not localized: only dilated agent shows it
           return ControlResponse(ok: true, message: "No active hold for this run.")
         }
         let released: ControlResponse
@@ -374,12 +385,14 @@ public struct AgentLifecycle {
         } catch is AppConnectionUnavailable {
           // A closed app holds nothing: relaunch drops lease holds, so the record is stale.
           clear(command)
+          // not localized: only dilated agent shows it
           return ControlResponse(ok: true, message: "Released.")
         }
         guard released.ok || released.code == WakeError.holdNotFound.rawValue else {
           return released
         }
         clear(command)
+        // not localized: only dilated agent shows it
         return ControlResponse(ok: true, message: "Released.")
       }
     }

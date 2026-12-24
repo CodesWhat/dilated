@@ -598,8 +598,9 @@ To add a string, write it as a literal where a localized type is expected, then 
   the user typed, macOS reported or a model built.
 - Plain `String` text (AppKit titles, alerts, panel prompts, errors) needs `String(localized:)`.
 - Interpolate `String(number)` when a number must not be digit grouped.
-- Don't localize anything saved, compared, logged, sent over the control socket, used as an identifier or printed by the
-  CLI. Scripts read the CLI's output, so it stays as it is. An enum whose raw value is also shown gets a separate `title`.
+- Don't localize anything saved, compared, logged, used as an identifier or written for the CLI alone. That includes
+  socket codes. An enum whose raw value is also shown gets a separate `title`.
+- Errors only the command line can show are built with `InputError.commandLine` or carry a `// not localized:` comment.
 
 `scripts/check-strings.py` runs from `verify.sh`. It asks the compiler for the keys (`-emit-localized-strings`, both
 channels) and fails on a key missing from the catalog, a catalog key no source uses, or a literal passed to one of the
@@ -608,7 +609,15 @@ under a comment that stands alone. Swift 6.4 extracts only the first branch of a
 `LocalizedStringResource`, so the check also fails on a literal whose neighbouring branch was extracted and it wasn't,
 and the shared views take no optional resources.
 
-Text defined in `DilatedCore` and `DilatedControl` isn't in the catalog yet, and the check doesn't read those folders.
+Text the app shows from `DilatedCore` and `DilatedControl` is in the catalog too, and resolves against the main bundle of
+whatever links them: the app or the control extension. `DilatedSetup` has no catalog, so it gets the key, which is the
+English. The check doesn't read `DilatedCLI`, `DilatedSetup` or `DilatedSetupCore`.
+
+The CLI ships inside `Dilated.app`, so its `Bundle.main` is the app and would pick up the app's translations of the text
+the two share. It runs in English: `dilated` sets `AppleLanguages` to `en` in its own volatile argument domain before it
+does anything else, which saves nothing. That covers `dilated run` and agent hook output. A reply message composed by the
+running app is the exception, as below.
+
 App messages are localized even when they reach the control socket or an AppleScript error. Hold labels, names saved in
 settings or trigger files, the helper migration record and the result of the Get awake status action stay English.
 The compiler doesn't extract App Intents parameter summaries or App Shortcut phrases, so they aren't in the catalog.

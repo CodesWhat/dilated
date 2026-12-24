@@ -6,6 +6,7 @@ import Foundation
 
 @main struct DilatedCommand {
   @MainActor static func main() async {
+    keepEnglish()
     #if !MAS_CHANNEL
       if CommandLine.arguments.dropFirst().elementsEqual(["_recover-at-login"]) {
         let result = await ClosedLidSessionGuard.recoverAtLogin(
@@ -150,6 +151,16 @@ import Foundation
       writeError(error.localizedDescription)
       exit(1)
     }
+  }
+
+  /// Scripts read this tool's output, so it stays English. It ships inside Dilated.app, which makes
+  /// Bundle.main the app and its catalog apply here too. Overriding the language in the volatile
+  /// argument domain covers shared text, system errors and dates, and saves nothing.
+  private static func keepEnglish() {
+    let defaults = UserDefaults.standard
+    var arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+    arguments["AppleLanguages"] = ["en"]
+    defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
   }
 
   @MainActor private static func finishPackagePreparation(pid: Int32?) async throws {

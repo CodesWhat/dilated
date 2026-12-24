@@ -77,14 +77,17 @@ public enum WakeError: String, Error, Codable, Sendable, LocalizedError {
     notTimed, tooHot
   public var errorDescription: String? {
     switch self {
-    case .automationPaused: "Automation is paused. Choose Resume automation in Dilated."
-    case .holdNotFound: "That hold has ended or doesn't exist."
-    case .notRenewable: "Only agent leases and command holds can be renewed."
-    case .lowPowerMode: "Stopped: Low Power Mode. Use an explicit override to continue."
-    case .lowBattery: "Stopped: battery is below the configured floor."
-    case .invalidDuration: "Duration must be a positive, finite amount of time."
-    case .notTimed: "An indefinite hold can't be extended."
-    case .tooHot: "Stopped: the Mac is too hot. The heat limit is in Battery & Safety."
+    case .automationPaused:
+      String(localized: "Automation is paused. Choose Resume automation in Dilated.")
+    case .holdNotFound: String(localized: "That hold has ended or doesn't exist.")
+    case .notRenewable: String(localized: "Only agent leases and command holds can be renewed.")
+    case .lowPowerMode:
+      String(localized: "Stopped: Low Power Mode. Use an explicit override to continue.")
+    case .lowBattery: String(localized: "Stopped: battery is below the configured floor.")
+    case .invalidDuration: String(localized: "Duration must be a positive, finite amount of time.")
+    case .notTimed: String(localized: "An indefinite hold can't be extended.")
+    case .tooHot:
+      String(localized: "Stopped: the Mac is too hot. The heat limit is in Battery & Safety.")
     }
   }
 }
@@ -414,7 +417,7 @@ public struct WakeEngine: Sendable {
         tooHot
         ? WakeError.tooHot.localizedDescription
         : batteryBlocked
-          ? "Stopped: battery \(power.batteryPercent ?? 0)%."
+          ? String(localized: "Stopped: battery \(String(power.batteryPercent ?? 0))%.")
           : WakeError.lowPowerMode.localizedDescription
     }
     return unsafe

@@ -41,15 +41,18 @@ public enum ClosedLidPowerError: Error, Sendable, LocalizedError {
 
   public var errorDescription: String? {
     switch self {
-    case .requiresRoot: "Closed-lid permission is required for this operation."
+    case .requiresRoot: String(localized: "Closed-lid permission is required for this operation.")
     case .permissionUnavailable:
-      "Closed-lid permission isn't available. Set it up again to continue."
-    case .commandTimedOut: "The power-setting operation timed out."
-    case .commandFailed(let status): "The power-setting operation failed (\(status))."
-    case .readbackMismatch: "macOS didn't confirm the requested power setting."
-    case .invalidDeadline: "The power operation has an invalid deadline."
-    case .childDidNotExit: "The power-setting process didn't exit after termination."
-    case .sleepFailed(let status): "macOS couldn't start sleep (\(status))."
+      String(localized: "Closed-lid permission isn't available. Set it up again to continue.")
+    case .commandTimedOut: String(localized: "The power-setting operation timed out.")
+    case .commandFailed(let status):
+      String(localized: "The power-setting operation failed (\(String(status))).")
+    case .readbackMismatch: String(localized: "macOS didn't confirm the requested power setting.")
+    case .invalidDeadline: String(localized: "The power operation has an invalid deadline.")
+    case .childDidNotExit:
+      String(localized: "The power-setting process didn't exit after termination.")
+    case .sleepFailed(let status):
+      String(localized: "macOS couldn't start sleep (\(String(status))).")
     }
   }
 }

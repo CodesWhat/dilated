@@ -37,24 +37,28 @@ public struct AgentHookInstallation {
     guard FileManager.default.fileExists(atPath: settingsURL.path) else { return (nil, [:]) }
     let data = try Data(contentsOf: settingsURL)
     guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-      throw InputError("\(tool.title) settings must be a JSON object. The file wasn't changed.")
+      throw InputError(
+        String(localized: "\(tool.title) settings must be a JSON object. The file wasn't changed."))
     }
     if let hooks = root["hooks"] {
       guard let events = hooks as? [String: Any] else {
-        throw InputError("\(tool.title) hooks must be an object.")
+        throw InputError(String(localized: "\(tool.title) hooks must be an object."))
       }
       for value in events.values {
         guard let groups = value as? [[String: Any]],
           tool.usesFlatHooks || groups.allSatisfy({ $0["hooks"] is [[String: Any]] })
         else {
-          throw InputError("\(tool.title) hook entries must contain an array of handlers.")
+          throw InputError(
+            String(localized: "\(tool.title) hook entries must contain an array of handlers."))
         }
       }
     }
     if tool.usesFlatHooks, let version = root["version"] {
       guard let number = version as? NSNumber,
         CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue == 1
-      else { throw InputError("\(tool.title) hook configuration must use version 1.") }
+      else {
+        throw InputError(String(localized: "\(tool.title) hook configuration must use version 1."))
+      }
     }
     return (data, root)
   }
@@ -125,7 +129,9 @@ public struct AgentHookInstallation {
     var root = initial
     if install, hooksDisabled(in: root) {
       throw InputError(
-        "\(tool.title) settings disable Dilated hooks. Enable them there, then repair.")
+        String(
+          localized: "\(tool.title) settings disable Dilated hooks. Enable them there, then repair."
+        ))
     }
     var events = root["hooks"] as? [String: [[String: Any]]] ?? [:]
     for (event, groups) in events {
@@ -173,7 +179,9 @@ public struct AgentHookInstallation {
       ? try Data(contentsOf: settingsURL) : nil
     guard current == original else {
       throw InputError(
-        "\(tool.title) settings changed while editing. Nothing was written. Try again.")
+        String(
+          localized: "\(tool.title) settings changed while editing. Nothing was written. Try again."
+        ))
     }
     if let original {
       let backup = parent.appendingPathComponent("dilated-settings-\(UUID().uuidString).backup")
@@ -213,7 +221,7 @@ public enum ClaudeHookInput {
 
 public enum AgentHookInput {
   public static func command(data: Data, pid: Int32, tool: AgentHookTool) throws -> AgentCommand {
-    let invalid = InputError("Invalid \(tool.title) hook input.")
+    let invalid = InputError.commandLine("Invalid \(tool.title) hook input.")
     guard data.count <= 1_048_576,
       let input = try JSONSerialization.jsonObject(with: data) as? [String: Any],
       let name = input["hook_event_name"] as? String

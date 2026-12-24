@@ -86,6 +86,17 @@ class CheckStringsTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn(f'{SOURCE}:2: string literal skips localization', output)
 
+    def test_a_planted_literal_in_either_core_module_fails(self):
+        for module in ('DilatedCore', 'DilatedControl'):
+            with self.subTest(module=module):
+                planted = self.root / 'Sources' / module / 'Planted.swift'
+                planted.parent.mkdir(parents=True, exist_ok=True)
+                planted.write_text('throw InputError("Planted text")\n')
+                status, output = self.run_check('--write')
+                planted.unlink()
+                self.assertEqual(status, 1)
+                self.assertIn(f'Sources/{module}/Planted.swift:1: string literal skips localization', output)
+
     def test_hand_edited_value_is_out_of_date(self):
         self.run_check('--write')
         path = self.root / checker.CATALOG
@@ -158,6 +169,27 @@ class BypassTests(unittest.TestCase):
                      'if presetIssue == "Too long" {}']:
             with self.subTest(call=call):
                 self.assertEqual(self.lines(call), [])
+
+    def test_core_module_calls(self):
+        for call in ['StoreError("Gone")', 'AgentRenewerSpawnError(detail: "No copy")',
+                     'socketError("Open lock")', 'reply(false, code: "busy", text: "Busy")',
+                     'AppConnectionUnavailable(text: "Start the app")', 'return .failed("Timed out")',
+                     'statuses[rule.id] = "Off"', 'attention = "Stopped"']:
+            with self.subTest(call=call):
+                self.assertEqual(self.lines(call), [1])
+        for call in ['InputError.commandLine("Use dilated --help.")', 'func socketError(_ operation: String) {}',
+                     'SettingsNote(text: "x")', 'socketError(String(localized: "Open lock"))',
+                     'return .failed(message)']:
+            with self.subTest(call=call):
+                self.assertEqual(self.lines(call), [])
+
+    def test_computed_text_bodies(self):
+        for name in ['title', 'armedTitle', 'cancelTitle', 'cancelledMessage', 'armFailure', 'failure',
+                     'confirmation', 'validationMessage']:
+            with self.subTest(name=name):
+                self.assertEqual(self.lines(f'public var {name}: String {{\n  "Text"\n}}\n'), [2])
+        self.assertEqual(self.lines('var validationMessage: String? {\n  return "Text"\n}\n'), [2])
+        self.assertEqual(self.lines('var title: String = makeTitle()\nlet other = f { "id" }\n'), [])
 
     def test_a_comment_on_its_own_line_allows_the_next_line_only(self):
         self.assertEqual(self.lines('  // not localized: saved\n  model.message = "Saved"\n'), [])
