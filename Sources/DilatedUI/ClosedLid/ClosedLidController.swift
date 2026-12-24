@@ -54,7 +54,8 @@ import Observation
 
   public func enable(policy: ClosedLidPolicy) async throws {
     guard !busy, leaseID == nil else {
-      throw HelperClientError.rejected("Closed-lid is already active or changing.")
+      throw HelperClientError.rejected(
+        String(localized: "Closed-lid is already active or changing."))
     }
     busy = true
     pendingEnable = true
@@ -71,7 +72,8 @@ import Observation
     do {
       let before = try await send(.init(action: .status))
       guard before.ready, before.phase == .off else {
-        throw HelperClientError.rejected(before.message ?? "The helper isn't ready to enable.")
+        throw HelperClientError.rejected(
+          before.message ?? String(localized: "The helper isn't ready to enable."))
       }
       let enabled = try await send(.init(action: .enable, policy: policy))
       guard enabled.enabled, let id = enabled.leaseID else { throw HelperClientError.invalidReply }
@@ -94,7 +96,7 @@ import Observation
 
   public func heartbeat() async throws {
     guard let leaseID else {
-      throw HelperClientError.rejected("Enable closed-lid again to continue.")
+      throw HelperClientError.rejected(String(localized: "Enable closed-lid again to continue."))
     }
     do {
       _ = try await send(.init(action: .heartbeat, leaseID: leaseID))
@@ -146,7 +148,7 @@ import Observation
           || (result.readback.confirmedDisabled && result.leaseID == nil && result.phase == .off)
       else {
         throw HelperClientError.rejected(
-          result.message ?? "macOS hasn't confirmed closed-lid is off.")
+          result.message ?? String(localized: "macOS hasn't confirmed closed-lid is off."))
       }
       lastError = nil
     } catch {
@@ -169,7 +171,7 @@ import Observation
     if observe(value) { localTransport?.acknowledge(value) }
     guard reply.ok else {
       throw HelperClientError.rejected(
-        reply.message ?? value.message ?? "The helper refused the request.")
+        reply.message ?? value.message ?? String(localized: "The helper refused the request."))
     }
     if checkBuild, try value.buildIdentity != expectedBuild() {
       throw HelperClientError.helperUpdate
@@ -207,7 +209,8 @@ import Observation
       monitoring?.cancel()
       monitoring = nil
       onEnded?(
-        value.stopReason?.localizedDescription ?? "Closed-lid ended. Enable it again to continue.")
+        value.stopReason?.localizedDescription
+          ?? String(localized: "Closed-lid ended. Enable it again to continue."))
     }
     onChange?()
     return true

@@ -32,7 +32,7 @@ class AccessibilityLabelTests(unittest.TestCase):
         start = text.index("ForEach(SettingsPage.allCases)")
         end = text.index(".onMoveCommand", start)
         self.assertIn(
-            ".accessibilityLabel(item.rawValue)",
+            ".accessibilityLabel(String(localized: item.title))",
             text[start:end],
             "Settings sidebar buttons must expose the page name as their "
             "accessibility label",

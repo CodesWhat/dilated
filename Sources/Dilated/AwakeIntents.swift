@@ -56,22 +56,91 @@ struct AwakeStatusIntent: AppIntent {
   }
 }
 
+struct AwakeHoldEntity: AppEntity {
+  static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Awake hold")
+  static let defaultQuery = AwakeHoldQuery()
+  let id: UUID
+  let label: String
+  let expiry: Date?
+  init(choice: AwakeHoldChoice) {
+    id = choice.id
+    label = choice.pickerTitle
+    expiry = choice.expiry
+  }
+  var displayRepresentation: DisplayRepresentation {
+    if let expiry {
+      return .init(title: "\(label)", subtitle: "Ends \(expiry.formatted())")
+    }
+    return .init(title: "\(label)", subtitle: "Indefinite")
+  }
+}
+
+struct AwakeHoldQuery: EnumerableEntityQuery {
+  @MainActor func allEntities() async throws -> [AwakeHoldEntity] {
+    try await AutomationService.shared.awakeHoldChoices().map(AwakeHoldEntity.init)
+  }
+  @MainActor func entities(for identifiers: [UUID]) async throws -> [AwakeHoldEntity] {
+    let holds = try await Dictionary(uniqueKeysWithValues: allEntities().map { ($0.id, $0) })
+    return identifiers.compactMap { holds[$0] }
+  }
+}
+
+private struct ExtendableHoldOptions: DynamicOptionsProvider {
+  @MainActor func results() async throws -> [AwakeHoldEntity] {
+    try await AutomationService.shared.awakeHoldChoices(extendableOnly: true).map(
+      AwakeHoldEntity.init)
+  }
+}
+
+struct ExtendAwakeIntent: AppIntent {
+  static let title: LocalizedStringResource = "Extend awake hold"
+  static let description = IntentDescription("Add minutes to a timed awake hold.")
+  static var supportedModes: IntentModes { .background }
+  @AppDependency var service: AutomationService
+  @Parameter(title: "Hold", optionsProvider: ExtendableHoldOptions()) var hold: AwakeHoldEntity
+  @Parameter(title: "Minutes to add", default: 15) var minutes: Double
+  static var parameterSummary: some ParameterSummary {
+    Summary("Extend \(\.$hold) by \(\.$minutes) min")
+  }
+  @MainActor func perform() async throws -> some IntentResult {
+    try await service.extend(id: hold.id, minutes: minutes)
+    return .result()
+  }
+}
+
 struct SetClosedLidIntent: AppIntent {
   static let title: LocalizedStringResource = "Set closed-lid mode"
   static let description = IntentDescription(
     "Change closed-lid for a specific active hold. Requires closed-lid permission and battery warning review. Never changes future defaults."
   )
   static var supportedModes: IntentModes { .background }
+  static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
   @AppDependency var service: AutomationService
-  @Parameter(title: "Hold ID", description: "Use the ID returned by Start keeping awake.")
-  var holdID: String
+  @Parameter(title: "Hold") var hold: AwakeHoldEntity?
+  @Parameter(title: "Hold ID", description: "Or use the ID returned by Start keeping awake.")
+  var holdID: String?
   @Parameter(title: "Enable closed-lid", default: true) var enabled: Bool
   static var parameterSummary: some ParameterSummary {
-    Summary("Set closed-lid for \(\.$holdID)") { \.$enabled }
+    Summary("Set closed-lid for \(\.$hold)") {
+      \.$enabled
+      \.$holdID
+    }
   }
   @MainActor func perform() async throws -> some IntentResult {
-    guard let id = UUID(uuidString: holdID) else {
-      throw InputError("Hold ID must be a UUID returned by Dilated.")
+    let id: UUID
+    if let holdID {
+      guard let legacyID = UUID(uuidString: holdID) else {
+        throw InputError(String(localized: "Hold ID must be a UUID returned by Dilated."))
+      }
+      if let hold, hold.id != legacyID {
+        throw InputError(String(localized: "Choose a hold or enter its ID."))
+      }
+      id = legacyID
+    } else if let hold {
+      id = hold.id
+    } else {
+      let selected = try await $hold.requestValue("Which awake hold?")
+      id = selected.id
     }
     try await service.setClosedLid(id: id, enabled: enabled)
     return .result()
@@ -89,6 +158,9 @@ struct DilatedShortcuts: AppShortcutsProvider {
     AppShortcut(
       intent: AwakeStatusIntent(), phrases: ["Get my \(.applicationName) awake status"],
       shortTitle: "Awake status", systemImageName: "info.circle")
+    AppShortcut(
+      intent: ExtendAwakeIntent(), phrases: ["Extend my awake hold with \(.applicationName)"],
+      shortTitle: "Extend awake hold", systemImageName: "timer")
     AppShortcut(
       intent: SetClosedLidIntent(), phrases: ["Set closed-lid with \(.applicationName)"],
       shortTitle: "Set closed-lid", systemImageName: "laptopcomputer")

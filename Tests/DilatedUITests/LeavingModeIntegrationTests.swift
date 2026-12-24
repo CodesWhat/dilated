@@ -12,7 +12,8 @@ import Testing
     defer { fixture.close() }
     let model = try #require(fixture.model)
     let menu = AwakeMenu.make(model: model, openSettings: {})
-    let arm = try #require(menu.items.first { $0.title == "Sleep when holds finish" })
+    let choices = try #require(menu.items.first { $0.title == "When holds finish" }?.submenu)
+    let arm = try #require(choices.items.first { $0.title == "Sleep" })
     _ = NSApp.sendAction(try #require(arm.action), to: arm.target, from: arm)
     #expect(model.engine.leavingPending)
     let pending = AwakeMenu.make(model: model, openSettings: {})
@@ -128,10 +129,7 @@ import Testing
     try? FileManager.default.removeItem(at: directory)
   }
   func waitForRequest() async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
-    while sleepRequests == 0 && ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(2))
-    }
+    _ = try await stallTolerantWait(poll: .milliseconds(2)) { sleepRequests != 0 }
     try #require(sleepRequests == 1)
   }
 }

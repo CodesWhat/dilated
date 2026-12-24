@@ -177,6 +177,27 @@ test.describe('menu preview', () => {
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
+  test('app-only choices leave the preview open and presets usable', async ({ page, open }) => {
+    await open('/');
+    const { demo, trigger, row, submenu } = previewParts(page);
+    await trigger.click();
+    await row('Keep awake for').click();
+    await page.keyboard.press('End');
+    await expectFocus(page, 'folder-download');
+    for (const key of ['for-duration', 'until-time', 'file-download', 'folder-download']) {
+      const option = demo.locator(`[data-key="${key}"]`);
+      await expect(option).toBeDisabled();
+      await expect(option).toHaveAccessibleName(/App only/);
+      await option.click({ force: true });
+      await option.press('Enter');
+      await option.press('Space');
+      await expect(submenu('Keep awake for')).toBeVisible();
+      await expect(demo).toHaveAttribute('data-awake', 'false');
+    }
+    await row('15 minutes').click();
+    await expect(demo).toHaveAttribute('data-awake', 'true');
+  });
+
   test('a timed hold shows a countdown', async ({ page, open }) => {
     await open('/');
     const { demo, menu, trigger, countdown, row } = previewParts(page);
@@ -356,16 +377,18 @@ test.describe('release metadata', () => {
   });
 
   for (const [name, release] of [['invalid metadata', releases.invalid], ['a 404', releases.missing]]) {
-    test(`${name} keeps the testing copy and no download href`, async ({ page, open }) => {
+    test(`${name} explains the GitHub fallback without a direct download`, async ({ page, open }) => {
       await open('/', { release });
-      // Nothing changes on the page when the metadata is rejected. Importing the page's own module
-      // resolves once its top-level await (the metadata load) has finished.
       await page.evaluate(() => import('./app.mjs'));
       const download = page.locator('#availability a[data-release-link]');
       await expect(download).toBeHidden();
       await expect(download).not.toHaveAttribute('href');
       await expect(page.locator('[data-testing-only]:visible')).toHaveCount(1);
-      await expect(page.locator('[data-release-status]')).toHaveText('LATEST RELEASE.');
+      await expect(page.locator('[data-release-status]')).toHaveText('Release details unavailable.');
+      const fallback = page.getByRole('link', { name: 'Download from GitHub' });
+      await expect(fallback).toBeVisible();
+      await expect(fallback).toHaveAttribute('href', 'https://github.com/CodesWhat/dilated/releases/latest');
+      await expect(page.locator('[data-release-copy]')).toContainText('DMG');
       await expect(page.locator('[data-release-details]')).toBeHidden();
       await expect(page.locator('#availability')).not.toContainText(/hardware|not (yet )?verified|unverified|acceptance/i);
     });

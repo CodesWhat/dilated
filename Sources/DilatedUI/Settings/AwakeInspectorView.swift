@@ -9,17 +9,27 @@ import SwiftUI
     case applications = "Other apps"
     case system = "System"
     case unresolved = "Other processes"
+
+    var title: LocalizedStringResource {
+      switch self {
+      case .dilated: "Dilated"
+      case .applications: "Other apps"
+      case .system: "System"
+      case .unresolved: "Other processes"
+      }
+    }
   }
   struct Row: Identifiable {
     let owner: Owner
-    var explanation: String {
-      switch entry.type {
-      case "PreventUserIdleDisplaySleep": "Keeps the display on"
-      case "PreventUserIdleSystemSleep": "Prevents idle sleep"
-      case "PreventSystemSleep": "Requests that the Mac stay awake"
-      case "UserIsActive": "Reports user activity"
-      case "BackgroundTask": "Requests background time"
-      default: entry.type
+    var explanation: String { Self.explanation(for: entry.type) }
+    static func explanation(for type: String) -> String {
+      switch type {
+      case "PreventUserIdleDisplaySleep": String(localized: "Keeps the display on")
+      case "PreventUserIdleSystemSleep": String(localized: "Prevents idle sleep")
+      case "PreventSystemSleep": String(localized: "Requests that the Mac stay awake")
+      case "UserIsActive": String(localized: "Reports user activity")
+      case "BackgroundTask": String(localized: "Requests background time")
+      default: type
       }
     }
     let id = UUID()
@@ -85,7 +95,7 @@ import SwiftUI
       if !inspector.reasons.isEmpty {
         SettingsGroup(eyebrow: "DILATED AWAKE REASONS") {
           ForEach(inspector.reasons) { reason in
-            SettingsNote(text: reason.label)
+            SettingsNote(verbatim: reason.label)
           }
         }
       }
@@ -96,12 +106,16 @@ import SwiftUI
           ForEach(AwakeInspectorModel.Owner.allCases, id: \.self) { owner in
             let rows = inspector.rows.filter { $0.owner == owner }
             if !rows.isEmpty {
-              Text(owner.rawValue).bold().accessibilityAddTraits(.isHeader)
+              Text(verbatim: String(localized: owner.title)).bold().accessibilityAddTraits(
+                .isHeader)
               ForEach(rows) { row in
+                let request = row.entry.name ?? String(localized: "Unnamed request")
                 SettingsRow(
-                  title: row.entry.processName ?? "Unknown process",
-                  detail:
-                    "\(row.explanation) · PID \(row.entry.pid) · \(row.entry.type)\n\(row.entry.name ?? "Unnamed request")"
+                  verbatim: row.entry.processName ?? String(localized: "Unknown process"),
+                  verbatimDetail: String(
+                    localized:
+                      "\(row.explanation) · PID \(String(row.entry.pid)) · \(row.entry.type)\n\(request)"
+                  )
                 ) {
                   EmptyView()
                 }

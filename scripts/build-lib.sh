@@ -9,13 +9,21 @@ dilated_copy_shell_parts() {
     ditto "$shell_app/Contents/PlugIns" "$app/Contents/PlugIns"
 }
 
-# dilated_copy_static_resources APP: icon, scripting definition and licenses.
+# dilated_copy_static_resources APP: icon, scripting definition, privacy manifest and licenses.
 dilated_copy_static_resources() {
     local app="$1"
     cp packaging/Dilated.icns "$app/Contents/Resources/Dilated.icns"
     cp packaging/Dilated.sdef "$app/Contents/Resources/Dilated.sdef"
+    cp packaging/PrivacyInfo.xcprivacy "$app/Contents/Resources/PrivacyInfo.xcprivacy"
     cp LICENSE "$app/Contents/Resources/LICENSE"
     cp docs/THIRD-PARTY.md "$app/Contents/Resources/THIRD-PARTY.md"
+}
+
+# dilated_add_string_catalog BUNDLE: compiles the string catalog into Contents/Resources/en.lproj of the app or the
+# control extension, each of which reads its own main bundle.
+dilated_add_string_catalog() {
+    local app="$1"
+    xcrun xcstringstool compile packaging/Localizable.xcstrings --output-directory "$app/Contents/Resources"
 }
 
 # dilated_add_ui_bundle APP BIN_DIR [--mas-build]: the SwiftPM resource bundle, normalized and lint-checked.

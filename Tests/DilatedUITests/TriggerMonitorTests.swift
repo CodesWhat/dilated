@@ -1,4 +1,5 @@
 #if !MAS_CHANNEL
+  import AppKit
   import Darwin
   import DilatedCore
   import Foundation
@@ -63,20 +64,10 @@
         identity: ProcessIdentity(pid: pid, startedAtMicroseconds: UInt64(pid)))
     }
 
-    /// Waits for `condition` on a budget of 30 seconds of main actor time. Every test in this process
-    /// shares the main actor, and others block it for seconds at a time, so a wall-clock deadline can
-    /// expire during one stall before a finished scan has had a turn. A tick that overshoots the
-    /// sleep by more than `maxTick` was a stall, so only `maxTick` of it comes off the budget.
-    private func settle(_ condition: () -> Bool) async throws {
-      let clock = ContinuousClock()
-      let maxTick = Duration.milliseconds(250)
-      var remaining = Duration.seconds(30)
-      while !condition(), remaining > .zero {
-        let start = clock.now
-        try await Task.sleep(for: .milliseconds(10))
-        remaining -= min(start.duration(to: clock.now), maxTick)
+    private func settle(_ condition: @MainActor () -> Bool) async throws {
+      if try await !stallTolerantWait(condition) {
+        Issue.record("condition not met within 30 seconds")
       }
-      if !condition() { Issue.record("condition not met within 30 seconds") }
     }
 
     @Test func processScansCoalesceAndApplyResultsInOrder() async throws {
@@ -209,7 +200,8 @@
       var changes = 0
       let monitor = TriggerMonitor(
         readPower: { .init() }, readProcesses: { ProcessCatalog.read().filter { $0.id == pid } },
-        workspaceNotifications: NotificationCenter(), changed: { changes += 1 })
+        workspaceNotifications: NotificationCenter(), installNetworkCallback: { _ in },
+        changed: { changes += 1 })
       defer { monitor.stop() }
       monitor.configure(rules: [TriggerRule(name: "Sleep", criteria: [.process(name: "sleep")])])
       try await settle { monitor.read().processNames.contains("sleep") }
@@ -222,6 +214,78 @@
       #expect(!monitor.read().processInstances.contains { $0.pid == pid })
       #expect(!monitor.read().processNames.contains("sleep"))
       #expect(changes <= 6, "exit callbacks stormed: \(changes)")
+    }
+
+    /// Reads and reconciles on every change, as the app does.
+    @MainActor private final class Automation {
+      let rule = TriggerRule(name: "No make", criteria: [.not(.process(name: "make"))])
+      var monitor: TriggerMonitor?
+      var evaluator = TriggerEvaluator()
+      var engine = WakeEngine(now: Date())
+      func evaluate() {
+        guard let monitor else { return }
+        evaluator.reconcile(rules: [rule], inputs: monitor.read(), engine: &engine)
+      }
+    }
+
+    enum AfterWake: CaseIterable {
+      case stillAbsent, running, failed
+    }
+
+    /// The poll timer and system notifications also call `changed`, so scans start at any time and
+    /// scan numbers aren't fixed. `scanInFlight` forces one that began before the wake.
+    @Test(arguments: AfterWake.allCases, [false, true])
+    func aHeldNegatedRuleSurvivesTheScanAfterAWake(_ after: AfterWake, scanInFlight: Bool)
+      async throws
+    {
+      let probe = ScanProbe([Self.fake(900_020, "bash")])
+      let workspace = NotificationCenter()
+      let automation = Automation()
+      let monitor = TriggerMonitor(
+        readPower: { .init() }, readProcesses: { probe.scan() },
+        workspaceNotifications: workspace, changed: { automation.evaluate() })
+      automation.monitor = monitor
+      defer {
+        monitor.stop()
+        for _ in 0..<4 { probe.release() }
+      }
+      monitor.configure(rules: [automation.rule])
+      #expect(monitor.read().processesPending)
+      probe.release()
+      try await settle { automation.engine.holds.count == 1 }
+      let held = automation.engine.holds.map(\.id)
+      #expect(!monitor.read().processesPending)
+      // The read above started another scan. Let it finish, then start one more if it has to be
+      // running across the wake.
+      try await settle { probe.scans >= 2 }
+      probe.release()
+      try await settle { monitor.scansApplied >= 2 }
+      if scanInFlight { _ = monitor.read() }
+
+      workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+      try await settle { monitor.read().processesPending }
+      #expect(monitor.read().processesPending)
+      automation.evaluate()
+      #expect(automation.engine.holds.map(\.id) == held)
+      switch after {
+      case .stillAbsent: break
+      case .running: probe.set([Self.fake(900_021, "make")])
+      case .failed: probe.set([])
+      }
+      // Any number of older scans can come back first, so release until a current one has.
+      try await settle {
+        probe.release()
+        return !monitor.read().processesPending
+      }
+      #expect(!monitor.read().processesPending)
+      automation.evaluate()
+      if after == .stillAbsent {
+        #expect(automation.engine.holds.map(\.id) == held)
+        #expect(automation.engine.takeHistoryEvents().count == 1)
+      } else {
+        #expect(automation.engine.holds.isEmpty)
+        #expect(automation.engine.takeHistoryEvents().count == 2)
+      }
     }
 
     @Test func pickerListSortsByNaturalNameThenPid() {

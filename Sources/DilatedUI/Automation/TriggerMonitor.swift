@@ -19,14 +19,36 @@ struct NativeProcess: Identifiable, Sendable, Hashable {
       }
     }
 
-    static func read() -> [NativeProcess] {
+    private static func pids() -> [Int32] {
       let count = proc_listallpids(nil, 0)
       guard count > 0 else { return [] }
       var pids = [Int32](repeating: 0, count: Int(count) + 128)
       let found = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
       guard found > 0 else { return [] }
-      return pids.prefix(min(Int(found), pids.count)).compactMap { pid in
-        guard pid > 0 else { return nil }
+      return pids.prefix(min(Int(found), pids.count)).filter { $0 > 0 }
+    }
+
+    /// Names and paths of the processes `read` leaves out because macOS won't describe them, which
+    /// is what happens for other users' processes. The executable path can still be read.
+    static func unreadableNames() -> Set<String> {
+      var names: Set<String> = []
+      for pid in pids() {
+        var info = proc_bsdinfo()
+        guard
+          proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout.size(ofValue: info)))
+            <= 0
+        else { continue }
+        var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { continue }
+        let executable = String(cString: path)
+        names.insert(executable)
+        names.insert(URL(fileURLWithPath: executable).lastPathComponent)
+      }
+      return names
+    }
+
+    static func read() -> [NativeProcess] {
+      return pids().compactMap { pid in
         var info = proc_bsdinfo()
         guard
           proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout.size(ofValue: info)))
@@ -65,13 +87,15 @@ struct TriggerRequirements: Equatable {
   var usb = false
   var wifi = false
   var bluetooth = false
-  var media = false
+  var media: MediaWatch = []
+  var remoteSessions = false
+  var calendar: CalendarWindow?
 
   init() {}
 
   /// `processes` stays false here: it depends on the process names the monitor extracts.
   init(criteria: [TriggerCriterion]) {
-    for criterion in criteria {
+    for criterion in criteria.map(\.base) {
       switch criterion {
       case .application: applications = true
       case .cpu: cpu = true
@@ -83,11 +107,22 @@ struct TriggerRequirements: Equatable {
       case .usb: usb = true
       case .wifi: wifi = true
       case .bluetooth: bluetooth = true
-      case .mediaInUse: media = true
+      case .mediaInUse: media.insert(.capture)
+      case .audioPlaying: media.insert(.playback)
+      case .remoteSession: remoteSessions = true
+      case .calendarEvent(let lead, let trail, _) where criterion.isValid:
+        calendar = CalendarWindow(
+          leadMinutes: max(lead, calendar?.leadMinutes ?? 0),
+          trailMinutes: max(trail, calendar?.trailMinutes ?? 0))
       default: break
       }
     }
   }
+}
+
+/// Delivers the store's callbacks on the main queue.
+func dispatchNetworkCallbackOnMain(_ store: SCDynamicStore) {
+  SCDynamicStoreSetDispatchQueue(store, .main)
 }
 
 /// Watches `NSWorkspace.runningApplications` and calls the handler on the main actor for each
@@ -111,8 +146,10 @@ func observeWorkspaceRunningApplications(
   private let readPower: () -> PowerState
   private let audioOutput: AudioOutputObserver
   private let usb: USBDeviceObserver
+  private let readUSB: () -> USBDeviceScan?
   private let wifi: WiFiObserver
   private let bluetooth: BluetoothObserver
+  let calendarEvents: CalendarEventObserver
   private let media: any MediaActivitySource
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
   private let installPollTimer: (Timer) -> Void
@@ -131,10 +168,24 @@ func observeWorkspaceRunningApplications(
   private let readDiskCounters: () -> [String: ThroughputCounters]?
   private let readUptime: () -> TimeInterval
   private let readCPUTicks: () -> [UInt32]?
+  private var lastRemoteReading: (at: TimeInterval, value: RemoteSessionUsage?)?
+  private let readRemoteSessions: () -> RemoteSessionUsage?
   var pollingInterval: TimeInterval? { pollTimer?.timeInterval }
   private var processNames: Set<String> = []
   private var processInstances: Set<ProcessIdentity> = []
   #if !MAS_CHANNEL
+    private var readUnreadableNames: @Sendable () -> Set<String> = {
+      ProcessCatalog.unreadableNames()
+    }
+    private var unreadableNames: Set<String> = []
+    /// Scans numbered at or below `staleScans` began before the last wake or newly watched process.
+    private var appliedScan = 0
+    private var staleScans = 0
+    private var scanIsCurrent: Bool {
+      appliedScan > staleScans && processSnapshot?.isEmpty == false
+    }
+    /// No scan that began since the last wake or newly watched process has come back.
+    private var awaitsScan: Bool { appliedScan <= staleScans }
     private var readProcesses: @Sendable () -> [NativeProcess] = { ProcessCatalog.read() }
     private var processSnapshot: [NativeProcess]?
     private var scanInFlight = false
@@ -154,17 +205,24 @@ func observeWorkspaceRunningApplications(
   init(
     readPower: @escaping () -> PowerState, wifiAccess: WiFiAccess? = nil,
     readWiFi: (() -> Set<Data>?)? = nil, bluetoothAccess: BluetoothAccess? = nil,
+    readUSB: @escaping () -> USBDeviceScan? = USBDeviceCatalog.scan,
     makeBluetoothSession: (() -> any BluetoothSession)? = nil,
+    calendarAccess: CalendarAccess? = nil,
+    makeCalendarReader: @escaping () -> any CalendarEventReading = { NativeCalendarEvents() },
+    calendarClock: @escaping () -> Date = { Date() },
+    calendarNotifications: NotificationCenter = .default,
     mediaSource: (any MediaActivitySource)? = nil,
     readNetworkCounters: @escaping () -> [String: ThroughputCounters]? = NetworkThroughputSource
       .read,
     readDiskCounters: @escaping () -> [String: ThroughputCounters]? = DiskThroughputSource.read,
     readUptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
     readCPUTicks: @escaping () -> [UInt32]? = { NativeActivityInputs.cpuTicks() },
+    readRemoteSessions: @escaping () -> RemoteSessionUsage? = RemoteSessionReader.read,
     workspaceNotifications: NotificationCenter? = nil,
     observeRunningApplications: @escaping RunningApplicationsObserver =
       observeWorkspaceRunningApplications,
     installPollTimer: @escaping (Timer) -> Void = { RunLoop.main.add($0, forMode: .common) },
+    installNetworkCallback: (SCDynamicStore) -> Void = dispatchNetworkCallbackOnMain,
     changed: @escaping () -> Void
   ) {
     self.changed = changed
@@ -175,11 +233,16 @@ func observeWorkspaceRunningApplications(
     self.readDiskCounters = readDiskCounters
     self.readUptime = readUptime
     self.readCPUTicks = readCPUTicks
+    self.readRemoteSessions = readRemoteSessions
     audioOutput = AudioOutputObserver(changed: changed)
     usb = USBDeviceObserver(changed: changed)
+    self.readUSB = readUSB
     wifi = WiFiObserver(access: wifiAccess, readSSIDs: readWiFi, changed: changed)
     bluetooth = BluetoothObserver(
       access: bluetoothAccess, makeSession: makeBluetoothSession, changed: changed)
+    calendarEvents = CalendarEventObserver(
+      access: calendarAccess, makeReader: makeCalendarReader, now: calendarClock,
+      notifications: calendarNotifications, changed: changed)
     media = mediaSource ?? NativeMediaActivity()
     let workspace = workspaceNotifications ?? NSWorkspace.shared.notificationCenter
     for name in [
@@ -205,27 +268,31 @@ func observeWorkspaceRunningApplications(
       }, &context)
     if let network {
       SCDynamicStoreSetNotificationKeys(network, nil, ["State:/Network/.*"] as CFArray)
-      SCDynamicStoreSetDispatchQueue(network, .main)
+      installNetworkCallback(network)
     }
   }
 
   func configure(rules: [TriggerRule]) {
     let rules = rules.filter { $0.enabled && ($0.pausedUntil.map { $0 <= Date() } ?? true) }
-    // The Mac App Store build never reads the process list, so saved process rules stay in the data and never match.
+    let watched = (processNames, processInstances)
+    // The Mac App Store build can't use the process catalog, so saved process rules stay in the data and never match.
     #if MAS_CHANNEL
       processNames = []
       processInstances = []
     #else
       processNames = Set(
         rules.flatMap(\.criteria).compactMap {
-          if case .process(let name) = $0 { return name }
+          if case .process(let name) = $0.base { return name }
           return nil
         })
       processInstances = Set(
         rules.flatMap(\.criteria).compactMap {
-          if case .processInstance(let identity) = $0 { return identity }
+          if case .processInstance(let identity) = $0.base { return identity }
           return nil
         })
+      if !processNames.isSubset(of: watched.0) || !processInstances.isSubset(of: watched.1) {
+        staleScans = scansStarted
+      }
     #endif
     var needs = TriggerRequirements(criteria: rules.flatMap(\.criteria))
     needs.processes = !processNames.isEmpty || !processInstances.isEmpty
@@ -244,7 +311,12 @@ func observeWorkspaceRunningApplications(
     usb.setEnabled(needs.usb)
     wifi.setEnabled(needs.wifi)
     bluetooth.setEnabled(needs.bluetooth)
-    if needs.media { media.start(changed: changed) } else { media.stop() }
+    calendarEvents.setWindow(needs.calendar)
+    if needs.media.isEmpty {
+      media.stop()
+    } else {
+      media.start(watching: needs.media, changed: changed)
+    }
     if !requirements.cpu {
       cpuSampler = CPUUsageSampler()
       lastCPUReading = nil
@@ -257,12 +329,14 @@ func observeWorkspaceRunningApplications(
       diskSampler = ThroughputSampler()
       lastDiskReading = nil
     }
+    if !requirements.remoteSessions { lastRemoteReading = nil }
     let needsPolling =
       requirements.processes || requirements.cpu || requirements.networkThroughput
-      || requirements.diskThroughput || requirements.idle
+      || requirements.diskThroughput || requirements.idle || requirements.remoteSessions
+      || requirements.calendar != nil
       || (requirements.wifi && wifi.isAuthorized)
     // Media callbacks are best-effort. A slow re-read also picks up changes on unwatched devices.
-    let interval: TimeInterval? = needsPolling ? 5 : (requirements.media ? 30 : nil)
+    let interval: TimeInterval? = needsPolling ? 5 : (requirements.media.isEmpty ? nil : 30)
     if pollingInterval != interval {
       pollTimer?.invalidate()
       pollTimer = interval.map { interval in
@@ -286,6 +360,8 @@ func observeWorkspaceRunningApplications(
       scanGeneration += 1
       scanPending = false
       processSnapshot = nil
+      unreadableNames = []
+      appliedScan = 0
       exitedPIDs = [:]
     #endif
   }
@@ -307,16 +383,18 @@ func observeWorkspaceRunningApplications(
       let generation = scanGeneration
       let serial = scansStarted
       let reader = readProcesses
+      let unreadableReader = readUnreadableNames
       Task { [weak self] in
-        let processes = await withCheckedContinuation { continuation in
-          Self.scanQueue.async { continuation.resume(returning: reader()) }
+        let (processes, unreadable) = await withCheckedContinuation { continuation in
+          Self.scanQueue.async { continuation.resume(returning: (reader(), unreadableReader())) }
         }
-        self?.finishProcessScan(processes, generation: generation, serial: serial)
+        self?.finishProcessScan(
+          processes, unreadable: unreadable, generation: generation, serial: serial)
       }
     }
 
     private func finishProcessScan(
-      _ scanned: [NativeProcess], generation: Int, serial: Int
+      _ scanned: [NativeProcess], unreadable: Set<String>, generation: Int, serial: Int
     ) {
       scanInFlight = false
       if scanPending && requirements.processes { requestProcessScan() }
@@ -326,8 +404,15 @@ func observeWorkspaceRunningApplications(
       let processes = scanned.filter { exitedPIDs[$0.id].map { serial > $0 } ?? true }
       exitedPIDs = exitedPIDs.filter { serial <= $0.value }
       let previous = processSnapshot
+      let wasCurrent = scanIsCurrent
+      let wasAwaited = awaitsScan
+      let hidden = unreadableNames.intersection(processNames)
       processSnapshot = processes
-      if previous.map(Set.init) != Set(processes) {
+      unreadableNames = unreadable
+      appliedScan = serial
+      if previous.map(Set.init) != Set(processes) || wasCurrent != scanIsCurrent
+        || wasAwaited != awaitsScan || hidden != unreadable.intersection(processNames)
+      {
         // The owner re-reads synchronously from `changed`. That read must not start another
         // scan, or a list that churns on every scan would rescan back to back.
         applyingScan = true
@@ -362,16 +447,23 @@ func observeWorkspaceRunningApplications(
         if let router = value["Router"] as? String { input.gateways.insert(router) }
         input.dnsServers.formUnion(value["ServerAddresses"] as? [String] ?? [])
       }
+      input.networkAvailable = true
     }
     if requirements.volumes { input.mountedVolumes = NativeActivityInputs.mountedVolumes() }
     if requirements.wifi { input.wifiSSIDs = wifi.read() }
     if requirements.bluetooth { input.connectedBluetoothDevices = bluetooth.read() }
-    if requirements.media { input.mediaUsage = media.read() }
+    if !requirements.media.isEmpty { input.mediaUsage = media.read() }
+    if requirements.calendar != nil {
+      input.calendarEvents = calendarEvents.read()
+      input.calendarEventsCurrent = calendarEvents.isCurrent
+      input.calendarEventsPending = calendarEvents.isPending
+    }
     if requirements.audioOutput && audioOutput.isMonitoring {
       input.audioOutputUID = AudioOutputCatalog.defaultUID()
     }
-    if requirements.usb && usb.isMonitoring {
-      input.usbDevices = USBDeviceCatalog.read().map { Set($0.map(\.identity)) }
+    if requirements.usb && usb.isMonitoring, let scan = readUSB() {
+      input.usbDevices = Set(scan.devices.map(\.identity))
+      input.usbDeviceUnreadable = scan.hasUnreadable
     }
     if requirements.idle { input.idleSeconds = NativeActivityInputs.idleSeconds() }
     if requirements.cpu {
@@ -395,12 +487,22 @@ func observeWorkspaceRunningApplications(
       }
       input.diskBytesPerSecond = lastDiskReading?.value
     }
+    if requirements.remoteSessions {
+      let uptime = readUptime()
+      if lastRemoteReading == nil || uptime - lastRemoteReading!.at >= 4 {
+        lastRemoteReading = (uptime, readRemoteSessions())
+      }
+      input.remoteSessions = lastRemoteReading?.value
+    }
     #if !MAS_CHANNEL
       if requirements.processes {
         if !applyingScan { requestProcessScan() }
         let processes = processSnapshot ?? []
         input.processInstances = Set(processes.map(\.identity))
         input.processNames = Set(processes.flatMap { [$0.name, $0.path] }.filter { !$0.isEmpty })
+        input.unreadableProcessNames = unreadableNames
+        input.processesAvailable = scanIsCurrent
+        input.processesPending = awaitsScan && scanInFlight
         let pids = Set(
           processes.filter {
             processNames.contains($0.name) || processNames.contains($0.path)
@@ -449,6 +551,7 @@ func observeWorkspaceRunningApplications(
     usb.stop()
     wifi.stop()
     bluetooth.stop()
+    calendarEvents.stop()
     media.stop()
     stopObservingRunningApplications?()
     stopObservingRunningApplications = nil
@@ -468,6 +571,7 @@ func observeWorkspaceRunningApplications(
     lastNetworkReading = nil
     diskSampler = ThroughputSampler()
     lastDiskReading = nil
+    lastRemoteReading = nil
     requirements = TriggerRequirements()
     resetProcessScanning()
   }
@@ -485,6 +589,16 @@ func observeWorkspaceRunningApplications(
               self?.lastNetworkReading = nil
               self?.diskSampler = ThroughputSampler()
               self?.lastDiskReading = nil
+              self?.lastRemoteReading = nil
+              #if !MAS_CHANNEL
+                if let self { self.staleScans = self.scansStarted }
+              #endif
+            }
+            if [
+              NSWorkspace.didWakeNotification, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange,
+            ]
+            .contains(name) {
+              self?.calendarEvents.expire()
             }
             self?.changed()
           }
@@ -499,12 +613,16 @@ func observeWorkspaceRunningApplications(
     convenience init(
       readPower: @escaping () -> PowerState,
       readProcesses: @escaping @Sendable () -> [NativeProcess],
+      readUnreadableNames: @escaping @Sendable () -> Set<String> = { [] },
       workspaceNotifications: NotificationCenter? = nil,
+      installNetworkCallback: (SCDynamicStore) -> Void = dispatchNetworkCallbackOnMain,
       changed: @escaping () -> Void
     ) {
       self.init(
-        readPower: readPower, workspaceNotifications: workspaceNotifications, changed: changed)
+        readPower: readPower, workspaceNotifications: workspaceNotifications,
+        installNetworkCallback: installNetworkCallback, changed: changed)
       self.readProcesses = readProcesses
+      self.readUnreadableNames = readUnreadableNames
     }
   }
 #endif

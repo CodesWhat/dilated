@@ -27,6 +27,16 @@ import SwiftUI
             .disabled(model.settings.batteryFloor == 0)
         }
         SettingsRow(
+          title: "Stop when the Mac gets too hot",
+          detail:
+            "Ends every hold when macOS reports serious thermal pressure. Closed-lid has its own heat limit, which is always on."
+        ) {
+          Toggle("Stop when the Mac gets too hot", isOn: $model.settings.heatStop).labelsHidden()
+            .accessibilityHint(
+              "Ends every hold when macOS reports serious thermal pressure. Closed-lid has its own heat limit, which is always on."
+            )
+        }
+        SettingsRow(
           title: "Override Low Power Mode",
           detail:
             "New holds can continue in Low Power Mode, including agent work. The battery floor still applies."
@@ -44,7 +54,7 @@ import SwiftUI
       SettingsGroup(
         eyebrow: "STOP WHEN…",
         footer:
-          "Each stop ends all holds and pauses automation. Resume it manually unless you switched users with “Resume when you return” on."
+          "Each stop ends all app-managed holds and pauses automation. Resume it manually unless you switched users with “Resume when you return” on."
       ) {
         SettingsRow(
           title: "Stop when the Mac sleeps",
@@ -59,7 +69,7 @@ import SwiftUI
           title: "Stop when switching users"
         ) {
           Toggle("Stop when switching users", isOn: $model.settings.stopOnUserSwitch).labelsHidden()
-            .accessibilityHint("Ends all holds and pauses automation.")
+            .accessibilityHint("Ends all app-managed holds and pauses automation.")
         }
         SettingsRow(
           title: "Resume when you return",
@@ -77,7 +87,7 @@ import SwiftUI
         ) {
           Toggle("Stop when the screen locks", isOn: $model.settings.stopOnScreenLock)
             .labelsHidden()
-            .accessibilityHint("Ends all holds and pauses automation.")
+            .accessibilityHint("Ends all app-managed holds and pauses automation.")
         }
         SettingsRow(
           title: "Stop when switching to battery",

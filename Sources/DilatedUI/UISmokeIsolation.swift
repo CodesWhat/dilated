@@ -27,7 +27,8 @@ enum UISmokeIsolation {
     power: @escaping () -> PowerState = SystemPower.read,
     assertions: any AssertionControlling = NativeAssertions(),
     onSystemCall: @escaping @Sendable (String) -> Void = { _ in },
-    closedLidEnvironment: (@Sendable () -> ClosedLidEnvironment)? = nil
+    closedLidEnvironment: (@Sendable () -> ClosedLidEnvironment)? = nil,
+    leavingClock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
   ) -> AppModel {
     let lidPower = IsolatedClosedLidPower(onCall: onSystemCall)
     let permission = ClosedLidPermissionModel(
@@ -66,7 +67,10 @@ enum UISmokeIsolation {
         scriptBeat: { onSystemCall("script.beat") }, environment: closedLidEnvironment),
       helperMigration: migration, closedLidPermission: permission,
       updater: AppUpdater(driver: nil, activity: { .starting }),
+      leavingClock: leavingClock,
       requestSleep: { onSystemCall("power.sleepRequest") },
+      requestLeaving: { action, _ in onSystemCall("leaving.\(action.rawValue)") },
+      eventRunner: IsolatedEventActionRunner(onCall: onSystemCall),
       isolatedForUISmoke: true)
   }
 }
@@ -95,7 +99,7 @@ struct IsolatedAdminRunner: PrivilegedScriptRunning {
   let onCall: @Sendable (String) -> Void
   func run(script: String) async -> PrivilegedScriptOutcome {
     onCall("admin.run")
-    return .failed("Closed-lid setup is off in the UI smoke run.")
+    return .failed(String(localized: "Closed-lid setup is off in the UI smoke run."))
   }
 }
 
@@ -107,6 +111,14 @@ struct IsolatedPowerRunner: PowerCommandRunning {
     onCall("restore.run")
     throw ClosedLidPowerError.permissionUnavailable
   }
+}
+
+/// Runs no Shortcut or script and never touches the scripts folder.
+struct IsolatedEventActionRunner: EventActionRunner {
+  let onCall: @Sendable (String) -> Void
+  func scripts() -> [String] { [] }
+  func openScriptsFolder() throws { onCall("events.folder") }
+  func run(_ action: EventAction, arguments: [String]) async throws { onCall("events.run") }
 }
 
 struct IsolatedScriptLauncher: UserScriptLaunching {

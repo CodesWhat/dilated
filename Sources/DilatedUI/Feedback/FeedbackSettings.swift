@@ -5,9 +5,9 @@ public enum FeedbackSound: Codable, Hashable, Sendable {
   case custom(id: UUID, name: String)
   var title: String {
     switch self {
-    case .awake: "Awake"
-    case .rest: "Rest"
-    case .extended: "A little longer"
+    case .awake: String(localized: "Awake")
+    case .rest: String(localized: "Rest")
+    case .extended: String(localized: "A little longer")
     case .custom(_, let name): name
     }
   }
@@ -33,12 +33,16 @@ public struct FeedbackSettings: Codable, Equatable, Sendable {
   public var guardStops = true
   public var includeAutomation = false
   public var reminderMinutes = 0
+  public var expiryWarnings = false
+  public var expiryMinutes = 5
   public var startSound = false
   public var endSound = false
   public var extendSound = false
   public var startChoice = FeedbackSound.awake
   public var endChoice = FeedbackSound.rest
   public var extendChoice = FeedbackSound.extended
+  static let expiryMinuteRange = 1...1440
+
   public init() {}
   public init(from decoder: any Decoder) throws {
     self.init()
@@ -53,6 +57,9 @@ public struct FeedbackSettings: Codable, Equatable, Sendable {
       try values.decodeIfPresent(Bool.self, forKey: .includeAutomation) ?? includeAutomation
     reminderMinutes =
       try values.decodeIfPresent(Int.self, forKey: .reminderMinutes) ?? reminderMinutes
+    expiryWarnings =
+      try values.decodeIfPresent(Bool.self, forKey: .expiryWarnings) ?? expiryWarnings
+    expiryMinutes = try values.decodeIfPresent(Int.self, forKey: .expiryMinutes) ?? expiryMinutes
     startSound = try values.decodeIfPresent(Bool.self, forKey: .startSound) ?? startSound
     endSound = try values.decodeIfPresent(Bool.self, forKey: .endSound) ?? endSound
     extendSound = try values.decodeIfPresent(Bool.self, forKey: .extendSound) ?? extendSound
@@ -64,11 +71,14 @@ public struct FeedbackSettings: Codable, Equatable, Sendable {
   }
   var validationMessage: String? {
     guard (0...1440).contains(reminderMinutes) else {
-      return "Choose reminders from 1 minute to 24 hours, or Off."
+      return String(localized: "Choose reminders from 1 minute to 24 hours, or Off.")
+    }
+    guard Self.expiryMinuteRange.contains(expiryMinutes) else {
+      return String(localized: "Choose an expiry warning from 1 minute to 24 hours.")
     }
     for sound in [startChoice, endChoice, extendChoice] {
       if case .custom(_, let name) = sound, name.isEmpty || name.count > 200 {
-        return "The custom sound name is invalid."
+        return String(localized: "The custom sound name is invalid.")
       }
     }
     return nil

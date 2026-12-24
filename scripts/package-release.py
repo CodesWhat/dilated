@@ -12,9 +12,11 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from xml.parsers.expat import ExpatError
 
 # Developer ID Application certificate for team 3524374A2S, expires 2028-01-13; selected by SHA-1 because two certificates share the name.
 DEVELOPER_ID = 'F94F47D1E6B11FEC23F1DDFCE8542CD84D895128'
+PRIVACY_SOURCE = Path(__file__).resolve().parent.parent / 'packaging/PrivacyInfo.xcprivacy'
 
 
 def run(args, *, cwd=None, timeout=60, log=None):
@@ -89,12 +91,19 @@ def validate_automation_bundle(app):
         resources = app / 'Contents/Resources'
         metadata = json.loads((resources / 'Metadata.appintents/extract.actionsdata').read_bytes())
         dictionary = ET.parse(resources / 'Dilated.sdef')
-        expected = {'StartAwakeIntent', 'StopAwakeIntent', 'AwakeStatusIntent', 'SetClosedLidIntent'}
+        expected = {'StartAwakeIntent', 'StopAwakeIntent', 'AwakeStatusIntent', 'ExtendAwakeIntent',
+                    'SetClosedLidIntent'}
         actions = metadata['actions']
+        # controls-bundle.py checks these two: they run in the foreground and aren't discoverable.
+        foreground = {'SetAwakeControlIntent', 'SetAwakeWidgetIntent'}
         focus = actions.get('SetAwakeFocusFilterIntent', {})
         parameters = focus.get('parameters', [])
+        extend = {item['name']: item for item in actions.get('ExtendAwakeIntent', {}).get('parameters', [])}
+        closed_lid = actions.get('SetClosedLidIntent', {})
+        lid_parameters = {item['name']: item for item in closed_lid.get('parameters', [])}
+        hold_type = {'entity': {'wrapper': {'typeName': 'AwakeHoldEntity'}}}
         if (not info.get('NSAppleScriptEnabled') or info.get('OSAScriptingDefinition') != 'Dilated.sdef'
-                or set(actions) != expected | {'SetAwakeFocusFilterIntent', 'SetAwakeControlIntent'}
+                or set(actions) != expected | {'SetAwakeFocusFilterIntent'} | foreground
                 or not metadata.get('autoShortcutProviderMangledName')
                 or {item['actionIdentifier'] for item in metadata['autoShortcuts']} != expected
                 or focus.get('systemProtocols') != ['com.apple.link.systemProtocol.FocusConfiguration']
@@ -102,8 +111,15 @@ def validate_automation_bundle(app):
                 or parameters[0].get('isOptional') is not True
                 or parameters[0].get('valueType') != {'entity': {'wrapper': {'typeName': 'FocusTriggerEntity'}}}
                 or 'FocusTriggerEntity' not in metadata.get('entities', {})
+                or 'AwakeHoldEntity' not in metadata.get('entities', {})
+                or extend.get('hold', {}).get('valueType') != hold_type
+                or extend.get('hold', {}).get('isOptional') is not False
+                or lid_parameters.get('hold', {}).get('valueType') != hold_type
+                or lid_parameters.get('holdID', {}).get('isOptional') is not True
+                or closed_lid.get('isAuthPolExplicit') is not True
+                or closed_lid.get('authenticationPolicy') not in (1, 2)
                 or any(action.get('supportedModes') != 1 or not action.get('isDiscoverable')
-                       for name, action in actions.items() if name != 'SetAwakeControlIntent')):
+                       for name, action in actions.items() if name not in foreground)):
             raise ValueError('Invalid intent or scripting configuration')
         codes = {'DilA' + code for code in ['cAct', 'cmOn', 'cOff', 'STRm', 'DSOK', 'AWDS', 'PTDS',
                                           'CDMK', 'ECDM', 'DCDM', 'SisT', 'TrEn', 'EnTr', 'DsTr']}
@@ -116,6 +132,33 @@ def validate_automation_bundle(app):
         raise RuntimeError(f'The app has missing or invalid automation metadata: {error}') from error
 
 
+def validate_string_catalog(app):
+    """The compiled catalog has to be in the main bundle, where Text and String(localized:) look."""
+    try:
+        with (app / 'Contents/Info.plist').open('rb') as file:
+            info = plistlib.load(file)
+        with (app / 'Contents/Resources/en.lproj/Localizable.strings').open('rb') as file:
+            strings = plistlib.load(file)
+    except (OSError, plistlib.InvalidFileException, ValueError) as error:
+        raise RuntimeError(f'The app is missing its compiled string catalog: {error}') from error
+    if not strings or 'en' not in info.get('CFBundleLocalizations', []):
+        raise RuntimeError('The app needs a non-empty string catalog and en in CFBundleLocalizations')
+
+
+def validate_privacy_manifest(app):
+    """The bundle has to carry packaging/PrivacyInfo.xcprivacy unchanged, and it never claims tracking."""
+    try:
+        packaged = (app / 'Contents/Resources/PrivacyInfo.xcprivacy').read_bytes()
+        manifest = plistlib.loads(packaged)
+    except (OSError, ValueError, ExpatError, plistlib.InvalidFileException) as error:
+        raise RuntimeError(f'The privacy manifest is missing or unreadable: {error}') from error
+    if (not isinstance(manifest, dict) or manifest.get('NSPrivacyTracking') is not False
+            or manifest.get('NSPrivacyTrackingDomains') != []):
+        raise RuntimeError('The privacy manifest must declare no tracking and no tracking domains')
+    if packaged != PRIVACY_SOURCE.read_bytes():
+        raise RuntimeError('The privacy manifest differs from packaging/PrivacyInfo.xcprivacy')
+
+
 def verify_requirement(executable, requirement):
     run(['codesign', '--verify', '--strict', '-R', '=' + requirement, str(executable)])
 
@@ -123,6 +166,8 @@ def verify_requirement(executable, requirement):
 def verify_app(app, output, label):
     validate_retired_helper_bundle(app)
     validate_automation_bundle(app)
+    validate_string_catalog(app)
+    validate_privacy_manifest(app)
     run([sys.executable, str(Path(__file__).with_name('controls-bundle.py')), str(app), '--signed'])
     run(['codesign', '--verify', '--deep', '--strict', str(app)])
     requirement = 'identifier "com.codeswhat.dilated" and anchor apple generic and certificate leaf[subject.OU] = "3524374A2S"'
@@ -257,6 +302,7 @@ def main():
     args = parser.parse_args()
     if args.check_automation:
         validate_automation_bundle(args.check_automation)
+        validate_string_catalog(args.check_automation)
         return
     if args.output_dir is None:
         parser.error('--output-dir is required when building a release')
@@ -272,6 +318,7 @@ def main():
     print(f'Building {version} from {source}', flush=True)
     build_app(root, output, args.identity, enable_updates=not args.candidate)
     validate_retired_helper_bundle(app)
+    validate_privacy_manifest(app)
     with (app / 'Contents/Info.plist').open('rb') as file:
         info = plistlib.load(file)
     for key in ('DilatedDisplayVersion', 'CFBundleShortVersionString', 'CFBundleVersion'):

@@ -63,7 +63,7 @@ public struct ProcessIdentity: Codable, Equatable, Hashable, Sendable {
   }
 }
 
-public enum TriggerCriterion: Codable, Equatable, Sendable {
+public indirect enum TriggerCriterion: Codable, Equatable, Sendable {
   case application(bundleID: String, frontmostOnly: Bool)
   case process(name: String)
   case processInstance(ProcessIdentity)
@@ -85,6 +85,73 @@ public enum TriggerCriterion: Codable, Equatable, Sendable {
   case diskThroughput(kilobytesPerSecond: Int, atLeast: Bool)
   case idle(seconds: TimeInterval, atLeast: Bool)
   case mediaInUse(source: MediaSource)
+  case audioPlaying
+  case remoteSession(kind: RemoteSessionKind)
+  case calendarEvent(leadMinutes: Int, trailMinutes: Int, includeAllDay: Bool)
+  /// The opposite of the inner condition, which can't be another `not`.
+  case not(TriggerCriterion)
+
+  public var isNegated: Bool {
+    if case .not = self { true } else { false }
+  }
+  /// The condition inside `not`, or this one.
+  public var base: TriggerCriterion {
+    if case .not(let inner) = self { inner } else { self }
+  }
+}
+
+/// The times of one calendar event. Nothing else about an event leaves the reader.
+public struct CalendarEventSnapshot: Equatable, Sendable {
+  public var start: Date
+  public var end: Date
+  public var isAllDay: Bool
+  public init(start: Date, end: Date, isAllDay: Bool) {
+    self.start = start
+    self.end = end
+    self.isAllDay = isAllDay
+  }
+  /// Half-open: from `leadMinutes` before the start up to, but not at, `trailMinutes` after the end.
+  public func matches(at now: Date, leadMinutes: Int, trailMinutes: Int, includeAllDay: Bool)
+    -> Bool
+  {
+    guard includeAllDay || !isAllDay, end >= start else { return false }
+    return now >= start.addingTimeInterval(-Double(leadMinutes) * 60)
+      && now < end.addingTimeInterval(Double(trailMinutes) * 60)
+  }
+}
+
+/// Which incoming connections a "Remote session" condition watches.
+public enum RemoteSessionKind: String, Codable, CaseIterable, Equatable, Sendable {
+  case either
+  case ssh
+  case screenSharing
+}
+
+/// One running process as the remote session reader reports it.
+public struct RemoteProcessSnapshot: Equatable, Sendable {
+  public var name: String
+  public var uid: uid_t
+  public init(name: String, uid: uid_t) {
+    self.name = name
+    self.uid = uid
+  }
+}
+
+/// Whether anyone is connected to this Mac over SSH or Screen Sharing right now.
+public struct RemoteSessionUsage: Equatable, Sendable {
+  public var ssh: Bool
+  public var screenSharing: Bool
+  public init(ssh: Bool, screenSharing: Bool) {
+    self.ssh = ssh
+    self.screenSharing = screenSharing
+  }
+  public init(processes: [RemoteProcessSnapshot]) {
+    // `sshd-session` runs as root before sign-in and as a system account during authentication.
+    // Only a signed-in session runs as a person's account.
+    ssh = processes.contains { $0.name == "sshd-session" && $0.uid >= 500 }
+    // Starts when a client connects and exits shortly after it disconnects.
+    screenSharing = processes.contains { $0.name == "screensharingd" }
+  }
 }
 
 /// Which capture hardware a "camera or microphone in use" condition watches.
@@ -97,7 +164,12 @@ public enum MediaSource: String, Codable, CaseIterable, Equatable, Sendable {
 /// One camera as the reader reports it.
 public struct MediaDeviceSnapshot: Equatable, Sendable {
   public var isRunning: Bool
-  public init(isRunning: Bool) { self.isRunning = isRunning }
+  /// The running flag couldn't be read, so `isRunning` isn't a reading.
+  public var unreadable: Bool
+  public init(isRunning: Bool, unreadable: Bool = false) {
+    self.isRunning = isRunning
+    self.unreadable = unreadable
+  }
 }
 
 /// One audio client process. Input and output are separate, so a process that only plays sound
@@ -105,34 +177,83 @@ public struct MediaDeviceSnapshot: Equatable, Sendable {
 public struct MediaProcessSnapshot: Equatable, Sendable {
   public var isRunningInput: Bool
   public var isRunningOutput: Bool
-  public init(isRunningInput: Bool, isRunningOutput: Bool) {
+  /// The input flag couldn't be read, so `isRunningInput` isn't a reading.
+  public var inputUnreadable: Bool
+  /// The output flag couldn't be read, so `isRunningOutput` isn't a reading.
+  public var outputUnreadable: Bool
+  public init(
+    isRunningInput: Bool, isRunningOutput: Bool, inputUnreadable: Bool = false,
+    outputUnreadable: Bool = false
+  ) {
     self.isRunningInput = isRunningInput
     self.isRunningOutput = isRunningOutput
+    self.inputUnreadable = inputUnreadable
+    self.outputUnreadable = outputUnreadable
   }
 }
 
-/// Whether any camera is running, or any process is capturing audio input, right now.
+/// Whether any camera is running, or any process is capturing audio input or playing audio, right now.
 public struct MediaUsage: Equatable, Sendable {
   public var cameraInUse: Bool
   public var microphoneInUse: Bool
-  public init(cameraInUse: Bool, microphoneInUse: Bool) {
+  /// Set when "not in use" can't be trusted because part of the read failed.
+  public var cameraUnknown = false
+  public var microphoneUnknown = false
+  public var audioPlaying: Bool
+  public var audioPlayingUnknown = false
+  public init(cameraInUse: Bool, microphoneInUse: Bool, audioPlaying: Bool = false) {
     self.cameraInUse = cameraInUse
     self.microphoneInUse = microphoneInUse
+    self.audioPlaying = audioPlaying
+  }
+  /// `nil` when nothing is seen playing but part of the read failed.
+  public var audioPlayingState: Bool? {
+    audioPlaying ? true : audioPlayingUnknown ? nil : false
   }
   public init(audioProcesses: [MediaProcessSnapshot], cameras: [MediaDeviceSnapshot]) {
     microphoneInUse = audioProcesses.contains { $0.isRunningInput }
     cameraInUse = cameras.contains { $0.isRunning }
+    microphoneUnknown = audioProcesses.contains { $0.inputUnreadable }
+    cameraUnknown = cameras.contains { $0.unreadable }
+    audioPlaying = audioProcesses.contains { $0.isRunningOutput }
+    audioPlayingUnknown = audioProcesses.contains { $0.outputUnreadable }
+  }
+}
+
+extension RemoteSessionKind {
+  public func matches(_ usage: RemoteSessionUsage?) -> Bool {
+    evaluate(usage) == true
+  }
+
+  /// `nil` when sessions can't be read.
+  func evaluate(_ usage: RemoteSessionUsage?) -> Bool? {
+    guard let usage else { return nil }
+    switch self {
+    case .either: return usage.ssh || usage.screenSharing
+    case .ssh: return usage.ssh
+    case .screenSharing: return usage.screenSharing
+    }
   }
 }
 
 extension MediaSource {
   public func matches(_ usage: MediaUsage?) -> Bool {
-    guard let usage else { return false }
+    evaluate(usage) == true
+  }
+
+  /// `nil` when the watched hardware can't be read.
+  func evaluate(_ usage: MediaUsage?) -> Bool? {
+    guard let usage else { return nil }
+    let inUse: Bool
+    let unknown: Bool
     switch self {
-    case .either: return usage.cameraInUse || usage.microphoneInUse
-    case .camera: return usage.cameraInUse
-    case .microphone: return usage.microphoneInUse
+    case .either:
+      inUse = usage.cameraInUse || usage.microphoneInUse
+      unknown = usage.cameraUnknown || usage.microphoneUnknown
+    case .camera: (inUse, unknown) = (usage.cameraInUse, usage.cameraUnknown)
+    case .microphone: (inUse, unknown) = (usage.microphoneInUse, usage.microphoneUnknown)
     }
+    return inUse ? true : unknown ? nil : false
   }
 }
 
@@ -141,6 +262,12 @@ public struct TriggerInputs: Sendable {
   public var frontmostApplication: String?
   public var processNames: Set<String> = []
   public var processInstances: Set<ProcessIdentity> = []
+  /// Executable names and paths of processes that are listed but can't be inspected.
+  public var unreadableProcessNames: Set<String> = []
+  /// False until the two process sets hold a current scan. Until then an absent process is unknown.
+  public var processesAvailable = false
+  /// A scan is running that will replace a missing or outdated process reading.
+  public var processesPending = false
   public var power = PowerState()
   public var displayCount: Int?
   public var externalDisplayCount: Int?
@@ -148,16 +275,26 @@ public struct TriggerInputs: Sendable {
   public var addresses: Set<String> = []
   public var gateways: Set<String> = []
   public var dnsServers: Set<String> = []
+  /// False when the network configuration can't be read. Being offline is still available.
+  public var networkAvailable = false
   public var wifiSSIDs: Set<Data>?
   public var mountedVolumes: Set<String>?
   public var audioOutputUID: String?
   public var usbDevices: Set<USBDeviceIdentity>?
+  /// A connected device couldn't be read, so one missing from `usbDevices` isn't known to be absent.
+  public var usbDeviceUnreadable = false
   public var connectedBluetoothDevices: Set<BluetoothDeviceIdentity>?
   public var cpuPercent: Double?
   public var networkBytesPerSecond: Double?
   public var diskBytesPerSecond: Double?
   public var idleSeconds: TimeInterval?
   public var mediaUsage: MediaUsage?
+  public var remoteSessions: RemoteSessionUsage?
+  public var calendarEvents: [CalendarEventSnapshot]?
+  /// False when the cached events are too old to say that no event is on.
+  public var calendarEventsCurrent = true
+  /// A fetch is running that will replace a missing or outdated set of events.
+  public var calendarEventsPending = false
   public init() {}
 }
 
@@ -193,72 +330,142 @@ public struct TriggerRule: Codable, Equatable, Identifiable, Sendable {
   }
   public var validationMessage: String? {
     if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 100 {
-      return "Use a name between 1 and 100 characters."
+      return String(localized: "Use a name between 1 and 100 characters.")
     }
-    if criteria.isEmpty || criteria.count > 12 { return "Choose at least one condition, up to 12." }
+    if criteria.isEmpty || criteria.count > 12 {
+      return String(localized: "Choose at least one condition, up to 12.")
+    }
     if !dwellSeconds.isFinite || !graceSeconds.isFinite
       || !(0...3600).contains(dwellSeconds) || !(0...3600).contains(graceSeconds)
     {
-      return "Dwell and grace must be between 0 and 3600 seconds."
+      return String(localized: "Dwell and grace must be between 0 and 3600 seconds.")
     }
-    if criteria.contains(where: { !$0.isValid }) { return "Check the condition values." }
+    if criteria.contains(where: { !$0.isValid }) {
+      return String(localized: "Check the condition values.")
+    }
     return nil
   }
   public func matches(_ input: TriggerInputs, now: Date, calendar: Calendar = .current) -> Bool {
     guard validationMessage == nil else { return false }
-    return criteria.allSatisfy { criterion in
-      switch criterion {
-      case .application(let bundleID, let frontmostOnly):
-        return input.applications.contains(bundleID)
-          && (!frontmostOnly || input.frontmostApplication == bundleID)
-      case .process(let name): return input.processNames.contains(name)
-      case .processInstance(let identity): return input.processInstances.contains(identity)
-      case .mirrored(let mirrored): return input.mirroredDisplays == mirrored
-      case .schedule(let schedule): return schedule.contains(now, calendar: calendar)
-      case .power(let onBattery): return input.power.onBattery == onBattery
-      case .battery(let minimum, let maximum):
-        return input.power.batteryPercent.map { (minimum...maximum).contains($0) } ?? false
-      case .displays(let minimum, let maximum, let externalOnly):
-        guard let count = externalOnly ? input.externalDisplayCount : input.displayCount else {
-          return false
-        }
-        return (minimum...maximum).contains(count)
-      case .network(let address):
-        return input.addresses.contains { AddressRange(address)?.contains($0) == true }
-      case .gateway(let address):
-        return input.gateways.contains { AddressRange(address)?.contains($0) == true }
-      case .dns(let address):
-        return input.dnsServers.contains { AddressRange(address)?.contains($0) == true }
-      case .wifi(let ssid): return input.wifiSSIDs?.contains(ssid) == true
-      case .volume(let path):
-        return input.mountedVolumes?.contains(URL(fileURLWithPath: path).standardizedFileURL.path)
-          == true
-      case .audioOutput(let uid, _): return input.audioOutputUID == uid
-      case .usb(let device, _):
-        return input.usbDevices?.contains(where: device.matches) == true
-      case .bluetooth(let device, _):
-        guard let device else { return false }
-        return input.connectedBluetoothDevices?.contains(device) == true
-      case .cpu(let percent, let atLeast):
-        guard let value = input.cpuPercent, value.isFinite, (0...100).contains(value) else {
-          return false
-        }
-        return atLeast ? value >= Double(percent) : value <= Double(percent)
-      case .networkThroughput(let kilobytes, let atLeast):
-        guard let value = input.networkBytesPerSecond, value.isFinite, value >= 0 else {
-          return false
-        }
-        return atLeast ? value >= Double(kilobytes) * 1_000 : value <= Double(kilobytes) * 1_000
-      case .diskThroughput(let kilobytes, let atLeast):
-        guard let value = input.diskBytesPerSecond, value.isFinite, value >= 0 else { return false }
-        return atLeast ? value >= Double(kilobytes) * 1_000 : value <= Double(kilobytes) * 1_000
-      case .idle(let seconds, let atLeast):
-        guard let value = input.idleSeconds, value.isFinite, (0...315_576_000).contains(value)
-        else { return false }
-        return atLeast ? value >= seconds : value <= seconds
-      case .mediaInUse(let source): return source.matches(input.mediaUsage)
+    return criteria.allSatisfy { $0.evaluate(input, now: now, calendar: calendar) == true }
+  }
+  /// Nothing is known to be false, and every condition that can't be told yet is waiting for a scan
+  /// or fetch that's running.
+  func awaitsReading(
+    _ input: TriggerInputs, now: Date, calendar: Calendar = .current
+  ) -> Bool {
+    guard validationMessage == nil else { return false }
+    var waiting = false
+    for criterion in criteria {
+      switch criterion.evaluate(input, now: now, calendar: calendar) {
+      case true?: continue
+      case false?: return false
+      case nil:
+        guard criterion.isPending(input) else { return false }
+        waiting = true
       }
     }
+    return waiting
+  }
+}
+
+extension TriggerCriterion {
+  /// `nil` when Dilated can't read what the condition asks about. It never matches, negated or not.
+  func evaluate(_ input: TriggerInputs, now: Date, calendar: Calendar) -> Bool? {
+    switch self {
+    case .not(let inner):
+      // A failed power read leaves `onBattery` at its default. Negating that would invent a match.
+      if case .power = inner, input.power.sourceUnavailable == true { return nil }
+      if inner.isNegated { return nil }
+      return inner.evaluate(input, now: now, calendar: calendar).map { !$0 }
+    case .application(let bundleID, let frontmostOnly):
+      // Something is always running, so an empty list is a failed read.
+      if input.applications.isEmpty { return nil }
+      if !input.applications.contains(bundleID) { return false }
+      if !frontmostOnly { return true }
+      return input.frontmostApplication.map { $0 == bundleID }
+    case .process(let name):
+      if input.processNames.contains(name) { return true }
+      return input.processesAvailable && !input.unreadableProcessNames.contains(name) ? false : nil
+    case .processInstance(let identity):
+      if input.processInstances.contains(identity) { return true }
+      return input.processesAvailable ? false : nil
+    case .mirrored(let mirrored): return input.mirroredDisplays.map { $0 == mirrored }
+    case .schedule(let schedule): return schedule.contains(now, calendar: calendar)
+    case .power(let onBattery): return input.power.onBattery == onBattery
+    case .battery(let minimum, let maximum):
+      guard let percent = input.power.batteryPercent, (0...100).contains(percent) else {
+        return nil
+      }
+      return (minimum...maximum).contains(percent)
+    case .displays(let minimum, let maximum, let externalOnly):
+      guard let count = externalOnly ? input.externalDisplayCount : input.displayCount,
+        count >= 0
+      else { return nil }
+      return (minimum...maximum).contains(count)
+    case .network(let address):
+      return Self.contains(address, in: input.addresses, available: input.networkAvailable)
+    case .gateway(let address):
+      return Self.contains(address, in: input.gateways, available: input.networkAvailable)
+    case .dns(let address):
+      return Self.contains(address, in: input.dnsServers, available: input.networkAvailable)
+    case .wifi(let ssid): return input.wifiSSIDs.map { $0.contains(ssid) }
+    case .volume(let path):
+      return input.mountedVolumes.map {
+        $0.contains(URL(fileURLWithPath: path).standardizedFileURL.path)
+      }
+    case .audioOutput(let uid, _): return input.audioOutputUID.map { $0 == uid }
+    case .usb(let device, _):
+      guard let devices = input.usbDevices else { return nil }
+      if devices.contains(where: device.matches) { return true }
+      return input.usbDeviceUnreadable ? nil : false
+    case .bluetooth(let device, _):
+      guard let device else { return nil }
+      return input.connectedBluetoothDevices.map { $0.contains(device) }
+    case .cpu(let percent, let atLeast):
+      guard let value = input.cpuPercent, value.isFinite, (0...100).contains(value) else {
+        return nil
+      }
+      return atLeast ? value >= Double(percent) : value <= Double(percent)
+    case .networkThroughput(let kilobytes, let atLeast):
+      guard let value = input.networkBytesPerSecond, value.isFinite, value >= 0 else {
+        return nil
+      }
+      return atLeast ? value >= Double(kilobytes) * 1_000 : value <= Double(kilobytes) * 1_000
+    case .diskThroughput(let kilobytes, let atLeast):
+      guard let value = input.diskBytesPerSecond, value.isFinite, value >= 0 else { return nil }
+      return atLeast ? value >= Double(kilobytes) * 1_000 : value <= Double(kilobytes) * 1_000
+    case .idle(let seconds, let atLeast):
+      guard let value = input.idleSeconds, value.isFinite, (0...315_576_000).contains(value)
+      else { return nil }
+      return atLeast ? value >= seconds : value <= seconds
+    case .mediaInUse(let source): return source.evaluate(input.mediaUsage)
+    case .audioPlaying: return input.mediaUsage?.audioPlayingState
+    case .remoteSession(let kind): return kind.evaluate(input.remoteSessions)
+    case .calendarEvent(let lead, let trail, let includeAllDay):
+      guard let events = input.calendarEvents else { return nil }
+      if events.contains(where: {
+        $0.matches(at: now, leadMinutes: lead, trailMinutes: trail, includeAllDay: includeAllDay)
+      }) {
+        return true
+      }
+      return input.calendarEventsCurrent ? false : nil
+    }
+  }
+
+  /// Whether the reading this condition needs is still on its way.
+  func isPending(_ input: TriggerInputs) -> Bool {
+    switch base {
+    case .process, .processInstance: input.processesPending
+    case .calendarEvent: input.calendarEventsPending
+    default: false
+    }
+  }
+
+  private static func contains(_ range: String, in addresses: Set<String>, available: Bool) -> Bool?
+  {
+    if addresses.contains(where: { AddressRange(range)?.contains($0) == true }) { return true }
+    return available ? false : nil
   }
 }
 
@@ -294,7 +501,10 @@ extension TriggerCriterion {
     case .networkThroughput(let kilobytes, _): return (0...10_000_000).contains(kilobytes)
     case .diskThroughput(let kilobytes, _): return (0...10_000_000).contains(kilobytes)
     case .idle(let seconds, _): return seconds.isFinite && (0...315_576_000).contains(seconds)
-    case .mediaInUse: return true
+    case .mediaInUse, .audioPlaying, .remoteSession: return true
+    case .calendarEvent(let lead, let trail, _):
+      return (0...120).contains(lead) && (0...120).contains(trail)
+    case .not(let inner): return !inner.isNegated && inner.isValid
     }
   }
 }
@@ -335,8 +545,11 @@ public struct TriggerEvaluator: Sendable {
     var holdID: UUID?
     var matchedSince: TimeInterval?
     var missingSince: TimeInterval?
+    var pendingSince: TimeInterval?
     var suppressed = false
   }
+  /// The longest a reading that hasn't arrived keeps a hold.
+  private static let pendingLimit: TimeInterval = 60
   private var runtime: [UUID: Runtime] = [:]
   /// Uptime of the last reconcile. A deadline is pending only if it was still ahead of this, so a
   /// deadline that passes between reconcile and scheduling fires immediately instead of vanishing.
@@ -356,6 +569,10 @@ public struct TriggerEvaluator: Sendable {
       let deadline: TimeInterval?
       if state.holdID == nil, !state.suppressed, let began = state.matchedSince {
         deadline = began + state.rule.dwellSeconds
+      } else if state.holdID != nil, let began = state.pendingSince,
+        began + Self.pendingLimit > (reconciledUptime ?? uptime)
+      {
+        deadline = began + Self.pendingLimit
       } else if state.holdID != nil, let began = state.missingSince {
         deadline = began + state.rule.graceSeconds
       } else {
@@ -394,20 +611,45 @@ public struct TriggerEvaluator: Sendable {
       if unavailable || rule.validationMessage != nil {
         if let id = state.holdID { engine.stop(id: id, reason: .reconfigured, now: now) }
         state = Runtime(rule: rule)
-        statuses[rule.id] = rule.validationMessage ?? (!rule.enabled ? "Off" : "Paused")
+        statuses[rule.id] =
+          rule.validationMessage
+          ?? (!rule.enabled ? String(localized: "Off") : String(localized: "Paused"))
         continue
       }
       let matches = rule.matches(inputs, now: now)
+      let pending = !matches && rule.awaitsReading(inputs, now: now)
+      // A rule that's already holding rides out a short gap, such as the first scan after a wake.
+      if pending, let id = state.holdID {
+        let began = state.pendingSince ?? uptime
+        state.pendingSince = began
+        if uptime - began < Self.pendingLimit {
+          if engine.holds.contains(where: { $0.id == id }) {
+            statuses[rule.id] = String(localized: "Keeping awake")
+          } else {
+            state.holdID = nil
+            state.suppressed = true
+            statuses[rule.id] = String(localized: "Stopped until conditions change")
+          }
+          continue
+        }
+      } else {
+        state.pendingSince = nil
+      }
       if !matches {
         state.matchedSince = nil
-        state.suppressed = false
+        // A reading that's on its way hasn't changed the conditions, so a stop still stands.
+        if !pending { state.suppressed = false }
         if state.missingSince == nil { state.missingSince = uptime }
         if uptime - (state.missingSince ?? uptime) >= rule.graceSeconds {
           if let id = state.holdID { engine.stop(id: id, reason: .conditionEnded, now: now) }
           state.holdID = nil
         }
         statuses[rule.id] =
-          state.holdID == nil ? "Waiting for conditions" : "Ending after grace period"
+          state.suppressed
+          ? String(localized: "Stopped until conditions change")
+          : state.holdID == nil
+            ? String(localized: "Waiting for conditions")
+            : String(localized: "Ending after grace period")
         continue
       }
       state.missingSince = nil
@@ -416,12 +658,12 @@ public struct TriggerEvaluator: Sendable {
         state.suppressed = true
       }
       if state.suppressed {
-        statuses[rule.id] = "Stopped until conditions change"
+        statuses[rule.id] = String(localized: "Stopped until conditions change")
         continue
       }
       if state.matchedSince == nil { state.matchedSince = uptime }
       guard uptime - (state.matchedSince ?? uptime) >= rule.dwellSeconds else {
-        statuses[rule.id] = "Waiting for dwell period"
+        statuses[rule.id] = String(localized: "Waiting for dwell period")
         continue
       }
       if state.holdID == nil {
@@ -435,7 +677,7 @@ public struct TriggerEvaluator: Sendable {
           continue
         }
       }
-      statuses[rule.id] = "Keeping awake"
+      statuses[rule.id] = String(localized: "Keeping awake")
     }
   }
 }

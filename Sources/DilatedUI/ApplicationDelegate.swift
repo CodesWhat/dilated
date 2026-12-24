@@ -5,17 +5,17 @@ import IOKit.ps
 import os
 
 @MainActor public final class ApplicationDelegate: NSObject, NSApplicationDelegate {
-  private var model: AppModel?
+  var model: AppModel?
   private var server: LocalSocketServer?
   private var menu: MenuBarController?
   private var settings: SettingsWindow?
   private var dock: DockPresence?
-  private var awakeControlPublisher: AwakeControlPublisher?
+  var awakeControlPublisher: AwakeControlPublisher?
   private let shortcuts = GlobalShortcuts()
   private lazy var shortcutBindings = ShortcutBindings(registrar: shortcuts)
   private var powerSource: CFRunLoopSource?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
-  private var started = false
+  var started = false
   private var awaitingQuit = false
 
   /// The sandboxed Mac App Store build doesn't ship the CLI, and its automation goes through AppleEvents and
@@ -31,11 +31,23 @@ import os
     #endif
   }
 
+  #if !MAS_CHANNEL
+    static func makeLoginRecovery(
+      isolated: Bool, environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> LoginRecovery? {
+      guard !isolated, environment[DilatedStateDirectory.environmentKey] == nil else { return nil }
+      return LoginRecovery()
+    }
+  #endif
+
   public func applicationDidFinishLaunching(_ notification: Notification) {
     installMainMenu()
     FontRegistry.registerBundledFonts()
     let isolated = UISmokeIsolation.isActive()
     let model = isolated ? UISmokeIsolation.makeModel() : AppModel()
+    #if !MAS_CHANNEL
+      model.loginRecovery = Self.makeLoginRecovery(isolated: isolated)
+    #endif
     self.model = model
     do {
       server = try Self.makeControlServer(endpoint: model.endpoint) { [weak self] request in
@@ -51,7 +63,7 @@ import os
       Logger(subsystem: "com.codeswhat.dilated", category: "App").error(
         "Startup failed: \(error.localizedDescription, privacy: .public)")
       let alert = NSAlert()
-      alert.messageText = "Dilated couldn't start"
+      alert.messageText = String(localized: "Dilated couldn't start")
       alert.informativeText = error.localizedDescription
       NSApp.activate()
       alert.runModal()
@@ -79,11 +91,14 @@ import os
     }
     let confirmBatteryOverride: @MainActor (AppModel) -> Bool = { model in
       let alert = NSAlert()
-      alert.messageText = "Start below your battery floor?"
+      alert.messageText = String(localized: "Start below your battery floor?")
       alert.informativeText =
-        "Battery is at \(model.engine.power.batteryPercent ?? 0)%. Start Anyway overrides the floor for this hold only."
-      alert.addButton(withTitle: "Cancel")
-      alert.addButton(withTitle: "Start Anyway")
+        String(
+          localized:
+            "Battery is at \(String(model.engine.power.batteryPercent ?? 0))%. Start Anyway overrides the floor for this hold only."
+        )
+      alert.addButton(withTitle: String(localized: "Cancel"))
+      alert.addButton(withTitle: String(localized: "Start Anyway"))
       NSApp.activate()
       return alert.runModal() == .alertSecondButtonReturn
     }
@@ -97,28 +112,34 @@ import os
     }
     model.onClosedLidBatteryWarning = {
       let alert = NSAlert()
-      alert.messageText = "Keep working with the lid closed on battery?"
+      alert.messageText = String(localized: "Keep working with the lid closed on battery?")
       alert.informativeText =
-        "Keep your Mac ventilated. Don't put it in a bag while it's working. Closed-lid mode replaces macOS sleep protections with Dilated's battery, temperature and time limits."
-      alert.addButton(withTitle: "Cancel")
-      alert.addButton(withTitle: "Enable Closed-Lid")
+        String(
+          localized:
+            "Keep your Mac ventilated. Don't put it in a bag while it's working. Closed-lid mode replaces macOS sleep protections with Dilated's battery, temperature and time limits."
+        )
+      alert.addButton(withTitle: String(localized: "Cancel"))
+      alert.addButton(withTitle: String(localized: "Enable Closed-Lid"))
       NSApp.activate()
       return alert.runModal() == .alertSecondButtonReturn
     }
     model.onSleepRestoreFailed = { [weak model] reason in
       let alert = NSAlert()
-      alert.messageText = "Dilated couldn't turn sleep back on"
+      alert.messageText = String(localized: "Dilated couldn't turn sleep back on")
       alert.informativeText =
-        "\(reason) Dilated keeps retrying. Restore normal sleep asks for your password. Quit and update stay blocked until sleep is confirmed normal."
-      alert.addButton(withTitle: "Restore Normal Sleep")
-      alert.addButton(withTitle: "Not Now")
+        String(
+          localized:
+            "\(reason) Dilated keeps retrying. Restore normal sleep asks for your password. Quit and update stay blocked until sleep is confirmed normal."
+        )
+      alert.addButton(withTitle: String(localized: "Restore Normal Sleep"))
+      alert.addButton(withTitle: String(localized: "Not Now"))
       NSApp.activate()
       if alert.runModal() == .alertFirstButtonReturn {
         Task { await model?.restoreNormalSleep() }
       }
     }
     model.onShortcutAssignment = { [weak self] configuration in
-      guard let self else { return "Dilated is quitting." }
+      guard let self else { return String(localized: "Dilated is quitting.") }
       return self.shortcutBindings.update(configuration) { [weak self] in self?.performShortcut($0)
       }
     }
@@ -154,11 +175,20 @@ import os
     observe(.init("com.apple.screenIsLocked"), center: DistributedNotificationCenter.default()) {
       model.handleSystemTransition(.screenLock)
     }
+    #if !MAS_CHANNEL
+      observe(
+        NSWorkspace.screensDidSleepNotification, center: NSWorkspace.shared.notificationCenter
+      ) {
+        model.setMouseJiggler(false)
+      }
+    #endif
     observe(NSWorkspace.didWakeNotification, center: NSWorkspace.shared.notificationCenter) {
+      model.capturePowerHistory(.wake)
       model.resetScreenSaverForWake()
       model.refreshPower()
       model.systemDidWake()
       model.tick()
+      // not localized: saved, matched hold label
       if model.settings.startAfterWake { model.automaticStart(label: "After wake") }
     }
     observe(
@@ -172,29 +202,38 @@ import os
       showSettings()
     }
   }
-  private func installMainMenu() {
+  func installMainMenu() {
     let main = NSMenu()
     let appItem = NSMenuItem()
-    let appMenu = NSMenu(title: "Dilated")
-    appMenu.addItem(AwakeMenu.action("About Dilated") { [weak self] in self?.showAbout() })
-    appMenu.addItem(AwakeMenu.action("Settings…", key: ",") { [weak self] in self?.showSettings() })
+    let appMenu = NSMenu(title: "Dilated")  // not localized: product name
+    appMenu.addItem(
+      AwakeMenu.action(String(localized: "About Dilated")) { [weak self] in self?.showAbout() })
+    appMenu.addItem(
+      AwakeMenu.action(String(localized: "Settings…"), key: ",") { [weak self] in
+        self?.showSettings()
+      })
     #if !MAS_CHANNEL
       appMenu.addItem(
-        AwakeMenu.action("Check for Updates…") { [weak self] in
+        AwakeMenu.action(String(localized: "Check for Updates…")) { [weak self] in
           self?.model?.updater.checkForUpdates()
         })
     #endif
     appMenu.addItem(
-      AwakeMenu.action("Open Menu Bar Menu") { [weak self] in self?.menu?.showMenu() })
+      AwakeMenu.action(String(localized: "Open Menu Bar Menu")) { [weak self] in
+        self?.menu?.showMenu()
+      })
     appMenu.addItem(.separator())
-    appMenu.addItem(AwakeMenu.action("Quit Dilated", key: "q") { NSApp.terminate(nil) })
+    appMenu.addItem(
+      AwakeMenu.action(String(localized: "Quit Dilated"), key: "q") { NSApp.terminate(nil) })
     appItem.submenu = appMenu
     main.addItem(appItem)
     let editItem = NSMenuItem()
-    let edit = NSMenu(title: "Edit")
+    let edit = NSMenu(title: String(localized: "Edit"))
     for (title, selector, key) in [
-      ("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"),
-      ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a"),
+      (String(localized: "Undo"), "undo:", "z"), (String(localized: "Cut"), "cut:", "x"),
+      (String(localized: "Copy"), "copy:", "c"),
+      (String(localized: "Paste"), "paste:", "v"),
+      (String(localized: "Select All"), "selectAll:", "a"),
     ] {
       edit.addItem(NSMenuItem(title: title, action: Selector(selector), keyEquivalent: key))
     }
@@ -268,7 +307,7 @@ import os
     AutomationService.shared.unavailable()
     guard started else { return }
     model?.shutdown()
-    if let model { awakeControlPublisher?.publish(model.engine.snapshot) }
+    awakeControlPublisher?.quit()
     server?.stop()
     shortcutBindings.stop()
     menu?.stop()

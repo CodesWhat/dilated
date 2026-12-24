@@ -18,7 +18,7 @@ Local builds have updates disabled.
 
 Open the app bundle to review ordinary keep-awake behavior. The first Keep Awake
 starts an indefinite system hold, allows display sleep and leaves closed-lid off.
-**End** releases one hold. **Stop all & pause automation** ends every hold and keeps automation paused until you choose **Resume automation**.
+**End** releases one hold. **Stop all & pause automation** ends all app-managed holds and keeps automation paused until you choose **Resume automation**. [Standalone runs](AUTOMATION.md#standalone-runs) can continue to keep your Mac awake.
 That pause survives relaunch and reboot. A manual hold remains available while
 automation is paused.
 
@@ -91,10 +91,16 @@ sleep within seconds. If the watchdog can't, the next launch of Dilated sees the
 marker and reverts sleep. While the app is running, a 90-second lease also ends
 the session if the app stops responding.
 
-A reboot is the gap. The sleep-disable setting survives a reboot. If Dilated
-crashes and the watchdog doesn't get to run, and you reboot without opening
-Dilated again, sleep stays disabled until Dilated next launches. Launch at login
-closes that gap. You can also run `sudo pmset -a disablesleep 0` yourself.
+The direct download registers a background item when you use closed-lid mode.
+If a restart interrupts cleanup, the item checks for a leftover session at
+your next login without opening Dilated. It uses the existing sudo rule to
+restore normal sleep and checks both the current and saved settings before
+clearing the marker. It leaves live sessions alone.
+
+Keep Dilated enabled under **System Settings → General → Login Items & Extensions**
+for this check. **Launch at login** can stay off. If the background item is
+disabled or the rule is missing, open Dilated to check sleep and follow any
+restore instructions. To restore sleep manually, run `sudo pmset -a disablesleep 0`.
 
 Closed-lid defaults are a 20% battery floor and an eight-hour closed-lid battery
 limit. Battery, thermal, Low Power Mode and optional AC-only guards run inside
@@ -141,8 +147,8 @@ explicit preparation command instead of a generic Quit step:
    working after the upgrade.
 3. For removal, turn off closed-lid mode, then run `dilated prepare-uninstall`
    before Homebrew uninstall. This
-   removes the login item, owned CLI link and the hooks and plugin Dilated added to
-   Claude Code, Codex and OpenCode, discards holds and quits.
+   removes both login items, the owned CLI link and the hooks and plugin Dilated added to
+   Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI, discards holds and quits.
    Add `--remove-lid-permission` to delete the sudo rule too (asks for your
    password). Without it the rule stays, and `brew uninstall --zap` removes it.
    Preferences remain available for a later reinstall.
@@ -162,23 +168,40 @@ read-only CLI part of this preflight; it does not start the app.
 
 ## Remove Dilated
 
-Remove the closed-lid permission while the signed app still exists in Applications:
+End closed-lid sessions in both editions before removal. They share a sudo rule.
+Removing the rule disables closed-lid mode for both.
+
+**Mac App Store companion.** Open Dilated Closed-Lid Setup and choose **Remove**.
+The companion removes its repair LaunchAgent and script. It removes the sudo
+rule only if it installed it. If it reports a sleep error, keep the companion
+installed and retry after restoring normal sleep.
+
+**Direct download.** Remove the permission while Dilated is still in Applications:
 
 1. In General settings, turn off Launch at login if enabled.
 2. In Closed Lid settings, choose Remove in the Permission group, or run
    `dilated lid-permission remove`. Either asks for your administrator password
    and deletes `/private/etc/sudoers.d/dilated`. Dilated confirms normal sleep
    first. If it can't, leave the app installed and use the reported error.
-3. In Automation settings, choose Remove command line tool if this copy installed
-   the link. A link to another location is left unchanged.
-4. Choose Quit Dilated. This ends app-managed holds and discards saved timers.
-   A standalone `dilated run` command continues independently until its command
-   finishes.
-5. Move Dilated.app to Trash.
+3. Run `/Applications/Dilated.app/Contents/MacOS/dilated prepare-uninstall`.
+   This removes the recovery item, the CLI link this copy owns and Dilated’s
+   agent integrations. It ends app-managed holds, discards saved timers and
+   quits Dilated. A standalone `dilated run` continues until its command finishes.
+4. Move Dilated.app to Trash.
 
-If the app is already gone, remove the rule by hand with
-`sudo rm /private/etc/sudoers.d/dilated`. Check that `pmset -g | grep SleepDisabled`
-shows 0; if it shows 1, run `sudo pmset -a disablesleep 0`.
+If you already deleted the direct app, confirm normal sleep before manual cleanup.
+Run both checks in Terminal.
+
+```sh
+pmset -g | grep SleepDisabled
+plutil -extract SystemPowerSettings.SleepDisabled raw -expect bool -o - /Library/Preferences/com.apple.PowerManagement.plist
+```
+
+The first command must show `SleepDisabled 0` and the second must print `false`.
+If either reading is missing or unreadable, leave the rule in place.
+If Dilated left sleep disabled, run `sudo pmset -a disablesleep 0` and repeat both checks.
+Only remove the rule with `sudo rm /private/etc/sudoers.d/dilated` if both checks
+confirm normal sleep, Dilated installed the rule and neither edition needs it.
 
 Normal removal preserves preferences in
 `~/Library/Application Support/Dilated`. Removing those preferences is a

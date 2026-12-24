@@ -6,7 +6,7 @@
   /// What differs between the agent integrations (Claude/Codex hooks, OpenCode plugin). The
   /// shared panel supplies the buttons, refresh and error handling around it.
   struct AgentIntegrationAdapter {
-    /// "hooks" or "plugin", used in the button labels.
+    /// "hooks" or "plugin", localized, used in the button labels.
     var noun: String
     var rowTitle: String
     var executable: URL
@@ -28,7 +28,9 @@
 
     var body: some View {
       VStack(alignment: .leading, spacing: 6) {
-        SettingsRow(title: adapter.rowTitle, detail: issue ?? adapter.detail(health)) {
+        SettingsRow(
+          verbatim: adapter.rowTitle, verbatimDetail: issue ?? adapter.detail(health)
+        ) {
           Button(
             health == .installed
               ? "Verify \(adapter.noun)"
@@ -39,9 +41,9 @@
           if health != .missing { Button("Remove \(adapter.noun)") { change(remove: true) } }
         }
         DisclosureGroup("Setup and troubleshooting for \(adapter.rowTitle)") {
-          Text(adapter.overview)
+          Text(verbatim: adapter.overview)
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-          Text(adapter.placement)
+          Text(verbatim: adapter.placement)
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
       }
@@ -62,7 +64,8 @@
       do {
         guard remove || FileManager.default.isExecutableFile(atPath: adapter.executable.path)
         else {
-          throw InputError("The command line tool isn't available in this copy of Dilated.")
+          throw InputError(
+            String(localized: "The command line tool isn't available in this copy of Dilated."))
         }
         if remove { try adapter.remove() } else { try adapter.install() }
         refresh()

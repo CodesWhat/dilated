@@ -2,6 +2,16 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension FeedbackCue {
+  var title: LocalizedStringResource {
+    switch self {
+    case .start: "Start"
+    case .end: "End"
+    case .extend: "Extend"
+    }
+  }
+}
+
 @MainActor struct FeedbackSettingsView: View {
   @Bindable var model: AppModel
   @State private var importing = false
@@ -13,7 +23,9 @@ import UniformTypeIdentifiers
         footer:
           "Banners follow your macOS notification and Focus settings. Enabling notifications asks macOS for permission; starting a hold never prompts."
       ) {
-        SettingsRow(title: "Show notifications", detail: model.feedback.permission.title) {
+        SettingsRow(
+          title: "Show notifications", verbatimDetail: model.feedback.permission.title
+        ) {
           Toggle(
             "Show notifications",
             isOn: Binding(
@@ -55,7 +67,7 @@ import UniformTypeIdentifiers
         SettingsRow(
           title: "Safety stops",
           detail:
-            "Battery, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
+            "Battery, heat, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
         ) {
           Toggle("Safety stops", isOn: $model.settings.feedback.guardStops).labelsHidden()
         }
@@ -78,6 +90,23 @@ import UniformTypeIdentifiers
             .monospacedDigit()
           }.frame(width: 190)
         }
+        SettingsRow(
+          title: "Warn before a timed hold ends",
+          detail: "The banner lets you extend that hold by 15 minutes or 1 hour, or end it."
+        ) {
+          Toggle("Warn before a timed hold ends", isOn: $model.settings.feedback.expiryWarnings)
+            .labelsHidden()
+        }
+        SettingsRow(title: "Warning lead time") {
+          Stepper(
+            value: $model.settings.feedback.expiryMinutes, in: FeedbackSettings.expiryMinuteRange
+          ) {
+            Text("\(model.settings.feedback.expiryMinutes) min").monospacedDigit()
+          }
+          .accessibilityLabel("Time before the hold ends")
+          .frame(width: 190)
+          .disabled(!model.settings.feedback.expiryWarnings)
+        }
       }
       SettingsGroup(
         eyebrow: "SOUNDS",
@@ -86,22 +115,28 @@ import UniformTypeIdentifiers
       ) {
         ForEach(FeedbackCue.allCases) { cue in soundRow(cue) }
       }
-      if let issue = model.feedback.issue { SettingsNote(text: issue, tone: DesignPalette.danger) }
-      if let importIssue { SettingsNote(text: importIssue, tone: DesignPalette.danger) }
+      if let issue = model.feedback.issue {
+        SettingsNote(verbatim: issue, tone: DesignPalette.danger)
+      }
+      if let importIssue {
+        SettingsNote(verbatim: importIssue, tone: DesignPalette.danger)
+      }
     }.task { await model.feedback.refreshPermission() }
   }
 
   private func soundRow(_ cue: FeedbackCue) -> some View {
-    SettingsRow(title: cue.rawValue) {
+    let name = String(localized: cue.title)
+    let lowercased = name.lowercased()
+    return SettingsRow(verbatim: name) {
       HStack(spacing: 8) {
         Toggle(
-          "Play on \(cue.rawValue.lowercased())",
+          "Play on \(lowercased)",
           isOn: Binding(
             get: { model.settings.feedback[keyPath: cue.enabled] },
             set: { model.settings.feedback[keyPath: cue.enabled] = $0 })
         ).labelsHidden()
         Picker(
-          "\(cue.rawValue) sound",
+          "\(name) sound",
           selection: Binding(
             get: { model.settings.feedback[keyPath: cue.choice] },
             set: { choice in
@@ -111,14 +146,16 @@ import UniformTypeIdentifiers
               } catch { importIssue = error.localizedDescription }
             })
         ) {
-          ForEach([FeedbackSound.awake, .rest, .extended], id: \.self) { Text($0.title).tag($0) }
+          ForEach([FeedbackSound.awake, .rest, .extended], id: \.self) {
+            Text(verbatim: $0.title).tag($0)
+          }
           let selected = model.settings.feedback[keyPath: cue.choice]
-          if selected.customID != nil { Text(selected.title).tag(selected) }
+          if selected.customID != nil { Text(verbatim: selected.title).tag(selected) }
         }.labelsHidden().frame(width: 145)
         Button("Import…") { chooseSound(for: cue) }.disabled(importing)
-          .accessibilityLabel("Import \(cue.rawValue.lowercased()) sound")
+          .accessibilityLabel("Import \(lowercased) sound")
         Button("Preview") { model.feedback.preview(model.settings.feedback[keyPath: cue.choice]) }
-          .accessibilityLabel("Preview \(cue.rawValue.lowercased()) sound")
+          .accessibilityLabel("Preview \(lowercased) sound")
       }
     }
   }
@@ -127,7 +164,7 @@ import UniformTypeIdentifiers
     panel.allowedContentTypes = [.audio]
     panel.allowsMultipleSelection = false
     panel.canChooseDirectories = false
-    panel.prompt = "Use sound"
+    panel.prompt = String(localized: "Use sound")
     panel.begin { response in
       guard response == .OK, let file = panel.url else { return }
       importing = true

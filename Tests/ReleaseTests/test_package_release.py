@@ -27,6 +27,19 @@ def socket_directories_for(state):
 
 
 class ReleaseGuardsTests(unittest.TestCase):
+    def test_login_recovery_is_a_one_shot_bundled_cli_job(self):
+        root = SCRIPT.parents[1]
+        name = 'com.codeswhat.dilated.login-recovery.plist'
+        job = plistlib.loads((root / 'packaging' / name).read_bytes())
+        self.assertEqual(job, {
+            'Label': name.removesuffix('.plist'),
+            'BundleProgram': 'Contents/MacOS/dilated',
+            'ProgramArguments': ['dilated', '_recover-at-login'],
+            'RunAtLoad': True,
+        })
+        self.assertIn(f'packaging/{name}', (root / 'scripts/build-app.sh').read_text())
+        self.assertNotIn(name, (root / 'scripts/build-mas.sh').read_text())
+
     @unittest.skipUnless(sys.platform == "darwin", "Archive integration requires macOS ditto")
     def test_update_zip_places_only_the_app_at_the_archive_root(self):
         app = self.root / 'Dilated.app'
@@ -92,10 +105,12 @@ class ReleaseGuardsTests(unittest.TestCase):
         self.assertEqual(info['CFBundleIdentifier'], 'com.codeswhat.dilated')
         self.assertIn('Wi-Fi', info['NSLocationUsageDescription'])
         self.assertIn('paired devices', info['NSBluetoothAlwaysUsageDescription'])
+        self.assertIn('event times', info['NSCalendarsFullAccessUsageDescription'])
         signed = subprocess.run(['codesign', '-d', '--entitlements', ':-', str(app)],
                                 capture_output=True, check=True)
         entitlements = plistlib.loads(signed.stdout)
         self.assertTrue(entitlements['com.apple.security.personal-information.location'])
+        self.assertTrue(entitlements['com.apple.security.personal-information.calendars'])
         self.assertNotIn('com.apple.wifi.events', entitlements)
         self.assertEqual(entitlements['com.apple.security.application-groups'],
                          ['3524374A2S.com.codeswhat.dilated.controls'])
@@ -110,6 +125,7 @@ class ReleaseGuardsTests(unittest.TestCase):
                 capture_output=True, check=True)
             self.assertNotIn(b'com.apple.wifi.events', signed_child.stdout)
             self.assertNotIn(b'com.apple.security.personal-information.location', signed_child.stdout)
+            self.assertNotIn(b'com.apple.security.personal-information.calendars', signed_child.stdout)
         self.assertEqual(len(info['DilatedSourceRevision']), 40)
         framework = app / 'Contents/Frameworks/Sparkle.framework'
         self.assertTrue((framework / 'Versions/B/Sparkle').is_file())
@@ -138,10 +154,17 @@ class ReleaseGuardsTests(unittest.TestCase):
         self.assertTrue(focus['parameters'][0]['isOptional'])
         metadata_path = app / 'Contents/Resources/Metadata.appintents/extract.actionsdata'
         original = metadata_path.read_bytes()
-        for field, value in [('systemProtocols', []), ('parameters', []), ('isDiscoverable', False)]:
-            with self.subTest(invalid_focus_field=field):
+        for action, field, value in [
+            ('SetAwakeFocusFilterIntent', 'systemProtocols', []),
+            ('SetAwakeFocusFilterIntent', 'parameters', []),
+            ('SetAwakeFocusFilterIntent', 'isDiscoverable', False),
+            ('ExtendAwakeIntent', 'parameters', []),
+            ('SetClosedLidIntent', 'parameters', []),
+            ('SetClosedLidIntent', 'authenticationPolicy', 0),
+        ]:
+            with self.subTest(invalid_action=action, field=field):
                 invalid = json.loads(original)
-                invalid['actions']['SetAwakeFocusFilterIntent'][field] = value
+                invalid['actions'][action][field] = value
                 metadata_path.write_text(json.dumps(invalid))
                 try:
                     with self.assertRaisesRegex(RuntimeError, 'automation'):
@@ -232,6 +255,25 @@ class ReleaseGuardsTests(unittest.TestCase):
         executable.chmod(0o755)
         with self.assertRaisesRegex(RuntimeError, 'must not be bundled'):
             release.validate_retired_helper_bundle(app)
+
+    def test_only_the_packaged_privacy_manifest_can_ship(self):
+        app = self.root / 'Dilated.app'
+        manifest = app / 'Contents/Resources/PrivacyInfo.xcprivacy'
+        manifest.parent.mkdir(parents=True)
+        source = (SCRIPT.parents[1] / 'packaging/PrivacyInfo.xcprivacy').read_bytes()
+        with self.assertRaisesRegex(RuntimeError, 'missing or unreadable'):
+            release.validate_privacy_manifest(app)
+        tracking = plistlib.dumps(dict(plistlib.loads(source), NSPrivacyTracking=True))
+        for data, message in [(b'not a plist', 'missing or unreadable'),
+                              (b'<?xml version="1.0"?><plist><dict><key>', 'missing or unreadable'),
+                              (tracking, 'no tracking'),
+                              (source + b'\n', 'differs from')]:
+            with self.subTest(data=data[:40]):
+                manifest.write_bytes(data)
+                with self.assertRaisesRegex(RuntimeError, message):
+                    release.validate_privacy_manifest(app)
+        manifest.write_bytes(source)
+        release.validate_privacy_manifest(app)
 
     def test_dirty_tracked_or_untracked_source_cannot_ship(self):
         for name in ['source.txt', 'unreviewed.txt']:

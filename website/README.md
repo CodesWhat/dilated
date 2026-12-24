@@ -28,12 +28,13 @@ analytics.
 ## Release availability
 
 The checked-in page has no app download. The published site gets one from the
-release metadata for the stable 2.3.2 release (not a prerelease).
+release metadata for the stable 2.4.0 release (not a prerelease).
 The interactive timer is an illustration and doesn't change Mac power settings.
 
 `app.mjs` fetches `./releases/latest.json` without caching. That file isn't checked in. The
 publish step adds it from the accepted release record. Missing, unreadable, or
-invalid metadata leaves the testing copy and links in place. The hidden app
+invalid metadata shows a message with a link to the latest GitHub release and
+the Homebrew command. The hidden app
 download has no `href` in the HTML.
 
 The release pipeline owns this metadata. An accepted record must contain:
@@ -123,11 +124,10 @@ open inline below 520px. Escape or ArrowLeft closes a submenu first, then the me
 
 The menu is built from data. `dist/demo-state.mjs` holds the hold list and
 `menuModel`, and `dist/demo.mjs` only renders it, so the labels are covered by
-Node tests without a DOM. Stop ends every hold and pauses automation; a new
+Node tests without a DOM. Stop ends all preview holds and pauses automation. A new
 timer keeps that pause until Resume. Each hold can be stopped on its own from
-Awake reasons, and Extend adds 15 minutes or an hour. The dialog items ("For a
-duration…", "Until a time…", the download watchers) and Settings… and About just
-close the menu. The lid checkbox only flips its mark. Display preference and Quit
+Awake reasons, and Extend adds 15 minutes or an hour. Custom durations, end times and download watchers are labeled
+“App only” and leave the menu open. Settings… and About close the menu. The lid checkbox only flips its mark. Display preference and Quit
 are simulated locally. Outside click, Escape, arrow keys and focus return are
 supported. Verification is `node --test website/tests/*.test.mjs` plus
 `bash scripts/verify.sh`.

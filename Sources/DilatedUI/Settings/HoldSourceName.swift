@@ -4,14 +4,14 @@ extension HoldSource {
   /// The name the Overview and History pages show for where a hold came from.
   var displayName: String {
     switch self {
-    case .manual: "Manual"
-    case .cli: "Command line"
-    case .lease: "Agent lease"
-    case .runner: "Command"
-    case .url: "Automation link"
-    case .trigger: "Trigger"
-    case .shortcut: "Shortcut"
-    case .appleScript: "AppleScript"
+    case .manual: String(localized: "Manual")
+    case .cli: String(localized: "Command line")
+    case .lease: String(localized: "Agent lease")
+    case .runner: String(localized: "Command")
+    case .url: String(localized: "Automation link")
+    case .trigger: String(localized: "Trigger")
+    case .shortcut: String(localized: "Shortcut")
+    case .appleScript: String(localized: "AppleScript")
     }
   }
 }

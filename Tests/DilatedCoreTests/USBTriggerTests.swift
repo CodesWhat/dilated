@@ -61,4 +61,19 @@ struct USBTriggerTests {
     evaluator.reconcile(rules: [rule], inputs: input, engine: &engine, now: now, uptime: 10)
     #expect(engine.holds.isEmpty && engine.automationPaused)
   }
+
+  @Test func anUnreadableDeviceMatchesNeitherTheConditionNorItsNot() {
+    let device = USBDeviceIdentity(vendorID: 1234, productID: 5678)
+    let plain = TriggerRule(name: "USB", criteria: [.usb(device: device, name: "Studio")])
+    let negated = TriggerRule(
+      name: "Not USB", criteria: [.not(.usb(device: device, name: "Studio"))])
+    var input = TriggerInputs()
+    input.usbDevices = []
+    #expect(!plain.matches(input, now: Date()) && negated.matches(input, now: Date()))
+    input.usbDeviceUnreadable = true
+    #expect(!plain.matches(input, now: Date()) && !negated.matches(input, now: Date()))
+    // Seeing the wanted device settles it, whatever else couldn't be read.
+    input.usbDevices = [device]
+    #expect(plain.matches(input, now: Date()) && !negated.matches(input, now: Date()))
+  }
 }

@@ -39,7 +39,7 @@ public struct PackageHandoffStore {
       handoff.appPath == app.resolvingSymlinksInPath().path,
       (0...600).contains(now.timeIntervalSince(handoff.preparedAt))
     else {
-      throw InputError(
+      throw InputError.commandLine(
         "Run dilated prepare-update before upgrading, or dilated prepare-uninstall before removal. Preparation is valid for ten minutes."
       )
     }

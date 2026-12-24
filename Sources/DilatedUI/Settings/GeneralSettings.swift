@@ -10,7 +10,7 @@ import SwiftUI
   var body: some View {
     VStack(spacing: 18) {
       SettingsGroup(eyebrow: "STARTUP") {
-        SettingsRow(title: "Launch at login", detail: loginDescription) {
+        SettingsRow(title: "Launch at login", verbatimDetail: loginDescription) {
           Button(
             loginItem.menuState == .on
               ? "Turn off" : loginItem.menuState == .mixed ? "Open Login Items" : "Turn on"
@@ -34,24 +34,28 @@ import SwiftUI
       SettingsGroup(eyebrow: "BEHAVIOR") {
         SettingsRow(title: "Show in Dock") {
           Picker("Show in Dock", selection: $model.settings.dockMode) {
-            ForEach(DockIconMode.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+            ForEach(DockIconMode.allCases, id: \.rawValue) {
+              Text(verbatim: $0.label).tag($0.rawValue)
+            }
           }.labelsHidden().fixedSize()
         }
         SettingsRow(title: "Menu bar clicks") { ClickBehaviorPicker(model: model) }
         SettingsRow(
           title: "Global shortcut",
           detail:
-            "Starts with your default duration, or stops every hold. Stopping also pauses automation."
+            "Starts with your default duration, or stops all app-managed holds. Stopping also pauses automation."
         ) {
-          Text(model.settings.shortcuts[.toggle]?.displayName ?? "Not assigned").font(
-            DesignFont.mono(13))
+          Text(
+            verbatim: model.settings.shortcuts[.toggle]?.displayName
+              ?? String(localized: "Not assigned")
+          ).font(DesignFont.mono(13))
           Button("Edit shortcut…") { navigation.show(.hotKeys) }
         }
       }
       SettingsTransferSection(model: model)
       #if !MAS_CHANNEL
         SettingsGroup(eyebrow: "UPDATES") {
-          SettingsRow(title: "App updates", detail: model.updater.statusText) {
+          SettingsRow(title: "App updates", verbatimDetail: model.updater.statusText) {
             Button("Check for Updates…") { model.updater.checkForUpdates() }
               .disabled(!model.updater.canCheckForUpdates)
           }
@@ -75,10 +79,11 @@ import SwiftUI
   private var loginDescription: String {
     _ = loginRefresh
     switch SMAppService.mainApp.status {
-    case .enabled: return "Enabled."
-    case .requiresApproval: return "Waiting for approval in System Settings → Login Items."
-    case .notFound: return "Off."
-    default: return "Off."
+    case .enabled: return String(localized: "Enabled.")
+    case .requiresApproval:
+      return String(localized: "Waiting for approval in System Settings → Login Items.")
+    case .notFound: return String(localized: "Off.")
+    default: return String(localized: "Off.")
     }
   }
 }

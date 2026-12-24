@@ -37,6 +37,24 @@ Focus-owned rules stay in the versioned store and are omitted from the legacy
 projection, so an older build cannot run them outside their Focus.
 A pending projection records both sides of the write; ambiguous edits, future
 schemas and unreadable files block saves instead of replacing saved rules.
+Schema 2 marks Focus-owned rules and schema 3 marks negated conditions, so a
+reader that doesn't know either one refuses the file and keeps it.
+
+`WakeEngine` holds the one armed "When holds finish" action (`LeavingAction`)
+and hands it over once, five seconds after the last hold ends. The model sends
+sleep to `requestSleep` and the rest to an injected `LeavingRequest`. Turning off
+the display sets `IORequestIdle` on `IODisplayWrangler`, which the App Sandbox
+allows. Lock looks up `SACLockScreenImmediate` at run time and is compiled out of
+the App Store build.
+
+Event actions live in settings as `EventAction` values: an event, a kind and a
+name, never a path. The model raises hold events from the same engine events
+history records, and only between launch and quit, update or removal.
+`EventActionDispatcher` queues each action separately with a five-minute limit,
+and `EventActionRunner` is the only part that reaches the system: `NSUserUnixTask`
+from the Application Scripts folder with arguments as argv, and Shortcuts through
+`/usr/bin/shortcuts` or, in the App Store build, a `shortcuts://` link. Tests and
+the UI smoke run inject stand-ins.
 
 There is no privileged helper. Closed-lid power changes run inside the app
 through `sudo -n /usr/bin/pmset -a disablesleep 0|1`, allowed by a fixed sudoers
@@ -104,14 +122,23 @@ not register the app with Launch Services.
 
 The embedded DilatedControls extension exposes a Keep Awake toggle on macOS 26+.
 Its foreground SetValueIntent belongs to both targets and dispatches to the host's
-AutomationService. On is an idempotent 15-minute Shortcut hold; Off uses global Stop.
+AutomationService. On is an idempotent 15-minute manual hold, so it starts while
+automation is paused without resuming it; Off uses global Stop.
 The app publishes only PID, pause, indefinite state and latest expiry to its Mac
 Team-ID app group. Direct and MAS snapshots use separate directories. The existing
 model change callback writes and reloads only changed snapshots, with no new timer.
 The provider checks host identity/liveness and expiry before reporting On. Normal
-quit clears the snapshot; after a crash the provider reports Off on its next reload.
+quit clears the holds and pause flag; after a crash the provider reports Off on its next reload.
 Publishing failures never prevent Stop. Packaging checks the exact extension ID,
 version, arm64 executable, intent metadata, sandbox, group and matching signing team.
+
+The same extension holds the Keep Awake desktop widget. `AwakeWidgetTimeline` in
+DilatedCore turns the published state into entries: now, plus the end of a timed hold.
+While the state says awake or paused it asks for a reload within 15 minutes, so a
+crashed app can't leave either up. Its buttons use `SetAwakeWidgetIntent`, a plain
+foreground AppIntent in both targets, so it runs in the app. The publisher reloads the
+control and the widget together. Once a quit is certain it writes a state that is
+neither awake nor paused and publishes nothing after it.
 
 One main-actor AutomationService binds the delegate's existing model after startup
 and rejects unavailable/quitting work. Shortcuts uses AppDependency; the command-only
@@ -132,7 +159,12 @@ the App Shortcuts provider's phrase metadata does not promise Siri phrase suppor
 `TriggerEvaluator` combines conditions with AND within each rule and contributes
 an independent hold for every matching rule. Stops suppress only that rule until
 conditions change or it is explicitly resumed; global Stop retains the durable
-automation pause. Condition holds are never replayed from disk. Only rule
+automation pause. Each condition evaluates to true, false or unavailable, and a
+rule matches only when all are true. `not` swaps true and false and leaves
+unavailable alone, so missing data can't start a hold. A rule already holding
+keeps its hold for up to 60 seconds of uptime while its only unavailable
+conditions are process or calendar readings that are still being fetched.
+Condition holds are never replayed from disk. Only rule
 configuration persists, and native inputs are read again after launch/wake.
 
 `TriggerMonitor` uses Workspace, display, clock and SystemConfiguration events.
@@ -176,6 +208,23 @@ the Location entitlement; the CLI doesn't. The documented
 CoreWLAN event entitlement causes launch termination on the tested Mac with both
 ad-hoc and Developer ID signing, so it is excluded and the app does not register
 for CoreWLAN events. No geographic location updates or nearby scans are started.
+
+Calendar event conditions read EventKit with full access only; write-only counts
+as not allowed. An EKEventStore is created only for an enabled, unpaused rule
+with access, or by the editor's explicit Allow Calendar access button. The
+synchronous fetch runs on an actor with its own dispatch queue and returns only
+start, end and the all-day flag, leaving out cancelled and declined events. The
+result is cached for up to five minutes and fetched again on store changes, wake,
+clock or time zone changes and when the rules' lead or trail window changes. The
+shared five-second poller re-evaluates the cache against the current time.
+Permission loss or disabling the rules drops the cache and any fetch in flight.
+
+Camera, microphone and audio playback conditions share one CoreAudio and
+CoreMediaIO reader, which registers only the listeners the enabled rules need.
+Its listeners, and the audio output condition's, are C functions with a never reused
+ID as client data, because Swift can't remove the block variants.
+It leaves Dilated's own audio process out. Output flags change often, so playback
+re-evaluates only when the answer to "is anything playing" moves.
 
 Paired Bluetooth conditions normalize IOBluetooth device addresses into a
 validated identity rather than using names. CoreBluetooth's static authorization
@@ -263,7 +312,7 @@ file. A changed or unmounted volume cannot silently become a directory on its
 parent filesystem.
 
 A fresh random `.dilated-drive-alive-…` file uses mode 0600, `O_CREAT | O_EXCL |
-O_NOFOLLOW`, writes 8 bytes, calls `fsync`, then unlinks that exact file relative
+O_NOFOLLOW`, writes 8 random bytes, calls `fsync`, then unlinks that exact file relative
 to its root descriptor. Existing files and symlinks aren't overwritten or
 removed, including on a name collision. Error and cancellation paths close
 descriptors and attempt removal of only the file created by this pulse. A crash
@@ -388,7 +437,7 @@ or retries. New matching holds schedule work from existing commits. Permission
 work finishes before queued trigger work proceeds; all requests share one lease.
 
 Stop, quit/update preparation, permission changes, policy changes and
-safety/lost-lease events revoke arming. Ordinary battery/Low Power Mode hold
+safety/lost-lease events revoke arming. Ordinary battery, heat and Low Power Mode hold
 stops also revoke trigger arming, independently of history preferences. Rule edits
 revoke that rule's permission only after the configuration is saved. Disarming
 a rule or turning off its active hold's closed-lid option preserves base awake
@@ -397,6 +446,40 @@ armed run; crash/relaunch never restore arming. Pending replies cannot restore
 permission after Stop/Resume, disarm or edit. Closed-lid failures remain visible and
 require a new explicit arm. The native closed-lid and installed UI acceptance gates
 remain separate from injected tests and offscreen rendering.
+
+## Privacy manifest
+
+`packaging/PrivacyInfo.xcprivacy` goes unchanged into `Contents/Resources` of both editions (the shared step in
+`scripts/build-lib.sh`). Apple's required-reason rule names iOS, iPadOS, tvOS, visionOS and watchOS, not macOS, so the
+file is voluntary. `package-release.py` and `check-mas-bundle.py` fail a bundle whose manifest is missing, unreadable,
+claims tracking or differs from the source.
+
+It declares no tracking, no tracking domains and no collected data. The only network client in either app is Sparkle in
+the direct build, which fetches the update feed and downloads from dilated.app with no system profile.
+
+- **File timestamp, C617.1 and 3B52.1.** C617.1 covers Dilated's own files: trigger backups, session history, agent run
+  records and the control socket folder. In the direct build and the CLI these sit in Application Support and the
+  per-user temporary folder, since neither has a container. 3B52.1 covers what the user picked in an open panel:
+  download watches and imported glyphs and sounds.
+- **System boot time, 35F9.1.** `systemUptime` times triggers, leaving requests, reminders and Keep Drives Awake
+  schedules. It stays on the Mac.
+
+Some metadata reads fit neither file timestamp reason, so the manifest doesn't claim to explain them:
+
+- Both editions read the mode bits of event action scripts in the Application Scripts folder.
+- The direct build reads the owner, mode and size of its sudoers rule.
+- The direct build sorts its own hook backups by modification date in the coding agent's settings folder.
+
+UserDefaults isn't declared. Settings live in `settings.json`, the App Store executable doesn't reference UserDefaults,
+and the direct build only reaches its defaults through Sparkle's automatic-check preference.
+
+Keep Drives Awake identifies volumes with `getfsstat` and `fstatfs`. Apple has no disk space reason for that, so none is
+declared.
+
+`DilatedControls.appex` has no manifest. Its code reads the awake state JSON with `Data(contentsOf:)` and calls no listed
+API. Its binary still references `lstat`, `fstat` and the modification date key from parts of `DilatedCore` that it links
+and never calls. Sparkle 2.11.0's framework ships no manifest of its own. The SwiftPM resource bundle has no executable,
+and Dilated Closed-Lid Setup is a separate app without one.
 
 ## Mac App Store build
 
@@ -503,3 +586,45 @@ There is no watchdog process in this channel (`ClosedLidWatchdogSpawner` is comp
 it. The in-app lease and the relaunch revert still run.
 
 `scripts/check-mas-build.sh` builds this channel in `.build-mas`; CI also runs the `MASChannel` tests there.
+
+## Localization
+
+The app is English only. UI text lives in one catalog, `packaging/Localizable.xcstrings`, whose keys are the English text
+(`%@`, `%lld` and the like for interpolations). `build-app.sh` and `build-mas.sh` compile it into the main bundle's
+`Contents/Resources/en.lproj`, so `Text("…")`, `Button("…")` and `String(localized:)` find it with no `bundle:` argument.
+Unit tests run without it and get the key back.
+
+To add a string, write it as a literal where a localized type is expected, then run
+`python3 -I scripts/check-strings.py --write` after a `swift build` and commit the catalog.
+
+- SwiftUI literals such as `Text("…")` are already localizable.
+- `SettingsRow`, `SettingsGroup` and `SettingsNote` take `LocalizedStringResource` for fixed text and `verbatim` for text
+  the user typed, macOS reported or a model built.
+- Plain `String` text (AppKit titles, alerts, panel prompts, errors) needs `String(localized:)`.
+- Interpolate `String(number)` when a number must not be digit grouped.
+- Don't localize anything saved, compared, logged, used as an identifier or written for the CLI alone. That includes
+  socket codes. An enum whose raw value is also shown gets a separate `title`.
+- Errors only the command line can show are built with `InputError.commandLine` or carry a `// not localized:` comment.
+
+`scripts/check-strings.py` runs from `verify.sh`. It asks the compiler for the keys (`-emit-localized-strings`, both
+channels) and fails on a key missing from the catalog, a catalog key no source uses, or a literal passed to one of the
+plain-`String` calls listed in its `WATCHED` table. `// not localized: reason` allows one line, its own or the one
+under a comment that stands alone. Swift 6.4 extracts only the first branch of a ternary that fills an optional
+`LocalizedStringResource`, so the check also fails on a literal whose neighbouring branch was extracted and it wasn't,
+and the shared views take no optional resources.
+
+Text the app shows from `DilatedCore` and `DilatedControl` is in the catalog too, and resolves against the main bundle of
+whatever links them: the app or the control extension. `DilatedSetup` has no catalog, so it gets the key, which is the
+English. The check doesn't read `DilatedCLI`, `DilatedSetup` or `DilatedSetupCore`.
+
+The CLI ships inside `Dilated.app`, so its `Bundle.main` is the app and would pick up the app's translations of the text
+the two share. It runs in English: `dilated` sets `AppleLanguages` to `en` in its own volatile argument domain before it
+does anything else, which saves nothing. That covers `dilated run` and agent hook output. A reply message composed by the
+running app is the exception, as below.
+
+App messages are localized even when they reach the control socket or an AppleScript error. Hold labels, names saved in
+settings or trigger files, the helper migration record and the result of the Get awake status action stay English.
+The compiler doesn't extract App Intents parameter summaries or App Shortcut phrases, so they aren't in the catalog.
+
+`DilatedControls.appex` has its own main bundle, so both build scripts compile the catalog into it too and
+`controls-bundle.py` checks it.

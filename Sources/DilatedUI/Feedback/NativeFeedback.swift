@@ -3,8 +3,19 @@ import DilatedControl
 import Foundation
 import UserNotifications
 
-private final class ForegroundFeedback: NSObject, UNUserNotificationCenterDelegate {
-  func userNotificationCenter(
+@MainActor private final class ForegroundFeedback: NSObject, UNUserNotificationCenterDelegate {
+  var onAction: ((UUID, ExpiryAction) -> Void)?
+
+  nonisolated func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+  ) async {
+    guard let action = ExpiryAction(rawValue: response.actionIdentifier),
+      let id = UUID(uuidString: response.notification.request.identifier)
+    else { return }
+    await MainActor.run { self.onAction?(id, action) }
+  }
+
+  nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification
   ) async -> UNNotificationPresentationOptions { [.banner, .list] }
 }
@@ -12,11 +23,44 @@ private final class ForegroundFeedback: NSObject, UNUserNotificationCenterDelega
 @MainActor final class NativeFeedbackService: FeedbackService {
   private var center: UNUserNotificationCenter?
   private let delegate = ForegroundFeedback()
+  var onAction: ((UUID, ExpiryAction) -> Void)? {
+    didSet {
+      delegate.onAction = onAction
+      _ = current()
+    }
+  }
+  private let launchID = UUID().uuidString
+  private static let expiryCategory = "dilated.expiry"
+  static func supportsNotifications(bundleID: String?) -> Bool {
+    bundleID == "com.codeswhat.dilated" || bundleID == "com.codeswhat.dilated.appstore"
+  }
+
   private func current() -> UNUserNotificationCenter? {
-    guard Bundle.main.bundleIdentifier == "com.codeswhat.dilated" else { return nil }
+    guard Self.supportsNotifications(bundleID: Bundle.main.bundleIdentifier) else { return nil }
     if let center { return center }
     let center = UNUserNotificationCenter.current()
     center.delegate = delegate
+    let actions = ExpiryAction.allCases.map {
+      UNNotificationAction(
+        identifier: $0.rawValue, title: $0.title,
+        options: $0 == .end ? [.authenticationRequired, .destructive] : [.authenticationRequired])
+    }
+    center.setNotificationCategories([
+      UNNotificationCategory(
+        identifier: Self.expiryCategory, actions: actions,
+        intentIdentifiers: [], options: [])
+    ])
+    let launch = launchID
+    center.getDeliveredNotifications { delivered in
+      let stale = delivered.map(\.request).filter {
+        $0.content.categoryIdentifier == "dilated.expiry"
+          && $0.content.userInfo["launch"] as? String != launch
+      }
+      if !stale.isEmpty {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(
+          withIdentifiers: stale.map(\.identifier))
+      }
+    }
     self.center = center
     return center
   }
@@ -36,12 +80,16 @@ private final class ForegroundFeedback: NSObject, UNUserNotificationCenterDelega
   }
   func send(_ notice: FeedbackNotice) async throws {
     guard let center = current() else {
-      throw InputError("Open the installed Dilated app to use notifications.")
+      throw InputError(String(localized: "Open the installed Dilated app to use notifications."))
     }
     let content = UNMutableNotificationContent()
     content.title = notice.title
     content.body = notice.body
-    content.threadIdentifier = "dilated." + notice.kind.rawValue
+    content.threadIdentifier = "dilated." + notice.kind.thread
+    if case .expiry = notice.kind {
+      content.categoryIdentifier = Self.expiryCategory
+      content.userInfo["launch"] = launchID
+    }
     let request = UNNotificationRequest(
       identifier: notice.id.uuidString, content: content, trigger: nil)
     try await center.add(request)
@@ -66,24 +114,28 @@ private final class ForegroundFeedback: NSObject, UNUserNotificationCenterDelega
     {
       file = url
     } else {
-      throw InputError("The sound couldn't be found.")
+      throw InputError(String(localized: "The sound couldn't be found."))
     }
     return try Self.readInput(file)
   }
   nonisolated static func readInput(_ file: URL) throws -> Data {
     try CustomAssetFile.read(
-      file, notRegular: "Choose a regular audio file.", tooLarge: "Choose a sound up to 2 MB.")
+      file, notRegular: String(localized: "Choose a regular audio file."),
+      tooLarge: String(localized: "Choose a sound up to 2 MB."))
   }
   func save(_ data: Data, name: String) throws -> FeedbackSound {
     guard !data.isEmpty, data.count <= 2_000_000 else {
-      throw InputError("Choose a sound up to 2 MB.")
+      throw InputError(String(localized: "Choose a sound up to 2 MB."))
     }
     guard let sound = NSSound(data: data), sound.duration.isFinite,
       (0...10).contains(sound.duration), sound.duration > 0
-    else { throw InputError("Choose a supported audio file up to 10 seconds long.") }
+    else {
+      throw InputError(String(localized: "Choose a supported audio file up to 10 seconds long."))
+    }
     let id = UUID()
     try CustomAssetFile.write(data, to: folder.appendingPathComponent(id.uuidString + ".sound"))
     let label = String(name.prefix(200))
+    // not localized: saved in settings
     return .custom(id: id, name: label.isEmpty ? "Custom sound" : label)
   }
   func remove(_ id: UUID) throws {
@@ -98,10 +150,12 @@ private final class ForegroundFeedback: NSObject, UNUserNotificationCenterDelega
   func play(_ choice: FeedbackSound) throws {
     let data = try store.data(for: choice)
     guard let sound = NSSound(data: data) else {
-      throw InputError("The selected sound couldn't be decoded.")
+      throw InputError(String(localized: "The selected sound couldn't be decoded."))
     }
     current?.stop()
-    guard sound.play() else { throw InputError("The selected sound couldn't be played.") }
+    guard sound.play() else {
+      throw InputError(String(localized: "The selected sound couldn't be played."))
+    }
     current = sound
   }
   func stop() {

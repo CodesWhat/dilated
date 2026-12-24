@@ -48,19 +48,23 @@ test('Stop ends every hold and pauses automation until Resume', () => {
   assert.equal(find(after, 'resume'), undefined);
 });
 
-test('the duration submenu lists the app presets and the dialog items', () => {
+test('the duration submenu keeps presets playable and labels dialog items as app only', () => {
   const duration = find(demo.menuModel(demo.initialState(), 0), 'duration');
   assert.deepEqual(labels(duration.items), [
     '15 minutes', '30 minutes', '1 hour', '2 hours', '4 hours', '8 hours',
-    'For a duration…', 'Until a time…', 'Indefinitely', 'While a file downloads…', 'While a folder downloads…',
+    'For a duration… (App only)', 'Until a time… (App only)', 'Indefinitely',
+    'While a file downloads… (App only)', 'While a folder downloads… (App only)',
   ]);
   assert.deepEqual(duration.items.map(item => item.kind === 'separator'), [
     false, false, false, false, false, false, true, false, false, false, true, false, false,
   ]);
   for (const key of ['for-duration', 'until-time', 'file-download', 'folder-download']) {
-    assert.deepEqual(find(duration.items, key).action, { type: 'close' });
+    const item = find(duration.items, key);
+    assert.equal(item.appOnly, true);
+    assert.equal(item.action, undefined);
   }
   assert.deepEqual(find(duration.items, 'preset-480').action, { type: 'start', minutes: 480 });
+  assert.deepEqual(find(duration.items, 'indefinitely').action, { type: 'start' });
 });
 
 test('Awake reasons stops one hold at a time and only appears with holds', () => {

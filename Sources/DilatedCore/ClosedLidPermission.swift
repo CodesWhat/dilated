@@ -113,11 +113,12 @@ public struct ClosedLidPermission: Sendable {
   static func outcome(status: Int32, stderr: String, timedOut: Bool = false)
     -> PrivilegedScriptOutcome
   {
-    if timedOut { return .failed("The administrator prompt timed out.") }
+    if timedOut { return .failed(String(localized: "The administrator prompt timed out.")) }
     if status == 0 { return .succeeded }
     if stderr.contains("-128") || stderr.contains("User canceled") { return .cancelled }
     let message = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-    return .failed(message.isEmpty ? "The administrator command failed." : message)
+    return .failed(
+      message.isEmpty ? String(localized: "The administrator command failed.") : message)
   }
 
   public struct Seams: Sendable {
@@ -179,7 +180,9 @@ public struct ClosedLidPermission: Sendable {
 
   public func install() async -> ClosedLidPermissionOutcome {
     guard seams.isAdmin() else {
-      return .failed("Your account isn't an administrator, so the rule can't cover it.", .notAdmin)
+      return .failed(
+        String(localized: "Your account isn't an administrator, so the rule can't cover it."),
+        .notAdmin)
     }
     return await perform(Self.installScript)
   }
@@ -306,7 +309,8 @@ public struct OsascriptAdminRunner: PrivilegedScriptRunning {
         environment: ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"],
         capture: .standardError, timeout: timeout)
     else {
-      return Task.isCancelled ? .cancelled : .failed("The administrator command couldn't start.")
+      return Task.isCancelled
+        ? .cancelled : .failed(String(localized: "The administrator command couldn't start."))
     }
     return ClosedLidPermission.outcome(
       status: result.status, stderr: String(decoding: result.output, as: UTF8.self),

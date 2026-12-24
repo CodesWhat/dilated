@@ -1,3 +1,4 @@
+import AppKit
 import DilatedCore
 import Foundation
 import Testing
@@ -83,6 +84,45 @@ import Testing
     engine.quit()
     publisher.publish(engine.snapshot)
     #expect(store.read()?.hasIndefiniteHold == false)
+    #expect(store.read()?.automationPaused == false)
+  }
+
+  @Test func reloadsTheControlAndTheWidget() {
+    var control: [String] = []
+    var widget: [String] = []
+    AwakeControlPublisher.reloadSurfaces(
+      control: { control.append($0) }, widget: { widget.append($0) })
+    #expect(control == [AwakeControlStateStore.controlKind])
+    #expect(widget == [AwakeControlStateStore.widgetKind])
+    #expect(
+      AwakeControlStateStore.widgetKind == AwakeControlStateStore.hostBundleID + ".awake-widget")
+  }
+
+  @Test func quitPublishesNeitherAwakeNorPausedAndNothingAfterwards() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = AwakeControlStateStore(directory: directory)
+    var reloads = 0
+    let publisher = AwakeControlPublisher(store: store, appPID: 42) { reloads += 1 }
+    publisher.publish(.init(automationPaused: true))
+    publisher.quit()
+    #expect(reloads == 2)
+    #expect(store.read() == AwakeControlState(snapshot: .init(), appPID: 42))
+    publisher.publish(.init(automationPaused: true))
+    publisher.quit()
+    #expect(reloads == 2)
+    #expect(store.read()?.automationPaused == false)
+  }
+
+  @Test func terminatingPublishesTheQuitState() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = AwakeControlStateStore(directory: directory)
+    let delegate = ApplicationDelegate()
+    delegate.awakeControlPublisher = AwakeControlPublisher(store: store, appPID: 42, reload: {})
+    delegate.started = true
+    delegate.awakeControlPublisher?.publish(.init(automationPaused: true))
+    delegate.applicationWillTerminate(.init(name: NSApplication.willTerminateNotification))
     #expect(store.read()?.automationPaused == false)
   }
 }

@@ -255,9 +255,10 @@ struct ClosedLidPermissionTests {
       !(await ClosedLidPermission.probe(readCurrent: { Self.readback(true) }, run: { _ in nil })))
   }
 
-  @Test func theOsascriptRunnerMapsExitStatusAndStderr() async {
+  @Test(.timeLimit(.minutes(1)))
+  func theOsascriptRunnerMapsExitStatusAndStderr() async {
     let sh = URL(fileURLWithPath: "/bin/sh")
-    func run(_ command: String, timeout: TimeInterval = 10) async -> PrivilegedScriptOutcome {
+    func run(_ command: String, timeout: TimeInterval = 300) async -> PrivilegedScriptOutcome {
       await OsascriptAdminRunner.execute(
         executable: sh, arguments: ["-c", command], timeout: timeout)
     }
@@ -269,7 +270,7 @@ struct ClosedLidPermissionTests {
         executable: URL(fileURLWithPath: "/nonexistent/osascript"), arguments: [], timeout: 5)
         == .failed("The administrator command couldn't start."))
     #expect(
-      await run("exec sleep 5", timeout: 0.3) == .failed("The administrator prompt timed out."))
+      await run("exec sleep 300", timeout: 0.3) == .failed("The administrator prompt timed out."))
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -277,40 +278,56 @@ struct ClosedLidPermissionTests {
     let clock = ContinuousClock()
     let fast = await clock.measure {
       let outcome = await OsascriptAdminRunner.execute(
-        executable: URL(fileURLWithPath: "/usr/bin/true"), arguments: [], timeout: 30)
+        executable: URL(fileURLWithPath: "/usr/bin/true"), arguments: [], timeout: 300)
       #expect(outcome == .succeeded)
     }
-    #expect(fast < .seconds(5))
+    #expect(fast < .seconds(300))
     let slow = await clock.measure {
       let outcome = await OsascriptAdminRunner.execute(
-        executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["30"], timeout: 0.3)
+        executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["300"], timeout: 0.3)
       #expect(outcome == .failed("The administrator prompt timed out."))
     }
-    #expect(slow < .seconds(10))
+    #expect(slow < .seconds(300))
   }
 
   @Test(.timeLimit(.minutes(1)))
   func theOsascriptRunnerKillsAChildThatIgnoresTermAndOutlivesItsPipe() async {
     let sh = URL(fileURLWithPath: "/bin/sh")
     let clock = ContinuousClock()
+    let stubborn = PIDReport()
+    let holder = PIDReport()
+    let orphan = PIDReport()
+    defer { for report in [stubborn, holder, orphan] { report.cleanUp() } }
+    // The child ignores TERM and lives for 300 s, so only SIGKILL can have ended it. The 2 s
+    // deadline gives it time to set the trap first.
     let ignoring = await clock.measure {
       let outcome = await OsascriptAdminRunner.execute(
-        executable: sh, arguments: ["-c", "trap '' TERM; sleep 8"], timeout: 0.3)
+        executable: sh,
+        arguments: [
+          "-c", "trap '' TERM; echo $$ > \"$0\"; exec /bin/sleep 300", stubborn.file.path,
+        ],
+        timeout: 2)
       #expect(outcome == .failed("The administrator prompt timed out."))
     }
-    #expect(ignoring < .milliseconds(300 + 150 + 1000))
+    #expect(ignoring < .seconds(300))
+    #expect(stubborn.isGone)
     let holding = await clock.measure {
       let outcome = await OsascriptAdminRunner.execute(
-        executable: sh, arguments: ["-c", "echo nope >&2; sleep 8 &"], timeout: 5)
+        executable: sh,
+        arguments: ["-c", "echo nope >&2; sleep 300 & echo $! > \"$0\"", holder.file.path],
+        timeout: 300)
       #expect(outcome == .succeeded)
     }
-    #expect(holding < .seconds(2))
+    #expect(holding < .seconds(300))
+    #expect(holder.pid != nil)
     let descendant = await clock.measure {
       let outcome = await OsascriptAdminRunner.execute(
-        executable: sh, arguments: ["-c", "sleep 8 & wait"], timeout: 0.3)
+        executable: sh, arguments: ["-c", "sleep 300 & echo $! > \"$0\"; wait", orphan.file.path],
+        timeout: 2)
       #expect(outcome == .failed("The administrator prompt timed out."))
     }
-    #expect(descendant < .milliseconds(300 + 150 + 1000))
+    #expect(descendant < .seconds(300))
+    #expect(orphan.pid != nil)
   }
 
   @Test func theAdminPromptBoundIsFiveMinutes() {

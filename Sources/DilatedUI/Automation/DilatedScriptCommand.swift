@@ -18,7 +18,8 @@ import DilatedControl
   public nonisolated override func performDefaultImplementation() -> Any? {
     guard Thread.isMainThread else {
       scriptErrorNumber = -1708
-      scriptErrorString = "Dilated scripting commands must be delivered on the application thread."
+      scriptErrorString = String(
+        localized: "Dilated scripting commands must be delivered on the application thread.")
       return nil
     }
     let receiver = MainThreadScriptReceiver(command: self)
@@ -31,7 +32,7 @@ import DilatedControl
         let operation = ScriptOperation.allCases.first(where: {
           $0.eventID == commandDescription.appleEventCode
         })
-      else { throw InputError("Unsupported Dilated scripting command.") }
+      else { throw InputError(String(localized: "Unsupported Dilated scripting command.")) }
       let options =
         operation == .start
         ? try ScriptStartOptions.parse(appleEvent?.paramDescriptor(forKeyword: 0x6f70_746e)) : nil

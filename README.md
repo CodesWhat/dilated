@@ -11,7 +11,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 </div>
 
 <p align="center">
-  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.3.2-2ea44f" alt="Version 2.3.2"></a>
+  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.4.0-2ea44f" alt="Version 2.4.0"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&amp;logoColor=white" alt="macOS 26 or later"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/Apple_Silicon-arm64-000000?logo=apple&amp;logoColor=white" alt="Apple Silicon"></a>
   <a href="https://github.com/CodesWhat/dilated/releases"><img src="https://img.shields.io/github/v/release/CodesWhat/dilated?include_prereleases" alt="Latest release"></a>
@@ -54,7 +54,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 
 <h2 align="center" id="quick-start">Quick Start</h2>
 
-Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.3.2.
+Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.4.0.
 
 1. Download the signed, notarized DMG from [dilated.app](https://dilated.app/download/file).
 2. Open the DMG, drag Dilated to Applications and open it.
@@ -77,7 +77,8 @@ Closed-lid mode needs a narrow sudo rule that you install once with an administr
 
 Sometimes a Mac needs to stay awake: a long build, a download, a backup, an agent working through a task. Dilated does that from the menu bar, and the [website](https://dilated.app/) has an interactive preview of the menu. You can hold for a set time or until you stop it, let a trigger do it when a condition is true, or call it from a script.
 
-Use **End** to release one hold. **Stop all & pause automation** ends every hold and pauses automation until you resume it. You can still start a new manual timer.
+Use **End** to release one hold. **Stop all & pause automation** ends all app-managed holds and pauses automation until you resume it. You can still start a new manual timer.
+A [standalone `dilated run`](docs/AUTOMATION.md#standalone-runs) can keep your Mac awake until its next refresh. Stopping a hold leaves the command running.
 
 In **Battery & Safety**, choose whether to stop when the Mac sleeps, the screen locks, you switch users or you unplug the Mac. Open **Why Awake** to refresh the list of apps asking macOS to stay awake, or **History** to see why a hold ended.
 
@@ -94,7 +95,7 @@ In **Battery & Safety**, choose whether to stop when the Mac sleeps, the screen 
 
 ![Triggers settings with controls to enable rules, resume automation and add a trigger.](docs/screenshots/triggers.jpg)
 
-**Battery & Safety** includes the battery floor, Low Power Mode override and stop conditions.
+**Battery & Safety** includes the battery floor, the optional heat stop, Low Power Mode override and stop conditions.
 
 ![Battery and safety limits with the four stop conditions.](docs/screenshots/safety.jpg)
 
@@ -108,31 +109,39 @@ In **Battery & Safety**, choose whether to stop when the Mac sleeps, the screen 
 | --- | --- |
 | **Holds and timers** | Timed and indefinite awake holds from the menu. Type `2h30` or `until 5pm` in the menu, CLI or Shortcuts. Downloads can drive a hold too: choose **While a file downloads…** or **While a folder downloads…**, with 5 to 3600 seconds of inactivity before it ends. |
 | **Display sleep** | Choose whether the display may sleep during a hold. |
-| **Guards** | A battery floor (ignored on AC by default, configurable in **Settings → Battery & Safety**) and Low Power Mode guards. **Start Anyway** overrides the floor for one hold. Closed-lid has its own safety limits. |
+| **Mouse jiggler** | Direct download only. During a hold, turn it on in **Settings → Keep Awake** to move the pointer one pixel and back after a minute of inactivity. It can delay automatic screen locking. |
+| **Guards** | A battery floor (ignored on AC by default, configurable in **Settings → Battery & Safety**) and Low Power Mode guards. **Start Anyway** overrides the floor for one hold. An optional heat stop, off by default, ends every hold at serious thermal pressure and has no override. Closed-lid has its own safety limits. |
 | **Menu bar** | Four bundled glyphs, or your own static PNG icons (up to 512 × 512 pixels and 2 MB, separate idle image optional). Optional compact, clock or end-time text, with seconds shown or hidden, 12/24-hour choice and small or standard size. Indefinite holds show ∞. |
-| **Triggers** | Named rules that keep the Mac awake while all their conditions match. Conditions: running or frontmost apps, processes, schedules, power, displays, network identity, Wi-Fi SSIDs, mounted volumes, USB and paired Bluetooth devices, selected audio output, camera or microphone in use, CPU load, idle time and aggregate network or disk throughput. Dwell and grace delays. Edit weekly schedules with the grid or precise time fields. |
-| **Agent setup** | Install, check and remove Claude Code, Codex and OpenCode hooks in Settings. Active turns use renewable holds; Stop pauses automation until Resume. Process-and-CPU presets cover tools without hooks. |
+| **Triggers** | Named rules that keep the Mac awake while all their conditions match. Conditions: running or frontmost apps, processes, schedules, power, displays, network identity, Wi-Fi SSIDs, mounted volumes, USB and paired Bluetooth devices, selected audio output, camera or microphone in use, audio playing, SSH or Screen Sharing sessions, events on your calendars, CPU load, idle time and aggregate network or disk throughput. Any condition can be flipped to match when it isn't true. Dwell and grace delays. Edit weekly schedules with the grid or precise time fields. |
+| **Agent setup** | Install, check and remove hooks for Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI in Settings. The direct download [shows when agents need input](docs/AUTOMATION.md#agent-activity) and can release a waiting agent’s hold. Stop pauses automation until Resume. Process-and-CPU presets cover tools without hooks. |
 | **Preferences file** | Export timer and appearance choices, then preview them before applying on another Mac. Local safety policy, automation, files, active holds and Stop state stay unchanged. |
 | **Why Awake** | Shows Dilated’s awake reasons and the processes asking macOS to stay awake. Refreshes on open or when you choose Refresh. Other apps’ assertions are read-only. |
-| **Automation** | URL scheme, AppleScript, four Shortcuts actions and a `dilated` CLI. The CLI covers `on`, `off`, `status`, `run -- <command>` and renewable agent holds (`hold`, `release`). Configurable global shortcuts. |
+| **Automation** | URL scheme, AppleScript, [Shortcuts actions](docs/AUTOMATION.md#shortcuts-actions) to start, extend or stop holds, check status and set closed-lid mode and a `dilated` CLI. The CLI covers `on`, `off`, `status`, `run -- <command>` and renewable agent holds (`hold`, `release`). Configurable global shortcuts. |
+| **When holds finish** | Once the last hold ends, sleep, turn off the display, start the screen saver or, in the direct download, [lock the screen](docs/AUTOMATION.md#when-holds-finish). |
+| **Event actions** | [Run a Shortcut or your own script](docs/AUTOMATION.md#event-actions) when a hold starts or ends, closed-lid mode stops or, in the direct download, an agent finishes. |
 | **Keep Drives Awake** | Opt-in. Writes a small hidden file to selected volumes at an interval you choose (30 to 3600 seconds) so they don't idle. It doesn't wake a sleeping Mac. |
-| **Closed-lid mode** | Keeps the Mac running with the lid closed, through a sudo rule that lets Dilated run only `pmset -a disablesleep 0` and `1`. Admin accounts only. A closed-lid trigger has to be armed each app run. |
-| **Feedback** | Optional notification banners and sounds, both off by default. Local history and statistics. |
+| **Closed-lid mode** | Keeps the Mac running with the lid closed, through a sudo rule that lets Dilated run only `pmset -a disablesleep 0` and `1`. Admin accounts only. The direct download checks for interrupted sessions at login. A closed-lid trigger has to be armed each app run. The direct download can also start the screen saver when the lid closes. |
+| **Feedback** | Optional banners and sounds are off by default. [Expiry warnings](docs/AUTOMATION.md#expiry-warnings) let you add 15 minutes or an hour, or end the timer. Local history and statistics. Turn on **Record sleep and wake** in History to see what Dilated was keeping awake and why macOS slept or woke. |
 
 The [automation reference](docs/AUTOMATION.md) has every command, trigger condition and safety rule.
 
 Since beta.13, macOS 26 Control Center includes a **Keep Awake** toggle. On starts a
 15-minute hold if none is active. Repeated On requests keep the existing deadline.
-Off stops all holds and pauses automation. Choose **Resume
-automation** in Dilated before using On again.
+Off stops all app-managed holds and pauses automation. On still works while paused,
+and automation stays paused until you choose **Resume automation** in Dilated.
+
+There's also a **Keep Awake** desktop widget in small and medium. It counts down to
+the end time, starts a 15-minute hold and stops the same way the control does.
 
 <hr>
 
 <h2 align="center" id="privacy-and-permissions">Privacy and Permissions</h2>
 
 - **Location** is requested only to match the Wi-Fi network names you choose for triggers. Dilated doesn't request or record your geographic location.
+- **Calendars** is used only for the calendar event trigger condition. It needs full access because macOS has no read-only times option. Dilated uses event times and skips events that are cancelled or that you declined. It doesn't store anything beyond whether a rule matches.
+- **Accessibility** lets the direct build move the pointer. Dilated requests access only when you turn on **Mouse jiggler**. [How it works](docs/AUTOMATION.md#mouse-jiggler).
 - **Bluetooth** is used only to match paired devices you choose for triggers. It doesn't scan for nearby devices or change their connections.
-- **Closed-lid mode** needs the sudo rule at `/private/etc/sudoers.d/dilated`. Remove it any time with `dilated lid-permission remove` or `sudo rm /private/etc/sudoers.d/dilated`. If Dilated crashes, a watchdog restores sleep within seconds. A reboot without relaunching Dilated can leave sleep disabled until it next opens.
+- **Closed-lid mode** needs the sudo rule at `/private/etc/sudoers.d/dilated`. Confirm normal sleep before removing it. Follow the [removal steps for your edition](docs/INSTALLATION.md#remove-dilated). If Dilated crashes, a watchdog restores sleep within seconds. A reboot without relaunching Dilated can leave sleep disabled until it next opens.
 - **Notifications** are requested only when you enable banners.
 - **Files** are accessed only through your selection, for example a download watch or a Keep Drives Awake volume.
 
@@ -152,9 +161,9 @@ Set up the commit hooks once per clone:
 brew install lefthook gitleaks && lefthook install
 ```
 
-Run the checks with `bash scripts/verify.sh`. You need Xcode, XcodeGen, Python 3, Ruby and Node.js 24. It runs Swift tests, release packaging checks (including an isolated app build and launch), website tests, and formatting and syntax checks. CI uses the same entry point. After building the bundle, `python3 scripts/smoke-test.py` runs the bounded app and CLI integration check with disposable state.
+Run the checks with `bash scripts/verify.sh`. You need Xcode, XcodeGen, Python 3, Ruby and Node.js 26. It runs Swift tests, release packaging checks (including an isolated app build and launch), website tests, and formatting and syntax checks. CI uses the same entry point. After building the bundle, `python3 scripts/smoke-test.py` runs the bounded app and CLI integration check with disposable state.
 
-The `UI Smoke` workflow builds the app and drives it with XCUITest (`UITests/`): the status item, its menu, the Settings window and Quit. It runs on pull requests to `main` and `dev/m2` and on manual dispatch, and isn't a required check. The tests launch `build/Dilated.app` with a disposable `DILATED_STATE_DIR` and onboarding marked complete, so they don't reach the closed-lid permission, login-item or update prompts. They take over the menu bar, so they run in CI only. To run them by hand on a machine you aren't using, build the app, then:
+The `UI Smoke` workflow builds the app and drives it with XCUITest (`UITests/`): the status item, its menu, the Settings window and Quit. It runs on `macos-26` for pull requests to `main` and `dev/m2` and for manual runs. When this repository promotes `dev/m2` to `main`, the workflow also builds and tests the app on `xcode-27`. UI smoke isn't a required check. The tests launch `build/Dilated.app` with a disposable `DILATED_STATE_DIR` and onboarding marked complete, so they don't reach the closed-lid permission, login-item or update prompts. They take over the menu bar, so they run in CI only. To run them by hand on a machine you aren't using, build the app, then:
 
 ```sh
 xcodegen generate --spec UITests/project.yml --project /tmp/dilated-ui-smoke

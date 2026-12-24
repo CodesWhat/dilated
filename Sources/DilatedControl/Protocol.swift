@@ -8,7 +8,12 @@ public enum ControlAction: String, Codable, Sendable {
   case lidPermissionStatus, lidPermissionInstall, lidPermissionRemove
   case prepareUpdate, prepareUninstall
 }
+public enum AgentPhase: String, Codable, Sendable {
+  case working, waiting, finished
+}
+
 public struct ControlRequest: Codable, Sendable {
+  public var agentPhase: AgentPhase?
   public var action: ControlAction
   public var id: UUID?
   public var label: String
@@ -19,11 +24,14 @@ public struct ControlRequest: Codable, Sendable {
   public var closedLid: Bool
   /// Only read for `prepareUninstall`: also remove the sudo rule, which asks for an admin password.
   public var removeLidPermission: Bool
+  /// Only read for `leaving`. Absent means sleep.
+  public var leavingAction: LeavingAction?
   public init(
     action: ControlAction, id: UUID? = nil, label: String = "Command line",
     duration: TimeInterval? = nil,
     until: String? = nil, displayAwake: Bool = false, lowPowerOverride: Bool = false,
-    closedLid: Bool = false, removeLidPermission: Bool = false
+    closedLid: Bool = false, removeLidPermission: Bool = false,
+    leavingAction: LeavingAction? = nil
   ) {
     self.action = action
     self.id = id
@@ -34,6 +42,7 @@ public struct ControlRequest: Codable, Sendable {
     self.lowPowerOverride = lowPowerOverride
     self.closedLid = closedLid
     self.removeLidPermission = removeLidPermission
+    self.leavingAction = leavingAction
   }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -47,12 +56,16 @@ public struct ControlRequest: Codable, Sendable {
       lowPowerOverride: try values.decodeIfPresent(Bool.self, forKey: .lowPowerOverride) ?? false,
       closedLid: try values.decodeIfPresent(Bool.self, forKey: .closedLid) ?? false,
       removeLidPermission: try values.decodeIfPresent(Bool.self, forKey: .removeLidPermission)
-        ?? false)
+        ?? false,
+      leavingAction: try values.decodeIfPresent(LeavingAction.self, forKey: .leavingAction))
   }
 
 }
 public struct ControlResponse: Codable, Sendable {
   public var leavingPending: Bool?
+  /// The armed action, or on `cancelLeaving` the one just cancelled. Older apps leave it out, and
+  /// they only ever sleep.
+  public var leavingAction: LeavingAction?
   public var ok: Bool
   public var id: UUID?
   public var snapshot: EngineSnapshot?
@@ -101,17 +114,24 @@ public enum ControlRouter {
   {
     do {
       guard !request.closedLid else {
-        throw InputError("Closed-lid requests require the Dilated app.")
+        throw InputError(String(localized: "Closed-lid requests require the Dilated app."))
       }
       engine.tick(now: now)
       var id: UUID?
+      let cancelled = request.action == .cancelLeaving ? engine.leavingAction : nil
       switch request.action {
       case .helperStatus, .helperSetup, .helperRemove, .prepareUpdate, .prepareUninstall:
-        throw InputError("Package preparation requires the Dilated app.")
+        throw InputError(String(localized: "Package preparation requires the Dilated app."))
       case .lidPermissionStatus, .lidPermissionInstall, .lidPermissionRemove:
-        throw InputError("Closed-lid permission requires the Dilated app.")
+        throw InputError(String(localized: "Closed-lid permission requires the Dilated app."))
       case .status: break
-      case .leaving: engine.leaveWhenIdle()
+      case .leaving:
+        let action = request.leavingAction ?? .sleep
+        guard LeavingAction.offered.contains(action) else {
+          throw InputError(
+            String(localized: "\(action.title) isn't available in the App Store edition."))
+        }
+        engine.leaveWhenIdle(action)
       case .cancelLeaving: engine.cancelLeaving()
       case .stopAll: engine.stopAll(now: now)
       case .release:
@@ -145,7 +165,9 @@ public enum ControlRouter {
           displayAwake: request.displayAwake, lowPowerOverride: request.lowPowerOverride, now: now
         ).id
       }
-      return ControlResponse(ok: true, id: id, snapshot: engine.snapshot)
+      var response = ControlResponse(ok: true, id: id, snapshot: engine.snapshot)
+      response.leavingAction = engine.leavingAction ?? cancelled
+      return response
     } catch {
       return ControlResponse(
         ok: false, snapshot: engine.snapshot, message: error.localizedDescription,
@@ -160,6 +182,9 @@ public struct InputError: LocalizedError {
   public let text: String
   public init(_ text: String) { self.text = text }
   public var errorDescription: String? { text }
+
+  /// Text only the `dilated` command line can show. Scripts read it, so it isn't localized.
+  static func commandLine(_ text: String) -> InputError { InputError(text) }
 }
 
 public struct CLIInput {
@@ -179,24 +204,18 @@ public struct CLIInput {
       return CLIInput(agent: try AgentCommand.parse(arguments))
     }
     if verb == "package-check" {
-      guard arguments.count == 1 else { throw InputError("Use dilated package-check.") }
+      guard arguments.count == 1 else { throw InputError.commandLine("Use dilated package-check.") }
       return CLIInput(packageCheck: true)
     }
     if verb == "leaving" {
-      let flags = Array(arguments.dropFirst())
-      guard Set(flags).count == flags.count,
-        flags.allSatisfy({ ["--cancel", "--json"].contains($0) })
-      else { throw InputError("Use dilated leaving [--cancel] [--json].") }
-      return CLIInput(
-        request: .init(action: flags.contains("--cancel") ? .cancelLeaving : .leaving),
-        json: flags.contains("--json"))
+      return try parseLeaving(Array(arguments.dropFirst()))
     }
     if ["prepare-update", "prepare-uninstall"].contains(verb) {
       let flags = Array(arguments.dropFirst())
       let allowed: Set<String> =
         verb == "prepare-uninstall" ? ["--json", "--remove-lid-permission"] : ["--json"]
       guard Set(flags).count == flags.count, flags.allSatisfy(allowed.contains) else {
-        throw InputError(
+        throw InputError.commandLine(
           verb == "prepare-uninstall"
             ? "Use dilated prepare-uninstall [--remove-lid-permission] [--json]."
             : "Use dilated prepare-update [--json].")
@@ -214,7 +233,9 @@ public struct CLIInput {
       ]
       guard arguments.count >= 2, let action = actions[arguments[1]],
         arguments.count == 2 || (arguments.count == 3 && arguments[2] == "--json")
-      else { throw InputError("Use dilated lid-permission status|install|remove [--json].") }
+      else {
+        throw InputError.commandLine("Use dilated lid-permission status|install|remove [--json].")
+      }
       return CLIInput(request: .init(action: action), json: arguments.count == 3)
     }
     if verb == "helper" {
@@ -224,7 +245,7 @@ public struct CLIInput {
       guard arguments.count >= 2, let action = actions[arguments[1]],
         arguments.count == 2 || (arguments.count == 3 && arguments[2] == "--json")
       else {
-        throw InputError(
+        throw InputError.commandLine(
           "dilated helper is deprecated. Use dilated lid-permission status|install|remove [--json]."
         )
       }
@@ -235,7 +256,7 @@ public struct CLIInput {
       "hold": .lease, "release": .release, "run": .runner,
     ]
     guard let action = actions[verb] else {
-      throw InputError("Unknown command: \(verb). Use dilated --help.")
+      throw InputError.commandLine("Unknown command: \(verb). Use dilated --help.")
     }
     var request = ControlRequest(action: action)
     var result = CLIInput()
@@ -270,7 +291,7 @@ public struct CLIInput {
         break
       }
       guard allowed.contains(flag), seen.insert(flag).inserted else {
-        throw InputError("Unknown or repeated option: \(flag)")
+        throw InputError.commandLine("Unknown or repeated option: \(flag)")
       }
       index += 1
       switch flag {
@@ -281,7 +302,9 @@ public struct CLIInput {
       case "--override-low-power": request.lowPowerOverride = true
       case "--lid": request.closedLid = true
       default:
-        guard index < arguments.count else { throw InputError("Missing value for \(flag).") }
+        guard index < arguments.count else {
+          throw InputError.commandLine("Missing value for \(flag).")
+        }
         let value = arguments[index]
         index += 1
         switch flag {
@@ -291,12 +314,12 @@ public struct CLIInput {
           request.until = value
         case "--label":
           guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw InputError("Label can't be empty.")
+            throw InputError.commandLine("Label can't be empty.")
           }
           request.label = value
         case "--id":
           guard let id = UUID(uuidString: value) else {
-            throw InputError("Hold ID must be a UUID.")
+            throw InputError.commandLine("Hold ID must be a UUID.")
           }
           request.id = id
         default: break
@@ -307,26 +330,57 @@ public struct CLIInput {
       !(seen.contains("--for") && seen.contains("--ttl")),
       !(seen.contains("--display-awake") && seen.contains("--display-sleep"))
     else {
-      throw InputError("Choose one duration and one display option.")
+      throw InputError.commandLine("Choose one duration and one display option.")
     }
     if verb == "hold" {
       guard request.duration != nil else {
-        throw InputError("hold requires --ttl, for example --ttl 10m.")
+        throw InputError.commandLine("hold requires --ttl, for example --ttl 10m.")
       }
       if request.id != nil { request.action = .renew }
       if request.id != nil && request.closedLid {
-        throw InputError("Renewals can't enable closed-lid. Start a new hold or use the menu.")
+        throw InputError.commandLine(
+          "Renewals can't enable closed-lid. Start a new hold or use the menu.")
       }
     }
     if verb == "off", request.id != nil || seen.contains("--label") { request.action = .release }
     if verb == "release", request.id == nil && !seen.contains("--label") {
-      throw InputError("release requires --id or --label.")
+      throw InputError.commandLine("release requires --id or --label.")
     }
     if verb == "run", result.command.isEmpty {
-      throw InputError("Use dilated run -- command arguments.")
+      throw InputError.commandLine("Use dilated run -- command arguments.")
     }
     result.request = request
     return result
+  }
+
+  private static func parseLeaving(_ arguments: [String]) throws -> CLIInput {
+    var flags = arguments
+    var chosen: LeavingAction?
+    if let index = flags.firstIndex(of: "--action") {
+      let offered = LeavingAction.offered
+      guard index + 1 < flags.count, let value = LeavingAction(rawValue: flags[index + 1]),
+        offered.contains(value)
+      else {
+        let names = offered.map(\.rawValue)
+        throw InputError.commandLine(
+          "Choose --action \(names.dropLast().joined(separator: ", ")) or \(names.last!).")
+      }
+      chosen = value
+      flags.removeSubrange(index...(index + 1))
+    }
+    guard Set(flags).count == flags.count,
+      flags.allSatisfy({ ["--cancel", "--json"].contains($0) })
+    else {
+      let names = LeavingAction.offered.map(\.rawValue).joined(separator: "|")
+      throw InputError.commandLine("Use dilated leaving [--action \(names)] [--cancel] [--json].")
+    }
+    let cancel = flags.contains("--cancel")
+    guard !cancel || chosen == nil else {
+      throw InputError.commandLine("--cancel doesn't take --action.")
+    }
+    return CLIInput(
+      request: .init(action: cancel ? .cancelLeaving : .leaving, leavingAction: chosen),
+      json: flags.contains("--json"))
   }
 }
 
@@ -338,7 +392,8 @@ public enum URLInput {
       components.path.isEmpty, components.fragment == nil, components.user == nil,
       components.port == nil
     else {
-      throw InputError("Use dilated://awake, dilated://stop or dilated://toggle.")
+      throw InputError(
+        String(localized: "Use dilated://awake, dilated://stop or dilated://toggle."))
     }
     let items = components.queryItems ?? []
     var values: [String: String] = [:]
@@ -346,18 +401,18 @@ public enum URLInput {
       guard ["for", "until", "display", "lid"].contains(item.name), values[item.name] == nil,
         let value = item.value
       else {
-        throw InputError("Unsupported or repeated URL option.")
+        throw InputError(String(localized: "Unsupported or repeated URL option."))
       }
       values[item.name] = value
     }
     guard values["for"] == nil || values["until"] == nil,
       host != "stop" || values.isEmpty
-    else { throw InputError("Conflicting URL options.") }
+    else { throw InputError(String(localized: "Conflicting URL options.")) }
     if let display = values["display"], !["allow", "prevent"].contains(display) {
-      throw InputError("display must be allow or prevent.")
+      throw InputError(String(localized: "display must be allow or prevent."))
     }
     if let lid = values["lid"], !["open", "closed"].contains(lid) {
-      throw InputError("lid must be open or closed.")
+      throw InputError(String(localized: "lid must be open or closed."))
     }
     let duration = try values["for"].map(TimeInput.duration)
     if let until = values["until"] { _ = try TimeInput.until(until) }

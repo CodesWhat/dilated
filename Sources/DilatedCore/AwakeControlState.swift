@@ -29,6 +29,7 @@ public struct AwakeControlStateStore: Sendable {
     public static let hostBundleID = "com.codeswhat.dilated"
   #endif
   public static let controlKind = hostBundleID + ".awake-control"
+  public static let widgetKind = hostBundleID + ".awake-widget"
   private let directory: URL
   private var file: URL { directory.appendingPathComponent("awake.json") }
 

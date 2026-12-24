@@ -47,7 +47,7 @@ import SwiftUI
               ], id: \.self
             ) { command in
               HStack {
-                Text(command).font(DesignFont.mono(12)).textSelection(.enabled)
+                Text(verbatim: command).font(DesignFont.mono(12)).textSelection(.enabled)
                 Spacer()
                 Button("Copy") {
                   NSPasteboard.general.clearContents()
@@ -60,12 +60,34 @@ import SwiftUI
         #endif
       }
       #if !MAS_CHANNEL
-        SettingsGroup(eyebrow: "CODING AGENTS") {
+        SettingsGroup(
+          eyebrow: "CODING AGENTS",
+          footer:
+            "Check Agent activity in the menu bar. For banners, turn on Show notifications and Include agent and script activity in Notifications."
+        ) {
+          SettingsRow(
+            title: "Release while waiting for input",
+            detail:
+              "End only the waiting agent’s hold. A new prompt starts another hold. Most agents don’t report your answer, so set this longer than your longest command."
+          ) {
+            Stepper(value: $model.settings.agentWaitMinutes, in: 0...1440) {
+              Text(
+                model.settings.agentWaitMinutes == 0
+                  ? "Off" : "\(model.settings.agentWaitMinutes) min"
+              )
+              .monospacedDigit()
+            }.accessibilityLabel("Minutes waiting before release").frame(width: 150)
+          }
           ClaudeHooksSettings { model.message = $0 }
           AgentHooksSettings(report: { model.message = $0 }, tool: .codex)
           OpenCodeHooksSettings { model.message = $0 }
+          AgentHooksSettings(report: { model.message = $0 }, tool: .gemini)
+          AgentHooksSettings(report: { model.message = $0 }, tool: .cursor)
+          AgentHooksSettings(report: { model.message = $0 }, tool: .copilot)
+          AgentHooksSettings(report: { model.message = $0 }, tool: .grok)
         }
       #endif
+      EventActionSettings(model: model)
     }
   }
   #if !MAS_CHANNEL

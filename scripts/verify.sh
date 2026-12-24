@@ -25,6 +25,7 @@ if [ -n "${DILATED_COVERAGE:-}" ]; then
   python3 -I scripts/coverage-floor.py .build/coverage/lcov.info
 fi
 python3 -m unittest discover -s Tests/ReleaseTests
+python3 -I scripts/check-strings.py
 node --test website/tests/*.test.mjs
 for module in website/dist/*.mjs website/dist/analytics/*.mjs; do node --check "$module"; done
 swift format lint --strict --recursive Sources Tests Package.swift design/menubar/generate.swift design/app-icon/generate.swift scripts/dmg/background.swift scripts/dmg/volume-icon.swift
@@ -44,4 +45,6 @@ python3 -c 'import ast; from pathlib import Path; [ast.parse(file.read_text(), f
 plutil -lint packaging/Info.plist
 plutil -lint packaging/Dilated.entitlements
 plutil -lint packaging/com.codeswhat.dilated.helper.plist
+plutil -lint packaging/com.codeswhat.dilated.login-recovery.plist
 plutil -lint packaging/Version.plist
+plutil -lint packaging/PrivacyInfo.xcprivacy

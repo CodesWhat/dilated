@@ -59,13 +59,13 @@ struct WeeklyScheduleGrid: View {
       HStack(spacing: 0) {
         Color.clear.frame(width: 32, height: 1)
         ForEach(1...7, id: \.self) { day in
-          Text(Calendar.current.shortWeekdaySymbols[day - 1]).frame(maxWidth: .infinity)
+          Text(verbatim: Calendar.current.shortWeekdaySymbols[day - 1]).frame(maxWidth: .infinity)
         }
       }.font(.caption)
       HStack(spacing: 0) {
         VStack(spacing: 0) {
           ForEach(0..<24, id: \.self) { hour in
-            Text(hour.isMultiple(of: 3) ? String(format: "%02d", hour) : "")
+            Text(verbatim: hour.isMultiple(of: 3) ? String(format: "%02d", hour) : "")
               .font(.caption2).frame(width: 32, height: rowHeight, alignment: .leading)
           }
         }.accessibilityHidden(true)
@@ -124,7 +124,7 @@ struct WeeklyScheduleGrid: View {
         .accessibilityAction(named: "Next hour") { move(.down) }
       }.frame(height: rowHeight * 24)
       HStack {
-        Text(focusDescription).font(.caption).foregroundStyle(.secondary)
+        Text(verbatim: focusDescription).font(.caption).foregroundStyle(.secondary)
         Spacer()
         Button("Clear schedule") { schedule = ScheduleGridSelection.clearing(schedule) }
       }
@@ -139,9 +139,12 @@ struct WeeklyScheduleGrid: View {
   }
 
   private var focusDescription: String {
-    let selected = ScheduleGridSelection.contains(cell, in: schedule) ? "selected" : "not selected"
-    return
-      "\(Calendar.current.weekdaySymbols[cell.day - 1]), \(String(format: "%02d:00", cell.hour)), \(selected)"
+    let selected =
+      ScheduleGridSelection.contains(cell, in: schedule)
+      ? String(localized: "selected") : String(localized: "not selected")
+    let day = Calendar.current.weekdaySymbols[cell.day - 1]
+    let hour = String(format: "%02d:00", cell.hour)
+    return String(localized: "\(day), \(hour), \(selected)")
   }
 
   private func hit(_ point: CGPoint, width: CGFloat) -> ScheduleGridCell {

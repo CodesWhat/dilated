@@ -24,14 +24,16 @@ public struct PowerState: Codable, Equatable, Sendable {
   public var lowPowerMode: Bool
   /// True when IOKit gave no providing power source, so `onBattery` is a default, not a reading.
   public var sourceUnavailable: Bool?
+  public var thermal: ClosedLidThermal
   public init(
     onBattery: Bool = false, batteryPercent: Int? = nil, lowPowerMode: Bool = false,
-    sourceUnavailable: Bool? = nil
+    sourceUnavailable: Bool? = nil, thermal: ClosedLidThermal = .unknown
   ) {
     self.onBattery = onBattery
     self.batteryPercent = batteryPercent
     self.lowPowerMode = lowPowerMode
     self.sourceUnavailable = sourceUnavailable
+    self.thermal = thermal
   }
 }
 /// A hold the user stopped, kept so a late renew can be told apart from a lost hold.
@@ -72,16 +74,20 @@ public struct EngineSnapshot: Codable, Sendable {
 }
 public enum WakeError: String, Error, Codable, Sendable, LocalizedError {
   case automationPaused, holdNotFound, notRenewable, lowPowerMode, lowBattery, invalidDuration,
-    notTimed
+    notTimed, tooHot
   public var errorDescription: String? {
     switch self {
-    case .automationPaused: "Automation is paused. Choose Resume automation in Dilated."
-    case .holdNotFound: "That hold has ended or doesn't exist."
-    case .notRenewable: "Only agent leases and command holds can be renewed."
-    case .lowPowerMode: "Stopped: Low Power Mode. Use an explicit override to continue."
-    case .lowBattery: "Stopped: battery is below the configured floor."
-    case .invalidDuration: "Duration must be a positive, finite amount of time."
-    case .notTimed: "An indefinite hold can't be extended."
+    case .automationPaused:
+      String(localized: "Automation is paused. Choose Resume automation in Dilated.")
+    case .holdNotFound: String(localized: "That hold has ended or doesn't exist.")
+    case .notRenewable: String(localized: "Only agent leases and command holds can be renewed.")
+    case .lowPowerMode:
+      String(localized: "Stopped: Low Power Mode. Use an explicit override to continue.")
+    case .lowBattery: String(localized: "Stopped: battery is below the configured floor.")
+    case .invalidDuration: String(localized: "Duration must be a positive, finite amount of time.")
+    case .notTimed: String(localized: "An indefinite hold can't be extended.")
+    case .tooHot:
+      String(localized: "Stopped: the Mac is too hot. The heat limit is in Battery & Safety.")
     }
   }
 }
@@ -103,13 +109,17 @@ public struct WakeEngine: Sendable {
   static let releasedLimit = 64
   public static let releasedMaxAge: TimeInterval = 24 * 3600
   public private(set) var automationPaused = false
-  public private(set) var leavingPending = false
+  /// The armed "When holds finish" action, or nil when none is.
+  public private(set) var leavingAction: LeavingAction?
+  public var leavingPending: Bool { leavingAction != nil }
   private var leavingIdleSince: TimeInterval?
   public private(set) var userReturnRestoration: UserReturnRestoration?
   public private(set) var attention: String?
   public private(set) var power = PowerState()
   public var batteryFloor: Int?
   public var batteryFloorIgnoresAC: Bool
+  /// Ends every hold at serious thermal pressure. No hold can override it.
+  public var heatStop: Bool
   public var desiredState: DesiredState {
     DesiredState(
       systemAwake: !holds.isEmpty, displayAwake: holds.contains { $0.displayAwake },
@@ -126,8 +136,10 @@ public struct WakeEngine: Sendable {
 
   public init(
     snapshot: EngineSnapshot = EngineSnapshot(), now: Date = Date(),
-    power: PowerState = PowerState(), batteryFloor: Int? = nil, batteryFloorIgnoresAC: Bool = true
+    power: PowerState = PowerState(), batteryFloor: Int? = nil, batteryFloorIgnoresAC: Bool = true,
+    heatStop: Bool = false
   ) {
+    self.heatStop = heatStop
     self.batteryFloor = batteryFloor
     self.batteryFloorIgnoresAC = batteryFloorIgnoresAC
     self.power = power
@@ -341,12 +353,12 @@ public struct WakeEngine: Sendable {
     holds.removeAll()
     userReturnRestoration = nil
   }
-  public mutating func leaveWhenIdle() {
-    leavingPending = true
+  public mutating func leaveWhenIdle(_ action: LeavingAction = .sleep) {
+    leavingAction = action
     leavingIdleSince = nil
   }
   public mutating func cancelLeaving() {
-    leavingPending = false
+    leavingAction = nil
     leavingIdleSince = nil
   }
   /// The 5s grace is measured on `uptime` (a monotonic clock) so a wall-clock change can't shorten or lengthen it.
@@ -364,12 +376,13 @@ public struct WakeEngine: Sendable {
     }
     return uptime - leavingIdleSince >= 5
   }
-  public mutating func takeLeavingSleepRequest(
+  /// Hands over the armed action once its grace has passed, and disarms it.
+  public mutating func takeLeavingRequest(
     uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
-  ) -> Bool {
-    guard leavingSleepReady(uptime: uptime) else { return false }
+  ) -> LeavingAction? {
+    guard leavingSleepReady(uptime: uptime), let action = leavingAction else { return nil }
     cancelLeaving()
-    return true
+    return action
   }
   public mutating func tick(now: Date = Date()) {
     for hold in holds where hold.expiry.map({ $0 <= now }) == true {
@@ -383,8 +396,11 @@ public struct WakeEngine: Sendable {
     tick(now: now)
     let before = holds.count
     let lowBattery = batteryBlocked
+    let tooHot = heatBlocked
     for hold in holds {
-      if lowBattery && hold.batteryOverride != true {
+      if tooHot {
+        recordHistory(hold: hold, at: now, reason: .tooHot)
+      } else if lowBattery && hold.batteryOverride != true {
         recordHistory(hold: hold, at: now, reason: .lowBattery)
       } else if power.lowPowerMode && !hold.lowPowerOverride {
         recordHistory(hold: hold, at: now, reason: .lowPowerMode)
@@ -392,15 +408,17 @@ public struct WakeEngine: Sendable {
     }
     let unsafe = Set(
       holds.filter { hold in
-        (power.lowPowerMode && !hold.lowPowerOverride)
+        tooHot || (power.lowPowerMode && !hold.lowPowerOverride)
           || (lowBattery && hold.batteryOverride != true)
       }.map(\.id))
     holds.removeAll { unsafe.contains($0.id) }
     if holds.count != before {
       attention =
-        batteryBlocked
-        ? "Stopped: battery \(power.batteryPercent ?? 0)%."
-        : WakeError.lowPowerMode.localizedDescription
+        tooHot
+        ? WakeError.tooHot.localizedDescription
+        : batteryBlocked
+          ? String(localized: "Stopped: battery \(String(power.batteryPercent ?? 0))%.")
+          : WakeError.lowPowerMode.localizedDescription
     }
     return unsafe
   }
@@ -444,7 +462,12 @@ public struct WakeEngine: Sendable {
     }
     return percent < floor
   }
+  private var heatBlocked: Bool {
+    heatStop && (power.thermal == .serious || power.thermal == .critical)
+  }
   private func checkSafety(lowPowerOverride: Bool, batteryOverride: Bool = false) throws {
+    // First, so a hot Mac never offers the battery override.
+    if heatBlocked { throw WakeError.tooHot }
     if batteryBlocked && !batteryOverride { throw WakeError.lowBattery }
     if power.lowPowerMode && !lowPowerOverride { throw WakeError.lowPowerMode }
   }

@@ -107,10 +107,12 @@ public enum ClosedLidSessionError: Error, Equatable, Sendable, LocalizedError {
   public var errorDescription: String? {
     switch self {
     case .revertedWhileUnresponsive:
-      "Closed-lid stopped because Dilated stopped responding. Enable it again to continue."
-    case .lockTimeout: "Closed-lid state is busy. Try again."
+      String(
+        localized:
+          "Closed-lid stopped because Dilated stopped responding. Enable it again to continue.")
+    case .lockTimeout: String(localized: "Closed-lid state is busy. Try again.")
     case .startTimeUnreadable:
-      "Dilated couldn't read its own start time, so it won't disable sleep."
+      String(localized: "Dilated couldn't read its own start time, so it won't disable sleep.")
     }
   }
 }
@@ -374,6 +376,17 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
     settled = true
     return true
   }
+
+  #if !MAS_CHANNEL
+    public static func recoverAtLogin(
+      power: any ClosedLidPowerControlling, store: ClosedLidMarkerStore,
+      startMicros: @escaping @Sendable (Int32) -> Int64? = { ProcessStartTime.micros(pid: $0) }
+    ) async -> Recovery {
+      let guardSession = ClosedLidSessionGuard(power: power, store: store, startMicros: startMicros)
+      await guardSession.recoverIfNeeded()
+      return await guardSession.recovery
+    }
+  #endif
 
   private func recoverIfNeeded() async {
     guard !settled, session == nil else { return }

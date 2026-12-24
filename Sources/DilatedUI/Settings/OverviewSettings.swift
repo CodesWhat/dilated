@@ -7,12 +7,16 @@ import SwiftUI
     VStack(alignment: .leading, spacing: 18) {
       SettingsGroup(eyebrow: "RIGHT NOW") {
         SettingsRow(
-          title: model.engine.holds.isEmpty ? "Dilated is idle" : model.statusText,
+          verbatim: model.engine.holds.isEmpty
+            ? String(localized: "Dilated is idle") : model.statusText,
           detail: model.engine.automationPaused
             ? "You can start a new manual timer."
             : "Agents and scripts can request awake holds."
         ) {
-          Button(model.engine.holds.isEmpty ? "Keep Awake" : ShortcutAction.stop.label) {
+          Button(
+            model.engine.holds.isEmpty
+              ? String(localized: "Keep Awake") : ShortcutAction.stop.label
+          ) {
             model.toggle()
           }.buttonStyle(
             .borderedProminent)
@@ -28,10 +32,13 @@ import SwiftUI
       if !model.engine.holds.isEmpty {
         SettingsGroup(eyebrow: "AWAKE REASONS") {
           ForEach(model.engine.holds) { hold in
+            let left =
+              hold.expiry.map {
+                let remaining = AppModel.remaining(until: $0, now: model.now)
+                return String(localized: "\(remaining) left")
+              } ?? String(localized: "Indefinite")
             SettingsRow(
-              title: hold.label,
-              detail:
-                "\(hold.source.displayName) · \(hold.expiry.map { AppModel.remaining(until: $0, now: model.now) + " left" } ?? "Indefinite")"
+              verbatim: hold.label, verbatimDetail: "\(hold.source.displayName) · \(left)"
             ) {
               Button("End") { model.stop(id: hold.id) }.accessibilityLabel("End \(hold.label)")
             }
@@ -39,7 +46,7 @@ import SwiftUI
         }
       }
       Button("Why is my Mac awake?") { navigation.show(.inspector) }
-      SettingsRow(title: model.closedLidOverview) {
+      SettingsRow(verbatim: model.closedLidOverview) {
         Button("Closed Lid…") { navigation.show(.closedLid) }
       }
     }

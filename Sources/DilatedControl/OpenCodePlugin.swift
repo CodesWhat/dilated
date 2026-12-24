@@ -19,7 +19,7 @@ public struct OpenCodePluginInstallation {
       import { spawn } from "node:child_process";
       const executable = \#(quoted);
       export const Dilated = async () => {
-        const active = new Set();
+        const active = new Map();
         const pending = new Map();
         const valid = (id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id);
         const send = (event, id) => new Promise((resolve) => {
@@ -48,15 +48,26 @@ public struct OpenCodePluginInstallation {
             if (!valid(id)) return;
             if (event.type === "session.status") {
               if (properties.status?.type === "busy" && !active.has(id)) {
-                active.add(id);
+                active.set(id, new Set());
                 await invoke("UserPromptSubmit", id);
               } else if (properties.status?.type === "idle") await end(id);
             } else if (["session.idle", "session.error", "session.deleted"].includes(event.type)) await end(id);
+            else {
+              const prompts = active.get(id);
+              if (!prompts) return;
+              if (["permission.asked", "question.asked"].includes(event.type) && valid(properties.id)) {
+                const wasWorking = prompts.size === 0;
+                prompts.add(properties.id);
+                if (wasWorking) await invoke("PromptWaiting", id);
+              } else if (["permission.replied", "question.replied", "question.rejected"].includes(event.type)) {
+                if (prompts.delete(properties.requestID) && prompts.size === 0) await invoke("PromptReplied", id);
+              }
+            }
           },
           "tool.execute.before": async ({ sessionID }) => {
-            if (active.has(sessionID)) await invoke("PreToolUse", sessionID);
+            if (active.get(sessionID)?.size === 0) await invoke("PreToolUse", sessionID);
           },
-          dispose: async () => { await Promise.all([...active].map(end)); },
+          dispose: async () => { await Promise.all([...active.keys()].map(end)); },
         };
       };
       """#
@@ -83,7 +94,8 @@ public struct OpenCodePluginInstallation {
     let data = try content()
     if original == data { return }
     if let original, !original.starts(with: Data(marker.utf8)) {
-      throw InputError("A different plugin already uses this path. It wasn't changed.")
+      throw InputError(
+        String(localized: "A different plugin already uses this path. It wasn't changed."))
     }
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
@@ -96,7 +108,7 @@ public struct OpenCodePluginInstallation {
   public func remove() throws {
     guard let original = try existing() else { return }
     guard original.starts(with: Data(marker.utf8)) else {
-      throw InputError("This file isn't Dilated's plugin. It wasn't removed.")
+      throw InputError(String(localized: "This file isn't Dilated's plugin. It wasn't removed."))
     }
     try backup(original)
     try FileManager.default.removeItem(at: file)

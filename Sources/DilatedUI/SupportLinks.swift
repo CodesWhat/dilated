@@ -10,17 +10,18 @@
     }
 
     static let gitHubSponsors = Destination(
-      title: "GitHub Sponsors", url: URL(string: "https://github.com/sponsors/CodesWhat")!)
+      title: "GitHub Sponsors",  // not localized: product name
+      url: URL(string: "https://github.com/sponsors/CodesWhat")!)
     static let donate = Destination(
-      title: "Donate", url: URL(string: "https://codeswhat.com/support")!)
+      title: String(localized: "Donate"), url: URL(string: "https://codeswhat.com/support")!)
     static let all = [gitHubSponsors, donate]
 
-    static let menuTitle = "Support Dilated"
+    static let menuTitle = String(localized: "Support Dilated")
 
     /// The About page's credits line, split around its two links.
-    static let creditsLead =
-      "Dilated is free and open source. If it saves you time, you can support it on "
-    static let creditsDonateText = "donate directly"
+    static let creditsLead = String(
+      localized: "Dilated is free and open source. If it saves you time, you can support it on ")
+    static let creditsDonateText = String(localized: "donate directly")
 
     static var credits: AttributedString {
       let lead = AttributedString(creditsLead)
@@ -28,7 +29,8 @@
       sponsors.link = gitHubSponsors.url
       var donateLink = AttributedString(creditsDonateText)
       donateLink.link = donate.url
-      return lead + sponsors + AttributedString(" or ") + donateLink + AttributedString(".")
+      return lead + sponsors + AttributedString(String(localized: " or ")) + donateLink
+        + AttributedString(".")
     }
   }
 #endif

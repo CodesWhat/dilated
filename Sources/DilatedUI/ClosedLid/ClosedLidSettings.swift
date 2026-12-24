@@ -1,8 +1,13 @@
+import AppKit
 import DilatedCore
 import SwiftUI
 
 @MainActor struct ClosedLidSettings: View {
   @Bindable var model: AppModel
+  #if !MAS_CHANNEL
+    var readLockDelay: @MainActor () async -> ScreenLockDelay = { await ScreenLockDelay.read() }
+    @State private var lockDelay: ScreenLockDelay?
+  #endif
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       permissionGroup
@@ -18,7 +23,7 @@ import SwiftUI
         )
         SettingsGroup(eyebrow: "AWAKE REASONS") {
           ForEach(model.engine.holds) { hold in
-            SettingsRow(title: hold.label, detail: "Keep working with the lid closed") {
+            SettingsRow(verbatim: hold.label, detail: "Keep working with the lid closed") {
               Toggle(
                 "Work with lid closed for \(hold.label)",
                 isOn: Binding(
@@ -67,7 +72,7 @@ import SwiftUI
                 Set([1, 30, 60, 120, 240, 480, 720, 1440, model.settings.closedLidBatteryMinutes])
               ).sorted(), id: \.self
             ) {
-              Text($0 < 60 ? "\($0) minutes" : "\($0 / 60)h \($0 % 60)m").tag($0)
+              Text(Self.batteryLimitTitle($0)).tag($0)
             }
           }.labelsHidden().fixedSize()
         }
@@ -83,6 +88,9 @@ import SwiftUI
             "Dilated stops closed-lid when macOS reports serious thermal pressure. Low Power Mode stops it unless you've enabled the override in Battery & Safety. Changing these limits stops active closed-lid requests."
         )
       }
+      #if !MAS_CHANNEL
+        screenSaverGroup
+      #endif
       SettingsGroup(eyebrow: "AUTOMATION") {
         SettingsRow(
           title: "Allow closed-lid automation links",
@@ -98,13 +106,57 @@ import SwiftUI
     }
   }
 
+  static func batteryLimitTitle(_ minutes: Int) -> String {
+    guard minutes < 60 else { return String(localized: "\(minutes / 60)h \(minutes % 60)m") }
+    return minutesTitle(minutes)
+  }
+
+  #if !MAS_CHANNEL
+    private var screenSaverGroup: some View {
+      SettingsGroup(eyebrow: "WHEN THE LID CLOSES") {
+        SettingsRow(
+          title: "Start screen saver when the lid closes",
+          detail: "Only while closed-lid is armed. Your Mac keeps working."
+        ) {
+          Toggle(
+            "Start screen saver when the lid closes",
+            isOn: $model.settings.closedLidScreenSaver
+          ).labelsHidden()
+        }
+        SettingsRow(
+          title: "Lock delay",
+          verbatimDetail: lockDelay?.detail ?? String(localized: "Checking the lock delay…")
+        ) {
+          Button("Open Lock Screen settings") {
+            if let url = URL(string: ScreenSaverController.lockScreenSettingsURL) {
+              NSWorkspace.shared.open(url)
+            }
+          }
+        }
+        if model.settings.closedLidScreenSaver && model.settings.stopOnScreenLock {
+          SettingsNote(
+            text:
+              "Stop when the screen locks is on, so locking ends your holds and your Mac can sleep. Turn it off in Battery & Safety to keep working."
+          )
+        }
+      }
+      .task { lockDelay = await readLockDelay() }
+      .onReceive(
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+      ) { _ in
+        Task { lockDelay = await readLockDelay() }
+      }
+    }
+  #endif
+
   @ViewBuilder private var permissionGroup: some View {
     let permission = model.closedLidPermission
     SettingsGroup(eyebrow: "PERMISSION") {
       SettingsRow(
-        title: model.closedLid.active ? "Closed-lid armed" : permission.title,
-        detail: permission.lastError ?? model.closedLid.lastError ?? model.closedLid.state?.message
-          ?? permission.detail
+        verbatim: model.closedLid.active
+          ? String(localized: "Closed-lid armed") : permission.title,
+        verbatimDetail: permission.lastError ?? model.closedLid.lastError
+          ?? model.closedLid.state?.message ?? permission.detail
       ) {
         HStack {
           if let title = permission.setUpTitle {
@@ -122,7 +174,7 @@ import SwiftUI
           .disabled(permission.busy || model.closedLid.busy)
       }
       if let title = permission.recoveryTitle {
-        SettingsRow(title: title, detail: permission.recoveryDetail) {
+        SettingsRow(verbatim: title, verbatimDetail: permission.recoveryDetail) {
           if permission.canRestoreNormalSleep {
             Button("Restore normal sleep") { Task { await model.restoreNormalSleep() } }
               .disabled(permission.busy || model.closedLid.busy)
@@ -133,7 +185,7 @@ import SwiftUI
         if let record = model.helperMigration.record {
           SettingsRow(
             title: record.needsAttention ? "Old helper needs attention" : "Old helper removed",
-            detail: record.message
+            verbatimDetail: record.message
           ) {
             HStack {
               if record.outcome == .needsRestore {
@@ -146,13 +198,18 @@ import SwiftUI
         }
       #endif
       if let state = model.closedLid.state {
-        SettingsRow(title: "Power setting", detail: state.stopReason?.localizedDescription) {
+        SettingsRow(
+          title: "Power setting", verbatimDetail: state.stopReason?.localizedDescription
+        ) {
           Text(
             state.readback.confirmedDisabled
               ? "Off, confirmed" : state.enabled ? "On, confirmed" : "Needs attention")
         }
         SettingsRow(title: "Lid") {
-          Text(state.environment.lidClosed.map { $0 ? "Closed" : "Open" } ?? "Unavailable")
+          Text(
+            verbatim: state.environment.lidClosed.map {
+              $0 ? String(localized: "Closed") : String(localized: "Open")
+            } ?? String(localized: "Unavailable"))
         }
       }
     }

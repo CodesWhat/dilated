@@ -77,6 +77,8 @@ cp "$bin_dir/dilated" "$app/Contents/MacOS/dilated"
 # The helper plist ships for one release so macOS can unregister the job older installs still
 # have. The helper executable is gone.
 cp packaging/com.codeswhat.dilated.helper.plist "$app/Contents/Library/LaunchDaemons/"
+mkdir -p "$app/Contents/Library/LaunchAgents"
+cp packaging/com.codeswhat.dilated.login-recovery.plist "$app/Contents/Library/LaunchAgents/"
 cp packaging/Info.plist "$app/Contents/Info.plist"
 updates="${DILATED_ENABLE_UPDATES:-0}"
 if [[ "$updates" != "0" && "$updates" != "1" ]]; then
@@ -85,6 +87,8 @@ if [[ "$updates" != "0" && "$updates" != "1" ]]; then
 fi
 python3 scripts/bundle-metadata.py stamp "$app/Contents/Info.plist" --updates "$updates"
 dilated_copy_static_resources "$app"
+dilated_add_string_catalog "$app"
+dilated_add_string_catalog "$app/Contents/PlugIns/DilatedControls.appex"
 sparkle=".build/artifacts/sparkle/Sparkle"
 mkdir -p "$app/Contents/Frameworks"
 ditto "$sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"

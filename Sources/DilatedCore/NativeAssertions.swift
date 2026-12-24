@@ -58,7 +58,8 @@ import IOKit.pwr_mgt
         throw NSError(
           domain: "Dilated.PowerAssertion", code: Int(result),
           userInfo: [
-            NSLocalizedDescriptionKey: "macOS couldn't create the keep-awake assertion (\(result))."
+            NSLocalizedDescriptionKey: String(
+              localized: "macOS couldn't create the keep-awake assertion (\(String(result))).")
           ])
       }
       assertions[type] = id

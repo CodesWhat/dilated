@@ -14,7 +14,8 @@ enum WiFiSSID {
 
   static func label(_ data: Data) -> String {
     if let text = editableName(data), !text.isEmpty { return text }
-    return "SSID 0x" + data.map { String(format: "%02x", $0) }.joined()
+    let hex = data.map { String(format: "%02x", $0) }.joined()
+    return String(localized: "SSID 0x\(hex)")
   }
 }
 
@@ -50,11 +51,16 @@ enum WiFiPermission: Equatable {
 
   var message: String {
     switch self {
-    case .notDetermined: "Allow Location access to read Wi-Fi network names."
-    case .allowed: "Location access allowed."
-    case .denied: "Location access denied. Allow Dilated in Privacy & Security → Location Services."
-    case .restricted: "Location access is restricted on this Mac."
-    case .disabled: "Location Services is off. Enable it in Privacy & Security → Location Services."
+    case .notDetermined: String(localized: "Allow Location access to read Wi-Fi network names.")
+    case .allowed: String(localized: "Location access allowed.")
+    case .denied:
+      String(
+        localized:
+          "Location access denied. Allow Dilated in Privacy & Security → Location Services.")
+    case .restricted: String(localized: "Location access is restricted on this Mac.")
+    case .disabled:
+      String(
+        localized: "Location Services is off. Enable it in Privacy & Security → Location Services.")
     }
   }
 }

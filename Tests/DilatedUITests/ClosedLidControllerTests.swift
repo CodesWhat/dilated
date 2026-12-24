@@ -260,6 +260,29 @@ import os
     #expect(fixture.transport.actions.filter { $0 == .enable }.count == 1)
   }
 
+  @Test func aCancelledQuitKeepsPublishingTheAwakeState() async throws {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(), closedLid: fixture.controller(),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    let store = AwakeControlStateStore(directory: directory)
+    let publisher = AwakeControlPublisher(store: store, appPID: 42, reload: {})
+    model.onChange = { [weak model] in
+      if let model { publisher.publish(model.engine.snapshot) }
+    }
+    model.start(duration: 120)
+    try await model.setClosedLid(id: model.engine.holds[0].id, enabled: true)
+    await fixture.power.denyReset()
+    #expect(await model.prepareToQuit() == false)
+    #expect(store.read()?.isAwake(at: Date(), hostIsRunning: true) == true)
+    model.stopAll()
+    #expect(store.read()?.automationPaused == true)
+  }
+
   @Test func aFailedQuitDisarmsTriggersWaitingForFutureConditions() async throws {
     let fixture = await ControllerFixture()
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -281,6 +304,39 @@ import os
     #expect(model.armedClosedLidTriggers.isEmpty)
     await fixture.power.allowReset()
   }
+
+  #if !MAS_CHANNEL
+    @Test func loginRecoveryWarningRefreshesTheMenuWithoutRevertingClosedLid() async throws {
+      let fixture = await ControllerFixture()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(
+        endpoint: .init(stateDirectory: directory), power: { .init() },
+        assertions: ControllerAssertions(), closedLid: fixture.controller(),
+        helperMigration: inertMigration(directory), closedLidPermission: readyPermissionModel())
+      defer { model.shutdown() }
+      let service = RecoveryService()
+      service.status = .requiresApproval
+      model.loginRecovery = LoginRecovery(service: service)
+      model.start(duration: 60)
+      let hold = try #require(model.engine.holds.first)
+      var displayedMessages: [String] = []
+      model.onChange = { [weak model] in
+        if let message = model?.message { displayedMessages.append(message) }
+      }
+
+      try await model.setClosedLid(id: hold.id, enabled: true)
+
+      let warning = try #require(model.message)
+      #expect(warning.contains("Login Items & Extensions"))
+      #expect(displayedMessages.contains(warning))
+      #expect(model.closedLid.active)
+      #expect(model.engine.desiredState.closedLid)
+      #expect(service.registrations == 0)
+      try await model.setClosedLid(id: hold.id, enabled: false)
+    }
+  #endif
 
   @Test(arguments: [false, true])
   func disarmingOrEditingDuringTriggerEnableCannotRestoreItsPermission(edit: Bool) async throws {
@@ -374,11 +430,8 @@ import os
     #expect(fixture.transport.actions.filter { $0 == .enable }.count == 2)
   }
 
-  private func waitForTriggerLid(_ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(30))
-    while !condition() && ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(5))
-    }
+  private func waitForTriggerLid(_ condition: @MainActor () -> Bool) async throws {
+    _ = try await stallTolerantWait(poll: .milliseconds(5), condition)
     #expect(condition())
   }
 
@@ -412,6 +465,44 @@ import os
       #expect(model.engine.automationPaused)
       #expect(model.message?.contains("staying open") == true)
       await fixture.power.allowReset()
+    }
+  }
+
+  @Test(arguments: [false, true])
+  func aHoldExpiringDuringQuitPreparationEndsOnceOnlyIfTheQuitFails(fails: Bool) async throws {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let runner = FakeEventRunner()
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(), closedLid: fixture.controller(),
+      helperMigration: inertMigration(directory), closedLidPermission: readyPermissionModel(),
+      eventRunner: runner, isolatedForUISmoke: true)
+    defer { model.shutdown() }
+    model.settings.eventActions = actionPerEvent.filter { $0.event == .holdEnded }
+    model.begin()
+    model.start(duration: 120)
+    let lid = try #require(model.engine.holds.first)
+    try await model.setClosedLid(id: lid.id, enabled: true)
+    model.start(duration: 0.5)
+    try #require(model.engine.holds.count == 2)
+    if fails { await fixture.power.denyReset() }
+    fixture.transport.beforeDisable = { [weak model] in
+      Thread.sleep(forTimeInterval: 0.6)
+      model?.tick()
+    }
+
+    #expect(await model.prepareToQuit() != fails)
+    try await settleEvents(model)
+    if fails {
+      #expect(model.engine.holds.map(\.id) == [lid.id])
+      #expect(await model.prepareToQuit() == false)
+      try await settleEvents(model)
+      #expect(runner.runs.map(\.arguments) == [["hold-ended", "Manual timer", "expired"]])
+      await fixture.power.allowReset()
+    } else {
+      #expect(runner.runs.isEmpty)
     }
   }
 

@@ -6,6 +6,16 @@ import Foundation
 
 @main struct DilatedCommand {
   @MainActor static func main() async {
+    keepEnglish()
+    #if !MAS_CHANNEL
+      if CommandLine.arguments.dropFirst().elementsEqual(["_recover-at-login"]) {
+        let result = await ClosedLidSessionGuard.recoverAtLogin(
+          power: SerialPowerDriver(runner: SudoPowerRunner()),
+          store: ClosedLidMarkerStore(directory: SocketEndpoint.current.stateDirectory))
+        if case .failed = result { exit(1) }
+        exit(0)
+      }
+    #endif
     if let launch = ClosedLidWatchdogCommand.parse(Array(CommandLine.arguments.dropFirst())) {
       exit(await ClosedLidWatchdogCommand.run(launch))
     }
@@ -76,7 +86,7 @@ import Foundation
         }
         return
       }
-      let response: ControlResponse
+      var response: ControlResponse
       do {
         response = try LocalSocketClient.send(request, to: endpoint)
       } catch let error as AppConnectionUnavailable {
@@ -86,15 +96,24 @@ import Foundation
         try await launchApp(endpoint: endpoint)
         response = try LocalSocketClient.send(request, to: endpoint)
       }
+      // An app from before --action ignores the field and would sleep, so disarm it again.
+      if response.ok, request.action == .leaving, let wanted = request.leavingAction,
+        wanted != .sleep, response.leavingAction != wanted
+      {
+        _ = try LocalSocketClient.send(ControlRequest(action: .cancelLeaving), to: endpoint)
+        response = ControlResponse(
+          ok: false, message: "Restart Dilated to use this action.", code: "unsupported")
+      }
       if response.ok, request.action == .prepareUpdate || request.action == .prepareUninstall {
         try await finishPackagePreparation(pid: response.appPID)
       }
       if input.json {
         print(String(decoding: try WireJSON.encode(response), as: UTF8.self))
       } else if response.ok {
-        if [.leaving, .cancelLeaving].contains(request.action) {
-          print(
-            request.action == .leaving ? "Sleep when idle is armed." : "Sleep when idle cancelled.")
+        if request.action == .leaving {
+          print("\((request.leavingAction ?? .sleep).armedTitle).")
+        } else if request.action == .cancelLeaving {
+          print((response.leavingAction ?? .sleep).cancelledMessage)
         } else if request.action == .lidPermissionStatus, let word = response.lidPermission {
           print(word)
         } else if [.lidPermissionInstall, .lidPermissionRemove].contains(request.action) {
@@ -119,7 +138,9 @@ import Foundation
             }
           }
           if response.helper?.enabled == true { print("Closed-lid armed.") }
-          if response.leavingPending == true { print("Sleep when idle is armed.") }
+          if response.leavingPending == true {
+            print("\((response.leavingAction ?? .sleep).armedTitle).")
+          }
         }
       }
       guard response.ok else {
@@ -130,6 +151,16 @@ import Foundation
       writeError(error.localizedDescription)
       exit(1)
     }
+  }
+
+  /// Scripts read this tool's output, so it stays English. It ships inside Dilated.app, which makes
+  /// Bundle.main the app and its catalog apply here too. Overriding the language in the volatile
+  /// argument domain covers shared text, system errors and dates, and saves nothing.
+  private static func keepEnglish() {
+    let defaults = UserDefaults.standard
+    var arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+    arguments["AppleLanguages"] = ["en"]
+    defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
   }
 
   @MainActor private static func finishPackagePreparation(pid: Int32?) async throws {
@@ -300,7 +331,7 @@ import Foundation
   }
   private static let help = """
     Usage: dilated status [--json] [--assertions]
-           dilated leaving [--cancel] [--json]
+           dilated leaving [--action sleep|lock|display-off|screen-saver] [--cancel] [--json]
            dilated on [--for 2h | --until 17:00] [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid]
            dilated off [--id ID | --label NAME]
            dilated hold --ttl 10m | --for "until 5pm" [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid]
@@ -314,6 +345,8 @@ import Foundation
            dilated prepare-uninstall [--remove-lid-permission] [--json]
            dilated package-check
 
+    leaving runs one action after the last hold ends: sleep unless --action says otherwise.
+    lock isn't available in the App Store edition.
     status --assertions lists every process's power assertions (read-only); Dilated's are starred.
     Starts allow display sleep unless --display-awake is supplied.
     --override-low-power explicitly allows a new hold in Low Power Mode.
@@ -325,9 +358,10 @@ import Foundation
     Turn off closed-lid mode before running prepare-update.
     It quits Dilated and keeps only unexpired timers.
     Turn off closed-lid mode before running prepare-uninstall.
-    It removes the login item and the owned CLI link, discards holds and quits.
+    It removes both login items and the owned CLI link, discards holds and quits.
     It tries to remove the integrations Dilated installed for Claude Code,
-    Codex or OpenCode. Check those tools for any remaining Dilated integrations.
+    Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI.
+    Check each tool afterward.
     It leaves the sudo rule alone unless you pass --remove-lid-permission,
     which asks for your administrator password.
     Reopen Dilated after upgrading. Package preparation expires after ten minutes.
