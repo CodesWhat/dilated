@@ -363,8 +363,7 @@ struct PageIdentity: Hashable {
             .focusEffectDisabled()
             .help(item.detail)
             .focused($focusedPage, equals: item)
-            // Verbatim English: test_accessibility_labels pins this form.
-            .accessibilityLabel(item.rawValue)
+            .accessibilityLabel(String(localized: item.title))
             .accessibilityIdentifier("settings." + item.rawValue)
             .id(item)
             .accessibilityAddTraits(page == item ? .isSelected : [])
@@ -398,7 +397,7 @@ struct PageIdentity: Hashable {
       ).fixedSize(horizontal: false, vertical: true)
       Text(verbatim: model.settingsRecoveryIssue ?? "").foregroundStyle(DesignPalette.ink2)
         .fixedSize(horizontal: false, vertical: true)
-      if let message = model.message, !message.hasPrefix("Couldn't read settings:") {
+      if let message = model.message, model.messageOrigin != .settingsLoad {
         Text(verbatim: message).fixedSize(horizontal: false, vertical: true)
       }
       Text(

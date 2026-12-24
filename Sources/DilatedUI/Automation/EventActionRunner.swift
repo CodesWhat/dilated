@@ -39,7 +39,7 @@ struct LiveEventActionRunner: EventActionRunner {
   @MainActor func openScriptsFolder() throws {
     let directory = try folder(true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    guard reveal(directory) else { throw InputError("Finder couldn't open it.") }
+    guard reveal(directory) else { throw InputError(String(localized: "Finder couldn't open it.")) }
   }
 
   func run(_ action: EventAction, arguments: [String]) async throws {
@@ -49,7 +49,8 @@ struct LiveEventActionRunner: EventActionRunner {
     case .script:
       let script = try folder(false).appendingPathComponent(action.name)
       guard Self.isRunnable(script) else {
-        throw InputError("It isn't in the scripts folder, or it isn't executable.")
+        throw InputError(
+          String(localized: "It isn't in the scripts folder, or it isn't executable."))
       }
       try await launchScript(script, arguments)
     }
@@ -97,12 +98,16 @@ struct LiveEventActionRunner: EventActionRunner {
           executable: executable, arguments: ["run", "--", name],
           environment: ProcessInfo.processInfo.environment, capture: .standardError,
           timeout: timeout)
-      else { throw InputError("macOS couldn't start the shortcuts command.") }
-      guard !result.timedOut else { throw InputError("It didn't finish in time and was stopped.") }
+      else { throw InputError(String(localized: "macOS couldn't start the shortcuts command.")) }
+      guard !result.timedOut else {
+        throw InputError(String(localized: "It didn't finish in time and was stopped."))
+      }
       guard result.status == 0 else {
         let detail = String(decoding: result.output.prefix(300), as: UTF8.self)
           .trimmingCharacters(in: .whitespacesAndNewlines)
-        throw InputError(detail.isEmpty ? "The Shortcut failed (\(result.status))." : detail)
+        throw InputError(
+          detail.isEmpty
+            ? String(localized: "The Shortcut failed (\(String(result.status))).") : detail)
       }
     }
   #endif
@@ -123,7 +128,9 @@ struct LiveEventActionRunner: EventActionRunner {
   static func openShortcut(
     _ name: String, open: @Sendable (URL) async throws -> Void
   ) async throws {
-    guard let url = shortcutURL(name) else { throw InputError("That name can't be sent.") }
+    guard let url = shortcutURL(name) else {
+      throw InputError(String(localized: "That name can't be sent."))
+    }
     try await open(url)
   }
 

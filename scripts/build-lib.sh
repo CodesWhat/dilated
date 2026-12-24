@@ -18,7 +18,8 @@ dilated_copy_static_resources() {
     cp docs/THIRD-PARTY.md "$app/Contents/Resources/THIRD-PARTY.md"
 }
 
-# dilated_add_string_catalog APP: compiles the string catalog into Contents/Resources/en.lproj of the main bundle.
+# dilated_add_string_catalog BUNDLE: compiles the string catalog into Contents/Resources/en.lproj of the app or the
+# control extension, each of which reads its own main bundle.
 dilated_add_string_catalog() {
     local app="$1"
     xcrun xcstringstool compile packaging/Localizable.xcstrings --output-directory "$app/Contents/Resources"

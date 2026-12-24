@@ -56,6 +56,9 @@ def validate(app, signed=False):
                     or parameters[0].get('isOptional') is not False
                     or parameters[0].get('valueType') != {'primitive': {'wrapper': {'typeIdentifier': 1}}}):
                 raise ValueError(f'Control intent metadata is invalid in {bundle.name}')
+            catalog = bundle / 'Contents/Resources/en.lproj/Localizable.strings'
+            if not catalog.is_file() or not plistlib.loads(catalog.read_bytes()):
+                raise ValueError(f'String catalog is missing or empty in {bundle.name}')
         if signed:
             validate_signatures(app, extension, host_id)
     except (OSError, KeyError, TypeError, plistlib.InvalidFileException) as error:

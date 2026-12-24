@@ -14,17 +14,24 @@
     func registerIfNeeded() -> String? {
       if service.status == .notRegistered {
         do { try service.register() } catch {
-          return "Couldn't set up sleep recovery at login. \(error.localizedDescription)"
+          return String(
+            localized: "Couldn't set up sleep recovery at login. \(error.localizedDescription)")
         }
       }
       switch service.status {
       case .enabled: return nil
       case .requiresApproval:
         return
-          "For sleep recovery at login, allow Dilated in System Settings → General → Login Items & Extensions."
+          String(
+            localized:
+              "For sleep recovery at login, allow Dilated in System Settings → General → Login Items & Extensions."
+          )
       default:
         return
-          "Sleep recovery at login is unavailable. Open Dilated after a restart to check sleep."
+          String(
+            localized:
+              "Sleep recovery at login is unavailable. Open Dilated after a restart to check sleep."
+          )
       }
     }
 

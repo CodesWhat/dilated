@@ -194,7 +194,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     get { preferences }
     set {
       do { try applySettings(newValue) } catch {
-        message = "Couldn't save settings: \(error.localizedDescription)"
+        message = String(localized: "Couldn't save settings: \(error.localizedDescription)")
       }
       onChange?()
     }
@@ -202,7 +202,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   private func applySettings(_ value: AppSettings) throws {
     #if !MAS_CHANNEL
       guard (0...1440).contains(value.agentWaitMinutes) else {
-        throw InputError("Choose 1 to 1,440 minutes, or Off.")
+        throw InputError(String(localized: "Choose 1 to 1,440 minutes, or Off."))
       }
     #endif
     if let error = value.feedback.validationMessage { throw InputError(error) }
@@ -237,7 +237,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     configureLidScreenSaver()
   }
   func applySettingsProfile(_ profile: SettingsProfile) throws {
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
     try applySettings(profile.applying(to: settings))
     onChange?()
   }
@@ -265,8 +267,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     (([ShortcutAction: AwakeShortcut]) -> String?)?
   public var shortcutRecording = false { didSet { onChange?() } }
   public var message: String? {
-    didSet { messageIsPresetSaveError = false }
+    didSet { messageOrigin = nil }
   }
+  /// Set by the few messages that are later cleared or hidden. The text is localized, so it isn't compared.
+  enum MessageOrigin { case settingsLoad, triggerLoad, invalidPresets, presetSave }
+  @ObservationIgnored private(set) var messageOrigin: MessageOrigin?
   public private(set) var now = Date()
   @ObservationIgnored public var onChange: (() -> Void)?
   @ObservationIgnored public var onBatteryOverrideNeeded: ((TimeInterval?) -> Void)?
@@ -328,7 +333,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
         }
         guard mouseJiggler.enable() else {
           message =
-            "Allow Dilated in System Settings → Privacy & Security → Accessibility, then turn on Mouse jiggler again."
+            String(
+              localized:
+                "Allow Dilated in System Settings → Privacy & Security → Accessibility, then turn on Mouse jiggler again."
+            )
           return
         }
       } else {
@@ -378,7 +386,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var attention: String? {
     message ?? engine.attention
       ?? (settingsRecoveryIssue == nil
-        ? nil : "Couldn't read settings. Open Settings to recover before starting a hold.")
+        ? nil
+        : String(
+          localized: "Couldn't read settings. Open Settings to recover before starting a hold."))
       ?? customGlyphIssue
   }
 
@@ -410,7 +420,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       guard
         let glyph = idle ? settings.customIdleGlyph ?? settings.customGlyph : settings.customGlyph
       else {
-        throw InputError("Import an active PNG first.")
+        throw InputError(String(localized: "Import an active PNG first."))
       }
       let image = try store.image(glyph)
       customGlyphIssue = nil
@@ -420,11 +430,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
         let image = try? store.image(active)
       {
         customGlyphIssue =
-          "Couldn't load the idle PNG. Using the active PNG until you import it again."
+          String(
+            localized: "Couldn't load the idle PNG. Using the active PNG until you import it again."
+          )
         return image
       }
       customGlyphIssue =
-        "Couldn't load the custom icon. Using \(settings.glyph.label) until you import or select another icon."
+        String(
+          localized:
+            "Couldn't load the custom icon. Using \(settings.glyph.label) until you import or select another icon."
+        )
       return settings.glyph.image(frame: engine.holds.isEmpty ? "off" : settings.glyph.stillFrame)
     }
   }
@@ -433,15 +448,19 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if let error = permission.liveRevertFailure ?? permission.lastError ?? closedLid.lastError {
       return error
     }
-    if permission.busy || closedLid.busy { return "Updating closed-lid mode…" }
-    if closedLid.active { return "Closed-lid mode is armed for this run." }
+    if permission.busy || closedLid.busy { return String(localized: "Updating closed-lid mode…") }
+    if closedLid.active { return String(localized: "Closed-lid mode is armed for this run.") }
     return permission.summary
   }
   public var statusText: String {
-    guard !engine.holds.isEmpty else { return "Sleeping normally" }
-    if engine.holds.contains(where: { $0.expiry == nil }) { return "Awake indefinitely" }
-    guard let expiry = engine.holds.compactMap(\.expiry).max() else { return "Keeping awake" }
-    return "Awake for \(Self.remaining(until: expiry, now: now)) more"
+    guard !engine.holds.isEmpty else { return String(localized: "Sleeping normally") }
+    if engine.holds.contains(where: { $0.expiry == nil }) {
+      return String(localized: "Awake indefinitely")
+    }
+    guard let expiry = engine.holds.compactMap(\.expiry).max() else {
+      return String(localized: "Keeping awake")
+    }
+    return String(localized: "Awake for \(Self.remaining(until: expiry, now: now)) more")
   }
   public var nativeAssertionTypes: Set<String> { assertions.activeTypes }
 
@@ -498,6 +517,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     self.updater = updater ?? AppUpdater()
     var loadMessage: String?
     var recoveryIssue: String?
+    var loadOrigin: MessageOrigin?
+    var savedHoldsUnreadable = false
     var loadedSettings = AppSettings()
     let file = endpoint.stateDirectory.appendingPathComponent("settings.json")
     if FileManager.default.fileExists(atPath: file.path) {
@@ -505,11 +526,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
         loadedSettings = try JSONDecoder().decode(AppSettings.self, from: Data(contentsOf: file))
         if let error = ShortcutBindings.validationError(loadedSettings.shortcuts) {
           loadedSettings.shortcuts = [:]
-          loadMessage = "Saved shortcuts were disabled: \(error)"
+          loadMessage = String(localized: "Saved shortcuts were disabled: \(error)")
         }
       } catch {
         recoveryIssue = error.localizedDescription
-        loadMessage = "Couldn't read settings: \(error.localizedDescription)"
+        loadMessage = String(localized: "Couldn't read settings: \(error.localizedDescription)")
+        loadOrigin = .settingsLoad
       }
     }
     do {
@@ -519,7 +541,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         return rule
       }
     } catch {
-      loadMessage = "Couldn't load triggers: \(error.localizedDescription)"
+      loadMessage = String(localized: "Couldn't load triggers: \(error.localizedDescription)")
+      loadOrigin = .triggerLoad
       triggerRecovery = TriggerStore(directory: endpoint.stateDirectory).recovery()
     }
     preferences = loadedSettings
@@ -527,7 +550,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     do { history = try historyStore.load(retentionDays: loadedSettings.historyRetentionDays) } catch
     {
       historyIssue =
-        "Couldn't load history: \(error.localizedDescription) Clear history to start again."
+        String(
+          localized:
+            "Couldn't load history: \(error.localizedDescription) Clear history to start again.")
       historyAvailable = false
     }
     let snapshot: EngineSnapshot
@@ -536,8 +561,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     } else {
       do { snapshot = try store.load() } catch {
         snapshot = EngineSnapshot(automationPaused: true)
-        loadMessage =
-          "Couldn't read saved holds. Automation is paused: \(error.localizedDescription)"
+        loadMessage = String(
+          localized:
+            "Couldn't read saved holds. Automation is paused: \(error.localizedDescription)")
+        loadOrigin = nil
+        savedHoldsUnreadable = true
       }
     }
     engine = WakeEngine(
@@ -546,8 +574,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       batteryFloorIgnoresAC: loadedSettings.batteryFloorIgnoresAC)
     settingsRecoveryIssue = recoveryIssue
     message = loadMessage
+    messageOrigin = loadOrigin
     Self.log.info(
-      "launch restore: holds=\(snapshot.holds.count, privacy: .public) paused=\(snapshot.automationPaused, privacy: .public) settingsUnreadable=\(recoveryIssue != nil, privacy: .public) savedHoldsUnreadable=\(loadMessage?.hasPrefix("Couldn't read saved holds") == true, privacy: .public)"
+      "launch restore: holds=\(snapshot.holds.count, privacy: .public) paused=\(snapshot.automationPaused, privacy: .public) settingsUnreadable=\(recoveryIssue != nil, privacy: .public) savedHoldsUnreadable=\(savedHoldsUnreadable, privacy: .public)"
     )
     eventDispatcher.report = { [weak self] issue in
       self?.eventActionIssue = issue
@@ -592,7 +621,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     let handoff = PackageHandoffStore(directory: endpoint.stateDirectory)
     let helperWasApproved = handoff.peek()?.helperWasApproved == true
     do { try handoff.clear() } catch {
-      message = "Couldn't clear package preparation: \(error.localizedDescription)"
+      message = String(
+        localized: "Couldn't clear package preparation: \(error.localizedDescription)")
     }
     // A saved failure or pending restore shows on every launch until it's resolved.
     #if !MAS_CHANNEL
@@ -600,6 +630,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     #endif
     commit()
     eventsReady = true
+    // not localized: saved, matched hold label
     if settings.startAtLaunch { automaticStart(label: "At launch") }
     Task { [weak self] in
       guard let self, !self.isolatedForUISmoke else { return }
@@ -637,7 +668,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard allowNewWork() else { return }
     let failure = mutate {
       _ = try $0.start(
-        source: .manual, label: duration == nil ? "Keep awake" : "Manual timer", duration: duration,
+        source: .manual,
+        label: duration == nil ? "Keep awake" : "Manual timer",  // not localized: saved hold label
+        duration: duration,
         displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
         batteryOverride: batteryOverride)
     }
@@ -651,7 +684,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     var started: Hold?
     let failure = mutate {
       started = try $0.start(
-        source: .manual, label: "While \(app.name) runs",
+        source: .manual, label: "While \(app.name) runs",  // not localized: saved hold label
         displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
         batteryOverride: batteryOverride)
     }
@@ -695,11 +728,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
         DownloadMonitor(target: target, quietSeconds: seconds, finished: finished)
       }
   ) throws -> UUID {
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
     let hold: Hold
     do {
       applyPower(readPower())
       hold = try engine.start(
+        // not localized: saved hold label
         source: .manual, label: "Download: \(target.url.lastPathComponent)",
         displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower)
     } catch {
@@ -717,7 +753,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     downloads[hold.id] = monitor
     message = nil
     do {
-      guard commit() else { throw InputError(message ?? "Couldn't keep the Mac awake.") }
+      guard commit() else {
+        throw InputError(message ?? String(localized: "Couldn't keep the Mac awake."))
+      }
       try monitor.start()
       return hold.id
     } catch {
@@ -850,13 +888,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     mutate { try $0.extend(id: id, by: seconds) }
   }
   func extendAutomationHold(id: UUID, seconds: TimeInterval) throws {
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
     guard !engine.automationPaused else { throw WakeError.automationPaused }
     guard let hold = engine.holds.first(where: { $0.id == id }) else {
       throw WakeError.holdNotFound
     }
     guard hold.source != .runner, hold.source != .lease else {
-      throw InputError("Command and agent holds renew through their own tools.")
+      throw InputError(String(localized: "Command and agent holds renew through their own tools."))
     }
     applyPower(readPower())
     engine.tick(now: Date())
@@ -888,7 +928,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       !migrationRunning
     else {
       Self.log.info("closed-lid request vetoed: finishing an update, quit or permission change")
-      throw HelperClientError.rejected("Dilated is finishing a closed-lid permission change.")
+      throw HelperClientError.rejected(
+        String(localized: "Dilated is finishing a closed-lid permission change."))
     }
     guard engine.holds.contains(where: { $0.id == id }) else { throw WakeError.holdNotFound }
     if enabled && requireAutomation && engine.automationPaused {
@@ -902,12 +943,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
       engine.setClosedLid(id: id, enabled: false)
       let committed = commit()
       try await synchronizeClosedLid()
-      if !committed { throw InputError(message ?? "Couldn't save closed-lid state.") }
+      if !committed {
+        throw InputError(message ?? String(localized: "Couldn't save closed-lid state."))
+      }
       return
     }
     guard pendingLidRequest == nil, !closedLid.busy else {
       Self.log.info("closed-lid request vetoed: another change is in progress")
-      throw HelperClientError.rejected("Closed-lid is already changing. Wait for it to finish.")
+      throw HelperClientError.rejected(
+        String(localized: "Closed-lid is already changing. Wait for it to finish."))
     }
     do { try confirmClosedLidBatteryWarning(allowPrompt: allowPrompt) } catch {
       Self.log.info("closed-lid request vetoed: battery warning check failed")
@@ -934,7 +978,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       engine.setClosedLid(id: id, enabled: true)
       message = nil
       if !commit() {
-        let issue = message ?? "Couldn't save closed-lid state."
+        let issue = message ?? String(localized: "Couldn't save closed-lid state.")
         engine.setClosedLid(id: id, enabled: false)
         throw InputError(issue)
       }
@@ -965,7 +1009,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if readPower().onBattery && !settings.closedLidBatteryWarningAccepted {
       guard allowPrompt, onClosedLidBatteryWarning?() == true else {
         throw HelperClientError.rejected(
-          "Enable closed-lid from the menu once to review the battery warning.")
+          String(localized: "Enable closed-lid from the menu once to review the battery warning."))
       }
       var value = settings
       value.closedLidBatteryWarningAccepted = true
@@ -1024,9 +1068,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     onChange?()
   }
   public func leaveWhenIdle(_ action: LeavingAction = .sleep) throws {
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
     guard LeavingAction.offered.contains(action) else {
-      throw InputError("\(action.title) isn't available in this edition.")
+      throw InputError(String(localized: "\(action.title) isn't available in this edition."))
     }
     engine.leaveWhenIdle(action)
     guard commit(saveState: false) else {
@@ -1097,14 +1143,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return true
     } catch {
       failureMessage =
-        "Couldn't confirm closed-lid is off. Dilated is staying open: \(error.localizedDescription)"
+        String(
+          localized:
+            "Couldn't confirm closed-lid is off. Dilated is staying open: \(error.localizedDescription)"
+        )
       return false
     }
   }
   public func prepareToUpdate() async -> Bool {
     guard !stopped else { return true }
     guard !preparingToQuit, updateActivity == .idle else {
-      message = "Turn off closed-lid and finish permission changes before updating."
+      message = String(
+        localized: "Turn off closed-lid and finish permission changes before updating.")
       onChange?()
       return false
     }
@@ -1126,7 +1176,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return true
     } catch {
       failureMessage =
-        "Couldn't prepare the update. Dilated is staying open: \(error.localizedDescription)"
+        String(
+          localized:
+            "Couldn't prepare the update. Dilated is staying open: \(error.localizedDescription)")
       return false
     }
   }
@@ -1138,7 +1190,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
   }
   static let helperApprovalNotice =
-    "Closed-lid mode now uses a one-time administrator approval instead of a helper. Set it up in Settings → Closed Lid."
+    String(
+      localized:
+        "Closed-lid mode now uses a one-time administrator approval instead of a helper. Set it up in Settings → Closed Lid."
+    )
 
   /// Shown once, after an upgrade from a build whose helper the user had approved, when the sudo
   /// rule that replaces it isn't usable yet. The marker file keeps it from repeating.
@@ -1149,7 +1204,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     let marker = endpoint.stateDirectory.appendingPathComponent("helper-approval-notice-shown")
     guard !FileManager.default.fileExists(atPath: marker.path) else { return }
+    let origin = messageOrigin
     message = [message, Self.helperApprovalNotice].compactMap { $0 }.joined(separator: " ")
+    // A load message stays one with the notice after it.
+    if origin == .settingsLoad || origin == .triggerLoad { messageOrigin = origin }
     try? FileManager.default.createDirectory(
       at: endpoint.stateDirectory, withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])
@@ -1165,7 +1223,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     removeAgentHooks: (() -> Void)? = nil
   ) async -> Bool {
     guard !stopped, !preparingToQuit, !updater.blocksNewWork, updateActivity == .idle else {
-      message = "Turn off closed-lid and finish permission changes before preparing the package."
+      message = String(
+        localized: "Turn off closed-lid and finish permission changes before preparing the package."
+      )
       onChange?()
       return false
     }
@@ -1187,7 +1247,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
         if await helperMigration.helperJobStillPresent() {
           throw InputError(
             helperMigration.record?.message
-              ?? "Dilated couldn't confirm its old background helper is gone. Turn off Dilated under Login Items & Extensions in System Settings, then try again."
+              ?? String(
+                localized:
+                  "Dilated couldn't confirm its old background helper is gone. Turn off Dilated under Login Items & Extensions in System Settings, then try again."
+              )
           )
         }
       #endif
@@ -1199,11 +1262,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
           case .done: break
           case .cancelled:
             throw InputError(
-              "Removing the closed-lid permission was cancelled. Run prepare-uninstall again, or leave out --remove-lid-permission."
+              String(
+                localized:
+                  "Removing the closed-lid permission was cancelled. Run prepare-uninstall again, or leave out --remove-lid-permission."
+              )
             )
           case .failed:
             throw InputError(
-              closedLidPermission.lastError ?? "Couldn't remove the closed-lid permission.")
+              closedLidPermission.lastError
+                ?? String(localized: "Couldn't remove the closed-lid permission."))
           }
         }
         if let removeLoginItem {
@@ -1247,24 +1314,39 @@ public struct AppSettings: Codable, Equatable, Sendable {
       shutdown()
       #if MAS_CHANNEL
         let removalMessage =
-          "Prepared for removal. Use Dilated Closed-Lid Setup to remove its closed-lid components. Shared permissions may remain."
+          String(
+            localized:
+              "Prepared for removal. Use Dilated Closed-Lid Setup to remove its closed-lid components. Shared permissions may remain."
+          )
       #else
         let removalMessage =
           removeLidPermission
-          ? "Prepared for removal. Closed-lid permission, login item and owned command line link are removed."
+          ? String(
+            localized:
+              "Prepared for removal. Closed-lid permission, login item and owned command line link are removed."
+          )
           : closedLidPermission.canRemove
-            ? "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button in Settings."
-            : "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission."
+            ? String(
+              localized:
+                "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button in Settings."
+            )
+            : String(
+              localized:
+                "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission."
+            )
       #endif
       message =
         intent == .update
-        ? "Prepared for update. Unexpired timers will keep their original deadlines."
+        ? String(
+          localized: "Prepared for update. Unexpired timers will keep their original deadlines.")
         : removalMessage
       return true
     } catch {
       try? handoff.clear()
       failureMessage =
-        "Couldn't prepare the package. Dilated is staying open: \(error.localizedDescription)"
+        String(
+          localized:
+            "Couldn't prepare the package. Dilated is staying open: \(error.localizedDescription)")
       return false
     }
   }
@@ -1303,7 +1385,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
           setMouseJiggler(false)
         } else if !mouseJiggler.tick() {
           setMouseJiggler(false)
-          message = "Mouse jiggler stopped. Check Dilated’s Accessibility permission."
+          message = String(
+            localized: "Mouse jiggler stopped. Check Dilated’s Accessibility permission.")
         }
       }
     #endif
@@ -1373,13 +1456,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     _ request: ControlRequest, origin: ControlOrigin = .commandLine
   ) async -> ControlResponse {
     guard !stopped, !preparingToQuit else {
-      return ControlResponse(ok: false, message: "Dilated is quitting.", code: "unavailable")
+      return ControlResponse(
+        ok: false, message: String(localized: "Dilated is quitting."), code: "unavailable")
     }
     if updater.blocksNewWork,
       ![.status, .stopAll, .release, .cancelLeaving].contains(request.action)
     {
       return ControlResponse(
-        ok: false, message: "Dilated is installing an update.", code: "unavailable")
+        ok: false, message: String(localized: "Dilated is installing an update."),
+        code: "unavailable")
     }
     if settingsRecoveryIssue != nil,
       ![
@@ -1394,7 +1479,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if request.action == .prepareUpdate || request.action == .prepareUninstall {
       guard !isolatedForUISmoke else {
         return ControlResponse(
-          ok: false, message: "Package preparation is off in the UI smoke run.",
+          ok: false, message: String(localized: "Package preparation is off in the UI smoke run."),
           code: "unavailable")
       }
       let ready = await prepareForPackage(
@@ -1413,7 +1498,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     guard !request.closedLid || [.start, .lease, .runner, .toggle].contains(request.action) else {
       return ControlResponse(
-        ok: false, message: "Renewals can't enable closed-lid. Start a new hold or use the menu.",
+        ok: false,
+        message: String(
+          localized: "Renewals can't enable closed-lid. Start a new hold or use the menu."),
         code: "invalidRequest")
     }
     applyPower(readPower())
@@ -1501,14 +1588,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     guard !closedLidPermission.busy || action == .lidPermissionStatus else {
       return reply(
-        ok: false, message: "Closed-lid permission setup is still running.", code: "unavailable")
+        ok: false, message: String(localized: "Closed-lid permission setup is still running."),
+        code: "unavailable")
     }
     switch action {
     case .lidPermissionInstall:
       let result = await setUpClosedLidPermission()
       switch result {
       case .cancelled:
-        return reply(ok: true, message: "Cancelled. Nothing changed.", code: "cancelled")
+        return reply(
+          ok: true, message: String(localized: "Cancelled. Nothing changed."), code: "cancelled")
       case .failed:
         return reply(
           ok: false,
@@ -1521,14 +1610,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
       let result = await removeClosedLidPermission()
       switch result {
       case .cancelled:
-        return reply(ok: true, message: "Cancelled. Nothing changed.", code: "cancelled")
+        return reply(
+          ok: true, message: String(localized: "Cancelled. Nothing changed."), code: "cancelled")
       case .failed:
         return reply(
           ok: false,
           message: closedLidPermission.lastError ?? message ?? closedLidPermission.summary,
           code: "permissionFailure")
       case .done:
-        return reply(ok: true, message: "Closed-lid is off and the permission has been removed.")
+        return reply(
+          ok: true,
+          message: String(localized: "Closed-lid is off and the permission has been removed."))
       }
     default:
       await closedLidPermission.refresh()
@@ -1581,7 +1673,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       guard let state = closedLid.state, state.phase == .failed, !state.foreignSleepDisabled,
         !state.readback.confirmedDisabled, state.sequence > restoredAtSequence
       else { return nil }
-      return state.message ?? "macOS hasn't confirmed normal sleep."
+      return state.message ?? String(localized: "macOS hasn't confirmed normal sleep.")
     }()
     closedLidPermission.setLiveRevertFailure(failure)
     guard let failure else {
@@ -1602,11 +1694,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
       default: .lidPermissionStatus
       }
     return await controlLidPermission(
-      mapped, deprecationNote: "dilated helper is deprecated. Use dilated lid-permission.")
+      mapped,
+      deprecationNote: String(
+        localized: "dilated helper is deprecated. Use dilated lid-permission."))
   }
   public func openURL(_ url: URL) async {
     guard settings.urlAutomation else {
-      message = "URL automation is turned off in Settings."
+      message = String(localized: "URL automation is turned off in Settings.")
       onChange?()
       return
     }
@@ -1614,7 +1708,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       let request = try URLInput.parse(url)
       guard !request.closedLid || settings.closedLidURLAutomation else {
         throw HelperClientError.rejected(
-          "Allow closed-lid automation links in Closed Lid settings first.")
+          String(localized: "Allow closed-lid automation links in Closed Lid settings first."))
       }
       let response = await control(request, origin: .url)
       if !response.ok { message = response.message }
@@ -1651,7 +1745,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     recordHistory()
     if !savedForUpdate {
       do { try store.save(engine.snapshot) } catch {
-        message = "Couldn't clear saved holds: \(error.localizedDescription)"
+        message = String(localized: "Couldn't clear saved holds: \(error.localizedDescription)")
       }
     }
     assertions.releaseAll()
@@ -1662,13 +1756,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
       Self.log.info(
         "allowNewWork refused: stopped=\(self.stopped, privacy: .public) preparingToQuit=\(self.preparingToQuit, privacy: .public) updaterBlocks=\(self.updater.blocksNewWork, privacy: .public)"
       )
-      message = "Dilated is finishing an update or quitting."
+      message = String(localized: "Dilated is finishing an update or quitting.")
       onChange?()
       return false
     }
     if settingsRecoveryIssue != nil && !allowSettingsRecovery {
       Self.log.info("allowNewWork refused: settings recovery issue")
-      message = "Couldn't read settings. Open Settings to recover before starting a hold."
+      message = String(
+        localized: "Couldn't read settings. Open Settings to recover before starting a hold.")
       onChange?()
       return false
     }
@@ -1719,7 +1814,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     var saved = true
     if saveState {
       do { try store.save(engine.snapshot) } catch {
-        message = "Couldn't save awake state: \(error.localizedDescription)"
+        message = String(localized: "Couldn't save awake state: \(error.localizedDescription)")
         saved = false
       }
     }
@@ -1874,7 +1969,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       historyNeedsCompaction = false
       lastHistoryCheckpoint = now
       historyIssue = nil
-    } catch { historyIssue = "Couldn't save history: \(error.localizedDescription)" }
+    } catch {
+      historyIssue = String(localized: "Couldn't save history: \(error.localizedDescription)")
+    }
   }
   func clearDamagedPowerHistory() throws {
     try historyStore.clearPowerHistory(&history)
@@ -1894,12 +1991,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     onChange?()
   }
   public func exportHistory() throws -> Data {
-    guard historyAvailable else { throw HistoryError(historyIssue ?? "History is unavailable.") }
+    guard historyAvailable else {
+      throw HistoryError(historyIssue ?? String(localized: "History is unavailable."))
+    }
     return try historyStore.export(history, now: Date())
   }
   private func writeSettings(_ value: AppSettings, recovering: Bool = false) throws {
     guard settingsRecoveryIssue == nil || recovering else {
-      throw InputError("Recover unreadable settings in Settings before making changes.")
+      throw InputError(
+        String(localized: "Recover unreadable settings in Settings before making changes."))
     }
     try PrivateFile.write(try JSONEncoder().encode(value), to: settingsFile)
   }
@@ -1929,9 +2029,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     let closedLidWasInEffect = closedLidInEffect
     do {
       guard settingsRecoveryIssue == nil else {
-        throw InputError("Recover unreadable settings first.")
+        throw InputError(String(localized: "Recover unreadable settings first."))
       }
-      guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+      guard allowNewWork() else {
+        throw InputError(message ?? String(localized: "Dilated is unavailable."))
+      }
       let current =
         FileManager.default.fileExists(atPath: settingsFile.path)
         ? try Data(contentsOf: settingsFile) : try JSONEncoder().encode(preferences)
@@ -1951,15 +2053,20 @@ public struct AppSettings: Codable, Equatable, Sendable {
       // Only an affirmative readback of normal sleep counts as off; a missing or unavailable one doesn't.
       let closedLidOff =
         closedLidWasInEffect && closedLid.state?.readback.effectiveDisabled == false
+      let reason = error.localizedDescription
       throw InputError(
-        "Settings were not reset\(closedLidOff ? ", but closed-lid mode was turned off" : ""). \(error.localizedDescription)"
-      )
+        closedLidOff
+          ? String(
+            localized: "Settings were not reset, but closed-lid mode was turned off. \(reason)")
+          : String(localized: "Settings were not reset. \(reason)"))
     }
   }
   @discardableResult func resetUnreadableSettings() throws -> URL {
-    guard settingsRecoveryIssue != nil else { throw InputError("Settings don't need recovery.") }
+    guard settingsRecoveryIssue != nil else {
+      throw InputError(String(localized: "Settings don't need recovery."))
+    }
     guard allowNewWork(allowSettingsRecovery: true) else {
-      throw InputError(message ?? "Dilated is unavailable.")
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
     }
     let backup = try backUpSettings(try Data(contentsOf: settingsFile))
     try store.save(engine.snapshot)
@@ -1974,7 +2081,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     return backup
   }
   func startScript(_ options: ScriptStartOptions) async throws -> UUID {
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
     applyPower(readPower())
     var candidate = engine
     let previous = candidate.holds.filter { $0.source == .appleScript }.map(\.id)
@@ -1985,7 +2094,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     let hold: Hold
     do {
       hold = try candidate.start(
-        source: .appleScript, label: "AppleScript", duration: duration,
+        source: .appleScript, label: "AppleScript",  // not localized: saved hold label
+        duration: duration,
         displayAwake: !(options.displaySleepAllowed ?? settings.allowDisplaySleep),
         lowPowerOverride: settings.overrideLowPower)
       for id in previous { candidate.stop(id: id, reason: .reconfigured) }
@@ -2020,7 +2130,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     let original = engine
     engine = candidate
     guard commit(saveState: false, recordAfterApplying: true) else {
-      let failure = message ?? "Couldn't apply awake state."
+      let failure = message ?? String(localized: "Couldn't apply awake state.")
       engine = original
       try? store.save(engine.snapshot)
       commit()
@@ -2035,13 +2145,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if own.count == 1 { return own[0].id }
     if own.isEmpty && holds.count == 1 { return holds[0].id }
     throw InputError(
-      "Closed-lid needs an AppleScript hold or exactly one active hold. Supply a hold ID in Shortcuts when several holds are active."
+      String(
+        localized:
+          "Closed-lid needs an AppleScript hold or exactly one active hold. Supply a hold ID in Shortcuts when several holds are active."
+      )
     )
   }
   private func requireClosedLidSetup() async throws {
     await closedLidPermission.refresh()
     guard closedLidPermission.state?.isUsable == true else {
-      throw InputError("Set up closed-lid permission in Dilated first.")
+      throw InputError(String(localized: "Set up closed-lid permission in Dilated first."))
     }
   }
   func setAutomationClosedLid(id: UUID, enabled: Bool) async throws {
@@ -2056,10 +2169,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   static func presetsText(_ presets: [Int]) -> String {
     presets.map(String.init).joined(separator: ", ")
   }
-  static let presetsError = "Use up to 10 durations between 1 and 10080 minutes."
-  @ObservationIgnored private var messageIsPresetSaveError = false
+  static let presetsError = String(localized: "Use up to 10 durations between 1 and 10080 minutes.")
   func clearPresetsError() {
-    if message == Self.presetsError { message = nil }
+    if messageOrigin == .invalidPresets { message = nil }
   }
   static func presetValues(_ text: String) -> [Int]? {
     let parts = text.split(separator: ",", omittingEmptySubsequences: false)
@@ -2072,6 +2184,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @discardableResult func applyPresets(text: String) -> Bool {
     guard let values = Self.presetValues(text) else {
       message = Self.presetsError
+      messageOrigin = .invalidPresets
       return false
     }
     var value = settings
@@ -2080,27 +2193,33 @@ public struct AppSettings: Codable, Equatable, Sendable {
       value.defaultMinutes = 0
     }
     do { try applySettings(value) } catch {
-      message = "Couldn't save settings: \(error.localizedDescription)"
-      messageIsPresetSaveError = true
+      message = String(localized: "Couldn't save settings: \(error.localizedDescription)")
+      messageOrigin = .presetSave
       onChange?()
       return false
     }
-    if messageIsPresetSaveError { message = nil }
+    if messageOrigin == .presetSave { message = nil }
     clearPresetsError()
     onChange?()
     return true
   }
   func setTriggersEnabled(_ enabled: Bool) throws {
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
     var value = settings
     value.triggersEnabled = enabled
     try applySettings(value)
     reconcileTriggers(lastTriggerInputs)
     refreshTriggers()
-    guard commit() else { throw InputError(message ?? "Couldn't apply trigger state.") }
+    guard commit() else {
+      throw InputError(message ?? String(localized: "Couldn't apply trigger state."))
+    }
   }
   func setScriptDisplayAwake(_ enabled: Bool) throws {
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
     applyPower(readPower())
     if engine.holds.isEmpty {
       var value = settings
@@ -2109,7 +2228,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     } else {
       for id in engine.holds.map(\.id) { engine.setDisplayAwake(id: id, enabled: enabled) }
     }
-    guard commit() else { throw InputError(message ?? "Couldn't apply display sleep state.") }
+    guard commit() else {
+      throw InputError(message ?? String(localized: "Couldn't apply display sleep state."))
+    }
   }
   func importCustomGlyph(from file: URL, variant: CustomGlyphVariant = .active) async throws {
     let read = Task.detached(priority: .utility) { try CustomGlyphStore.readInput(file) }
@@ -2119,11 +2240,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
       read.cancel()
     }
     try Task.checkCancellation()
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
     let store = CustomGlyphStore(directory: endpoint.stateDirectory)
     if variant == .idle {
       guard let active = settings.customGlyph, (try? store.image(active)) != nil else {
-        throw InputError("Import a valid active PNG before adding an idle PNG.")
+        throw InputError(String(localized: "Import a valid active PNG before adding an idle PNG."))
       }
     }
     let imported = try store.save(data, name: file.lastPathComponent)
@@ -2139,7 +2262,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     customGlyphCleanupIssue = nil
     do { try removeUnusedCustomGlyphs([old]) } catch {
       message =
-        "The new icon is saved, but its previous file couldn't be removed: \(error.localizedDescription)"
+        String(
+          localized:
+            "The new icon is saved, but its previous file couldn't be removed: \(error.localizedDescription)"
+        )
     }
     onChange?()
   }
@@ -2175,7 +2301,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
       customGlyphCleanupIssue = nil
     } catch {
       customGlyphCleanupIssue =
-        "Switched to built-in icons, but a PNG file couldn't be removed: \(error.localizedDescription)"
+        String(
+          localized:
+            "Switched to built-in icons, but a PNG file couldn't be removed: \(error.localizedDescription)"
+        )
       throw error
     }
   }
@@ -2188,7 +2317,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       onChange?()
       return true
     } catch {
-      message = "Couldn't save notification settings: \(error.localizedDescription)"
+      message = String(
+        localized: "Couldn't save notification settings: \(error.localizedDescription)")
       onChange?()
       return false
     }
@@ -2201,7 +2331,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       read.cancel()
     }
     try Task.checkCancellation()
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
     let store = FeedbackSoundStore(directory: endpoint.stateDirectory)
     let sound = try store.save(data, name: file.lastPathComponent)
     do { try setFeedbackSound(sound, for: cue) } catch {
@@ -2210,7 +2342,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
   }
   func setFeedbackSound(_ sound: FeedbackSound, for cue: FeedbackCue) throws {
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
     let old = settings.feedback[keyPath: cue.choice]
     var value = settings
     value.feedback[keyPath: cue.choice] = sound
@@ -2221,7 +2355,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     {
       do { try FeedbackSoundStore(directory: endpoint.stateDirectory).remove(id) } catch {
         message =
-          "The new sound is saved, but the previous imported file couldn't be removed: \(error.localizedDescription)"
+          String(
+            localized:
+              "The new sound is saved, but the previous imported file couldn't be removed: \(error.localizedDescription)"
+          )
       }
     }
     onChange?()
@@ -2237,7 +2374,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     try writeSettings(candidate)
     if let issue = onShortcutAssignment?(configuration) {
       do { try writeSettings(settings) } catch {
-        throw InputError("\(issue) Couldn't restore saved shortcuts: \(error.localizedDescription)")
+        throw InputError(
+          String(
+            localized: "\(issue) Couldn't restore saved shortcuts: \(error.localizedDescription)"))
       }
       throw InputError(issue)
     }
@@ -2245,7 +2384,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public func toggleDisplaySleep() {
     guard !engine.holds.isEmpty else {
-      message = "Start an awake hold first."
+      message = String(localized: "Start an awake hold first.")
       onChange?()
       return
     }
@@ -2258,14 +2397,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard allowNewWork(), armingClosedLidTrigger == nil, !closedLidPermission.busy,
       !closedLid.busy, pendingLidRequest == nil
     else {
-      throw InputError("Finish the current closed-lid permission change before arming a trigger.")
+      throw InputError(
+        String(
+          localized: "Finish the current closed-lid permission change before arming a trigger."))
     }
     guard !engine.automationPaused else { throw WakeError.automationPaused }
     guard settings.triggersEnabled,
       let rule = triggerRules.first(where: { $0.id == id }), rule.enabled, rule.closedLid,
       rule.pausedUntil.map({ $0 > Date() }) != true
     else {
-      throw InputError("Enable this trigger and its closed-lid option first.")
+      throw InputError(String(localized: "Enable this trigger and its closed-lid option first."))
     }
     armingClosedLidTrigger = id
     let revision = triggerLidRevision
@@ -2280,9 +2421,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     try requireCurrentTriggerArm(id: id, rule: rule, revision: revision)
     guard closedLid.state?.ready == true else {
       throw InputError(
-        "Closed-lid isn't ready. Check Closed Lid settings before arming a trigger.")
+        String(
+          localized: "Closed-lid isn't ready. Check Closed Lid settings before arming a trigger."))
     }
-    guard commit() else { throw InputError(message ?? "Couldn't save awake state.") }
+    guard commit() else {
+      throw InputError(message ?? String(localized: "Couldn't save awake state."))
+    }
     armedClosedLidTriggers.insert(id)
     message = nil
     updateTriggerLidStatuses()
@@ -2290,7 +2434,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     onChange?()
     await triggerLidTask?.value
     guard armedClosedLidTriggers.contains(id) else {
-      throw InputError(message ?? "Closed-lid disarmed. Arm this trigger again to continue.")
+      throw InputError(
+        message ?? String(localized: "Closed-lid disarmed. Arm this trigger again to continue."))
     }
   }
   private func requireCurrentTriggerArm(id: UUID, rule: TriggerRule, revision: UUID) throws {
@@ -2306,7 +2451,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     let committed = commit()
     try await synchronizeClosedLid()
-    if !committed { throw InputError(message ?? "Couldn't save closed-lid state.") }
+    if !committed {
+      throw InputError(message ?? String(localized: "Couldn't save closed-lid state."))
+    }
   }
   private func resetTriggerLidArming(ids: Set<UUID>? = nil) {
     if let ids {
@@ -2361,7 +2508,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
           if !self.triggerLidCandidates.contains(id) { continue }
           self.resetTriggerLidArming()
           self.engine.clearClosedLidRequests()
-          self.message = "Closed-lid triggers disarmed: \(error.localizedDescription)"
+          self.message = String(
+            localized: "Closed-lid triggers disarmed: \(error.localizedDescription)")
           self.commit()
           return
         }
@@ -2374,12 +2522,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     for rule in triggerRules where rule.closedLid {
       guard let id = active[rule.id], let hold = holds[id]
       else { continue }
-      let base = triggerEvaluator.statuses[rule.id] ?? "Keeping awake"
+      let base = triggerEvaluator.statuses[rule.id] ?? String(localized: "Keeping awake")
       let lid =
         hold.closedLid == true
-        ? "closed-lid armed"
+        ? String(localized: "closed-lid armed")
         : armedClosedLidTriggers.contains(rule.id)
-          ? "closed-lid waiting" : "arm closed-lid to use it"
+          ? String(localized: "closed-lid waiting") : String(localized: "arm closed-lid to use it")
       triggerStatuses[rule.id] = "\(base); \(lid)"
     }
   }
@@ -2391,7 +2539,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     } else {
       rules.append(rule)
     }
-    guard rules.count <= 100 else { throw TriggerConfigurationError("Keep up to 100 triggers.") }
+    guard rules.count <= 100 else {
+      throw TriggerConfigurationError(String(localized: "Keep up to 100 triggers."))
+    }
     try writeTriggers(rules)
     refreshTriggers()
   }
@@ -2449,7 +2599,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     } catch { message = error.localizedDescription }
   }
   func applyFocusRule(id: UUID?) throws {
-    guard allowNewWork() else { throw InputError(message ?? "Dilated is unavailable.") }
+    guard allowNewWork() else {
+      throw InputError(message ?? String(localized: "Dilated is unavailable."))
+    }
     var rules = triggerRules
     for index in rules.indices where rules[index].focusControlled {
       rules[index].enabled = false
@@ -2471,10 +2623,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     reconcileTriggers(lastTriggerInputs)
     refreshTriggers()
-    if id != nil, selected == nil { throw InputError("The Dilated Focus rule no longer exists.") }
+    if id != nil, selected == nil {
+      throw InputError(String(localized: "The Dilated Focus rule no longer exists."))
+    }
   }
   func restoreTriggerBackup(confirmed: Bool) throws {
-    guard triggerRecovery != nil else { throw InputError("Triggers don't need recovery.") }
+    guard triggerRecovery != nil else {
+      throw InputError(String(localized: "Triggers don't need recovery."))
+    }
     let restored = try TriggerStore(directory: endpoint.stateDirectory)
       .restoreLastGood(confirmed: confirmed)
     triggerRules = restored.map { rule in
@@ -2483,7 +2639,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return rule
     }
     triggerRecovery = nil
-    if message?.hasPrefix("Couldn't load triggers:") == true { message = nil }
+    if messageOrigin == .triggerLoad { message = nil }
     reconcileTriggers(lastTriggerInputs)
     refreshTriggers()
   }
@@ -2580,8 +2736,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public static func remaining(until date: Date, now: Date = Date()) -> String {
     let seconds = max(0, Int(ceil(date.timeIntervalSince(now))))
     return seconds >= 3600
-      ? "\(seconds / 3600)h \((seconds % 3600) / 60)m"
-      : seconds >= 60 ? "\((seconds + 59) / 60)m" : "\(seconds)s"
+      ? String(localized: "\(String(seconds / 3600))h \(String((seconds % 3600) / 60))m")
+      : seconds >= 60
+        ? String(localized: "\(String((seconds + 59) / 60))m")
+        : String(localized: "\(String(seconds))s")
   }
 }
 

@@ -5,9 +5,9 @@ public enum DriveAliveMode: String, Codable, CaseIterable, Sendable {
   case inherit, awakeOnly, always
   var label: String {
     switch self {
-    case .inherit: "Use default"
-    case .awakeOnly: "While keeping awake"
-    case .always: "Always while open"
+    case .inherit: String(localized: "Use default")
+    case .awakeOnly: String(localized: "While keeping awake")
+    case .always: String(localized: "Always while open")
     }
   }
 }
@@ -78,11 +78,11 @@ public struct DriveAliveSettings: Codable, Equatable, Sendable {
 
   var validationMessage: String? {
     guard (30...3600).contains(intervalSeconds) else {
-      return "Choose a Keep Drives Awake interval from 30 seconds to 1 hour."
+      return String(localized: "Choose a Keep Drives Awake interval from 30 seconds to 1 hour.")
     }
     guard volumes.count <= 20, volumes.allSatisfy(\.isValid),
       Set(volumes.map(\.id)).count == volumes.count
-    else { return "Choose up to 20 distinct mounted volumes." }
+    else { return String(localized: "Choose up to 20 distinct mounted volumes.") }
     return nil
   }
 }
@@ -91,7 +91,7 @@ struct DriveAliveError: LocalizedError {
   let errorDescription: String?
   init(_ message: String) { errorDescription = message }
   static let grantRequired = DriveAliveError(
-    "Grant access to this volume to allow writes. Choose its root folder.")
+    String(localized: "Grant access to this volume to allow writes. Choose its root folder."))
 }
 
 /// Per-volume write grants for the sandboxed build. The bookmark is read-write and scoped to the
@@ -104,7 +104,7 @@ struct DriveAliveGrants: Sendable {
     -> DriveAliveVolume
   {
     guard url.resolvingSymlinksInPath().path == drive.volume.path else {
-      throw DriveAliveError("Choose the root folder of \(drive.volume.name).")
+      throw DriveAliveError(String(localized: "Choose the root folder of \(drive.volume.name)."))
     }
     var volume = drive.volume
     volume.mode = mode
@@ -120,7 +120,8 @@ struct DriveAliveGrants: Sendable {
     let opened: (resolution: BookmarkResolution, access: BookmarkAccess)
     do { opened = try bookmarks.access(grant) } catch let error as BookmarkError {
       switch error {
-      case .missingTarget: throw DriveAliveError("This volume isn't mounted. Choose it again.")
+      case .missingTarget:
+        throw DriveAliveError(String(localized: "This volume isn't mounted. Choose it again."))
       case .accessDenied: throw DriveAliveError.grantRequired
       }
     }
@@ -145,10 +146,10 @@ enum NativeDriveAlive {
     guard
       let urls = FileManager.default.mountedVolumeURLs(
         includingResourceValuesForKeys: Array(keys), options: [])
-    else { throw DriveAliveError("Couldn't read mounted volumes.") }
+    else { throw DriveAliveError(String(localized: "Couldn't read mounted volumes.")) }
     let count = getfsstat(nil, 0, MNT_NOWAIT)
     guard count > 0, count <= 4096 else {
-      throw DriveAliveError("Couldn't read the mounted filesystem table.")
+      throw DriveAliveError(String(localized: "Couldn't read the mounted filesystem table."))
     }
     var table: [statfs] = Array(repeating: statfs(), count: Int(count) + 8)
     let capacity = Int32(table.count * MemoryLayout<statfs>.stride)
@@ -193,9 +194,12 @@ enum NativeDriveAlive {
       try Task.checkCancellation()
       let matches = try mounted().filter { $0.volume.id == selected.id }
       guard matches.count == 1, let current = matches.first else {
-        throw DriveAliveError("This volume isn't mounted, or its identity is ambiguous.")
+        throw DriveAliveError(
+          String(localized: "This volume isn't mounted, or its identity is ambiguous."))
       }
-      guard !current.readOnly else { throw DriveAliveError("This volume is read-only.") }
+      guard !current.readOnly else {
+        throw DriveAliveError(String(localized: "This volume is read-only."))
+      }
       var scope: BookmarkAccess?
       defer { scope?.stop() }
       if sandboxed {
@@ -214,10 +218,11 @@ enum NativeDriveAlive {
         guard info.f_fsid.val.0 == current.device0, info.f_fsid.val.1 == current.device1,
           URL(fileURLWithPath: mount).resolvingSymlinksInPath().path == current.volume.path
         else {
-          throw DriveAliveError("The selected volume was removed or changed before the write.")
+          throw DriveAliveError(
+            String(localized: "The selected volume was removed or changed before the write."))
         }
         guard info.f_flags & UInt32(MNT_RDONLY) == 0 else {
-          throw DriveAliveError("This volume is read-only.")
+          throw DriveAliveError(String(localized: "This volume is read-only."))
         }
         try Task.checkCancellation()
       }
@@ -236,7 +241,7 @@ enum DriveAliveWriter {
   static func write(in directory: URL, name: String, validate: (Int32) throws -> Void) throws {
     guard directory.isFileURL, name.hasPrefix(".dilated-drive-alive-"),
       !name.contains("/"), name.utf8.count <= 255, !name.utf8.contains(0)
-    else { throw DriveAliveError("Invalid Keep Drives Awake file location.") }
+    else { throw DriveAliveError(String(localized: "Invalid Keep Drives Awake file location.")) }
     try Task.checkCancellation()
     let root = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
     guard root >= 0 else { throw systemError() }

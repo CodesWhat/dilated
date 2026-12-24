@@ -49,7 +49,8 @@
     ) throws -> pid_t {
       guard FileManager.default.isExecutableFile(atPath: executable.path) else {
         throw WatchdogSpawnError(
-          detail: "The crash-recovery watchdog isn't available in this copy of Dilated.")
+          detail: String(
+            localized: "The crash-recovery watchdog isn't available in this copy of Dilated."))
       }
       var attributes: posix_spawnattr_t?
       posix_spawnattr_init(&attributes)
@@ -76,7 +77,9 @@
       var child: pid_t = 0
       let status = posix_spawn(&child, executable.path, &actions, &attributes, &argv, [nil])
       guard status == 0 else {
-        throw WatchdogSpawnError(detail: "Couldn't start the crash-recovery watchdog (\(status)).")
+        throw WatchdogSpawnError(
+          detail: String(
+            localized: "Couldn't start the crash-recovery watchdog (\(String(status)))."))
       }
       // At most one watchdog per app: the replaced generation's process is stopped. It only
       // reverts when the app dies, and the app is alive.

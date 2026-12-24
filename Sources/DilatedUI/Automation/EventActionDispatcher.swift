@@ -57,8 +57,10 @@ import Foundation
     } else if !lane.reportedOverflow {
       lane.reportedOverflow = true
       report(
-        "\(action.name): still running with \(Self.waitingLimit) more waiting, so newer runs are skipped."
-      )
+        String(
+          localized:
+            "\(action.name): still running with \(String(Self.waitingLimit)) more waiting, so newer runs are skipped."
+        ))
     }
     lanes[action.id] = lane
   }
@@ -108,7 +110,7 @@ import Foundation
       }
       first.deadline = Task {
         do { try await wait(Self.runLimit) } catch { return }
-        if first.finish("It didn't finish within 5 minutes.") { work.cancel() }
+        if first.finish(String(localized: "It didn't finish within 5 minutes.")) { work.cancel() }
       }
     }
   }

@@ -99,7 +99,7 @@ struct IsolatedAdminRunner: PrivilegedScriptRunning {
   let onCall: @Sendable (String) -> Void
   func run(script: String) async -> PrivilegedScriptOutcome {
     onCall("admin.run")
-    return .failed("Closed-lid setup is off in the UI smoke run.")
+    return .failed(String(localized: "Closed-lid setup is off in the UI smoke run."))
   }
 }
 

@@ -6,13 +6,13 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Sendabl
   public var id: String { rawValue }
   public var label: String {
     switch self {
-    case .toggle: "Start or stop"
-    case .startDefault: "Start with default duration"
-    case .stop: "Stop all & pause automation"
-    case .start15: "Keep awake for 15 minutes"
-    case .start60: "Keep awake for 1 hour"
-    case .toggleDisplay: "Toggle display sleep for active holds"
-    case .openMenu: "Open menu bar menu"
+    case .toggle: String(localized: "Start or stop")
+    case .startDefault: String(localized: "Start with default duration")
+    case .stop: String(localized: "Stop all & pause automation")
+    case .start15: String(localized: "Keep awake for 15 minutes")
+    case .start60: String(localized: "Keep awake for 1 hour")
+    case .toggleDisplay: String(localized: "Toggle display sleep for active holds")
+    case .openMenu: String(localized: "Open menu bar menu")
     }
   }
 }
@@ -51,6 +51,7 @@ public struct AwakeShortcut: Codable, Equatable, Sendable {
   }
   // Key-name lookup adapted from CodesWhat/Mouthtype, Scott Benson, MIT.
   private static func name(_ event: NSEvent) -> String {
+    // not localized: the key name is saved in settings with the shortcut.
     let special: [UInt16: String] = [
       36: "Return", 48: "Tab", 49: "Space", 51: "Delete", 53: "Escape", 71: "Clear",
       76: "Keypad Enter", 114: "Help", 115: "Home", 116: "Page Up", 117: "Forward Delete",
@@ -68,7 +69,7 @@ public struct AwakeShortcut: Codable, Equatable, Sendable {
     {
       return characters.uppercased()
     }
-    return "Key \(event.keyCode)"
+    return "Key \(event.keyCode)"  // not localized: saved in settings
   }
 }
 
@@ -89,10 +90,10 @@ public struct AwakeShortcut: Codable, Equatable, Sendable {
     -> String?
   {
     guard configuration.values.allSatisfy(\.isValid) else {
-      return "Include Control or Command with a key. Record another shortcut."
+      return String(localized: "Include Control or Command with a key. Record another shortcut.")
     }
     guard Set(configuration.values.map(\.chord)).count == configuration.count else {
-      return "That shortcut is already assigned to another Dilated action."
+      return String(localized: "That shortcut is already assigned to another Dilated action.")
     }
     return nil
   }
@@ -126,9 +127,10 @@ public struct AwakeShortcut: Codable, Equatable, Sendable {
       installed = true
       let rollback =
         restored == previous
-        ? "Your previous shortcuts are unchanged."
-        : "Some previous shortcuts could not be restored."
-      return "\(configuration[failed]?.displayName ?? "Shortcut") is unavailable. \(rollback)"
+        ? String(localized: "Your previous shortcuts are unchanged.")
+        : String(localized: "Some previous shortcuts could not be restored.")
+      let name = configuration[failed]?.displayName ?? String(localized: "Shortcut")
+      return String(localized: "\(name) is unavailable. \(rollback)")
     }
     self.configuration = configuration
     handler = action

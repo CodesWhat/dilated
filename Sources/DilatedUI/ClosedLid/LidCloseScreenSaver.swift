@@ -69,10 +69,12 @@
     typealias Observe =
       @MainActor (_ changed: @escaping @MainActor () -> Void) -> (@MainActor () -> Void)?
 
-    static let launchFailure =
-      "Couldn't start the screen saver when the lid closed. Your Mac may not be locked."
-    static let watchFailure =
-      "Couldn't watch the lid. Closing it won't start the screen saver, so your Mac may not be locked."
+    static let launchFailure = String(
+      localized: "Couldn't start the screen saver when the lid closed. Your Mac may not be locked.")
+    static let watchFailure = String(
+      localized:
+        "Couldn't watch the lid. Closing it won't start the screen saver, so your Mac may not be locked."
+    )
 
     var onFailure: @MainActor (String) -> Void
     /// True while the last attempt to subscribe failed.
@@ -185,18 +187,27 @@
 
     var detail: String {
       switch self {
-      case .immediate: "Your Mac locks as soon as the screen saver starts."
+      case .immediate: String(localized: "Your Mac locks as soon as the screen saver starts.")
       case .seconds(let seconds):
-        "Your Mac stays unlocked for \(Self.duration(seconds)) after the screen saver starts."
-      case .off: "Your Mac doesn't ask for a password after the screen saver starts."
-      case .unknown: "Couldn't read the lock delay. Check Lock Screen settings."
+        String(
+          localized:
+            "Your Mac stays unlocked for \(Self.duration(seconds)) after the screen saver starts.")
+      case .off:
+        String(localized: "Your Mac doesn't ask for a password after the screen saver starts.")
+      case .unknown: String(localized: "Couldn't read the lock delay. Check Lock Screen settings.")
       }
     }
 
     private static func duration(_ seconds: Int) -> String {
       let minutes = seconds >= 60 && seconds % 60 == 0
       let count = minutes ? seconds / 60 : seconds
-      return "\(count) \(minutes ? "minute" : "second")\(count == 1 ? "" : "s")"
+      let number = String(count)
+      if minutes {
+        return count == 1
+          ? String(localized: "\(number) minute") : String(localized: "\(number) minutes")
+      }
+      return count == 1
+        ? String(localized: "\(number) second") : String(localized: "\(number) seconds")
     }
   }
 #endif

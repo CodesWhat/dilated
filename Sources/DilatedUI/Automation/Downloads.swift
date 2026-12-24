@@ -37,18 +37,21 @@ enum NativeDownloadScanner {
       try Task.checkCancellation()
       visited += 1
       guard visited <= maximumEntries else {
-        throw InputError("This folder has too many entries. Choose an individual download instead.")
+        throw InputError(
+          String(
+            localized: "This folder has too many entries. Choose an individual download instead."))
       }
       let attributes = try manager.attributesOfItem(atPath: url.path)
       let type = attributes[.type] as? FileAttributeType
       guard type == .typeRegular || type == .typeDirectory else {
-        throw InputError("Choose a regular file or download folder, without symbolic links.")
+        throw InputError(
+          String(localized: "Choose a regular file or download folder, without symbolic links."))
       }
       guard let modified = attributes[.modificationDate] as? Date,
         let device = attributes[.systemNumber] as? NSNumber,
         let inode = attributes[.systemFileNumber] as? NSNumber,
         let size = attributes[.size] as? NSNumber
-      else { throw InputError("Couldn't read download activity.") }
+      else { throw InputError(String(localized: "Couldn't read download activity.")) }
       files[url.path] = .init(
         size: type == .typeRegular ? size.uint64Value : 0, modified: modified,
         device: device.uint64Value, inode: inode.uint64Value)
@@ -65,12 +68,15 @@ enum NativeDownloadScanner {
       guard
         type == .typeRegular
           || (type == .typeDirectory && extensions.contains(target.url.pathExtension.lowercased()))
-      else { throw InputError("Choose a file or a browser's partial download package.") }
+      else {
+        throw InputError(
+          String(localized: "Choose a file or a browser's partial download package."))
+      }
       try inspect(target.url, descend: true)
     } else {
       let type = try manager.attributesOfItem(atPath: target.url.path)[.type] as? FileAttributeType
       guard type == .typeDirectory else {
-        throw InputError("The selected download folder is unavailable.")
+        throw InputError(String(localized: "The selected download folder is unavailable."))
       }
       for child in try manager.contentsOfDirectory(at: target.url, includingPropertiesForKeys: nil)
       {
@@ -78,7 +84,9 @@ enum NativeDownloadScanner {
         visited += 1
         guard visited <= maximumEntries else {
           throw InputError(
-            "This folder has too many entries. Choose an individual download instead.")
+            String(
+              localized: "This folder has too many entries. Choose an individual download instead.")
+          )
         }
         if extensions.contains(child.pathExtension.lowercased()) {
           do { try inspect(child, descend: true) } catch {
@@ -187,13 +195,15 @@ private final class DownloadEventTarget: Sendable {
   func start() throws {
     guard !active else { return }
     guard quietSeconds.isFinite, (5...3600).contains(quietSeconds) else {
-      throw InputError("Choose an inactivity interval from 5 seconds to 1 hour.")
+      throw InputError(String(localized: "Choose an inactivity interval from 5 seconds to 1 hour."))
     }
     active = true
     guard let cancel = subscribe(target.watchedURL, { [weak self] in self?.requestRefresh() })
     else {
       active = false
-      throw InputError("Couldn't watch this download. Choose a local file or folder you can read.")
+      throw InputError(
+        String(
+          localized: "Couldn't watch this download. Choose a local file or folder you can read."))
     }
     cancelSubscription = cancel
     requestRefresh()
@@ -205,7 +215,7 @@ private final class DownloadEventTarget: Sendable {
     guard active else { return }
     if readTask != nil {
       if let readStartedAt, clock() - readStartedAt >= stallSeconds {
-        end("Download watch ended: scan stalled")
+        end(String(localized: "Download watch ended: scan stalled"))
       }
       return
     }
@@ -245,12 +255,14 @@ private final class DownloadEventTarget: Sendable {
         if self.snapshot != nil && target.mode == .file && NativeDownloadScanner.isMissing(error) {
           self.end(nil)
         } else {
-          self.end("Download watch ended: \(error.localizedDescription)")
+          self.end(String(localized: "Download watch ended: \(error.localizedDescription)"))
         }
       case .success(let next):
         if next.files.isEmpty {
           if !self.needsRefresh {
-            self.end(self.snapshot == nil ? "No partial downloads were found in that folder." : nil)
+            self.end(
+              self.snapshot == nil
+                ? String(localized: "No partial downloads were found in that folder.") : nil)
           }
         } else if self.snapshot != next {
           self.snapshot = next

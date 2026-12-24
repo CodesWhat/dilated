@@ -88,6 +88,7 @@ fi
 python3 scripts/bundle-metadata.py stamp "$app/Contents/Info.plist" --updates "$updates"
 dilated_copy_static_resources "$app"
 dilated_add_string_catalog "$app"
+dilated_add_string_catalog "$app/Contents/PlugIns/DilatedControls.appex"
 sparkle=".build/artifacts/sparkle/Sparkle"
 mkdir -p "$app/Contents/Frameworks"
 ditto "$sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"

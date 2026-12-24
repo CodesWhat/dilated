@@ -21,12 +21,15 @@ enum CalendarPermission: Equatable {
 
   var message: String {
     switch self {
-    case .notDetermined: "Allow full Calendar access to match your events."
-    case .allowed: "Calendar access allowed."
-    case .denied: "Calendar access denied. Allow Dilated in Privacy & Security → Calendars."
-    case .restricted: "Calendar access is restricted on this Mac."
+    case .notDetermined: String(localized: "Allow full Calendar access to match your events.")
+    case .allowed: String(localized: "Calendar access allowed.")
+    case .denied:
+      String(localized: "Calendar access denied. Allow Dilated in Privacy & Security → Calendars.")
+    case .restricted: String(localized: "Calendar access is restricted on this Mac.")
     case .writeOnly:
-      "Dilated can only add events. Allow full access in Privacy & Security → Calendars."
+      String(
+        localized:
+          "Dilated can only add events. Allow full access in Privacy & Security → Calendars.")
     }
   }
 }

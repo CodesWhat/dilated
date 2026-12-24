@@ -9,10 +9,10 @@ public enum Glyph: String, Codable, CaseIterable, Sendable {
   case catCans = "cat-cans"
   public var label: String {
     switch self {
-    case .bugEyes: "Bug eyes"
-    case .can: "Can"
-    case .spiralEyes: "Spiral eyes"
-    case .catCans: "Cat cans"
+    case .bugEyes: String(localized: "Bug eyes")
+    case .can: String(localized: "Can")
+    case .spiralEyes: String(localized: "Spiral eyes")
+    case .catCans: String(localized: "Cat cans")
     }
   }
   public var frames: [String] {
@@ -40,7 +40,7 @@ public enum Glyph: String, Codable, CaseIterable, Sendable {
       image.addRepresentation(representation)
     }
     image.isTemplate = true
-    image.accessibilityDescription = "Dilated, \(label)"
+    image.accessibilityDescription = String(localized: "Dilated, \(label)")
     Self.imageCache[key] = image
     return Self.independentImage(image)
   }

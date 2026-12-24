@@ -42,7 +42,7 @@ import UserNotifications
     center.delegate = delegate
     let actions = ExpiryAction.allCases.map {
       UNNotificationAction(
-        identifier: $0.rawValue, title: $0.rawValue,
+        identifier: $0.rawValue, title: $0.title,
         options: $0 == .end ? [.authenticationRequired, .destructive] : [.authenticationRequired])
     }
     center.setNotificationCategories([
@@ -80,7 +80,7 @@ import UserNotifications
   }
   func send(_ notice: FeedbackNotice) async throws {
     guard let center = current() else {
-      throw InputError("Open the installed Dilated app to use notifications.")
+      throw InputError(String(localized: "Open the installed Dilated app to use notifications."))
     }
     let content = UNMutableNotificationContent()
     content.title = notice.title
@@ -114,24 +114,28 @@ import UserNotifications
     {
       file = url
     } else {
-      throw InputError("The sound couldn't be found.")
+      throw InputError(String(localized: "The sound couldn't be found."))
     }
     return try Self.readInput(file)
   }
   nonisolated static func readInput(_ file: URL) throws -> Data {
     try CustomAssetFile.read(
-      file, notRegular: "Choose a regular audio file.", tooLarge: "Choose a sound up to 2 MB.")
+      file, notRegular: String(localized: "Choose a regular audio file."),
+      tooLarge: String(localized: "Choose a sound up to 2 MB."))
   }
   func save(_ data: Data, name: String) throws -> FeedbackSound {
     guard !data.isEmpty, data.count <= 2_000_000 else {
-      throw InputError("Choose a sound up to 2 MB.")
+      throw InputError(String(localized: "Choose a sound up to 2 MB."))
     }
     guard let sound = NSSound(data: data), sound.duration.isFinite,
       (0...10).contains(sound.duration), sound.duration > 0
-    else { throw InputError("Choose a supported audio file up to 10 seconds long.") }
+    else {
+      throw InputError(String(localized: "Choose a supported audio file up to 10 seconds long."))
+    }
     let id = UUID()
     try CustomAssetFile.write(data, to: folder.appendingPathComponent(id.uuidString + ".sound"))
     let label = String(name.prefix(200))
+    // not localized: saved in settings
     return .custom(id: id, name: label.isEmpty ? "Custom sound" : label)
   }
   func remove(_ id: UUID) throws {
@@ -146,10 +150,12 @@ import UserNotifications
   func play(_ choice: FeedbackSound) throws {
     let data = try store.data(for: choice)
     guard let sound = NSSound(data: data) else {
-      throw InputError("The selected sound couldn't be decoded.")
+      throw InputError(String(localized: "The selected sound couldn't be decoded."))
     }
     current?.stop()
-    guard sound.play() else { throw InputError("The selected sound couldn't be played.") }
+    guard sound.play() else {
+      throw InputError(String(localized: "The selected sound couldn't be played."))
+    }
     current = sound
   }
   func stop() {

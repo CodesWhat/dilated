@@ -579,6 +579,10 @@ request or connection error, and `run` returns its child command's status. With
 `code`/`message`; timestamps are Unix seconds. A false `ok` is a failure even when
 the response also includes diagnostic state.
 
+App messages are localized, including the ones in `message` and in AppleScript
+errors. Scripts should check `ok` and `code`, not the text of `message`. CLI
+usage and output stay English.
+
 Unreadable app settings block new holds and renewals with `code: "settingsRecovery"`.
 Status and Stop remain available. Recover settings in the app before retrying;
 resetting them keeps automation paused and doesn't restore saved timers.

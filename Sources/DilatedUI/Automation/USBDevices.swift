@@ -8,7 +8,8 @@ struct NativeUSBDevice: Identifiable, Equatable, Sendable {
   let identity: USBDeviceIdentity
   let name: String
   var label: String {
-    name + (identity.serialNumber.map { " · \($0)" } ?? " · any matching model")
+    identity.serialNumber.map { "\(name) · \($0)" }
+      ?? String(localized: "\(name) · any matching model")
   }
 
   init?(properties: [String: Any]) {
@@ -30,6 +31,7 @@ struct NativeUSBDevice: Identifiable, Equatable, Sendable {
     identity = .init(vendorID: vendor, productID: product, serialNumber: serial)
     guard identity.isValid else { return nil }
     let productName = (properties[kUSBProductString] ?? properties["USB Product Name"]) as? String
+    // not localized: saved in triggers
     name = productName.flatMap { $0.isEmpty ? nil : $0 } ?? "USB device"
   }
 }

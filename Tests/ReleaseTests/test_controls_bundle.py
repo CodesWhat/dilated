@@ -34,6 +34,7 @@ class ControlsBundleTests(unittest.TestCase):
                                        'valueType': {'primitive': {'wrapper': {'typeIdentifier': 1}}}}]}
         for bundle in (self.app, self.extension):
             self.write_actions(bundle, {'SetAwakeControlIntent': self.action})
+            self.write_plist(bundle / 'Contents/Resources/en.lproj/Localizable.strings', {'On': 'On'})
 
     def write_plist(self, path, value):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -78,6 +79,16 @@ class ControlsBundleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'intent'):
                 controls.validate(self.app)
             self.write_actions(bundle, {'SetAwakeControlIntent': self.action})
+
+    def test_string_catalog_must_exist_in_both_targets(self):
+        for bundle in (self.app, self.extension):
+            catalog = bundle / 'Contents/Resources/en.lproj/Localizable.strings'
+            for break_catalog in (catalog.unlink, lambda: self.write_plist(catalog, {})):
+                with self.subTest(bundle=bundle.name):
+                    break_catalog()
+                    with self.assertRaisesRegex(ValueError, 'String catalog|incomplete'):
+                        controls.validate(self.app)
+                    self.write_plist(catalog, {'On': 'On'})
 
     def test_only_exact_group_and_sandbox_are_accepted(self):
         valid = {'com.apple.security.app-sandbox': True,

@@ -555,7 +555,15 @@ To add a string, write it as a literal where a localized type is expected, then 
 
 `scripts/check-strings.py` runs from `verify.sh`. It asks the compiler for the keys (`-emit-localized-strings`, both
 channels) and fails on a key missing from the catalog, a catalog key no source uses, or a literal passed to one of the
-plain-`String` calls listed in its `WATCHED` table. `// not localized: reason` allows one line. Swift 6.4 extracts only
-the first branch of a ternary that fills an optional `LocalizedStringResource`, so the check also fails on a literal
-whose neighbouring branch was extracted and it wasn't, and the shared views take no optional resources. Files listed in
-`PENDING` are not converted yet.
+plain-`String` calls listed in its `WATCHED` table. `// not localized: reason` allows one line, its own or the one
+under a comment that stands alone. Swift 6.4 extracts only the first branch of a ternary that fills an optional
+`LocalizedStringResource`, so the check also fails on a literal whose neighbouring branch was extracted and it wasn't,
+and the shared views take no optional resources.
+
+Text defined in `DilatedCore` and `DilatedControl` isn't in the catalog yet, and the check doesn't read those folders.
+App messages are localized even when they reach the control socket or an AppleScript error. Hold labels, names saved in
+settings or trigger files, the helper migration record and the result of the Get awake status action stay English.
+The compiler doesn't extract App Intents parameter summaries or App Shortcut phrases, so they aren't in the catalog.
+
+`DilatedControls.appex` has its own main bundle, so both build scripts compile the catalog into it too and
+`controls-bundle.py` checks it.

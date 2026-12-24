@@ -130,9 +130,11 @@ struct SetClosedLidIntent: AppIntent {
     let id: UUID
     if let holdID {
       guard let legacyID = UUID(uuidString: holdID) else {
-        throw InputError("Hold ID must be a UUID returned by Dilated.")
+        throw InputError(String(localized: "Hold ID must be a UUID returned by Dilated."))
       }
-      if let hold, hold.id != legacyID { throw InputError("Choose a hold or enter its ID.") }
+      if let hold, hold.id != legacyID {
+        throw InputError(String(localized: "Choose a hold or enter its ID."))
+      }
       id = legacyID
     } else if let hold {
       id = hold.id

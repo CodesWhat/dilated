@@ -21,9 +21,9 @@ enum DockIconMode: String, CaseIterable, Sendable {
 
   var label: String {
     switch self {
-    case .never: "Never"
-    case .whileWindowOpen: "While a window is open"
-    case .always: "Always"
+    case .never: String(localized: "Never")
+    case .whileWindowOpen: String(localized: "While a window is open")
+    case .always: String(localized: "Always")
     }
   }
 

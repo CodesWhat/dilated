@@ -34,9 +34,10 @@ enum BookmarkError: Error, Equatable, LocalizedError {
 
   var errorDescription: String? {
     switch self {
-    case .missingTarget: "The chosen file or folder is gone. Choose it again."
+    case .missingTarget: String(localized: "The chosen file or folder is gone. Choose it again.")
     case .accessDenied:
-      "Dilated no longer has access to the chosen file or folder. Choose it again."
+      String(
+        localized: "Dilated no longer has access to the chosen file or folder. Choose it again.")
     }
   }
 }
