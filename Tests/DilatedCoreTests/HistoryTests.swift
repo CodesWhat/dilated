@@ -133,8 +133,10 @@ struct HistoryTests {
     #expect(throws: (any Error).self) { try HistoryStore(directory: directory).load(now: origin) }
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: ["history.jsonl", "history-active.json"])
-  func aFifoAtAHistoryPathFailsTheLoadWithoutBlocking(name: String) {
+  @Test(
+    .timeLimit(.minutes(1)),
+    arguments: ["history.jsonl", "history-active.json", "history-power.jsonl"])
+  func aFifoAtAHistoryPathIsReportedWithoutBlocking(name: String) {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     #expect(
@@ -143,14 +145,20 @@ struct HistoryTests {
     #expect(mkfifo(directory.appendingPathComponent(name).path, 0o600) == 0)
     // A blocked open would never return, so the load runs on a dedicated thread (not the shared pool) and is waited on.
     let finished = DispatchSemaphore(value: 0)
-    let failed = LoadFailure()
+    let reported = LoadFailure()
     let loader = Thread {
-      do { _ = try HistoryStore(directory: directory).load(now: Date()) } catch { failed.set() }
+      do {
+        let history = try HistoryStore(directory: directory).load(now: Date())
+        // A power log failure gets reported on History itself.
+        if name == "history-power.jsonl", history.powerIssue != nil { reported.set() }
+      } catch {
+        if name != "history-power.jsonl" { reported.set() }
+      }
       finished.signal()
     }
     loader.start()
     #expect(finished.wait(timeout: .now() + 30) == .success, "The load blocked on a FIFO.")
-    #expect(failed.value)
+    #expect(reported.value)
   }
 
   @Test func exportIncludesReasonsAndClearDoesNotFabricateNewStarts() throws {
@@ -171,6 +179,168 @@ struct HistoryTests {
     #expect(document?["scope"] as? String == "App-managed awake reasons")
     #expect(String(decoding: data, as: UTF8.self).contains("conditionEnded"))
     #expect(history.records[0].duration == 10)
+  }
+
+  @Test func sleepAndWakeFixtureRetainsCausesAndAssertionSnapshots() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let store = HistoryStore(directory: directory)
+    #expect(try store.load(now: origin).powerEvents.isEmpty)
+
+    let powerFile = directory.appendingPathComponent("history-power.jsonl")
+    let fixture = """
+      {"id":"00000000-0000-4000-8000-000000000001","kind":"sleep","at":811692800,"assertionTypes":["PreventUserIdleSystemSleep"],"holdLabels":["Build"]}
+      {"id":"00000000-0000-4000-8000-000000000002","kind":"wake","at":811692810,"cause":"LidOpen","assertionTypes":[],"holdLabels":[]}
+      """
+    try Data(fixture.utf8).write(to: powerFile)
+    let now = origin.addingTimeInterval(20)
+    var history = try store.load(now: now)
+    let sleep = try #require(history.powerEvents.first)
+    #expect(history.powerEvents.map(\.kind) == [.sleep, .wake])
+    #expect(history.powerEvents.last?.cause == "LidOpen")
+    #expect(sleep.at == origin)
+    #expect(sleep.assertionTypes == ["PreventUserIdleSystemSleep"] && sleep.holdLabels == ["Build"])
+    #expect(sleep.cause == nil)
+    let wrongTime = history.setSleepCause(at: origin.addingTimeInterval(10), cause: "Lid Close")
+    let updated = history.setSleepCause(at: origin, cause: "Lid Close")
+    let duplicate = history.setSleepCause(at: origin, cause: "Lid Close")
+    #expect(!wrongTime && updated && !duplicate)
+    history.recordPowerEvent(sleep)
+    try store.save(history, now: now)
+
+    let reloaded = try store.load(now: now)
+    #expect(reloaded.powerEvents == history.powerEvents)
+    #expect(reloaded.powerEvents.count == 2 && reloaded.powerEvents.first?.cause == "Lid Close")
+    #expect(reloaded.statistics(now: now).awakeSeconds == 0)
+    let export =
+      try JSONSerialization.jsonObject(with: store.export(reloaded, now: now))
+      as? [String: Any]
+    let exportedPower = try #require(export?["powerEvents"] as? [[String: Any]])
+    #expect(exportedPower.first?["cause"] as? String == "Lid Close")
+    #expect(exportedPower.first?["assertionTypes"] as? [String] == ["PreventUserIdleSystemSleep"])
+    #expect(try store.load(now: now.addingTimeInterval(31 * 86400)).powerEvents.isEmpty)
+    history.clear(at: now)
+    try store.save(history, now: now)
+    #expect(try store.load(now: now).powerEvents.isEmpty)
+  }
+
+  @Test func powerHistoryCompactionKeepsTheNewestCompleteRecords() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = HistoryStore(directory: directory, maximumRecords: 3, maximumBytes: 1024)
+    var history = SessionHistory()
+    for index in 0..<12 {
+      history.recordPowerEvent(
+        .init(
+          kind: .wake, at: origin.addingTimeInterval(Double(index)),
+          cause: String(repeating: "a", count: 200), assertionTypes: ["PreventUserIdleSystemSleep"],
+          holdLabels: [String(repeating: "b", count: 200)]))
+    }
+    let now = origin.addingTimeInterval(20)
+    let saved = try store.save(history, now: now)
+    #expect(saved.powerEvents.count == 1)
+    #expect(saved.powerEvents.last?.at == origin.addingTimeInterval(11))
+    #expect(try store.load(now: now).powerEvents == saved.powerEvents)
+  }
+
+  @Test func failedPowerWriteStillCheckpointsActiveHoldsAndCanRetry() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = HistoryStore(directory: directory)
+    let powerFile = directory.appendingPathComponent("history-power.jsonl")
+    var history = try store.load(now: origin)
+    var engine = WakeEngine()
+    try engine.start(source: .manual, label: "Build", now: origin)
+    history.receive(engine.takeHistoryEvents(), now: origin)
+    history.recordPowerEvent(.init(kind: .sleep, at: origin, cause: nil, assertionTypes: []))
+    try FileManager.default.createDirectory(at: powerFile, withIntermediateDirectories: true)
+    #expect(throws: (any Error).self) { try store.save(history, now: origin) }
+    let recovered = try store.load(now: origin)
+    #expect(recovered.records.first?.label == "Build")
+    #expect(recovered.powerIssue != nil)
+    try FileManager.default.removeItem(at: powerFile)
+    try store.save(history, now: origin)
+    #expect(try store.load(now: origin).powerEvents == history.powerEvents)
+  }
+
+  @Test(arguments: [Data("malformed log\n".utf8), Data(repeating: 0x20, count: 2049)])
+  func aDamagedPowerLogLeavesAwakeHistoryUsable(unreadable: Data) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = HistoryStore(directory: directory, maximumBytes: 2048)
+    let now = origin.addingTimeInterval(20)
+    var engine = WakeEngine()
+    var healthy = SessionHistory()
+    try engine.start(source: .manual, label: "Build", now: origin)
+    healthy.receive(engine.takeHistoryEvents(), now: origin)
+    engine.stopAll(now: now)
+    healthy.receive(engine.takeHistoryEvents(), now: now)
+    try store.save(healthy, now: now)
+
+    let powerFile = directory.appendingPathComponent("history-power.jsonl")
+    try unreadable.write(to: powerFile)
+    var loaded = try store.load(now: now)
+    #expect(loaded.records == healthy.records)
+    #expect(loaded.powerEvents.isEmpty && loaded.powerIssue != nil)
+    let event = PowerHistoryRecord(kind: .wake, at: now, cause: "LidOpen", assertionTypes: [])
+    loaded.recordPowerEvent(event)
+    #expect(loaded.powerEvents.isEmpty)
+    let updated = loaded.setSleepCause(at: now, cause: "Lid Close")
+    #expect(!updated)
+
+    engine.resumeAutomation()
+    try engine.start(source: .cli, label: "Tests", now: now)
+    loaded.receive(engine.takeHistoryEvents(), now: now)
+    loaded = try store.save(loaded, now: now)
+    #expect(try Data(contentsOf: powerFile) == unreadable)
+    #expect(loaded.active.first?.label == "Tests")
+    let document =
+      try JSONSerialization.jsonObject(with: store.export(loaded, now: now))
+      as? [String: Any]
+    #expect(document?["powerHistoryUnreadable"] as? Bool == true)
+    #expect((document?["completed"] as? [[String: Any]])?.first?["label"] as? String == "Build")
+
+    try store.clearPowerHistory(&loaded)
+    #expect(loaded.powerIssue == nil)
+    #expect(loaded.records == healthy.records && loaded.powerEvents.isEmpty)
+    #expect(try Data(contentsOf: powerFile).isEmpty)
+    loaded.recordPowerEvent(event)
+    try store.save(loaded, now: now)
+    #expect(try store.load(now: now).powerEvents == [event])
+  }
+
+  @Test(arguments: [
+    // Two events sharing one ID.
+    [
+      #"{"id":"00000000-0000-4000-8000-000000000001","kind":"wake","at":811692800,"assertionTypes":[],"holdLabels":[]}"#,
+      #"{"id":"00000000-0000-4000-8000-000000000001","kind":"sleep","at":811692810,"assertionTypes":[],"holdLabels":[]}"#,
+    ],
+    // A field that decodes but breaks the record's limits.
+    [
+      #"{"id":"00000000-0000-4000-8000-000000000001","kind":"wake","at":811692800,"assertionTypes":[""],"holdLabels":[]}"#
+    ],
+  ])
+  func wellFormedButInvalidPowerEventsAreReportedWithoutLosingAwakeHistory(
+    lines: [String]
+  ) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = HistoryStore(directory: directory)
+    var engine = WakeEngine()
+    var healthy = SessionHistory()
+    try engine.start(source: .manual, label: "Build", now: origin)
+    healthy.receive(engine.takeHistoryEvents(), now: origin)
+    engine.stopAll(now: origin.addingTimeInterval(10))
+    healthy.receive(engine.takeHistoryEvents(), now: origin.addingTimeInterval(10))
+    try store.save(healthy, now: origin.addingTimeInterval(10))
+    try Data(lines.joined(separator: "\n").utf8).write(
+      to: directory.appendingPathComponent("history-power.jsonl"))
+
+    let loaded = try store.load(now: origin.addingTimeInterval(20))
+    #expect(loaded.powerEvents.isEmpty)
+    #expect(loaded.powerIssue?.contains("contains invalid events") == true)
+    #expect(loaded.records == healthy.records && loaded.records.first?.label == "Build")
   }
 }
 

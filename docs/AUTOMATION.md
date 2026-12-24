@@ -99,6 +99,19 @@ The switch turns off when the last hold ends, the screen locks, the display or M
 sleeps, you switch users or you quit Dilated. A new hold doesn't turn it back on.
 The App Store edition doesn't include this feature.
 
+## Screen saver on lid close
+
+In the direct download, turn on **Settings → Closed Lid → Start screen saver when the lid closes**.
+It's off by default and only works while closed-lid is armed. Your Mac keeps working, and holds
+and closed-lid limits don't change. If the lid is already closed when closed-lid is armed, nothing
+happens until you open it and close it again.
+
+Starting the screen saver is what locks your Mac, after the password delay set in
+**System Settings → Lock Screen**. Dilated shows that delay but doesn't change it.
+If **Stop when the screen locks** is on in Battery & Safety, locking ends your holds and your Mac
+can sleep. Turn it off to keep working.
+The App Store edition doesn't include this feature.
+
 ## Keyboard shortcuts
 
 Settings → Keyboard Shortcuts assigns global shortcuts for start/stop, default duration,
@@ -485,6 +498,17 @@ and end causes. Overlapping holds count once in Hold time. These totals describe
 requests made through Dilated, rather than physical Mac uptime. A standalone
 `dilated run` without the app isn't included. Automation links retain their own
 source, separate from command line requests.
+
+To include system sleep and wake events, turn on **Save awake history** and
+**Record sleep and wake** in **Settings → History**. Sleep and wake recording
+starts off. Dilated records events while it runs. It saves the time, up to 12
+active hold labels and its own power assertions before applying sleep or wake
+rules. On wake, it adds the reasons macOS reports for that wake and the preceding
+sleep. A missing reason appears as **Cause unavailable**.
+
+These events follow the same retention, export and clear settings as awake
+history. They have a separate limit of 2,000 events and 2 MB. They don't add
+time to the awake totals. JSON exports include them in `powerEvents`.
 
 History stays on this Mac. Recording starts enabled with 30-day retention; choose
 7, 30 or 90 days, turn off future recording, export JSON or clear records. Turning

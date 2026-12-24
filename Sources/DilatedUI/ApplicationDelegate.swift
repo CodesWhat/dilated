@@ -174,6 +174,7 @@ import os
       }
     #endif
     observe(NSWorkspace.didWakeNotification, center: NSWorkspace.shared.notificationCenter) {
+      model.capturePowerHistory(.wake)
       model.resetScreenSaverForWake()
       model.refreshPower()
       model.systemDidWake()

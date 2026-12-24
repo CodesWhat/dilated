@@ -12,14 +12,15 @@ import SwiftUI
   }
   struct Row: Identifiable {
     let owner: Owner
-    var explanation: String {
-      switch entry.type {
+    var explanation: String { Self.explanation(for: entry.type) }
+    static func explanation(for type: String) -> String {
+      switch type {
       case "PreventUserIdleDisplaySleep": "Keeps the display on"
       case "PreventUserIdleSystemSleep": "Prevents idle sleep"
       case "PreventSystemSleep": "Requests that the Mac stay awake"
       case "UserIsActive": "Reports user activity"
       case "BackgroundTask": "Requests background time"
-      default: entry.type
+      default: type
       }
     }
     let id = UUID()
