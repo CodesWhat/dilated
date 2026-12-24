@@ -12,11 +12,11 @@ import SwiftUI
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Stepper(
-        "\(lead) minutes before",
+        Self.leadTitle(lead),
         value: Binding(get: { lead }, set: { update(lead: $0, trail: trail, all: all) }),
         in: 0...120)
       Stepper(
-        "\(trail) minutes after",
+        Self.trailTitle(trail),
         value: Binding(get: { trail }, set: { update(lead: lead, trail: $0, all: all) }),
         in: 0...120)
       Toggle(
@@ -39,6 +39,19 @@ import SwiftUI
       ).font(.caption).foregroundStyle(.secondary)
     }
     .onAppear { access.refresh() }
+  }
+
+  static func leadTitle(_ minutes: Int) -> String {
+    let count = String(minutes)
+    return minutes == 1
+      ? String(localized: "\(count) minute before")
+      : String(localized: "\(count) minutes before")
+  }
+
+  static func trailTitle(_ minutes: Int) -> String {
+    let count = String(minutes)
+    return minutes == 1
+      ? String(localized: "\(count) minute after") : String(localized: "\(count) minutes after")
   }
 
   private func update(lead: Int, trail: Int, all: Bool) {

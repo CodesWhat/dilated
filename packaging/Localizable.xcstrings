@@ -351,12 +351,52 @@
         }
       }
     },
+    "%@ minute after" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ minute after"
+          }
+        }
+      }
+    },
+    "%@ minute before" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ minute before"
+          }
+        }
+      }
+    },
     "%@ minutes" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ minutes"
+          }
+        }
+      }
+    },
+    "%@ minutes after" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ minutes after"
+          }
+        }
+      }
+    },
+    "%@ minutes before" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ minutes before"
           }
         }
       }
@@ -577,26 +617,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld minutes"
-          }
-        }
-      }
-    },
-    "%lld minutes after" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld minutes after"
-          }
-        }
-      }
-    },
-    "%lld minutes before" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld minutes before"
           }
         }
       }

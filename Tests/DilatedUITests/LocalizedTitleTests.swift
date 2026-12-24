@@ -104,6 +104,16 @@ import Testing
     #expect(criterion.summary == summary)
   }
 
+  @Test(arguments: [
+    (0, "0 minutes before", "0 minutes after"),
+    (1, "1 minute before", "1 minute after"),
+    (5, "5 minutes before", "5 minutes after"),
+  ])
+  func calendarStepperTitlesAgreeWithTheCount(minutes: Int, before: String, after: String) {
+    #expect(CalendarConditionEditor.leadTitle(minutes) == before)
+    #expect(CalendarConditionEditor.trailTitle(minutes) == after)
+  }
+
   @Test func scheduleSummaryNamesDaysAndTimes() {
     let days = Calendar.current.shortWeekdaySymbols
     let summary = TriggerCriterion.schedule(
