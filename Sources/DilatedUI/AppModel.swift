@@ -51,6 +51,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var batteryFloor = 0
   public var batteryFloorIgnoresAC = true
   public var overrideLowPower = false
+  /// A safety limit for this Mac: left out of the preferences file, like the battery floor.
+  public var heatStop = false
   public var startAtLaunch = false
   public var startAfterWake = false
   public var stopOnSystemSleep = false
@@ -123,6 +125,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     overrideLowPower =
       try values.decodeIfPresent(Bool.self, forKey: .overrideLowPower) ?? overrideLowPower
+    heatStop = try values.decodeIfPresent(Bool.self, forKey: .heatStop) ?? heatStop
     startAtLaunch = try values.decodeIfPresent(Bool.self, forKey: .startAtLaunch) ?? startAtLaunch
     startAfterWake =
       try values.decodeIfPresent(Bool.self, forKey: .startAfterWake) ?? startAfterWake
@@ -215,6 +218,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     preferences = value
     engine.batteryFloor = value.batteryFloor > 0 ? value.batteryFloor : nil
     engine.batteryFloorIgnoresAC = value.batteryFloorIgnoresAC
+    engine.heatStop = value.heatStop
+    configureThermalObserver()
     if old.closedLidBatteryFloor != value.closedLidBatteryFloor
       || old.closedLidBatteryMinutes != value.closedLidBatteryMinutes
       || old.closedLidACOnly != value.closedLidACOnly
@@ -296,6 +301,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored let isolatedForUISmoke: Bool
   @ObservationIgnored private let store: StateStore
   @ObservationIgnored private let readPower: () -> PowerState
+  @ObservationIgnored private let thermalCenter: NotificationCenter
+  /// Registered only while the heat stop is on.
+  @ObservationIgnored private(set) var thermalObserver: (any NSObjectProtocol)?
   @ObservationIgnored private var batteryTransition = BatteryTransitionDetector()
   @ObservationIgnored private let assertions: any AssertionControlling
   @ObservationIgnored private let leavingClock: () -> TimeInterval
@@ -476,13 +484,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     requestLeaving: LeavingRequest? = nil,
     eventRunner: (any EventActionRunner)? = nil,
     agentHooksRemover: (() -> Void)? = nil,
-    isolatedForUISmoke: Bool = false
+    isolatedForUISmoke: Bool = false,
+    thermalCenter: NotificationCenter = .default
   ) {
     self.isolatedForUISmoke = isolatedForUISmoke
     self.endpoint = endpoint
     self.store = StateStore(directory: endpoint.stateDirectory)
     self.historyStore = HistoryStore(directory: endpoint.stateDirectory)
     self.readPower = power
+    self.thermalCenter = thermalCenter
     let initialPower = power()
     self.batteryTransition = BatteryTransitionDetector(
       initial: initialPower.sourceUnavailable == true ? nil : initialPower.onBattery)
@@ -571,7 +581,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     engine = WakeEngine(
       snapshot: snapshot, power: initialPower,
       batteryFloor: loadedSettings.batteryFloor > 0 ? loadedSettings.batteryFloor : nil,
-      batteryFloorIgnoresAC: loadedSettings.batteryFloorIgnoresAC)
+      batteryFloorIgnoresAC: loadedSettings.batteryFloorIgnoresAC,
+      heatStop: loadedSettings.heatStop)
     settingsRecoveryIssue = recoveryIssue
     message = loadMessage
     messageOrigin = loadOrigin
@@ -611,6 +622,21 @@ public struct AppSettings: Codable, Equatable, Sendable {
       var value = self.settings
       value.driveAlive.volumes[index].grant = data
       self.settings = value
+    }
+    configureThermalObserver()
+  }
+
+  private func configureThermalObserver() {
+    guard settings.heatStop, !stopped else {
+      if let thermalObserver { thermalCenter.removeObserver(thermalObserver) }
+      thermalObserver = nil
+      return
+    }
+    guard thermalObserver == nil else { return }
+    thermalObserver = thermalCenter.addObserver(
+      forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.refreshPower() }
     }
   }
 
@@ -1193,7 +1219,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       try await ensureClosedLidOff()
       let restored = WakeEngine(
         snapshot: engine.snapshot, power: readPower(), batteryFloor: engine.batteryFloor,
-        batteryFloorIgnoresAC: engine.batteryFloorIgnoresAC)
+        batteryFloorIgnoresAC: engine.batteryFloorIgnoresAC, heatStop: engine.heatStop)
       try store.save(restored.snapshot)
       savedForUpdate = true
       historyShutdownReason = .update
@@ -1327,7 +1353,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
       var prepared = WakeEngine(
         snapshot: engine.snapshot, power: readPower(), batteryFloor: engine.batteryFloor,
-        batteryFloorIgnoresAC: engine.batteryFloorIgnoresAC)
+        batteryFloorIgnoresAC: engine.batteryFloorIgnoresAC, heatStop: engine.heatStop)
       if intent == .uninstall { prepared.quit() }
       try store.save(prepared.snapshot)
       try handoff.save(
@@ -1743,6 +1769,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func shutdown() {
     guard !stopped else { return }
     stopped = true
+    configureThermalObserver()
     leavingTask?.cancel()
     leavingTask = nil
     resetTriggerLidArming()
@@ -1957,7 +1984,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         "hold ended by \(reason.rawValue, privacy: .public): source=\(event.hold.source.rawValue, privacy: .public)"
       )
     }
-    if events.contains(where: { $0.endReason == .lowBattery || $0.endReason == .lowPowerMode }),
+    let guardReasons: [HoldEndReason] = [.lowBattery, .lowPowerMode, .tooHot]
+    if events.contains(where: { $0.endReason.map(guardReasons.contains) == true }),
       !armedClosedLidTriggers.isEmpty || armingClosedLidTrigger != nil
     {
       resetTriggerLidArming()
@@ -2100,6 +2128,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     preferences = defaults
     engine.batteryFloor = nil
     engine.batteryFloorIgnoresAC = defaults.batteryFloorIgnoresAC
+    engine.heatStop = defaults.heatStop
+    configureThermalObserver()
     settingsRecoveryIssue = nil
     message = nil
     commit()

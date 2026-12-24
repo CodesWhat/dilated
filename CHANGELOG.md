@@ -8,6 +8,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Added
 
+- An optional heat stop in Settings → Battery & Safety, off by default. It ends every hold when macOS reports serious thermal pressure, refuses new ones until the Mac cools and records Mac too hot in History. Closed-lid keeps its own limit.
 - A Keep Awake desktop widget in small and medium. It shows whether your Mac is awake and counts down to the end time. It can start a 15-minute hold, or stop all holds and pause automation.
 - Run a Shortcut or your own script when a hold starts or ends, closed-lid mode stops or, in the direct download, an agent finishes. Add actions in Settings → Automation → When something happens.
 - "When holds finish" can now turn off the display, start the screen saver or, in the direct download, lock the screen, as well as sleep. From the command line, use `dilated leaving --action`.

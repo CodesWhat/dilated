@@ -64,6 +64,43 @@ import ViewInspector
         to: destination.appendingPathComponent("closed-lid-settings.png"))
     }
   }
+  @Test(arguments: [false, true])
+  func batteryAndSafetyRendersTheHeatStopInLightAndDark(dark: Bool) throws {
+    _ = NSApplication.shared
+    FontRegistry.registerBundledFonts()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    let navigation = SettingsNavigation()
+    navigation.show(.safety)
+    // Tall enough to show the whole page, at the narrowest width the window allows.
+    let size = NSSize(width: SettingsTheme.minimumSize.width, height: 1100)
+    let view = NSHostingView(
+      rootView: SettingsContent(model: model, solid: true, navigation: navigation)
+        .frame(width: size.width, height: size.height)
+        .environment(\.colorScheme, dark ? .dark : .light))
+    let window = NSWindow(
+      contentRect: NSRect(origin: .zero, size: size), styleMask: [], backing: .buffered,
+      defer: false)
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    window.contentView = view
+    view.setFrameSize(size)
+    view.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    view.layoutSubtreeIfNeeded()
+    let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: bitmap)
+    #expect(!window.isVisible)
+    #expect(bitmap.pixelsWide >= 860)
+    if let output = ProcessInfo.processInfo.environment["DILATED_SETTINGS_PREVIEWS"] {
+      let destination = URL(fileURLWithPath: output)
+      try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+      try #require(bitmap.representation(using: .png, properties: [:])).write(
+        to: destination.appendingPathComponent(dark ? "safety-dark.png" : "safety-light.png"))
+    }
+  }
+
   @Test func triggerEditorRendersRealConditionsWithoutStartingAHold() throws {
     _ = NSApplication.shared
     FontRegistry.registerBundledFonts()

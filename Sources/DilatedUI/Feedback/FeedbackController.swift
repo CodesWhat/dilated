@@ -290,7 +290,8 @@ struct FeedbackNotice: Sendable {
     return start ? settings.sessionStarts : settings.sessionEnds
   }
   private func isGuard(_ reason: HoldEndReason?) -> Bool {
-    reason == .lowBattery || reason == .lowPowerMode || reason == .helperFailure
+    reason == .lowBattery || reason == .lowPowerMode || reason == .tooHot
+      || reason == .helperFailure
   }
   private func description(_ events: [HoldHistoryEvent]) -> String {
     var lines = events.prefix(4).map { event in

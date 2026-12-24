@@ -192,7 +192,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .general: String(localized: "Make Dilated fit how you work.")
     case .menuBar: String(localized: "A small sign that your Mac is staying awake.")
     case .keepAwake: String(localized: "Choose what happens when you start keeping awake.")
-    case .safety: String(localized: "Set limits for battery use and Low Power Mode.")
+    case .safety: String(localized: "Set limits for battery use, heat and Low Power Mode.")
     case .closedLid:
       String(localized: "Keep work running with the lid shut, within your safety limits.")
     case .hotKeys: String(localized: "Assign shortcuts to your awake controls.")

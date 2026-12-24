@@ -334,6 +334,26 @@ import Testing
     #expect(fixture.authorizationRequests == 0)
   }
 
+  @Test func aHeatStopSendsTheGuardBannerEvenWithEndAlertsOff() async throws {
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.sessionStarts = false
+    settings.sessionEnds = false
+    var engine = WakeEngine(heatStop: true)
+    try engine.start(source: .manual, label: "Upload", duration: 60)
+    controller.update(
+      settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds, uptime: 0,
+      baseline: true)
+    engine.updatePower(.init(thermal: .serious))
+    controller.update(settings: settings, events: engine.takeHistoryEvents(), holds: [], uptime: 1)
+    await fixture.drain()
+    #expect(fixture.notices.map(\.kind) == [.ended])
+    #expect(fixture.notices.first?.body == "Upload: Mac too hot")
+  }
+
   @Test func failedTransientStartsAndRestoredHoldsStaySilent() throws {
     let fixture = FeedbackFixture()
     let controller = fixture.controller()

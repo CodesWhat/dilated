@@ -67,7 +67,7 @@ extension FeedbackCue {
         SettingsRow(
           title: "Safety stops",
           detail:
-            "Battery, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
+            "Battery, heat, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
         ) {
           Toggle("Safety stops", isOn: $model.settings.feedback.guardStops).labelsHidden()
         }

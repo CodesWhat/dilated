@@ -24,14 +24,16 @@ public struct PowerState: Codable, Equatable, Sendable {
   public var lowPowerMode: Bool
   /// True when IOKit gave no providing power source, so `onBattery` is a default, not a reading.
   public var sourceUnavailable: Bool?
+  public var thermal: ClosedLidThermal
   public init(
     onBattery: Bool = false, batteryPercent: Int? = nil, lowPowerMode: Bool = false,
-    sourceUnavailable: Bool? = nil
+    sourceUnavailable: Bool? = nil, thermal: ClosedLidThermal = .unknown
   ) {
     self.onBattery = onBattery
     self.batteryPercent = batteryPercent
     self.lowPowerMode = lowPowerMode
     self.sourceUnavailable = sourceUnavailable
+    self.thermal = thermal
   }
 }
 /// A hold the user stopped, kept so a late renew can be told apart from a lost hold.
@@ -72,7 +74,7 @@ public struct EngineSnapshot: Codable, Sendable {
 }
 public enum WakeError: String, Error, Codable, Sendable, LocalizedError {
   case automationPaused, holdNotFound, notRenewable, lowPowerMode, lowBattery, invalidDuration,
-    notTimed
+    notTimed, tooHot
   public var errorDescription: String? {
     switch self {
     case .automationPaused: "Automation is paused. Choose Resume automation in Dilated."
@@ -82,6 +84,7 @@ public enum WakeError: String, Error, Codable, Sendable, LocalizedError {
     case .lowBattery: "Stopped: battery is below the configured floor."
     case .invalidDuration: "Duration must be a positive, finite amount of time."
     case .notTimed: "An indefinite hold can't be extended."
+    case .tooHot: "Stopped: the Mac is too hot. The heat limit is in Battery & Safety."
     }
   }
 }
@@ -112,6 +115,8 @@ public struct WakeEngine: Sendable {
   public private(set) var power = PowerState()
   public var batteryFloor: Int?
   public var batteryFloorIgnoresAC: Bool
+  /// Ends every hold at serious thermal pressure. No hold can override it.
+  public var heatStop: Bool
   public var desiredState: DesiredState {
     DesiredState(
       systemAwake: !holds.isEmpty, displayAwake: holds.contains { $0.displayAwake },
@@ -128,8 +133,10 @@ public struct WakeEngine: Sendable {
 
   public init(
     snapshot: EngineSnapshot = EngineSnapshot(), now: Date = Date(),
-    power: PowerState = PowerState(), batteryFloor: Int? = nil, batteryFloorIgnoresAC: Bool = true
+    power: PowerState = PowerState(), batteryFloor: Int? = nil, batteryFloorIgnoresAC: Bool = true,
+    heatStop: Bool = false
   ) {
+    self.heatStop = heatStop
     self.batteryFloor = batteryFloor
     self.batteryFloorIgnoresAC = batteryFloorIgnoresAC
     self.power = power
@@ -386,8 +393,11 @@ public struct WakeEngine: Sendable {
     tick(now: now)
     let before = holds.count
     let lowBattery = batteryBlocked
+    let tooHot = heatBlocked
     for hold in holds {
-      if lowBattery && hold.batteryOverride != true {
+      if tooHot {
+        recordHistory(hold: hold, at: now, reason: .tooHot)
+      } else if lowBattery && hold.batteryOverride != true {
         recordHistory(hold: hold, at: now, reason: .lowBattery)
       } else if power.lowPowerMode && !hold.lowPowerOverride {
         recordHistory(hold: hold, at: now, reason: .lowPowerMode)
@@ -395,15 +405,17 @@ public struct WakeEngine: Sendable {
     }
     let unsafe = Set(
       holds.filter { hold in
-        (power.lowPowerMode && !hold.lowPowerOverride)
+        tooHot || (power.lowPowerMode && !hold.lowPowerOverride)
           || (lowBattery && hold.batteryOverride != true)
       }.map(\.id))
     holds.removeAll { unsafe.contains($0.id) }
     if holds.count != before {
       attention =
-        batteryBlocked
-        ? "Stopped: battery \(power.batteryPercent ?? 0)%."
-        : WakeError.lowPowerMode.localizedDescription
+        tooHot
+        ? WakeError.tooHot.localizedDescription
+        : batteryBlocked
+          ? "Stopped: battery \(power.batteryPercent ?? 0)%."
+          : WakeError.lowPowerMode.localizedDescription
     }
     return unsafe
   }
@@ -447,7 +459,12 @@ public struct WakeEngine: Sendable {
     }
     return percent < floor
   }
+  private var heatBlocked: Bool {
+    heatStop && (power.thermal == .serious || power.thermal == .critical)
+  }
   private func checkSafety(lowPowerOverride: Bool, batteryOverride: Bool = false) throws {
+    // First, so a hot Mac never offers the battery override.
+    if heatBlocked { throw WakeError.tooHot }
     if batteryBlocked && !batteryOverride { throw WakeError.lowBattery }
     if power.lowPowerMode && !lowPowerOverride { throw WakeError.lowPowerMode }
   }
