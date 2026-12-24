@@ -430,7 +430,9 @@ def cask_text(manifest):
 
     Before removing Dilated, turn off closed-lid mode and run dilated prepare-uninstall.
     Within ten minutes of preparation, run brew uninstall --cask dilated.
-    Normal uninstall preserves preferences.
+    Normal uninstall preserves preferences and the closed-lid sudo rule.
+    To remove the rule too, run dilated prepare-uninstall --remove-lid-permission,
+    or uninstall with brew uninstall --zap --cask dilated.
   EOS
 end
 '''
