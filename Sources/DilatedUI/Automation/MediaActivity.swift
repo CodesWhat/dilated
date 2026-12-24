@@ -32,7 +32,7 @@ struct MediaWatch: OptionSet, Equatable {
   /// listener, or `nil` when it couldn't be added.
   func listen(
     _ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-    _ handler: @escaping @MainActor () -> Void
+    scope: AudioObjectPropertyScope, _ handler: @escaping @MainActor () -> Void
   ) -> (() -> Void)?
 }
 
@@ -81,12 +81,12 @@ struct NativeAudioProcessSystem: AudioProcessSystem {
 
   func listen(
     _ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-    _ handler: @escaping @MainActor () -> Void
+    scope: AudioObjectPropertyScope, _ handler: @escaping @MainActor () -> Void
   ) -> (() -> Void)? {
     PropertyListeners.add(
       handler,
-      register: { PropertyListeners.registerAudio(object, selector, $0) },
-      unregister: { PropertyListeners.unregisterAudio(object, selector, $0) })
+      register: { PropertyListeners.registerAudio(object, selector, scope: scope, $0) },
+      unregister: { PropertyListeners.unregisterAudio(object, selector, scope: scope, $0) })
   }
 }
 
@@ -100,8 +100,10 @@ struct NativeAudioProcessSystem: AudioProcessSystem {
   private var audioListeners: [() -> Void] = []
   private var cameraListeners: [() -> Void] = []
   private var generation = UUID()
-  /// The "is audio playing" answer the owner last saw, so output changes that don't move it stay quiet.
+  /// The "is audio playing" and "is the microphone in use" answers the owner last saw, so process
+  /// notifications that move neither stay quiet.
   private var lastPlaying: Bool?
+  private var lastMicrophone: Bool?
   /// Registered property listeners, for tests.
   var listenerCount: Int { audioListeners.count + cameraListeners.count }
 
@@ -138,6 +140,7 @@ struct NativeAudioProcessSystem: AudioProcessSystem {
       usage.cameraUnknown = true
       usage.microphoneUnknown = true
     }
+    if watching.contains(.capture) { lastMicrophone = Self.microphoneState(usage) }
     if watching.contains(.playback) {
       lastPlaying = usage.audioPlayingState
     } else {
@@ -148,46 +151,61 @@ struct NativeAudioProcessSystem: AudioProcessSystem {
 
   // MARK: Listeners
 
-  /// Listens on the device lists and on the running flags the watched state needs. A list change
-  /// re-registers everything so devices that appear later are watched and removed ones are dropped.
+  /// Listens on the device lists and on the process and camera activity the watched state needs. A
+  /// list change re-registers everything so devices that appear later are watched and removed ones are
+  /// dropped.
+  ///
+  /// macOS never notifies for a process's `IsRunningInput` or `IsRunningOutput`, so those are only
+  /// read. It does notify for `IsRunning` when a process starts or stops audio I/O, and for `Devices`
+  /// in a direction's scope, which also covers a process already busy in the other direction.
   private func registerAll() {
     let generation = UUID()
     self.generation = generation
-    let refresh: @MainActor () -> Void = { [weak self] in
+    let processListChanged: @MainActor () -> Void = { [weak self] in
       guard let self, self.generation == generation else { return }
-      let before = self.lastPlaying
+      let playing = self.lastPlaying
+      let microphone = self.lastMicrophone
       self.removeAll()
       self.registerAll()
-      // The process list moves often, so playback alone only reports a new answer.
-      if self.watching.contains(.capture) || self.lastPlaying != before { self.changed?() }
+      // The process list moves often, so it only reports a new answer.
+      if self.lastPlaying != playing || self.lastMicrophone != microphone { self.changed?() }
     }
-    let notify: @MainActor () -> Void = { [weak self] in
+    let cameraListChanged: @MainActor () -> Void = { [weak self] in
+      guard let self, self.generation == generation else { return }
+      self.removeAll()
+      self.registerAll()
+      self.changed?()
+    }
+    let camera: @MainActor () -> Void = { [weak self] in
       guard let self, self.generation == generation else { return }
       self.changed?()
     }
-    let playback: @MainActor () -> Void = { [weak self] in
-      guard let self, self.generation == generation else { return }
-      let playing = self.playingState()
-      guard playing != self.lastPlaying else { return }
-      self.lastPlaying = playing
+    // These arrive for either direction and more than once, so only a new answer is reported.
+    let process: @MainActor () -> Void = { [weak self] in
+      guard let self, self.generation == generation, self.updateAudioAnswers() else { return }
       self.changed?()
     }
     addAudio(
-      AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList, refresh)
-    for process in otherProcesses() ?? [] {
+      AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList,
+      processListChanged)
+    for object in otherProcesses() ?? [] {
+      addAudio(object, kAudioProcessPropertyIsRunning, process)
       if watching.contains(.capture) {
-        addAudio(process, kAudioProcessPropertyIsRunningInput, notify)
+        addAudio(
+          object, kAudioProcessPropertyDevices, scope: kAudioObjectPropertyScopeInput, process)
       }
       if watching.contains(.playback) {
-        addAudio(process, kAudioProcessPropertyIsRunningOutput, playback)
+        addAudio(
+          object, kAudioProcessPropertyDevices, scope: kAudioObjectPropertyScopeOutput, process)
       }
     }
     // Read after the listeners are in place so no change falls between the two.
-    if watching.contains(.playback) { lastPlaying = playingState() }
+    _ = updateAudioAnswers()
     guard watching.contains(.capture) else { return }
     addCamera(
       CMIOObjectID(kCMIOObjectSystemObject),
-      Self.cameraAddress(CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices)), refresh)
+      Self.cameraAddress(CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices)),
+      cameraListChanged)
     for device in Self.cameraDeviceIDs() ?? [] {
       addCamera(
         device,
@@ -195,15 +213,18 @@ struct NativeAudioProcessSystem: AudioProcessSystem {
           CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere),
           scope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeWildcard),
           element: CMIOObjectPropertyElement(kCMIOObjectPropertyElementWildcard)),
-        notify)
+        camera)
     }
   }
 
   private func addAudio(
     _ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+    scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
     _ handler: @escaping @MainActor () -> Void
   ) {
-    if let remove = audio.listen(object, selector, handler) { audioListeners.append(remove) }
+    if let remove = audio.listen(object, selector, scope: scope, handler) {
+      audioListeners.append(remove)
+    }
   }
 
   private func addCamera(
@@ -249,8 +270,25 @@ struct NativeAudioProcessSystem: AudioProcessSystem {
     }
   }
 
-  private func playingState() -> Bool? {
-    MediaUsage(audioProcesses: audioProcesses(), cameras: []).audioPlayingState
+  /// Re-reads the watched audio answers and says whether either one moved.
+  private func updateAudioAnswers() -> Bool {
+    let usage = MediaUsage(audioProcesses: audioProcesses(), cameras: [])
+    var moved = false
+    if watching.contains(.capture) {
+      let microphone = Self.microphoneState(usage)
+      moved = microphone != lastMicrophone
+      lastMicrophone = microphone
+    }
+    if watching.contains(.playback) {
+      moved = moved || usage.audioPlayingState != lastPlaying
+      lastPlaying = usage.audioPlayingState
+    }
+    return moved
+  }
+
+  /// `nil` when no process is seen recording but part of the read failed.
+  private static func microphoneState(_ usage: MediaUsage) -> Bool? {
+    usage.microphoneInUse ? true : usage.microphoneUnknown ? nil : false
   }
 
   // MARK: CoreMediaIO

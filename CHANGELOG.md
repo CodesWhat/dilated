@@ -36,6 +36,8 @@ All notable changes to Dilated are documented here. The format follows
 
 - The Control Center control can start a hold while automation is paused. Automation stays paused.
 - Triggers that watch the camera, microphone or audio output no longer leave system listeners behind, which built up the longer Dilated ran.
+- The microphone condition now listens for another app to start recording, instead of waiting up to 30 seconds for the next check.
+- Minute settings say "1 minute", and the idle condition no longer shows "5.0 minutes".
 
 ## [2.3.2] - 2026-12-21
 

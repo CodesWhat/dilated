@@ -33,7 +33,7 @@ import Testing
   func pid(_ process: AudioObjectID) -> pid_t? { 1 }
   func listen(
     _ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-    _ handler: @escaping @MainActor () -> Void
+    scope: AudioObjectPropertyScope, _ handler: @escaping @MainActor () -> Void
   ) -> (() -> Void)? {
     if selector == kAudioHardwarePropertyProcessObjectList { listChanged = handler }
     return PropertyListeners.add(
@@ -132,14 +132,18 @@ import Testing
       audio.table = (0..<count).map { AudioObjectID(100 + $0) }
       let changed = try #require(audio.listChanged)
       changed()
-      #expect(native.listenerCount == count + 1)
-      #expect(PropertyListeners.count == before + count + 1)
+      #expect(native.listenerCount == 2 * count + 1)
+      #expect(PropertyListeners.count == before + 2 * count + 1)
     }
     audio.fails = 101
     let changed = try #require(audio.listChanged)
     changed()
-    #expect(native.listenerCount == 2)
-    #expect(PropertyListeners.count == before + 2)
+    // Four processes are left in the list and one of them refuses both listeners.
+    audio.table = [100, 101]
+    let again = try #require(audio.listChanged)
+    again()
+    #expect(native.listenerCount == 3)
+    #expect(PropertyListeners.count == before + 3)
     native.stop()
     #expect(PropertyListeners.count == before)
   }
@@ -147,8 +151,9 @@ import Testing
   @Test func theNativeListenersRegisterAndLeaveTheTable() throws {
     let system = AudioObjectID(kAudioObjectSystemObject)
     let before = PropertyListeners.count
-    let added = NativeAudioProcessSystem().listen(system, kAudioHardwarePropertyProcessObjectList) {
-    }
+    let added = NativeAudioProcessSystem().listen(
+      system, kAudioHardwarePropertyProcessObjectList, scope: kAudioObjectPropertyScopeGlobal
+    ) {}
     let remove = try #require(added)
     #expect(PropertyListeners.count == before + 1)
     remove()

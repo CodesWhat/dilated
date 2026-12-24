@@ -17,9 +17,12 @@ import ViewInspector
   struct Key: Hashable {
     var object: AudioObjectID
     var selector: AudioObjectPropertySelector
+    var scope = kAudioObjectPropertyScopeGlobal
   }
   var table: [AudioObjectID: Process]? = [:]
   var listeners: [Key: @MainActor () -> Void] = [:]
+  /// Registrations not yet removed, which counts a second one for the same key.
+  var live = 0
 
   func processes() -> [AudioObjectID]? { table.map { $0.keys.sorted() } }
   func flag(_ process: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Bool? {
@@ -29,26 +32,49 @@ import ViewInspector
   func pid(_ process: AudioObjectID) -> pid_t? { table?[process]?.pid }
   func listen(
     _ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-    _ handler: @escaping @MainActor () -> Void
+    scope: AudioObjectPropertyScope, _ handler: @escaping @MainActor () -> Void
   ) -> (() -> Void)? {
-    let key = Key(object: object, selector: selector)
+    let key = Key(object: object, selector: selector, scope: scope)
     listeners[key] = handler
-    return { [weak self] in MainActor.assumeIsolated { self?.listeners[key] = nil } }
+    live += 1
+    return { [weak self] in
+      MainActor.assumeIsolated {
+        self?.listeners[key] = nil
+        self?.live -= 1
+      }
+    }
   }
 
-  func output(_ process: AudioObjectID) {
-    listeners[.init(object: process, selector: kAudioProcessPropertyIsRunningOutput)]?()
+  /// Changes what a process is doing and sends only what macOS sends for it: IsRunning when the
+  /// process starts or stops doing I/O altogether, and Devices in both scopes when either direction
+  /// moves. The per-direction IsRunningInput and IsRunningOutput flags never notify.
+  func run(_ process: AudioObjectID, input: Bool = false, output: Bool = false) {
+    let was = table?[process]
+    table?[process]?.input = input
+    table?[process]?.output = output
+    if (was?.input == true || was?.output == true) != (input || output) {
+      notify(runningKey(process))
+    }
+    if was?.input != input || was?.output != output {
+      notify(devicesKey(process, kAudioObjectPropertyScopeInput))
+      notify(devicesKey(process, kAudioObjectPropertyScopeOutput))
+    }
   }
-  func listChanged() {
-    listeners[.init(object: system, selector: kAudioHardwarePropertyProcessObjectList)]?()
-  }
+  func notify(_ key: Key) { listeners[key]?() }
+  func listChanged() { notify(list) }
   let system = AudioObjectID(kAudioObjectSystemObject)
   var list: Key { .init(object: system, selector: kAudioHardwarePropertyProcessObjectList) }
-  func inputKey(_ process: AudioObjectID) -> Key {
-    .init(object: process, selector: kAudioProcessPropertyIsRunningInput)
+  func runningKey(_ process: AudioObjectID) -> Key {
+    .init(object: process, selector: kAudioProcessPropertyIsRunning)
   }
-  func outputKey(_ process: AudioObjectID) -> Key {
-    .init(object: process, selector: kAudioProcessPropertyIsRunningOutput)
+  func devicesKey(_ process: AudioObjectID, _ scope: AudioObjectPropertyScope) -> Key {
+    .init(object: process, selector: kAudioProcessPropertyDevices, scope: scope)
+  }
+  func inputKeys(_ process: AudioObjectID) -> Set<Key> {
+    [runningKey(process), devicesKey(process, kAudioObjectPropertyScopeInput)]
+  }
+  func outputKeys(_ process: AudioObjectID) -> Set<Key> {
+    [runningKey(process), devicesKey(process, kAudioObjectPropertyScopeOutput)]
   }
 }
 
@@ -72,7 +98,7 @@ import ViewInspector
     let rule = TriggerRule(name: "Music", criteria: [.audioPlaying])
     monitor.configure(rules: [rule])
     #expect(monitor.pollingInterval == 30)
-    #expect(Set(audio.listeners.keys) == [audio.list, audio.outputKey(10)])
+    #expect(Set(audio.listeners.keys) == audio.outputKeys(10).union([audio.list]))
     #expect(rule.matches(monitor.read(), now: Date()))
     monitor.configure(rules: [])
     #expect(audio.listeners.isEmpty && monitor.pollingInterval == nil)
@@ -84,12 +110,16 @@ import ViewInspector
     let native = NativeMediaActivity(audio: audio)
     defer { native.stop() }
     native.start(watching: .playback) {}
-    #expect(Set(audio.listeners.keys) == [audio.list, audio.outputKey(10)])
-    #expect(native.listenerCount == 2)
+    #expect(Set(audio.listeners.keys) == audio.outputKeys(10).union([audio.list]))
+    #expect(native.listenerCount == 3)
     native.start(watching: .capture) {}
-    #expect(Set(audio.listeners.keys) == [audio.list, audio.inputKey(10)])
+    #expect(Set(audio.listeners.keys) == audio.inputKeys(10).union([audio.list]))
     native.start(watching: [.capture, .playback]) {}
-    #expect(Set(audio.listeners.keys) == [audio.list, audio.inputKey(10), audio.outputKey(10)])
+    #expect(
+      Set(audio.listeners.keys)
+        == audio.inputKeys(10).union(audio.outputKeys(10)).union([audio.list]))
+    // IsRunning serves both directions, so it's registered once.
+    #expect(audio.live == 4)
     native.stop()
     #expect(audio.listeners.isEmpty && native.listenerCount == 0)
   }
@@ -131,42 +161,127 @@ import ViewInspector
     defer { native.stop() }
     var changes = 0
     native.start(watching: .playback) { changes += 1 }
-    audio.output(10)
+    audio.notify(audio.runningKey(10))
     #expect(changes == 0)
-    audio.table?[10]?.output = true
-    audio.output(10)
+    // IsRunning and Devices both arrive for one start.
+    audio.run(10, output: true)
     #expect(changes == 1)
-    audio.table?[12]?.output = true
-    audio.output(12)
-    audio.table?[10]?.output = false
-    audio.output(10)
+    audio.run(12, output: true)
+    audio.run(10)
     #expect(changes == 1)
-    audio.table?[12]?.output = false
-    audio.output(12)
+    audio.run(12)
     #expect(changes == 2)
     // A read, such as the slow poll, counts as the owner seeing the answer.
     audio.table?[10]?.output = true
     _ = native.read()
-    audio.output(10)
+    audio.notify(audio.runningKey(10))
     #expect(changes == 2)
   }
 
-  @Test func aProcessListChangeReregistersAndReportsOnlyANewAnswer() {
+  @Test(arguments: [MediaWatch.playback, .capture])
+  func aListedProcessStartingAndStoppingIsReported(watching: MediaWatch) throws {
+    let audio = FakeAudioProcesses()
+    audio.table = [10: .init()]
+    let native = NativeMediaActivity(audio: audio)
+    defer { native.stop() }
+    var changes = 0
+    native.start(watching: watching) { changes += 1 }
+    let capture = watching == .capture
+    audio.run(10, input: capture, output: !capture)
+    #expect(changes == 1)
+    var usage = try #require(native.read())
+    #expect(capture ? usage.microphoneInUse : usage.audioPlaying)
+    audio.run(10)
+    #expect(changes == 2)
+    usage = try #require(native.read())
+    #expect(!usage.microphoneInUse && !usage.audioPlaying)
+  }
+
+  @Test(arguments: [MediaWatch.playback, .capture])
+  func aProcessThatAppearsAndThenStartsIsReported(watching: MediaWatch) {
     let audio = FakeAudioProcesses()
     let native = NativeMediaActivity(audio: audio)
     defer { native.stop() }
     var changes = 0
-    native.start(watching: .playback) { changes += 1 }
+    native.start(watching: watching) { changes += 1 }
     audio.table = [10: .init()]
     audio.listChanged()
     #expect(changes == 0)
-    #expect(Set(audio.listeners.keys) == [audio.list, audio.outputKey(10)])
-    audio.table = [10: .init(), 12: .init(output: true)]
+    let capture = watching == .capture
+    audio.run(10, input: capture, output: !capture)
+    #expect(changes == 1)
+  }
+
+  @Test(arguments: [MediaWatch.playback, .capture])
+  func theOtherDirectionStaysQuiet(watching: MediaWatch) {
+    let audio = FakeAudioProcesses()
+    audio.table = [10: .init()]
+    let native = NativeMediaActivity(audio: audio)
+    defer { native.stop() }
+    var changes = 0
+    native.start(watching: watching) { changes += 1 }
+    let capture = watching == .capture
+    audio.run(10, input: !capture, output: capture)
+    audio.run(10)
+    #expect(changes == 0)
+  }
+
+  /// IsRunning stays on while the process keeps its first direction going, so only Devices arrives.
+  @Test(arguments: [MediaWatch.playback, .capture])
+  func aBusyProcessStartingTheWatchedDirectionIsReported(watching: MediaWatch) {
+    let audio = FakeAudioProcesses()
+    let capture = watching == .capture
+    audio.table = [10: .init(input: !capture, output: capture)]
+    let native = NativeMediaActivity(audio: audio)
+    defer { native.stop() }
+    var changes = 0
+    native.start(watching: watching) { changes += 1 }
+    audio.run(10, input: true, output: true)
+    #expect(changes == 1)
+    audio.run(10, input: !capture, output: capture)
+    #expect(changes == 2)
+  }
+
+  @Test func oneNotificationReportsBothDirectionsOnce() {
+    let audio = FakeAudioProcesses()
+    audio.table = [10: .init()]
+    let native = NativeMediaActivity(audio: audio)
+    defer { native.stop() }
+    var changes = 0
+    native.start(watching: [.capture, .playback]) { changes += 1 }
+    audio.run(10, input: true, output: true)
+    #expect(changes == 1)
+  }
+
+  @Test(arguments: [MediaWatch.playback, .capture])
+  func aProcessListChangeReregistersAndReportsOnlyANewAnswer(watching: MediaWatch) {
+    let audio = FakeAudioProcesses()
+    let native = NativeMediaActivity(audio: audio)
+    defer { native.stop() }
+    var changes = 0
+    native.start(watching: watching) { changes += 1 }
+    let capture = watching == .capture
+    let keys = capture ? audio.inputKeys : audio.outputKeys
+    let busy = FakeAudioProcesses.Process(input: capture, output: !capture)
+    let other = FakeAudioProcesses.Process(input: !capture, output: capture)
+    audio.table = [10: .init()]
+    audio.listChanged()
+    #expect(changes == 0)
+    #expect(Set(audio.listeners.keys) == keys(10).union([audio.list]))
+    audio.table = [10: .init(), 11: other]
+    audio.listChanged()
+    #expect(changes == 0)
+    audio.table = [10: .init(), 12: busy]
+    audio.listChanged()
+    #expect(changes == 1)
+    audio.table = [10: .init(), 12: busy, 13: busy]
     audio.listChanged()
     #expect(changes == 1)
     audio.table = [10: .init()]
     audio.listChanged()
     #expect(changes == 2)
+    native.stop()
+    #expect(audio.listeners.isEmpty && native.listenerCount == 0)
   }
 
   #if DEBUG
