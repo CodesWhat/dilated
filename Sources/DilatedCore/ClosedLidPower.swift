@@ -60,6 +60,8 @@ public enum ClosedLidPowerError: Error, Sendable, LocalizedError {
 public actor SerialPowerDriver: ClosedLidPowerControlling {
   private let runner: any PowerCommandRunning
   private let read: @Sendable () async -> ClosedLidReadback
+  private let now: @Sendable () -> ContinuousClock.Instant
+  private let pause: @Sendable (Duration) async throws -> Void
   private var tail: Task<ClosedLidReadback, any Error>?
 
   public init(
@@ -70,6 +72,19 @@ public actor SerialPowerDriver: ClosedLidPowerControlling {
   ) {
     self.runner = runner
     self.read = readback
+    self.now = { ContinuousClock.now }
+    self.pause = { try await Task.sleep(for: $0) }
+  }
+  /// Lets tests move the readback deadline without real waits.
+  init(
+    runner: any PowerCommandRunning, readback: @escaping @Sendable () async -> ClosedLidReadback,
+    now: @escaping @Sendable () -> ContinuousClock.Instant,
+    pause: @escaping @Sendable (Duration) async throws -> Void
+  ) {
+    self.runner = runner
+    self.read = readback
+    self.now = now
+    self.pause = pause
   }
   public func setSleepDisabled(_ disabled: Bool) async throws -> ClosedLidReadback {
     try await enqueue(.setSleepDisabled(disabled)).value
@@ -81,11 +96,15 @@ public actor SerialPowerDriver: ClosedLidPowerControlling {
     let previous = tail
     let runner = self.runner
     let read = self.read
+    let now = self.now
+    let pause = self.pause
     let operation = Task<ClosedLidReadback, any Error> {
       _ = await previous?.result
       try await runner.run(command)
-      let deadline = ContinuousClock.now.advanced(by: .seconds(1))
-      repeat {
+      let deadline = now().advanced(by: .seconds(1))
+      while true {
+        // Taken before the read, so a late resume still gets one read that started past the deadline.
+        let lastRead = now() >= deadline
         let state = await read()
         let expected: Bool
         switch command {
@@ -94,9 +113,9 @@ public actor SerialPowerDriver: ClosedLidPowerControlling {
         case .sleep: expected = state.confirmedDisabled
         }
         if expected { return state }
-        try await Task.sleep(for: .milliseconds(50))
-      } while ContinuousClock.now < deadline
-      throw ClosedLidPowerError.readbackMismatch
+        if lastRead { throw ClosedLidPowerError.readbackMismatch }
+        try await pause(.milliseconds(50))
+      }
     }
     tail = operation
     return operation
