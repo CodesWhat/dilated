@@ -38,12 +38,49 @@ enum SettingsFont {
 }
 
 /// One row of a grouped form: title and optional detail on the left, controls on the right. Text wraps, never truncates.
+/// Fixed text is a `LocalizedStringResource`; text the user typed, macOS reported or a model built goes through
+/// `verbatim`. Both render as plain text, so nothing is read as Markdown.
 /// The label column keeps at least `rowLabelWidth`; when the controls don't fit beside it they wrap below the label.
 /// Callers keep buttons and popups at their intrinsic size with `.fixedSize()`; nothing is elided, the row grows or wraps instead.
 struct SettingsRow<Controls: View>: View {
-  let title: String
-  var detail: String?
-  @ViewBuilder var controls: () -> Controls
+  private let title: String
+  private let detail: String?
+  private let controls: () -> Controls
+
+  // No optional resource parameters here: Swift extracts only the first branch of a ternary that
+  // fills an optional one.
+  init(title: LocalizedStringResource, @ViewBuilder controls: @escaping () -> Controls) {
+    self.init(verbatim: String(localized: title), controls: controls)
+  }
+  init(
+    title: LocalizedStringResource, detail: LocalizedStringResource,
+    @ViewBuilder controls: @escaping () -> Controls
+  ) {
+    self.init(
+      verbatim: String(localized: title), verbatimDetail: String(localized: detail),
+      controls: controls)
+  }
+  init(
+    title: LocalizedStringResource, verbatimDetail: String?,
+    @ViewBuilder controls: @escaping () -> Controls
+  ) {
+    self.init(
+      verbatim: String(localized: title), verbatimDetail: verbatimDetail, controls: controls)
+  }
+  init(
+    verbatim title: String, detail: LocalizedStringResource,
+    @ViewBuilder controls: @escaping () -> Controls
+  ) {
+    self.init(verbatim: title, verbatimDetail: String(localized: detail), controls: controls)
+  }
+  init(
+    verbatim title: String, verbatimDetail: String? = nil,
+    @ViewBuilder controls: @escaping () -> Controls
+  ) {
+    self.title = title
+    detail = verbatimDetail
+    self.controls = controls
+  }
 
   private var label: some View {
     VStack(alignment: .leading, spacing: 2) {
@@ -79,8 +116,16 @@ struct SettingsRow<Controls: View>: View {
 
 /// Plain secondary text row inside a group (notes, warnings), wrapping at any width.
 struct SettingsNote: View {
-  let text: String
-  var tone: Color = .secondary
+  private let text: String
+  private let tone: Color
+
+  init(text: LocalizedStringResource, tone: Color = .secondary) {
+    self.init(verbatim: String(localized: text), tone: tone)
+  }
+  init(verbatim text: String, tone: Color = .secondary) {
+    self.text = text
+    self.tone = tone
+  }
 
   var body: some View {
     Text(text).font(SettingsFont.sans(SettingsFont.detail)).foregroundStyle(tone)
@@ -90,9 +135,28 @@ struct SettingsNote: View {
 
 /// Labelled control rows with the printed rules and square corners of the Gas Station pack.
 struct SettingsGroup<Content: View>: View {
-  let eyebrow: String
-  var footer: String?
-  @ViewBuilder var content: () -> Content
+  private let eyebrow: String
+  private let footer: String?
+  private let content: () -> Content
+
+  init(eyebrow: LocalizedStringResource, @ViewBuilder content: @escaping () -> Content) {
+    self.eyebrow = String(localized: eyebrow)
+    footer = nil
+    self.content = content
+  }
+  init(
+    eyebrow: LocalizedStringResource, footer: LocalizedStringResource,
+    @ViewBuilder content: @escaping () -> Content
+  ) {
+    self.eyebrow = String(localized: eyebrow)
+    self.footer = String(localized: footer)
+    self.content = content
+  }
+  init(verbatim eyebrow: String, @ViewBuilder content: @escaping () -> Content) {
+    self.eyebrow = eyebrow
+    footer = nil
+    self.content = content
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {

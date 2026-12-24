@@ -23,7 +23,7 @@ import SwiftUI
         )
         SettingsGroup(eyebrow: "AWAKE REASONS") {
           ForEach(model.engine.holds) { hold in
-            SettingsRow(title: hold.label, detail: "Keep working with the lid closed") {
+            SettingsRow(verbatim: hold.label, detail: "Keep working with the lid closed") {
               Toggle(
                 "Work with lid closed for \(hold.label)",
                 isOn: Binding(
@@ -118,7 +118,10 @@ import SwiftUI
             isOn: $model.settings.closedLidScreenSaver
           ).labelsHidden()
         }
-        SettingsRow(title: "Lock delay", detail: lockDelay?.detail ?? "Checking the lock delay…") {
+        SettingsRow(
+          title: "Lock delay",
+          verbatimDetail: lockDelay?.detail ?? String(localized: "Checking the lock delay…")
+        ) {
           Button("Open Lock Screen settings") {
             if let url = URL(string: ScreenSaverController.lockScreenSettingsURL) {
               NSWorkspace.shared.open(url)
@@ -145,9 +148,10 @@ import SwiftUI
     let permission = model.closedLidPermission
     SettingsGroup(eyebrow: "PERMISSION") {
       SettingsRow(
-        title: model.closedLid.active ? "Closed-lid armed" : permission.title,
-        detail: permission.lastError ?? model.closedLid.lastError ?? model.closedLid.state?.message
-          ?? permission.detail
+        verbatim: model.closedLid.active
+          ? String(localized: "Closed-lid armed") : permission.title,
+        verbatimDetail: permission.lastError ?? model.closedLid.lastError
+          ?? model.closedLid.state?.message ?? permission.detail
       ) {
         HStack {
           if let title = permission.setUpTitle {
@@ -165,7 +169,7 @@ import SwiftUI
           .disabled(permission.busy || model.closedLid.busy)
       }
       if let title = permission.recoveryTitle {
-        SettingsRow(title: title, detail: permission.recoveryDetail) {
+        SettingsRow(verbatim: title, verbatimDetail: permission.recoveryDetail) {
           if permission.canRestoreNormalSleep {
             Button("Restore normal sleep") { Task { await model.restoreNormalSleep() } }
               .disabled(permission.busy || model.closedLid.busy)
@@ -176,7 +180,7 @@ import SwiftUI
         if let record = model.helperMigration.record {
           SettingsRow(
             title: record.needsAttention ? "Old helper needs attention" : "Old helper removed",
-            detail: record.message
+            verbatimDetail: record.message
           ) {
             HStack {
               if record.outcome == .needsRestore {
@@ -189,13 +193,18 @@ import SwiftUI
         }
       #endif
       if let state = model.closedLid.state {
-        SettingsRow(title: "Power setting", detail: state.stopReason?.localizedDescription) {
+        SettingsRow(
+          title: "Power setting", verbatimDetail: state.stopReason?.localizedDescription
+        ) {
           Text(
             state.readback.confirmedDisabled
               ? "Off, confirmed" : state.enabled ? "On, confirmed" : "Needs attention")
         }
         SettingsRow(title: "Lid") {
-          Text(state.environment.lidClosed.map { $0 ? "Closed" : "Open" } ?? "Unavailable")
+          Text(
+            verbatim: state.environment.lidClosed.map {
+              $0 ? String(localized: "Closed") : String(localized: "Open")
+            } ?? String(localized: "Unavailable"))
         }
       }
     }

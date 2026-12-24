@@ -38,7 +38,7 @@ import SwiftUI
         }
       }
       if let validation = model.settings.driveAlive.validationMessage {
-        SettingsNote(text: validation, tone: DesignPalette.danger)
+        SettingsNote(verbatim: validation, tone: DesignPalette.danger)
       }
       if model.engine.automationPaused && model.settings.driveAlive.enabled {
         SettingsNote(text: "Paused until you choose Resume automation.")
@@ -53,7 +53,7 @@ import SwiftUI
           Spacer()
           Button("Refresh") { Task { await refresh() } }.disabled(refreshing)
         }
-        if let issue { SettingsNote(text: issue, tone: DesignPalette.danger) }
+        if let issue { SettingsNote(verbatim: issue, tone: DesignPalette.danger) }
         if DownloadTargetRecord.isSandboxed {
           SettingsNote(
             text:
@@ -71,7 +71,7 @@ import SwiftUI
             !mounted.contains { $0.volume.id == saved.id }
           }
         ) { saved in
-          SettingsRow(title: saved.name, detail: "Not mounted. No writes.") {
+          SettingsRow(verbatim: saved.name, detail: "Not mounted. No writes.") {
             modePicker(for: saved)
             Toggle("Use \(saved.name)", isOn: binding(for: saved)).labelsHidden()
           }
@@ -90,8 +90,8 @@ import SwiftUI
   private func driveRows(_ drives: [MountedDrive]) -> some View {
     ForEach(drives, id: \.volume.path) { drive in
       SettingsRow(
-        title: drive.volume.name,
-        detail: drive.volume.path + "\n" + status(for: drive)
+        verbatim: drive.volume.name,
+        verbatimDetail: drive.volume.path + "\n" + status(for: drive)
       ) {
         if selected(drive.volume.id) {
           if needsGrant(drive.volume.id) {
@@ -127,8 +127,9 @@ import SwiftUI
     panel.canChooseDirectories = true
     panel.allowsMultipleSelection = false
     panel.directoryURL = URL(fileURLWithPath: drive.volume.path, isDirectory: true)
-    panel.message = "Choose the root folder of \(drive.volume.name) to let Dilated write to it."
-    panel.prompt = "Grant access"
+    panel.message = String(
+      localized: "Choose the root folder of \(drive.volume.name) to let Dilated write to it.")
+    panel.prompt = String(localized: "Grant access")
     panel.begin { response in
       guard response == .OK, let url = panel.url else { return }
       do {
@@ -167,25 +168,27 @@ import SwiftUI
           model.settings.driveAlive = settings
         })
     ) {
-      ForEach(DriveAliveMode.allCases, id: \.rawValue) { Text($0.label).tag($0) }
+      ForEach(DriveAliveMode.allCases, id: \.rawValue) { Text(verbatim: $0.label).tag($0) }
     }.labelsHidden().fixedSize()
   }
   private func ambiguous(_ id: String) -> Bool { mounted.filter { $0.volume.id == id }.count > 1 }
   private func status(for drive: MountedDrive) -> String {
-    if ambiguous(drive.volume.id) { return "Multiple mounts have this identity. No writes." }
-    if drive.readOnly { return "Read-only. No writes." }
+    if ambiguous(drive.volume.id) {
+      return String(localized: "Multiple mounts have this identity. No writes.")
+    }
+    if drive.readOnly { return String(localized: "Read-only. No writes.") }
     guard let saved = model.settings.driveAlive.volumes.first(where: { $0.id == drive.volume.id }),
       model.settings.driveAlive.enabled
-    else { return "Off" }
-    if saved.needsGrant() { return "Grant required. No writes." }
-    if model.engine.automationPaused { return "Paused" }
+    else { return String(localized: "Off") }
+    if saved.needsGrant() { return String(localized: "Grant required. No writes.") }
+    if model.engine.automationPaused { return String(localized: "Paused") }
     if !saved.eligible(
       awake: !model.engine.holds.isEmpty,
       defaultOnlyWhileAwake: model.settings.driveAlive.onlyWhileAwake)
     {
-      return "Waiting for an awake hold"
+      return String(localized: "Waiting for an awake hold")
     }
-    return model.driveAlive.statuses[drive.volume.id] ?? "Waiting"
+    return model.driveAlive.statuses[drive.volume.id] ?? String(localized: "Waiting")
   }
   nonisolated static func isPrimary(
     path: String, internalDisk: Bool?, removable: Bool?, local: Bool?

@@ -1,5 +1,15 @@
 import SwiftUI
 
+extension Motion {
+  var title: LocalizedStringResource {
+    switch self {
+    case .subtle: "Subtle"
+    case .lively: "Lively"
+    case .off: "Off"
+    }
+  }
+}
+
 @MainActor struct MenuBarSettings: View {
   @Bindable var model: AppModel
   @State private var sample = Date()
@@ -35,7 +45,7 @@ import SwiftUI
             icon(idle: false)
             if model.settings.countdown {
               Text(
-                model.settings.countdownFormat.remaining(
+                verbatim: model.settings.countdownFormat.remaining(
                   until: sample.addingTimeInterval(5400), now: sample,
                   seconds: model.settings.countdownSeconds,
                   hourCycle: model.settings.countdownHourCycle)
@@ -55,7 +65,7 @@ import SwiftUI
         DisclosureGroup("Use custom PNGs") { CustomGlyphSettingsView(model: model) }
       }
       if let issue = model.customGlyphCleanupIssue {
-        SettingsNote(text: issue, tone: DesignPalette.danger)
+        SettingsNote(verbatim: issue, tone: DesignPalette.danger)
       }
       SettingsGroup(eyebrow: "APPEARANCE") {
         SettingsRow(
@@ -63,7 +73,9 @@ import SwiftUI
           detail: "Custom and Cat cans icons stay still. Reduce Motion always uses a still frame."
         ) {
           Picker("Animation", selection: $model.settings.motion) {
-            ForEach(Motion.allCases, id: \.rawValue) { Text($0.rawValue.capitalized).tag($0) }
+            ForEach(Motion.allCases, id: \.rawValue) {
+              Text(verbatim: String(localized: $0.title)).tag($0)
+            }
           }.labelsHidden().fixedSize().disabled(
             model.settings.useCustomGlyph || model.settings.glyph == .catCans)
         }
@@ -74,7 +86,7 @@ import SwiftUI
           SettingsRow(title: "Time format") {
             Picker("Time format", selection: $model.settings.countdownFormat) {
               ForEach(CountdownFormat.allCases, id: \.rawValue) {
-                Text($0.label(seconds: model.settings.countdownSeconds)).tag($0)
+                Text(verbatim: $0.label(seconds: model.settings.countdownSeconds)).tag($0)
               }
             }.labelsHidden().fixedSize()
           }
@@ -84,7 +96,9 @@ import SwiftUI
               "Format default preserves the usual display. Clock without seconds uses hours:minutes."
           ) {
             Picker("Seconds", selection: $model.settings.countdownSeconds) {
-              ForEach(CountdownSeconds.allCases, id: \.rawValue) { Text($0.label).tag($0) }
+              ForEach(CountdownSeconds.allCases, id: \.rawValue) {
+                Text(verbatim: $0.label).tag($0)
+              }
             }.labelsHidden().fixedSize()
           }
           if model.settings.countdownFormat == .endTime {
@@ -92,13 +106,17 @@ import SwiftUI
               title: "End-time clock", detail: "Only changes end time, not countdown durations."
             ) {
               Picker("End-time clock", selection: $model.settings.countdownHourCycle) {
-                ForEach(CountdownHourCycle.allCases, id: \.rawValue) { Text($0.label).tag($0) }
+                ForEach(CountdownHourCycle.allCases, id: \.rawValue) {
+                  Text(verbatim: $0.label).tag($0)
+                }
               }.labelsHidden().fixedSize()
             }
           }
           SettingsRow(title: "Time text size", detail: "Time beside the menu bar icon.") {
             Picker("Time text size", selection: $model.settings.countdownTextSize) {
-              ForEach(CountdownTextSize.allCases, id: \.rawValue) { Text($0.label).tag($0) }
+              ForEach(CountdownTextSize.allCases, id: \.rawValue) {
+                Text(verbatim: $0.label).tag($0)
+              }
             }.labelsHidden().fixedSize()
           }
         }

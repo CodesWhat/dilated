@@ -30,7 +30,7 @@ struct GlyphPicker: View {
               Image(nsImage: image).resizable().interpolation(.none).frame(
                 width: 32, height: 30)
             }
-            Text(glyph.label).font(DesignFont.sans(11))
+            Text(verbatim: glyph.label).font(DesignFont.sans(11))
           }.padding(12).frame(maxWidth: .infinity)
             .background(
               !model.settings.useCustomGlyph && model.settings.glyph == glyph
@@ -90,7 +90,8 @@ struct ClickBehaviorPicker: View {
     /// Installs for each tool and returns the plain-words result. A failure for one tool doesn't stop the rest.
     func install(_ tools: [AgentHookTool]) -> String {
       guard FileManager.default.isExecutableFile(atPath: executable.path) else {
-        return "The command line tool isn't available in this copy of Dilated."
+        return String(
+          localized: "The command line tool isn't available in this copy of Dilated.")
       }
       var installed: [String] = []
       var failures: [String] = []
@@ -113,9 +114,9 @@ struct ClickBehaviorPicker: View {
       }
       var parts: [String] = []
       if !installed.isEmpty {
+        let names = installed.joined(separator: ", ")
         parts.append(
-          "Installed hooks for \(installed.joined(separator: ", ")). Restart those tools to load them."
-        )
+          String(localized: "Installed hooks for \(names). Restart those tools to load them."))
       }
       parts.append(contentsOf: failures)
       return parts.joined(separator: " ")
@@ -146,13 +147,13 @@ struct FirstRunCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Meet your awake button").font(DesignFont.heading(28))
-      Text(introText).fixedSize(horizontal: false, vertical: true)
+      Text(verbatim: introText).fixedSize(horizontal: false, vertical: true)
       VStack(alignment: .leading, spacing: 8) {
         Text("Menu bar icon").font(DesignFont.sans(13))
         GlyphPicker(model: model)
       }
       SettingsRow(title: "Menu bar clicks") { ClickBehaviorPicker(model: model) }
-      SettingsRow(title: "Launch at login", detail: loginDetail) {
+      SettingsRow(title: "Launch at login", verbatimDetail: loginDetail) {
         Toggle(
           "Launch at login",
           isOn: Binding(
@@ -170,11 +171,13 @@ struct FirstRunCard: View {
       }
       DisclosureGroup("More setup options") {
         #if !MAS_CHANNEL
-          SettingsRow(title: "Using coding agents?", detail: agentDetail) {
+          SettingsRow(title: "Using coding agents?", verbatimDetail: agentDetail) {
             Button("Install hooks") { installHooks() }.disabled((agents ?? []).isEmpty)
           }
         #endif
-        SettingsRow(title: "Keep working with the lid closed", detail: closedLidDetail) {
+        SettingsRow(
+          title: "Keep working with the lid closed", verbatimDetail: closedLidDetail
+        ) {
           Button("Set up closed-lid…") { navigation.show(.closedLid) }
         }
       }
@@ -203,33 +206,46 @@ struct FirstRunCard: View {
   private var introText: String {
     let clicks =
       model.settings.swapClicks
-      ? "Click the Dilated icon in the menu bar to start or stop. Right-click to open Dilated."
-      : "Click the Dilated icon in the menu bar to open Dilated. Right-click to start or stop."
-    return
-      "\(clicks) Everything below is optional, and you can change it later in Settings."
+      ? String(
+        localized:
+          "Click the Dilated icon in the menu bar to start or stop. Right-click to open Dilated.")
+      : String(
+        localized:
+          "Click the Dilated icon in the menu bar to open Dilated. Right-click to start or stop.")
+    return String(
+      localized:
+        "\(clicks) Everything below is optional, and you can change it later in Settings.")
   }
 
   private var loginDetail: String {
     #if MAS_CHANNEL
       return switch loginState ?? loginItem.menuState {
-      case .on: "Dilated starts when you log in, so triggers work right away."
-      case .mixed: "Waiting for approval in System Settings → Login Items."
-      default: "Triggers only work while Dilated is running."
+      case .on: String(localized: "Dilated starts when you log in, so triggers work right away.")
+      case .mixed: String(localized: "Waiting for approval in System Settings → Login Items.")
+      default: String(localized: "Triggers only work while Dilated is running.")
       }
     #else
       return switch loginState ?? loginItem.menuState {
-      case .on: "Dilated starts when you log in, so triggers and agent hooks work right away."
-      case .mixed: "Waiting for approval in System Settings → Login Items."
-      default: "Triggers and agent hooks only work while Dilated is running."
+      case .on:
+        String(
+          localized: "Dilated starts when you log in, so triggers and agent hooks work right away.")
+      case .mixed: String(localized: "Waiting for approval in System Settings → Login Items.")
+      default: String(localized: "Triggers and agent hooks only work while Dilated is running.")
       }
     #endif
   }
 
   private var closedLidDetail: String {
     #if MAS_CHANNEL
-      "Closed-lid mode needs the Dilated Closed-Lid Setup companion, a separate download. Dilated doesn't install anything itself. Arm closed-lid for each run of the app."
+      String(
+        localized:
+          "Closed-lid mode needs the Dilated Closed-Lid Setup companion, a separate download. Dilated doesn't install anything itself. Arm closed-lid for each run of the app."
+      )
     #else
-      "Needs a one-time administrator password, and only when you choose to set it up. Arm closed-lid for each run of the app."
+      String(
+        localized:
+          "Needs a one-time administrator password, and only when you choose to set it up. Arm closed-lid for each run of the app."
+      )
     #endif
   }
 
@@ -238,10 +254,11 @@ struct FirstRunCard: View {
       if let agentResult { return agentResult }
       let names = (agents ?? []).map(\.title)
       guard !names.isEmpty else {
-        return "No coding agents found. You can add hooks later in Automation."
+        return String(localized: "No coding agents found. You can add hooks later in Automation.")
       }
-      return
-        "Found \(ListFormatter.localizedString(byJoining: names)). Install hooks to keep your Mac awake while they work."
+      let found = ListFormatter.localizedString(byJoining: names)
+      return String(
+        localized: "Found \(found). Install hooks to keep your Mac awake while they work.")
     }
 
     private func installHooks() {

@@ -24,7 +24,7 @@ import SwiftUI
         Text("This name uses \(ssid.count) bytes. Use at most 32.")
           .font(.caption).foregroundStyle(DesignPalette.danger)
       }
-      Text(access.permission.message).font(.caption).foregroundStyle(.secondary)
+      Text(verbatim: access.permission.message).font(.caption).foregroundStyle(.secondary)
       if access.permission == .notDetermined {
         Button("Allow Location access") { access.request() }
       } else if access.permission != .allowed {

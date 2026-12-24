@@ -116,7 +116,7 @@ import SwiftUI
         Spacer(minLength: 0)
       }
       if let issue = editor.model.eventActionIssue {
-        SettingsNote(text: issue, tone: DesignPalette.danger)
+        SettingsNote(verbatim: issue, tone: DesignPalette.danger)
       }
     }
   }
@@ -130,14 +130,14 @@ import SwiftUI
           selection: Binding(
             get: { editor.row(id)?.event ?? row.event }, set: { editor.setEvent(id, $0) })
         ) {
-          ForEach(EventAction.Event.offered, id: \.self) { Text($0.title).tag($0) }
+          ForEach(EventAction.Event.offered, id: \.self) { Text(verbatim: $0.title).tag($0) }
         }.labelsHidden().fixedSize().accessibilityLabel("Event for action \(number)")
         Picker(
           "Type of action \(number)",
           selection: Binding(
             get: { editor.row(id)?.kind ?? row.kind }, set: { editor.setKind(id, $0) })
         ) {
-          ForEach(EventAction.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
+          ForEach(EventAction.Kind.allCases, id: \.self) { Text(verbatim: $0.title).tag($0) }
         }.labelsHidden().fixedSize().accessibilityLabel("Type of action \(number)")
       }
       HStack(spacing: 8) {
@@ -153,7 +153,7 @@ import SwiftUI
         } else {
           Picker("Script for action \(number)", selection: name) {
             Text("Choose a script").tag("")
-            ForEach(editor.choices(for: row), id: \.self) { Text($0).tag($0) }
+            ForEach(editor.choices(for: row), id: \.self) { Text(verbatim: $0).tag($0) }
           }.labelsHidden().accessibilityLabel("Script for action \(number)")
           Spacer(minLength: 0)
         }
@@ -163,7 +163,7 @@ import SwiftUI
           .accessibilityLabel("Remove action \(number)")
       }
       if !row.name.isEmpty, let problem = row.validationMessage {
-        SettingsNote(text: problem, tone: DesignPalette.danger)
+        SettingsNote(verbatim: problem, tone: DesignPalette.danger)
       }
     }
   }

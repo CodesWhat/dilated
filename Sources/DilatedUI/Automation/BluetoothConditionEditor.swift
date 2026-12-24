@@ -22,15 +22,22 @@ import SwiftUI
           })
       ) {
         if !devices.contains(where: { $0.id == device }) {
-          Text(device.map { "\(name) · \($0.address) (unavailable)" } ?? "Choose a paired device")
-            .tag(device)
+          Text(
+            verbatim: device.map { String(localized: "\(name) · \($0.address) (unavailable)") }
+              ?? String(localized: "Choose a paired device")
+          )
+          .tag(device)
         }
         ForEach(devices) { selection in
-          Text(selection.label + (selection.connected ? " (connected)" : " (not connected)"))
-            .tag(Optional(selection.id))
+          Text(
+            verbatim: selection.connected
+              ? String(localized: "\(selection.label) (connected)")
+              : String(localized: "\(selection.label) (not connected)")
+          )
+          .tag(Optional(selection.id))
         }
       }
-      Text(access.status.message).font(.caption).foregroundStyle(.secondary)
+      Text(verbatim: access.status.message).font(.caption).foregroundStyle(.secondary)
       switch access.status {
       case .notDetermined:
         Button("Allow Bluetooth access") { access.request() }

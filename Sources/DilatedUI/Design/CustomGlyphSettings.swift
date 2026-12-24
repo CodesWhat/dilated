@@ -17,8 +17,8 @@ import UniformTypeIdentifiers
         "Static transparent PNGs, each up to 512 × 512 pixels and 2 MB. The idle PNG is optional; without one, the active PNG is used for both states. Colors follow the menu bar. Idle dimming is set below."
     ) {
       SettingsRow(
-        title: model.settings.customGlyph?.name ?? "No active PNG",
-        detail: previewIssue ?? "Active PNG"
+        verbatim: model.settings.customGlyph?.name ?? String(localized: "No active PNG"),
+        verbatimDetail: previewIssue ?? String(localized: "Active PNG")
       ) {
         if let preview {
           Image(nsImage: preview).resizable().interpolation(.none).frame(width: 32, height: 30)
@@ -38,8 +38,9 @@ import UniformTypeIdentifiers
         }
       }
       SettingsRow(
-        title: model.settings.customIdleGlyph?.name ?? "Use active PNG while idle",
-        detail: idlePreviewIssue ?? "Idle PNG (optional)"
+        verbatim: model.settings.customIdleGlyph?.name
+          ?? String(localized: "Use active PNG while idle"),
+        verbatimDetail: idlePreviewIssue ?? String(localized: "Idle PNG (optional)")
       ) {
         if let idlePreview {
           Image(nsImage: idlePreview).resizable().interpolation(.none).frame(width: 32, height: 30)
@@ -56,9 +57,9 @@ import UniformTypeIdentifiers
           }.disabled(importing)
         }
       }
-      if let issue { SettingsNote(text: issue, tone: DesignPalette.danger) }
+      if let issue { SettingsNote(verbatim: issue, tone: DesignPalette.danger) }
       if let issue = model.customGlyphIssue {
-        SettingsNote(text: issue, tone: DesignPalette.danger)
+        SettingsNote(verbatim: issue, tone: DesignPalette.danger)
       }
     }.task(id: model.settings.customGlyph?.id) {
       (preview, previewIssue) = load(model.settings.customGlyph)
@@ -70,14 +71,18 @@ import UniformTypeIdentifiers
     guard let glyph else { return (nil, nil) }
     do {
       return (try CustomGlyphStore(directory: model.endpoint.stateDirectory).image(glyph), nil)
-    } catch { return (nil, "The saved PNG couldn't be loaded. Import it again.") }
+    } catch {
+      return (nil, String(localized: "The saved PNG couldn't be loaded. Import it again."))
+    }
   }
   private func choose(_ variant: CustomGlyphVariant) {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [.png]
     panel.allowsMultipleSelection = false
     panel.canChooseDirectories = false
-    panel.prompt = variant == .active ? "Use active icon" : "Use idle icon"
+    panel.prompt =
+      variant == .active
+      ? String(localized: "Use active icon") : String(localized: "Use idle icon")
     importing = true
     panel.begin { response in
       guard response == .OK, let file = panel.url else {

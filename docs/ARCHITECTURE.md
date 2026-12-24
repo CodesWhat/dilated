@@ -534,3 +534,28 @@ There is no watchdog process in this channel (`ClosedLidWatchdogSpawner` is comp
 it. The in-app lease and the relaunch revert still run.
 
 `scripts/check-mas-build.sh` builds this channel in `.build-mas`; CI also runs the `MASChannel` tests there.
+
+## Localization
+
+The app is English only. UI text lives in one catalog, `packaging/Localizable.xcstrings`, whose keys are the English text
+(`%@`, `%lld` and the like for interpolations). `build-app.sh` and `build-mas.sh` compile it into the main bundle's
+`Contents/Resources/en.lproj`, so `Text("…")`, `Button("…")` and `String(localized:)` find it with no `bundle:` argument.
+Unit tests run without it and get the key back.
+
+To add a string, write it as a literal where a localized type is expected, then run
+`python3 -I scripts/check-strings.py --write` after a `swift build` and commit the catalog.
+
+- SwiftUI literals such as `Text("…")` are already localizable.
+- `SettingsRow`, `SettingsGroup` and `SettingsNote` take `LocalizedStringResource` for fixed text and `verbatim` for text
+  the user typed, macOS reported or a model built.
+- Plain `String` text (AppKit titles, alerts, panel prompts, errors) needs `String(localized:)`.
+- Interpolate `String(number)` when a number must not be digit grouped.
+- Don't localize anything saved, compared, logged, sent over the control socket, used as an identifier or printed by the
+  CLI. Scripts read the CLI's output, so it stays as it is. An enum whose raw value is also shown gets a separate `title`.
+
+`scripts/check-strings.py` runs from `verify.sh`. It asks the compiler for the keys (`-emit-localized-strings`, both
+channels) and fails on a key missing from the catalog, a catalog key no source uses, or a literal passed to one of the
+plain-`String` calls listed in its `WATCHED` table. `// not localized: reason` allows one line. Swift 6.4 extracts only
+the first branch of a ternary that fills an optional `LocalizedStringResource`, so the check also fails on a literal
+whose neighbouring branch was extracted and it wasn't, and the shared views take no optional resources. Files listed in
+`PENDING` are not converted yet.

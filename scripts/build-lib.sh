@@ -18,6 +18,12 @@ dilated_copy_static_resources() {
     cp docs/THIRD-PARTY.md "$app/Contents/Resources/THIRD-PARTY.md"
 }
 
+# dilated_add_string_catalog APP: compiles the string catalog into Contents/Resources/en.lproj of the main bundle.
+dilated_add_string_catalog() {
+    local app="$1"
+    xcrun xcstringstool compile packaging/Localizable.xcstrings --output-directory "$app/Contents/Resources"
+}
+
 # dilated_add_ui_bundle APP BIN_DIR [--mas-build]: the SwiftPM resource bundle, normalized and lint-checked.
 dilated_add_ui_bundle() {
     local app="$1" bundle="$2/Dilated_DilatedUI.bundle"

@@ -5,18 +5,27 @@ import SwiftUI
 enum AboutInfo {
   static let repository = "https://github.com/CodesWhat/dilated"
   static let links: [(title: String, detail: String, url: URL)] = [
-    ("Website", "dilated.app", URL(string: "https://dilated.app")!),
-    ("Privacy policy", "dilated.app/privacy", URL(string: "https://dilated.app/privacy")!),
-    ("Source on GitHub", "CodesWhat/dilated", URL(string: repository)!),
-    ("Report an issue", "Bugs and requests on GitHub.", URL(string: repository + "/issues")!),
-    ("License", "MIT.", URL(string: repository + "/blob/main/LICENSE")!),
+    (String(localized: "Website"), "dilated.app", URL(string: "https://dilated.app")!),
     (
-      "Third-party notices", "Fonts and adapted code.",
+      String(localized: "Privacy policy"), "dilated.app/privacy",
+      URL(string: "https://dilated.app/privacy")!
+    ),
+    (String(localized: "Source on GitHub"), "CodesWhat/dilated", URL(string: repository)!),
+    (
+      String(localized: "Report an issue"), String(localized: "Bugs and requests on GitHub."),
+      URL(string: repository + "/issues")!
+    ),
+    (
+      String(localized: "License"), String(localized: "MIT."),
+      URL(string: repository + "/blob/main/LICENSE")!
+    ),
+    (
+      String(localized: "Third-party notices"), String(localized: "Fonts and adapted code."),
       URL(string: repository + "/blob/main/docs/THIRD-PARTY.md")!
     ),
   ]
-  static let fallbackVersion = "Development build"
-  static let fallbackCopyright = "Copyright © CodesWhat. Licensed under MIT."
+  static let fallbackVersion = String(localized: "Development build")
+  static let fallbackCopyright = String(localized: "Copyright © CodesWhat. Licensed under MIT.")
 
   static func version(_ info: [String: Any]? = Bundle.main.infoDictionary) -> String {
     func value(_ key: String) -> String? {
@@ -48,14 +57,15 @@ enum AboutInfo {
           Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
             .accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 3) {
-            Text("Dilated").font(DesignFont.heading(26))
-            Text(AboutInfo.version()).textSelection(.enabled)
+            Text(verbatim: "Dilated").font(DesignFont.heading(26))
+            Text(verbatim: AboutInfo.version()).textSelection(.enabled)
               .foregroundStyle(DesignPalette.ink2)
-            Text(AboutInfo.copyright()).font(DesignFont.sans(11.5))
+            Text(verbatim: AboutInfo.copyright()).font(DesignFont.sans(11.5))
               .foregroundStyle(DesignPalette.ink2).fixedSize(horizontal: false, vertical: true)
           }
           Spacer(minLength: 0)
           Button("Copy Version") {
+            // The copied line goes into bug reports, so it stays in English.
             #if MAS_CHANNEL
               let channel = "Mac App Store"
             #else
@@ -67,7 +77,7 @@ enum AboutInfo {
           }
         }.padding(12)
         #if !MAS_CHANNEL
-          SettingsRow(title: "App updates", detail: model.updater.statusText) {
+          SettingsRow(title: "App updates", verbatimDetail: model.updater.statusText) {
             Button("Check for Updates…") { model.updater.checkForUpdates() }
               .disabled(!model.updater.canCheckForUpdates)
           }
@@ -75,7 +85,7 @@ enum AboutInfo {
       }
       SettingsGroup(eyebrow: "LINKS") {
         ForEach(AboutInfo.links, id: \.title) { link in
-          SettingsRow(title: link.title, detail: link.detail) {
+          SettingsRow(verbatim: link.title, verbatimDetail: link.detail) {
             Button("Open") { NSWorkspace.shared.open(link.url) }
               .accessibilityLabel("Open \(link.title)")
           }
