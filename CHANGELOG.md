@@ -6,6 +6,8 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-24
+
 ### Added
 
 - An optional heat stop in Settings → Battery & Safety, off by default. It ends every hold when macOS reports serious thermal pressure, refuses new ones until the Mac cools and records Mac too hot in History. Closed-lid keeps its own limit.
@@ -231,7 +233,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.3.2...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/CodesWhat/dilated/compare/v2.3.2...v2.4.0
 [2.3.2]: https://github.com/CodesWhat/dilated/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/CodesWhat/dilated/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/CodesWhat/dilated/compare/v2.2.1...v2.3.0
