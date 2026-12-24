@@ -140,7 +140,7 @@ struct CLICommandProcessTests {
         result.output.contains(
           """
           It tries to remove the integrations Dilated installed for Claude Code,
-          Codex or OpenCode. Check those tools for any remaining Dilated integrations.
+          Codex, OpenCode, Gemini CLI, Copilot CLI and Cursor. Check each tool afterward.
           """))
       #expect(result.errors.isEmpty)
     }

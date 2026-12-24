@@ -35,7 +35,7 @@ struct AgentAdapterProcessTests {
       server.stop()
       try? FileManager.default.removeItem(at: directory)
     }
-    func invoke(_ agent: String, _ event: String) async throws {
+    func invoke(_ agent: String, _ event: String, extra: [String: String] = [:]) async throws {
       let child = Process()
       child.executableURL = executable
       child.arguments = [
@@ -48,9 +48,10 @@ struct AgentAdapterProcessTests {
       child.standardOutput = output
       child.standardError = output
       try input.fileHandleForWriting.write(
-        contentsOf: JSONSerialization.data(withJSONObject: [
-          "session_id": "shared-run", "hook_event_name": event,
-        ]))
+        contentsOf: JSONSerialization.data(
+          withJSONObject: [
+            "session_id": "shared-run", "conversation_id": "shared-run", "hook_event_name": event,
+          ].merging(extra) { _, new in new }))
       try input.fileHandleForWriting.close()
       try await withCheckedThrowingContinuation {
         (continuation: CheckedContinuation<Void, any Error>) in
@@ -66,8 +67,22 @@ struct AgentAdapterProcessTests {
     }
     try await invoke("codex", "UserPromptSubmit")
     #expect(app.labels == ["Agent codex · decided by: hook"])
+    try await invoke("claude", "UserPromptSubmit", extra: ["cursor_version": "1.0"])
+    #expect(app.labels == ["Agent codex · decided by: hook"])
     try await invoke("claude", "UserPromptSubmit")
     try await invoke("opencode", "UserPromptSubmit")
+    #expect(app.labels.count == 3)
+    try await invoke("gemini", "BeforeAgent")
+    try await invoke("copilot", "UserPromptSubmit")
+    try await invoke("cursor", "beforeSubmitPrompt")
+    #expect(app.labels.count == 6)
+    try await invoke("cursor", "postToolUse")
+    try await invoke("gemini", "AfterTool")
+    try await invoke("copilot", "PostToolUse")
+    #expect(app.labels.count == 6)
+    try await invoke("cursor", "stop")
+    try await invoke("gemini", "AfterAgent")
+    try await invoke("copilot", "SessionEnd")
     #expect(app.labels.count == 3)
     try await invoke("codex", "Interrupt")
     #expect(app.labels.count == 2)

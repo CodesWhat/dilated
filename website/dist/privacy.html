@@ -40,12 +40,13 @@
     <h2>Permissions, and why Dilated asks</h2>
     <ul>
       <li><strong>Location.</strong> macOS only lets an app read the Wi-Fi network name if it has Location access. Dilated asks for it so a trigger can match the network names you pick. It doesn't request or record where you are.</li>
+      <li><strong>Calendars.</strong> Used for a calendar event trigger. It needs full Calendar access because macOS has no read-only times option. Dilated uses event times and skips events that are cancelled or that you declined. It doesn't store anything beyond whether the trigger matches.</li>
       <li><strong>Accessibility.</strong> The direct download asks for this only when you turn on Mouse jiggler. It checks idle time and moves the pointer one pixel and back during an awake hold. This can delay automatic screen locking. Pointer positions stay on your Mac.</li>
       <li><strong>Bluetooth.</strong> Used to match the paired devices you pick for a trigger while they're connected. It doesn't scan for nearby devices or change their connections.</li>
       <li><strong>Files and folders.</strong> Dilated reads only what you choose in an open panel: a download folder or file to watch, an app for a trigger, a custom sound. In the App Store build that choice is saved as a sandbox bookmark. Keep Drives Awake writes a small hidden file to a drive's root, and only after you grant that drive.</li>
       <li><strong>Notifications.</strong> Asked for only when you turn on banners.</li>
     </ul>
-    <p>Wi-Fi names, paired devices and chosen paths are read on your Mac to evaluate your triggers. They aren't sent anywhere.</p>
+    <p>Wi-Fi names, paired devices and chosen paths are read on your Mac to evaluate your triggers. They aren't sent anywhere. A Remote session trigger reads process names and user IDs to see whether an SSH or Screen Sharing session exists.</p>
 
     <h2>Network use</h2>
     <p>The direct build checks for updates with Sparkle. On the second launch it asks whether to check automatically, and until you say yes it checks only when you choose Check for Updates. It requests <code>https://dilated.app/updates/appcast.xml</code> and verifies the signed feed before installing anything. Sparkle's system profile option is off, so the request carries the usual HTTP details (your IP address, the app name and version, your macOS version) and no hardware or usage profile. Like any web host, ours can see that request in its server logs.</p>

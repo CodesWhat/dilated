@@ -117,7 +117,7 @@ import UniformTypeIdentifiers
         .fixedSize()
         #if !MAS_CHANNEL
           Menu("Agent preset…") {
-            ForEach(AgentHookTool.allCases, id: \.rawValue) { tool in
+            ForEach([AgentHookTool.claude, .codex, .opencode], id: \.rawValue) { tool in
               Button(tool.title + " CLI") { editing = AgentPreset.rule(process: tool.rawValue) }
             }
           }
@@ -333,7 +333,10 @@ private enum TriggerKind: String, CaseIterable {
   case diskThroughput = "Disk throughput"
   case idle = "Idle time"
   case mediaInUse = "Camera or microphone in use"
-  /// The kinds the picker lists. The Mac App Store build can't read the process list, so it offers neither process kind.
+  case remoteSession = "Remote session"
+  case calendarEvent = "Calendar event"
+  /// The kinds the picker lists. The public process list call returns nothing in the Mac App Store sandbox, so that build
+  /// offers neither process kind.
   static var offered: [TriggerKind] {
     #if MAS_CHANNEL
       allCases.filter { $0 != .process && $0 != .processInstance }
@@ -364,6 +367,8 @@ private enum TriggerKind: String, CaseIterable {
     case .diskThroughput: .diskThroughput(kilobytesPerSecond: 1_000, atLeast: true)
     case .idle: .idle(seconds: 300, atLeast: false)
     case .mediaInUse: .mediaInUse(source: .either)
+    case .remoteSession: .remoteSession(kind: .either)
+    case .calendarEvent: .calendarEvent(leadMinutes: 5, trailMinutes: 0, includeAllDay: false)
     }
   }
 }
@@ -401,6 +406,8 @@ private enum TriggerKind: String, CaseIterable {
     case .diskThroughput: .diskThroughput
     case .idle: .idle
     case .mediaInUse: .mediaInUse
+    case .remoteSession: .remoteSession
+    case .calendarEvent: .calendarEvent
     }
   }
   var body: some View {
@@ -622,6 +629,21 @@ private enum TriggerKind: String, CaseIterable {
         Text(
           "Matches while any app is using the camera or an input device, such as during a call. Playing audio doesn't count. This reads on/off state only and never opens the camera or microphone."
         ).font(.caption).foregroundStyle(.secondary)
+      case .remoteSession(let watched):
+        Picker(
+          "Watch",
+          selection: Binding(
+            get: { watched }, set: { criterion = .remoteSession(kind: $0) })
+        ) {
+          Text("SSH or Screen Sharing").tag(RemoteSessionKind.either)
+          Text("SSH").tag(RemoteSessionKind.ssh)
+          Text("Screen Sharing").tag(RemoteSessionKind.screenSharing)
+        }
+        Text(
+          "Matches while someone is connected to this Mac, checked every five seconds. Dilated sees that a session exists, not who connected or what they do."
+        ).font(.caption).foregroundStyle(.secondary)
+      case .calendarEvent(let lead, let trail, let includeAllDay):
+        CalendarConditionEditor(criterion: $criterion, lead: lead, trail: trail, all: includeAllDay)
       case .schedule(let schedule):
         scheduleEditor(schedule)
       case .wifi(let ssid):
@@ -763,7 +785,20 @@ extension TriggerCriterion {
       case .camera: "Camera in use"
       case .microphone: "Microphone in use"
       }
+    case .remoteSession(let kind):
+      switch kind {
+      case .either: "SSH or Screen Sharing session"
+      case .ssh: "SSH session"
+      case .screenSharing: "Screen Sharing session"
+      }
+    case .calendarEvent(let lead, let trail, _):
+      Self.calendarSummary(lead: lead, trail: trail)
     }
+  }
+  private static func calendarSummary(lead: Int, trail: Int) -> String {
+    let extra = [(lead, "before"), (trail, "after")].filter { $0.0 != 0 }
+      .map { "\($0.0) min \($0.1)" }.joined(separator: ", ")
+    return "During a calendar event" + (extra.isEmpty ? "" : " (\(extra))")
   }
   private static func time(_ minute: Int) -> String {
     String(format: "%02d:%02d", minute / 60, minute % 60)

@@ -177,6 +177,16 @@ CoreWLAN event entitlement causes launch termination on the tested Mac with both
 ad-hoc and Developer ID signing, so it is excluded and the app does not register
 for CoreWLAN events. No geographic location updates or nearby scans are started.
 
+Calendar event conditions read EventKit with full access only; write-only counts
+as not allowed. An EKEventStore is created only for an enabled, unpaused rule
+with access, or by the editor's explicit Allow Calendar access button. The
+synchronous fetch runs on an actor with its own dispatch queue and returns only
+start, end and the all-day flag, leaving out cancelled and declined events. The
+result is cached for up to five minutes and fetched again on store changes, wake,
+clock or time zone changes and when the rules' lead or trail window changes. The
+shared five-second poller re-evaluates the cache against the current time.
+Permission loss or disabling the rules drops the cache and any fetch in flight.
+
 Paired Bluetooth conditions normalize IOBluetooth device addresses into a
 validated identity rather than using names. CoreBluetooth's static authorization
 check precedes manager allocation. Only an explicit editor action requests

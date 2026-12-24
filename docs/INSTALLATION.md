@@ -148,7 +148,7 @@ explicit preparation command instead of a generic Quit step:
 3. For removal, turn off closed-lid mode, then run `dilated prepare-uninstall`
    before Homebrew uninstall. This
    removes both login items, the owned CLI link and the hooks and plugin Dilated added to
-   Claude Code, Codex and OpenCode, discards holds and quits.
+   Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI and Cursor, discards holds and quits.
    Add `--remove-lid-permission` to delete the sudo rule too (asks for your
    password). Without it the rule stays, and `brew uninstall --zap` removes it.
    Preferences remain available for a later reinstall.

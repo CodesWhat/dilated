@@ -368,9 +368,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   #if !MAS_CHANNEL
     /// Best effort: a malformed or concurrently edited file must not block uninstall.
     static func removeAgentIntegrations(home: URL, executable: URL) {
-      for (tool, path) in [
-        (AgentHookTool.claude, ".claude/settings.json"), (.codex, ".codex/hooks.json"),
-      ] {
+      for tool in AgentHookTool.allCases {
+        guard let path = tool.settingsPath else { continue }
         try? AgentHookInstallation(
           settingsURL: home.appendingPathComponent(path), executable: executable, tool: tool
         ).remove()

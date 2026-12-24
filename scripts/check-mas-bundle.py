@@ -26,6 +26,7 @@ ENTITLEMENT_ALLOWLIST = frozenset({
     'com.apple.security.application-groups',
     'com.apple.security.network.client',
     'com.apple.security.personal-information.location',
+    'com.apple.security.personal-information.calendars',
     'com.apple.security.device.bluetooth',
     'com.apple.security.device.usb',
     'com.apple.security.files.user-selected.read-only',

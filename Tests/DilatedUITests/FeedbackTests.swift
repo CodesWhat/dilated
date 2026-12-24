@@ -17,7 +17,7 @@ import Testing
       #expect(try JSONDecoder().decode(AppSettings.self, from: data).agentWaitMinutes == 12)
     }
 
-    @Test(arguments: AgentHookTool.allCases)
+    @Test(arguments: [AgentHookTool.claude, .codex, .opencode])
     func hookTransitionsAndWaitingRelease(_ tool: AgentHookTool) async throws {
       let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
         UUID().uuidString)
@@ -41,6 +41,7 @@ import Testing
         case .claude: "Notification"
         case .codex: "PermissionRequest"
         case .opencode: "PromptWaiting"
+        default: "Notification"
         }
       @discardableResult
       func hook(_ event: String, run: String = "first") async throws -> ControlResponse {

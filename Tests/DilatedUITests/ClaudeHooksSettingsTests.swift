@@ -36,6 +36,25 @@
       }
     }
 
+    @Test(arguments: [AgentHookTool.gemini, .copilot, .cursor])
+    func additionalAgentSetup(_ tool: AgentHookTool) throws {
+      let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: home) }
+      let executable = URL(fileURLWithPath: "/usr/bin/true")
+      let setup = FirstRunAgentSetup(home: home, executable: executable)
+      let path = try #require(tool.settingsPath)
+      let hooks = AgentHookInstallation(
+        settingsURL: home.appendingPathComponent(path), executable: executable, tool: tool)
+      let view = AgentHooksSettings(report: { _ in }, installation: hooks)
+      try view.inspect().find(button: "Install hooks").tap()
+      #expect(try hooks.health() == .installed)
+      #expect(setup.detected() == [tool])
+      AppModel.removeAgentIntegrations(home: home, executable: executable)
+      #expect(try hooks.health() == .missing)
+      #expect(setup.install(setup.detected()).contains(tool.title))
+      #expect(try hooks.health() == .installed)
+    }
+
     @Test func codexAndOpenCodeButtonsWriteOnlyFixtureConfiguration() throws {
       let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
         "adapter-ui-\(UUID().uuidString)")
