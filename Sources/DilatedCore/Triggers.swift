@@ -85,6 +85,7 @@ public indirect enum TriggerCriterion: Codable, Equatable, Sendable {
   case diskThroughput(kilobytesPerSecond: Int, atLeast: Bool)
   case idle(seconds: TimeInterval, atLeast: Bool)
   case mediaInUse(source: MediaSource)
+  case audioPlaying
   case remoteSession(kind: RemoteSessionKind)
   case calendarEvent(leadMinutes: Int, trailMinutes: Int, includeAllDay: Bool)
   /// The opposite of the inner condition, which can't be another `not`.
@@ -178,29 +179,44 @@ public struct MediaProcessSnapshot: Equatable, Sendable {
   public var isRunningOutput: Bool
   /// The input flag couldn't be read, so `isRunningInput` isn't a reading.
   public var inputUnreadable: Bool
-  public init(isRunningInput: Bool, isRunningOutput: Bool, inputUnreadable: Bool = false) {
+  /// The output flag couldn't be read, so `isRunningOutput` isn't a reading.
+  public var outputUnreadable: Bool
+  public init(
+    isRunningInput: Bool, isRunningOutput: Bool, inputUnreadable: Bool = false,
+    outputUnreadable: Bool = false
+  ) {
     self.isRunningInput = isRunningInput
     self.isRunningOutput = isRunningOutput
     self.inputUnreadable = inputUnreadable
+    self.outputUnreadable = outputUnreadable
   }
 }
 
-/// Whether any camera is running, or any process is capturing audio input, right now.
+/// Whether any camera is running, or any process is capturing audio input or playing audio, right now.
 public struct MediaUsage: Equatable, Sendable {
   public var cameraInUse: Bool
   public var microphoneInUse: Bool
   /// Set when "not in use" can't be trusted because part of the read failed.
   public var cameraUnknown = false
   public var microphoneUnknown = false
-  public init(cameraInUse: Bool, microphoneInUse: Bool) {
+  public var audioPlaying: Bool
+  public var audioPlayingUnknown = false
+  public init(cameraInUse: Bool, microphoneInUse: Bool, audioPlaying: Bool = false) {
     self.cameraInUse = cameraInUse
     self.microphoneInUse = microphoneInUse
+    self.audioPlaying = audioPlaying
+  }
+  /// `nil` when nothing is seen playing but part of the read failed.
+  public var audioPlayingState: Bool? {
+    audioPlaying ? true : audioPlayingUnknown ? nil : false
   }
   public init(audioProcesses: [MediaProcessSnapshot], cameras: [MediaDeviceSnapshot]) {
     microphoneInUse = audioProcesses.contains { $0.isRunningInput }
     cameraInUse = cameras.contains { $0.isRunning }
     microphoneUnknown = audioProcesses.contains { $0.inputUnreadable }
     cameraUnknown = cameras.contains { $0.unreadable }
+    audioPlaying = audioProcesses.contains { $0.isRunningOutput }
+    audioPlayingUnknown = audioProcesses.contains { $0.outputUnreadable }
   }
 }
 
@@ -394,6 +410,7 @@ extension TriggerCriterion {
       else { return nil }
       return atLeast ? value >= seconds : value <= seconds
     case .mediaInUse(let source): return source.evaluate(input.mediaUsage)
+    case .audioPlaying: return input.mediaUsage?.audioPlayingState
     case .remoteSession(let kind): return kind.evaluate(input.remoteSessions)
     case .calendarEvent(let lead, let trail, let includeAllDay):
       guard let events = input.calendarEvents else { return nil }
@@ -445,7 +462,7 @@ extension TriggerCriterion {
     case .networkThroughput(let kilobytes, _): return (0...10_000_000).contains(kilobytes)
     case .diskThroughput(let kilobytes, _): return (0...10_000_000).contains(kilobytes)
     case .idle(let seconds, _): return seconds.isFinite && (0...315_576_000).contains(seconds)
-    case .mediaInUse, .remoteSession: return true
+    case .mediaInUse, .audioPlaying, .remoteSession: return true
     case .calendarEvent(let lead, let trail, _):
       return (0...120).contains(lead) && (0...120).contains(trail)
     case .not(let inner): return !inner.isNegated && inner.isValid

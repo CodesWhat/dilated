@@ -470,9 +470,18 @@ The microphone counts as in use only while some process is capturing audio input
 so playing music, even through a headset with a mic, doesn't match the microphone
 option. Dilated reads per-process input state through CoreAudio and each camera's
 on/off state through CoreMediaIO. It never opens a device or its data, so there is
-no permission prompt. Device and running-state notifications drive re-evaluation without
-polling. Rules using this condition are kept out of the older-version
+no permission prompt. Device and running-state notifications drive re-evaluation, with a
+check every 30 seconds as a fallback. Rules using this condition are kept out of the older-version
 compatibility file.
+
+Audio is playing conditions match while any other app has a running audio output
+stream. Sounds Dilated plays itself don't count, but macOS alert and notification
+sounds can match for a moment, so add a short dwell if that matters. Some apps keep
+the stream open while paused or silent, so the condition can stay matched after you
+stop listening. Add some grace to bridge the gap between songs. Dilated reads
+per-process output state through CoreAudio, with the same 30-second fallback. It
+never opens a device or reads audio, so there is no permission prompt. Rules using
+this condition are kept out of the older-version compatibility file.
 
 Remote session conditions match while someone is connected to this Mac over SSH,
 Screen Sharing or either. SSH only counts once the session has signed in, and it

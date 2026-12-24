@@ -1431,6 +1431,16 @@
         }
       }
     },
+    "Audio is playing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio is playing"
+          }
+        }
+      }
+    },
     "Audio output" : {
       "localizations" : {
         "en" : {
@@ -6307,6 +6317,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Matches this paired device by its Bluetooth address while connected. Doesn't scan, pair, connect or disconnect devices."
+          }
+        }
+      }
+    },
+    "Matches while another app has sound output open, which some keep while paused or silent. A grace delay covers gaps between songs." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matches while another app has sound output open, which some keep while paused or silent. A grace delay covers gaps between songs."
           }
         }
       }

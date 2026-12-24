@@ -64,8 +64,8 @@ public struct TriggerStore: Sendable {
       !rule.focusControlled
         && rule.criteria.allSatisfy { criterion in
           switch criterion {
-          case .not, .networkThroughput, .diskThroughput, .mediaInUse, .remoteSession,
-            .calendarEvent:
+          case .not, .networkThroughput, .diskThroughput, .mediaInUse, .audioPlaying,
+            .remoteSession, .calendarEvent:
             false
           case .application, .process, .processInstance, .schedule, .power, .battery, .displays,
             .mirrored, .network, .gateway, .dns, .wifi, .volume, .audioOutput, .usb, .bluetooth,

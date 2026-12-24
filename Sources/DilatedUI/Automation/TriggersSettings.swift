@@ -365,6 +365,7 @@ enum TriggerKind: String, CaseIterable {
   case diskThroughput = "Disk throughput"
   case idle = "Idle time"
   case mediaInUse = "Camera or microphone in use"
+  case audioPlaying = "Audio is playing"
   case remoteSession = "Remote session"
   case calendarEvent = "Calendar event"
   /// The kinds the picker lists. The public process list call returns nothing in the Mac App Store sandbox, so that build
@@ -399,6 +400,7 @@ enum TriggerKind: String, CaseIterable {
     case .diskThroughput: "Disk throughput"
     case .idle: "Idle time"
     case .mediaInUse: "Camera or microphone in use"
+    case .audioPlaying: "Audio is playing"
     case .remoteSession: "Remote session"
     case .calendarEvent: "Calendar event"
     }
@@ -426,6 +428,7 @@ enum TriggerKind: String, CaseIterable {
     case .diskThroughput: .diskThroughput(kilobytesPerSecond: 1_000, atLeast: true)
     case .idle: .idle(seconds: 300, atLeast: false)
     case .mediaInUse: .mediaInUse(source: .either)
+    case .audioPlaying: .audioPlaying
     case .remoteSession: .remoteSession(kind: .either)
     case .calendarEvent: .calendarEvent(leadMinutes: 5, trailMinutes: 0, includeAllDay: false)
     }
@@ -467,6 +470,7 @@ enum TriggerKind: String, CaseIterable {
     case .diskThroughput: .diskThroughput
     case .idle: .idle
     case .mediaInUse: .mediaInUse
+    case .audioPlaying: .audioPlaying
     case .remoteSession: .remoteSession
     case .calendarEvent: .calendarEvent
     }
@@ -696,6 +700,10 @@ enum TriggerKind: String, CaseIterable {
         Text(
           "Matches while any app is using the camera or an input device, such as during a call. Playing audio doesn't count. This reads on/off state only and never opens the camera or microphone."
         ).font(.caption).foregroundStyle(.secondary)
+      case .audioPlaying:
+        Text(
+          "Matches while another app has sound output open, which some keep while paused or silent. A grace delay covers gaps between songs."
+        ).font(.caption).foregroundStyle(.secondary)
       case .remoteSession(let watched):
         Picker(
           "Watch",
@@ -877,6 +885,7 @@ extension TriggerCriterion {
       case .camera: String(localized: "Camera in use")
       case .microphone: String(localized: "Microphone in use")
       }
+    case .audioPlaying: String(localized: "Audio is playing")
     case .remoteSession(let kind):
       switch kind {
       case .either: String(localized: "SSH or Screen Sharing session")

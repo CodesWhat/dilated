@@ -217,6 +217,11 @@ clock or time zone changes and when the rules' lead or trail window changes. The
 shared five-second poller re-evaluates the cache against the current time.
 Permission loss or disabling the rules drops the cache and any fetch in flight.
 
+Camera, microphone and audio playback conditions share one CoreAudio and
+CoreMediaIO reader, which registers only the listeners the enabled rules need.
+It leaves Dilated's own audio process out. Output flags change often, so playback
+re-evaluates only when the answer to "is anything playing" moves.
+
 Paired Bluetooth conditions normalize IOBluetooth device addresses into a
 validated identity rather than using names. CoreBluetooth's static authorization
 check precedes manager allocation. Only an explicit editor action requests

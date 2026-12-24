@@ -87,7 +87,7 @@ struct TriggerRequirements: Equatable {
   var usb = false
   var wifi = false
   var bluetooth = false
-  var media = false
+  var media: MediaWatch = []
   var remoteSessions = false
   var calendar: CalendarWindow?
 
@@ -107,7 +107,8 @@ struct TriggerRequirements: Equatable {
       case .usb: usb = true
       case .wifi: wifi = true
       case .bluetooth: bluetooth = true
-      case .mediaInUse: media = true
+      case .mediaInUse: media.insert(.capture)
+      case .audioPlaying: media.insert(.playback)
       case .remoteSession: remoteSessions = true
       case .calendarEvent(let lead, let trail, _) where criterion.isValid:
         calendar = CalendarWindow(
@@ -300,7 +301,11 @@ func observeWorkspaceRunningApplications(
     wifi.setEnabled(needs.wifi)
     bluetooth.setEnabled(needs.bluetooth)
     calendarEvents.setWindow(needs.calendar)
-    if needs.media { media.start(changed: changed) } else { media.stop() }
+    if needs.media.isEmpty {
+      media.stop()
+    } else {
+      media.start(watching: needs.media, changed: changed)
+    }
     if !requirements.cpu {
       cpuSampler = CPUUsageSampler()
       lastCPUReading = nil
@@ -320,7 +325,7 @@ func observeWorkspaceRunningApplications(
       || requirements.calendar != nil
       || (requirements.wifi && wifi.isAuthorized)
     // Media callbacks are best-effort. A slow re-read also picks up changes on unwatched devices.
-    let interval: TimeInterval? = needsPolling ? 5 : (requirements.media ? 30 : nil)
+    let interval: TimeInterval? = needsPolling ? 5 : (requirements.media.isEmpty ? nil : 30)
     if pollingInterval != interval {
       pollTimer?.invalidate()
       pollTimer = interval.map { interval in
@@ -435,7 +440,7 @@ func observeWorkspaceRunningApplications(
     if requirements.volumes { input.mountedVolumes = NativeActivityInputs.mountedVolumes() }
     if requirements.wifi { input.wifiSSIDs = wifi.read() }
     if requirements.bluetooth { input.connectedBluetoothDevices = bluetooth.read() }
-    if requirements.media { input.mediaUsage = media.read() }
+    if !requirements.media.isEmpty { input.mediaUsage = media.read() }
     if requirements.calendar != nil {
       input.calendarEvents = calendarEvents.read()
       input.calendarEventsCurrent = calendarEvents.isCurrent

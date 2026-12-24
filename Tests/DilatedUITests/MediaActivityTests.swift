@@ -10,8 +10,10 @@ import Testing
   var starts = 0
   var stops = 0
   var reads = 0
-  func start(changed: @escaping () -> Void) {
+  var watching: MediaWatch = []
+  func start(watching: MediaWatch, changed: @escaping () -> Void) {
     starts += 1
+    self.watching = watching
     self.changed = changed
   }
   func stop() {
@@ -90,10 +92,10 @@ import Testing
     let native = NativeMediaActivity()
     defer { native.stop() }
     #expect(native.listenerCount == 0)
-    native.start {}
+    native.start(watching: [.capture, .playback]) {}
     let registered = native.listenerCount
     #expect(registered > 0)
-    native.start {}
+    native.start(watching: [.capture, .playback]) {}
     #expect(native.listenerCount == registered)
     native.stop()
     #expect(native.listenerCount == 0)
