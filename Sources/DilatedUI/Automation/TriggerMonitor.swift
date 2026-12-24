@@ -120,6 +120,11 @@ struct TriggerRequirements: Equatable {
   }
 }
 
+/// Delivers the store's callbacks on the main queue.
+func dispatchNetworkCallbackOnMain(_ store: SCDynamicStore) {
+  SCDynamicStoreSetDispatchQueue(store, .main)
+}
+
 /// Watches `NSWorkspace.runningApplications` and calls the handler on the main actor for each
 /// change. Returns a closure that stops watching. The launch and quit notifications skip
 /// background and LSUIElement apps, and this list includes them.
@@ -217,6 +222,7 @@ func observeWorkspaceRunningApplications(
     observeRunningApplications: @escaping RunningApplicationsObserver =
       observeWorkspaceRunningApplications,
     installPollTimer: @escaping (Timer) -> Void = { RunLoop.main.add($0, forMode: .common) },
+    installNetworkCallback: (SCDynamicStore) -> Void = dispatchNetworkCallbackOnMain,
     changed: @escaping () -> Void
   ) {
     self.changed = changed
@@ -262,7 +268,7 @@ func observeWorkspaceRunningApplications(
       }, &context)
     if let network {
       SCDynamicStoreSetNotificationKeys(network, nil, ["State:/Network/.*"] as CFArray)
-      SCDynamicStoreSetDispatchQueue(network, .main)
+      installNetworkCallback(network)
     }
   }
 
@@ -609,10 +615,12 @@ func observeWorkspaceRunningApplications(
       readProcesses: @escaping @Sendable () -> [NativeProcess],
       readUnreadableNames: @escaping @Sendable () -> Set<String> = { [] },
       workspaceNotifications: NotificationCenter? = nil,
+      installNetworkCallback: (SCDynamicStore) -> Void = dispatchNetworkCallbackOnMain,
       changed: @escaping () -> Void
     ) {
       self.init(
-        readPower: readPower, workspaceNotifications: workspaceNotifications, changed: changed)
+        readPower: readPower, workspaceNotifications: workspaceNotifications,
+        installNetworkCallback: installNetworkCallback, changed: changed)
       self.readProcesses = readProcesses
       self.readUnreadableNames = readUnreadableNames
     }

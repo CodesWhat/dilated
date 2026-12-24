@@ -459,13 +459,19 @@ struct PageIdentity: Hashable {
     }
     return (model.settings.presets + [current]).sorted()
   }
+  /// Unlike `minutesTitle`, larger numbers keep their digit grouping.
+  static func defaultDurationTitle(_ minutes: Int) -> String {
+    minutes == 1 ? minutesTitle(minutes) : String(localized: "\(minutes) minutes")
+  }
   private var keepAwake: some View {
     VStack(spacing: 18) {
       SettingsGroup(eyebrow: "DEFAULTS") {
         SettingsRow(title: "Keep awake for") {
           Picker("Default duration", selection: $model.settings.defaultMinutes) {
             Text("Indefinitely").tag(0)
-            ForEach(defaultDurationChoices, id: \.self) { Text("\($0) minutes").tag($0) }
+            ForEach(defaultDurationChoices, id: \.self) {
+              Text(Self.defaultDurationTitle($0)).tag($0)
+            }
           }.labelsHidden().fixedSize()
         }
         SettingsRow(

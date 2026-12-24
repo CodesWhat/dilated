@@ -92,8 +92,8 @@ import Testing
     (.networkThroughput(kilobytesPerSecond: 12000, atLeast: false), "Network at most 12000 KB/s"),
     (.diskThroughput(kilobytesPerSecond: 12000, atLeast: true), "Disk at least 12000 KB/s"),
     (.diskThroughput(kilobytesPerSecond: 12000, atLeast: false), "Disk at most 12000 KB/s"),
-    (.idle(seconds: 300, atLeast: true), "Idle at least 5.0 minutes"),
-    (.idle(seconds: 300, atLeast: false), "Idle at most 5.0 minutes"),
+    (.idle(seconds: 300, atLeast: true), "Idle at least 5 minutes"),
+    (.idle(seconds: 300, atLeast: false), "Idle at most 5 minutes"),
     (.mediaInUse(source: .either), "Camera or microphone in use"),
     (.mediaInUse(source: .camera), "Camera in use"),
     (.mediaInUse(source: .microphone), "Microphone in use"),
@@ -112,6 +112,36 @@ import Testing
   func calendarStepperTitlesAgreeWithTheCount(minutes: Int, before: String, after: String) {
     #expect(CalendarConditionEditor.leadTitle(minutes) == before)
     #expect(CalendarConditionEditor.trailTitle(minutes) == after)
+  }
+
+  @Test(arguments: [
+    (1, "1 minute"), (30, "30 minutes"), (60, "1h 0m"), (90, "1h 30m"),
+  ])
+  func batteryLimitTitlesAgreeWithTheCount(minutes: Int, title: String) {
+    #expect(ClosedLidSettings.batteryLimitTitle(minutes) == title)
+  }
+
+  @Test(arguments: [(1, "1 minute"), (90, "90 minutes"), (10080, "10,080 minutes")])
+  func defaultDurationTitlesAgreeWithTheCount(minutes: Int, title: String) {
+    #expect(SettingsContent.defaultDurationTitle(minutes) == title)
+  }
+
+  @Test(arguments: [(1, "1 minute"), (90, "90 minutes")])
+  func importPreviewDefaultDurationAgreesWithTheCount(minutes: Int, title: String) throws {
+    var source = AppSettings()
+    source.defaultMinutes = minutes
+    let changes = try SettingsProfile(settings: source).changes(from: AppSettings())
+    #expect(changes.first { $0.label == "Default duration" }?.after == title)
+  }
+
+  @Test(arguments: [
+    (60.0, "Idle at least 1 minute", "Idle at most 1 minute"),
+    (90.0, "Idle at least 1.5 minutes", "Idle at most 1.5 minutes"),
+    (600.0, "Idle at least 10 minutes", "Idle at most 10 minutes"),
+  ])
+  func idleSummariesAgreeWithTheCount(seconds: Double, atLeast: String, atMost: String) {
+    #expect(TriggerCriterion.idle(seconds: seconds, atLeast: true).summary == atLeast)
+    #expect(TriggerCriterion.idle(seconds: seconds, atLeast: false).summary == atMost)
   }
 
   @Test func scheduleSummaryNamesDaysAndTimes() {

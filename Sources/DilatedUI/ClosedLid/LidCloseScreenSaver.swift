@@ -202,10 +202,7 @@
       let minutes = seconds >= 60 && seconds % 60 == 0
       let count = minutes ? seconds / 60 : seconds
       let number = String(count)
-      if minutes {
-        return count == 1
-          ? String(localized: "\(number) minute") : String(localized: "\(number) minutes")
-      }
+      if minutes { return minutesTitle(count) }
       return count == 1
         ? String(localized: "\(number) second") : String(localized: "\(number) seconds")
     }

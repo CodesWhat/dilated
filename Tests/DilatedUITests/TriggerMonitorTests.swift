@@ -200,7 +200,8 @@
       var changes = 0
       let monitor = TriggerMonitor(
         readPower: { .init() }, readProcesses: { ProcessCatalog.read().filter { $0.id == pid } },
-        workspaceNotifications: NotificationCenter(), changed: { changes += 1 })
+        workspaceNotifications: NotificationCenter(), installNetworkCallback: { _ in },
+        changed: { changes += 1 })
       defer { monitor.stop() }
       monitor.configure(rules: [TriggerRule(name: "Sleep", criteria: [.process(name: "sleep")])])
       try await settle { monitor.read().processNames.contains("sleep") }

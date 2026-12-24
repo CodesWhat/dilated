@@ -72,7 +72,7 @@ import SwiftUI
                 Set([1, 30, 60, 120, 240, 480, 720, 1440, model.settings.closedLidBatteryMinutes])
               ).sorted(), id: \.self
             ) {
-              Text($0 < 60 ? "\($0) minutes" : "\($0 / 60)h \($0 % 60)m").tag($0)
+              Text(Self.batteryLimitTitle($0)).tag($0)
             }
           }.labelsHidden().fixedSize()
         }
@@ -104,6 +104,11 @@ import SwiftUI
         }
       }
     }
+  }
+
+  static func batteryLimitTitle(_ minutes: Int) -> String {
+    guard minutes < 60 else { return String(localized: "\(minutes / 60)h \(minutes % 60)m") }
+    return minutesTitle(minutes)
   }
 
   #if !MAS_CHANNEL

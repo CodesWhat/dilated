@@ -55,6 +55,8 @@ import ViewInspector
     },
     calendarClock: { self.time }, calendarNotifications: store, workspaceNotifications: workspace,
     installPollTimer: { _ in },
+    // The host's own network changes, like Wi-Fi link quality, would add to `changes`.
+    installNetworkCallback: { _ in },
     changed: { self.changes += 1 })
   let workspace = NotificationCenter()
   let store = NotificationCenter()

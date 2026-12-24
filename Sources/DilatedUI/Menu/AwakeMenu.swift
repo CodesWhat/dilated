@@ -8,6 +8,13 @@ import DilatedCore
   @objc func runCommand() { body() }
 }
 
+/// A plain count of minutes, without digit grouping.
+func minutesTitle(_ minutes: Int) -> String {
+  let count = String(minutes)
+  return minutes == 1
+    ? String(localized: "\(count) minute") : String(localized: "\(count) minutes")
+}
+
 @MainActor enum AwakeMenu {
   static func durationTitle(_ minutes: Int) -> String {
     if minutes >= 60 && minutes % 60 == 0 {
@@ -15,9 +22,7 @@ import DilatedCore
       return minutes == 60
         ? String(localized: "\(hours) hour") : String(localized: "\(hours) hours")
     }
-    let count = String(minutes)
-    return minutes == 1
-      ? String(localized: "\(count) minute") : String(localized: "\(count) minutes")
+    return minutesTitle(minutes)
   }
 
   static func action(
