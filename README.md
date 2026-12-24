@@ -60,7 +60,7 @@ Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.4
 2. Open the DMG, drag Dilated to Applications and open it.
 3. Click Dilated in the menu bar, open **Keep awake for** and select a duration.
 
-<img src="docs/screenshots/menu.png" alt="Dilated menu with Keep Awake, Keep awake for and Why is my Mac awake?" width="222">
+<img src="docs/screenshots/menu.png" alt="Dilated menu with Keep Awake, Keep awake for, When holds finish and Why is my Mac awake?" width="217">
 
 Prefer Homebrew? `brew install --cask codeswhat/tap/dilated` installs the same build.
 
