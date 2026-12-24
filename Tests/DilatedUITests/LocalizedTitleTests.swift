@@ -114,6 +114,13 @@ import Testing
     #expect(CalendarConditionEditor.trailTitle(minutes) == after)
   }
 
+  @Test(arguments: [
+    (1, "1 minute"), (30, "30 minutes"), (60, "1h 0m"), (90, "1h 30m"),
+  ])
+  func batteryLimitTitlesAgreeWithTheCount(minutes: Int, title: String) {
+    #expect(ClosedLidSettings.batteryLimitTitle(minutes) == title)
+  }
+
   @Test func scheduleSummaryNamesDaysAndTimes() {
     let days = Calendar.current.shortWeekdaySymbols
     let summary = TriggerCriterion.schedule(

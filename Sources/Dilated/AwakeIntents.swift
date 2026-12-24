@@ -100,7 +100,7 @@ struct ExtendAwakeIntent: AppIntent {
   @Parameter(title: "Hold", optionsProvider: ExtendableHoldOptions()) var hold: AwakeHoldEntity
   @Parameter(title: "Minutes to add", default: 15) var minutes: Double
   static var parameterSummary: some ParameterSummary {
-    Summary("Extend \(\.$hold) by \(\.$minutes) minutes")
+    Summary("Extend \(\.$hold) by \(\.$minutes) min")
   }
   @MainActor func perform() async throws -> some IntentResult {
     try await service.extend(id: hold.id, minutes: minutes)
