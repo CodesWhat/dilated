@@ -14,7 +14,7 @@ test('privacy.html exists with a title, h1 and the canonical https://dilated.app
   assert.match(privacy, /<h1>Privacy\.<\/h1>/);
   assert.match(privacy, /<link rel="canonical" href="https:\/\/dilated\.app\/privacy">/);
   assert.match(privacy, /<meta property="og:url" content="https:\/\/dilated\.app\/privacy">/);
-  assert.match(privacy, /EFFECTIVE 2026-11-17/);
+  assert.match(privacy, /EFFECTIVE 2026-12-24/);
 });
 
 test('privacy.html reuses the site stylesheet and loads only the same-origin analytics module', () => {

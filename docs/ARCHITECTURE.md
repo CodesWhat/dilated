@@ -77,7 +77,7 @@ thermal state and Low Power Mode every second. Main-actor heartbeats renew a
 lease of at most 90 seconds; an app hang cannot renew it through a detached task.
 Clearing sleep-disable precedes an explicit Sleep request.
 
-Crash recovery has three layers. Before enabling, the app writes a session marker
+Crash recovery has four layers. Before enabling, the app writes a session marker
 (pid and generation) to its state directory and starts a detached watchdog
 process, which restores sleep within seconds of the app exiting and then clears
 the marker. At launch, a leftover marker triggers a revert. Sleep that is
@@ -88,8 +88,12 @@ already allows sleep with nothing of ours to restore runs no power command at
 launch or later. The service's tick sleeps with no lease and nothing of ours to
 restore, wakes on a request, and backs off while a restore keeps failing. A Sleep
 request or a closed-lid stop sleeps only inside the reset it started, and a
-stop sleeps only if the lid is still closed then. A reboot with no relaunch can
-leave sleep disabled, because the setting persists, until Dilated next launches. A
+stop sleeps only if the lid is still closed then. The setting persists across a
+reboot, so the direct download also registers a login agent once closed-lid is
+enabled. At your next login it checks for a leftover session without opening
+Dilated, uses the sudo rule to restore normal sleep and leaves live sessions
+alone. If its background item is disabled or the rule is missing, open Dilated to
+check sleep. A
 failed disable of our own keeps retrying and blocks quit and update until sleep
 is confirmed normal. These mechanisms are implemented, but real lid, crash, reboot and
 power-transition acceptance remains open. Unit tests do not establish hardware
