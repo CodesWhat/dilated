@@ -95,6 +95,7 @@ class ReleaseGuardsTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "Signed bundle integration requires macOS")
     def test_packager_builds_into_its_own_output_with_canonical_metadata_and_retired_helper_plist(self):
         output = self.root / 'bundle output'
+        self.addCleanup(release.unregister_app, output / 'Dilated.app')
         release.build_app(SCRIPT.parents[1], output, '-', enable_updates=True)
         app = output / 'Dilated.app'
         with (app / 'Contents/Info.plist').open('rb') as file:

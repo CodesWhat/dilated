@@ -137,6 +137,7 @@ cleanup() {
     say "FAIL: a process still runs $exe"
     status=1
   fi
+  [ -n "$app" ] && python3 -I "$repo/scripts/unregister-app.py" "$app"
   [ -n "$build_dir" ] && /bin/rm -rf "$build_dir"
   [ "$failures" -eq 0 ] || status=1
   if [ "$status" -eq 0 ]; then say "PASS"; else say "FAILED"; fi

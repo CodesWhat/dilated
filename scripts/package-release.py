@@ -3,6 +3,7 @@
 # Adapted from Mouthtype, Scott Benson, under the Dilated MIT author grant.
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,10 @@ from xml.parsers.expat import ExpatError
 # Developer ID Application certificate for team 3524374A2S, expires 2028-01-13; selected by SHA-1 because two certificates share the name.
 DEVELOPER_ID = 'F94F47D1E6B11FEC23F1DDFCE8542CD84D895128'
 PRIVACY_SOURCE = Path(__file__).resolve().parent.parent / 'packaging/PrivacyInfo.xcprivacy'
+_spec = importlib.util.spec_from_file_location('unregister_app', Path(__file__).with_name('unregister-app.py'))
+_launch_services = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_launch_services)
+unregister_app = _launch_services.unregister_app
 
 
 def run(args, *, cwd=None, timeout=60, log=None):
@@ -264,6 +269,7 @@ def verify_disk_image(image, output, label):
                 raise RuntimeError('The DMG must carry an Applications alias')
             verify_app(volume / 'Dilated.app', output, f'{label}-app')
         finally:
+            unregister_app(Path(mount) / 'Dilated.app')
             run(['hdiutil', 'detach', mount], timeout=120)
 
 
@@ -316,60 +322,66 @@ def main():
     output = create_output(args.output_dir.resolve(), f'{version}-{source[:12]}' if args.candidate else version)
     app = output / 'Dilated.app'
     print(f'Building {version} from {source}', flush=True)
-    build_app(root, output, args.identity, enable_updates=not args.candidate)
-    validate_retired_helper_bundle(app)
-    validate_privacy_manifest(app)
-    with (app / 'Contents/Info.plist').open('rb') as file:
-        info = plistlib.load(file)
-    for key in ('DilatedDisplayVersion', 'CFBundleShortVersionString', 'CFBundleVersion'):
-        if info.get(key) != metadata[key]:
-            raise RuntimeError(f'Built app has the wrong {key}')
-    if info.get('DilatedSourceRevision') != source:
-        raise RuntimeError('Built app does not identify the release source')
-    identity = subprocess.run(['codesign', '-dvv', str(app)], capture_output=True, text=True, check=True).stderr
-    if 'Authority=Developer ID Application:' not in identity or 'TeamIdentifier=3524374A2S' not in identity:
-        raise RuntimeError('A CodesWhat Developer ID signature is required')
-    run(['codesign', '--verify', '--deep', '--strict', str(app)])
-    upload = output / 'notarization-upload.zip'
-    run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(app), str(upload)], timeout=180)
-    print('Submitting the signed app to Apple', flush=True)
-    submission_id, status = notarize(upload, auth, output)
-    run(['xcrun', 'stapler', 'staple', str(app)], log=output / 'stapling.log')
-    verify_app(app, output, 'original')
-    print('Apple accepted the app; building and checking the final ZIP', flush=True)
-    filename = f'Dilated-{version}-macos-arm64.zip'
-    archive = output / filename
-    create_update_archive(app, archive)
-    with tempfile.TemporaryDirectory(prefix='dilated-package-') as temporary:
-        extracted = Path(temporary) / 'extracted'
-        run(['ditto', '-x', '-k', str(archive), str(extracted)], timeout=180)
-        verify_app(extracted / 'Dilated.app', output, 'extracted')
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    print('Building the DMG installer from the stapled app', flush=True)
-    image_name = f'Dilated-{version}-macos-arm64.dmg'
-    # Sign the DMG with the same SHA-1 as the app; the certificate name is ambiguous.
-    image = create_disk_image(app, output / image_name, args.identity)
-    print('Submitting the signed DMG to Apple', flush=True)
-    image_submission_id, image_status = notarize(image, auth, output, 'dmg-')
-    run(['xcrun', 'stapler', 'staple', str(image)], log=output / 'dmg-stapling.log')
-    verify_disk_image(image, output, 'dmg')
-    image_digest = hashlib.sha256(image.read_bytes()).hexdigest()
-    (output / f'{image_name}.sha256').write_text(f'{image_digest}  {image_name}\n')
-    (output / f'{filename}.sha256').write_text(f'{digest}  {filename}\n')
-    manifest = {'version': version, 'build': metadata['CFBundleVersion'],
-                'candidate': args.candidate, 'tag': None if args.candidate else f'v{version}',
-                'updatesEnabled': info.get('DilatedUpdatesEnabled') is True,
-                'sourceRevision': source, 'architecture': 'arm64', 'minimumMacOS': '26.0',
-                'archive': filename, 'archiveSHA256': digest, 'archiveBytes': archive.stat().st_size,
-                'notarizationID': submission_id, 'notarizationStatus': status['status'],
-                'signatureVerified': True, 'stapleVerified': True, 'extractedGatekeeperAccepted': True,
-                'dmg': image_name, 'dmgSHA256': image_digest, 'dmgBytes': image.stat().st_size,
-                'dmgNotarizationID': image_submission_id, 'dmgNotarizationStatus': image_status['status'],
-                'dmgSignatureVerified': True, 'dmgStapleVerified': True, 'dmgGatekeeperAccepted': True,
-                'freshInstallVerified': False}
-    (output / 'release-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
-    upload.unlink()
-    print(json.dumps(manifest, indent=2), flush=True)
+    try:
+        build_app(root, output, args.identity, enable_updates=not args.candidate)
+        validate_retired_helper_bundle(app)
+        validate_privacy_manifest(app)
+        with (app / 'Contents/Info.plist').open('rb') as file:
+            info = plistlib.load(file)
+        for key in ('DilatedDisplayVersion', 'CFBundleShortVersionString', 'CFBundleVersion'):
+            if info.get(key) != metadata[key]:
+                raise RuntimeError(f'Built app has the wrong {key}')
+        if info.get('DilatedSourceRevision') != source:
+            raise RuntimeError('Built app does not identify the release source')
+        identity = subprocess.run(['codesign', '-dvv', str(app)], capture_output=True, text=True, check=True).stderr
+        if 'Authority=Developer ID Application:' not in identity or 'TeamIdentifier=3524374A2S' not in identity:
+            raise RuntimeError('A CodesWhat Developer ID signature is required')
+        run(['codesign', '--verify', '--deep', '--strict', str(app)])
+        upload = output / 'notarization-upload.zip'
+        run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(app), str(upload)], timeout=180)
+        print('Submitting the signed app to Apple', flush=True)
+        submission_id, status = notarize(upload, auth, output)
+        run(['xcrun', 'stapler', 'staple', str(app)], log=output / 'stapling.log')
+        verify_app(app, output, 'original')
+        print('Apple accepted the app; building and checking the final ZIP', flush=True)
+        filename = f'Dilated-{version}-macos-arm64.zip'
+        archive = output / filename
+        create_update_archive(app, archive)
+        with tempfile.TemporaryDirectory(prefix='dilated-package-') as temporary:
+            extracted = Path(temporary) / 'extracted'
+            try:
+                run(['ditto', '-x', '-k', str(archive), str(extracted)], timeout=180)
+                verify_app(extracted / 'Dilated.app', output, 'extracted')
+            finally:
+                unregister_app(extracted / 'Dilated.app')
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        print('Building the DMG installer from the stapled app', flush=True)
+        image_name = f'Dilated-{version}-macos-arm64.dmg'
+        # Sign the DMG with the same SHA-1 as the app; the certificate name is ambiguous.
+        image = create_disk_image(app, output / image_name, args.identity)
+        print('Submitting the signed DMG to Apple', flush=True)
+        image_submission_id, image_status = notarize(image, auth, output, 'dmg-')
+        run(['xcrun', 'stapler', 'staple', str(image)], log=output / 'dmg-stapling.log')
+        verify_disk_image(image, output, 'dmg')
+        image_digest = hashlib.sha256(image.read_bytes()).hexdigest()
+        (output / f'{image_name}.sha256').write_text(f'{image_digest}  {image_name}\n')
+        (output / f'{filename}.sha256').write_text(f'{digest}  {filename}\n')
+        manifest = {'version': version, 'build': metadata['CFBundleVersion'],
+                    'candidate': args.candidate, 'tag': None if args.candidate else f'v{version}',
+                    'updatesEnabled': info.get('DilatedUpdatesEnabled') is True,
+                    'sourceRevision': source, 'architecture': 'arm64', 'minimumMacOS': '26.0',
+                    'archive': filename, 'archiveSHA256': digest, 'archiveBytes': archive.stat().st_size,
+                    'notarizationID': submission_id, 'notarizationStatus': status['status'],
+                    'signatureVerified': True, 'stapleVerified': True, 'extractedGatekeeperAccepted': True,
+                    'dmg': image_name, 'dmgSHA256': image_digest, 'dmgBytes': image.stat().st_size,
+                    'dmgNotarizationID': image_submission_id, 'dmgNotarizationStatus': image_status['status'],
+                    'dmgSignatureVerified': True, 'dmgStapleVerified': True, 'dmgGatekeeperAccepted': True,
+                    'freshInstallVerified': False}
+        (output / 'release-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+        upload.unlink()
+        print(json.dumps(manifest, indent=2), flush=True)
+    finally:
+        unregister_app(app)
 
 
 if __name__ == '__main__':
