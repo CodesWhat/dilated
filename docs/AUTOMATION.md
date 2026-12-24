@@ -742,6 +742,9 @@ Background renewals leave the state and waiting timer alone.
 **Off**. Choose 1 to 1,440 minutes to release just that run's hold after a
 continuous wait. Other holds keep running. Answering after release won't
 restore the hold. Start a new turn or use a manual timer to keep the Mac awake.
+OpenCode reports the reply. With the others, a command you approve counts as
+waiting until it finishes, so a limit shorter than the command releases the hold
+while it runs.
 
 ## Claude Code hooks
 
@@ -780,9 +783,10 @@ actual hook activity, followed by at most the remaining ten-minute lease.
 | --- | --- | --- |
 | Codex | `~/.codex/hooks.json` | Prompt begins; tool hooks renew; Stop, Interrupt and SessionEnd release. Review and trust the new hooks in Codex `/hooks` or Settings > Hooks. Configured does not mean trusted or enabled by policy. |
 | OpenCode | `~/.config/opencode/plugins/dilated.js` | Busy starts; tools renew; idle, error, deletion and plugin disposal release. Restart OpenCode after changing plugins. Other plugin files are untouched; an unrelated file at this exact path is never overwritten or removed. |
-| [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `~/.gemini/settings.json` | BeforeAgent starts the hold. AfterTool renews it. AfterAgent or SessionEnd ends it. If the hooks don't run, check that you've trusted the folder in Gemini CLI. |
+| [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `~/.gemini/settings.json` | BeforeAgent starts the hold. AfterTool renews it. AfterAgent or SessionEnd ends it. Gemini CLI skips all hooks, including your own, in folders you haven't trusted. |
 | [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference) | `~/.copilot/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse renews it. Stop or SessionEnd ends it. |
-| [Cursor desktop, now Grok Build](https://docs.grok.com/build/agents-window/hooks) | `~/.cursor/hooks.json` | beforeSubmitPrompt starts the hold for the conversation. postToolUse renews it. stop or sessionEnd ends it. Cursor hooks report no waiting state to Dilated. Its terminal app isn't supported yet. If you also installed the Claude Code hooks, only the Cursor hooks count these turns. |
+| [Cursor desktop, now Grok Build](https://docs.grok.com/build/agents-window/hooks) | `~/.cursor/hooks.json` | beforeSubmitPrompt starts the hold for the conversation. postToolUse renews it. stop or sessionEnd ends it. Cursor hooks report no waiting state to Dilated. Dilated's Claude Code hooks ignore turns from Cursor and Grok Build, so install the hooks for those tools. |
+| [Grok Build CLI](https://docs.grok.com/build/features/hooks) | `~/.grok/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse or PostToolUseFailure renews it. Stop, StopFailure or SessionEnd ends it. Grok hooks report no waiting state to Dilated. Grok Build also runs Claude Code hooks, but Dilated's Claude Code hooks ignore its turns, so install these too. |
 
 Install/repair preserves existing hooks and private backups. Removal deletes only
 Dilated's entries or owned plugin. These controls target the default user paths;

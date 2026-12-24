@@ -12,7 +12,7 @@ All notable changes to Dilated are documented here. The format follows
 - A Keep Awake desktop widget in small and medium. It shows whether your Mac is awake and counts down to the end time. It can start a 15-minute hold, or stop all holds and pause automation.
 - Run a Shortcut or your own script when a hold starts or ends, closed-lid mode stops or, in the direct download, an agent finishes. Add actions in Settings → Automation → When something happens.
 - "When holds finish" can now turn off the display, start the screen saver or, in the direct download, lock the screen, as well as sleep. From the command line, use `dilated leaving --action`.
-- The direct download can keep your Mac awake during Gemini CLI, Copilot CLI and Cursor turns. Install hooks in Settings → Automation and restart the tool.
+- The direct download can keep your Mac awake during Gemini CLI, Copilot CLI, Cursor and Grok Build CLI turns. Install hooks in Settings → Automation and restart the tool.
 - History can record when your Mac slept and woke, the reasons macOS provided and the holds Dilated had at the time. Turn on Record sleep and wake in Settings → History.
 - The direct download shows when Claude Code, Codex and OpenCode are working, waiting for input or finished. Turn on banners for state changes or set a time limit for waiting holds in Settings.
 - The direct download can restore normal sleep at login after an interrupted closed-lid session, even when Launch at login is off.
@@ -27,6 +27,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Changed
 
+- Dilated's Claude Code hooks now ignore turns from Cursor and Grok Build, so install the hooks for those tools.
 - The menu's Sleep when holds finish item is now the Sleep choice under When holds finish.
 - The website points to GitHub when release details fail to load. The preview marks options that require the app.
 - Stop instructions now distinguish app-managed holds from standalone commands. The removal guide explains which edition removes each closed-lid component and when to check for normal sleep.

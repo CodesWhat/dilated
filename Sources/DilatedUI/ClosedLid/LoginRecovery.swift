@@ -12,7 +12,7 @@
     }
 
     func registerIfNeeded() -> String? {
-      if service.status == .notRegistered {
+      if service.status == .notRegistered || service.status == .notFound {
         do { try service.register() } catch {
           return String(
             localized: "Couldn't set up sleep recovery at login. \(error.localizedDescription)")

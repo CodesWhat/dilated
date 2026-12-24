@@ -14,9 +14,9 @@ public struct AgentHookInstallation {
   /// Test seam: runs between the snapshot read and the concurrent-edit check.
   var beforeWriteCheck: (() throws -> Void)?
   private var marker: String { " agent " + tool.commandName + " --pid " }
-  private var usesNeutralWrapper: Bool { tool == .gemini || tool.usesFlatHooks }
+  private var usesNeutralWrapper: Bool { tool == .gemini || tool == .grok || tool.usesFlatHooks }
   private var wrapperSuffix: String {
-    " >/dev/null 2>&1 || :" + (tool == .copilot ? "" : "; printf '{}\\n'")
+    " >/dev/null 2>&1 || :" + (tool == .copilot || tool == .grok ? "" : "; printf '{}\\n'")
   }
 
   public init(settingsURL: URL, executable: URL, tool: AgentHookTool = .claude) {
@@ -161,7 +161,8 @@ public struct AgentHookInstallation {
         events[event, default: []].append(group)
       }
     }
-    if events.isEmpty, !tool.usesFlatHooks || initial["hooks"] == nil {
+    let keepsEmptyHooks = tool.usesFlatHooks || tool == .grok
+    if events.isEmpty, !keepsEmptyHooks || initial["hooks"] == nil {
       root.removeValue(forKey: "hooks")
     } else {
       root["hooks"] = events
@@ -220,15 +221,31 @@ public enum ClaudeHookInput {
 }
 
 public enum AgentHookInput {
-  public static func command(data: Data, pid: Int32, tool: AgentHookTool) throws -> AgentCommand {
+  public static func command(
+    data: Data, pid: Int32, tool: AgentHookTool,
+    environment: [String: String] = ProcessInfo.processInfo.environment
+  ) throws -> AgentCommand {
     let invalid = InputError.commandLine("Invalid \(tool.title) hook input.")
     guard data.count <= 1_048_576,
       let input = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let name = input["hook_event_name"] as? String
+      let name = input[tool == .grok ? "hookEventName" : "hook_event_name"] as? String
     else { throw invalid }
     // Cursor also runs Claude Code hooks; its own hooks already count these turns.
     if tool == .claude, input["cursor_version"] != nil { throw invalid }
-    let event = tool == .copilot && name == "Notification" ? "notification" : name
+    // Grok Build runs them too, and one turn mustn't start two holds.
+    if tool == .claude,
+      input["hookEventName"] != nil || environment["GROK_SESSION_ID"]?.isEmpty == false
+    {
+      throw invalid
+    }
+    let event: String
+    if tool == .grok {
+      // Grok Build doesn't document how it spells event names.
+      let folded = { (text: String) in text.lowercased().filter { $0 != "_" && $0 != "-" } }
+      event = tool.events.first { folded($0) == folded(name) } ?? name
+    } else {
+      event = tool == .copilot && name == "Notification" ? "notification" : name
+    }
     let identity: Any?
     switch tool {
     case .cursor:
@@ -239,6 +256,8 @@ public enum AgentHookInput {
       }
     case .copilot:
       identity = event == "notification" ? input["sessionId"] : input["session_id"]
+    case .grok:
+      identity = input["sessionId"]
     default:
       identity = input["session_id"]
     }
@@ -248,7 +267,9 @@ public enum AgentHookInput {
     var waiting = false
     switch event {
     case "UserPromptSubmit", "BeforeAgent", "beforeSubmitPrompt": verb = .begin
-    case "PreToolUse", "PostToolUse", "PromptReplied", "AfterTool", "postToolUse": verb = .renew
+    case "PreToolUse", "PostToolUse", "PostToolUseFailure", "PromptReplied", "AfterTool",
+      "postToolUse":
+      verb = .renew
     case "PermissionRequest", "PromptWaiting":
       verb = .renew
       waiting = true

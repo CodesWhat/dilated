@@ -67,7 +67,8 @@ import SwiftUI
         ) {
           SettingsRow(
             title: "Release while waiting for input",
-            detail: "End only the waiting agent’s hold. A new prompt starts another hold."
+            detail:
+              "End only the waiting agent’s hold. A new prompt starts another hold. Most agents don’t report your answer, so set this longer than your longest command."
           ) {
             Stepper(value: $model.settings.agentWaitMinutes, in: 0...1440) {
               Text(
@@ -83,6 +84,7 @@ import SwiftUI
           AgentHooksSettings(report: { model.message = $0 }, tool: .gemini)
           AgentHooksSettings(report: { model.message = $0 }, tool: .cursor)
           AgentHooksSettings(report: { model.message = $0 }, tool: .copilot)
+          AgentHooksSettings(report: { model.message = $0 }, tool: .grok)
         }
       #endif
       EventActionSettings(model: model)
