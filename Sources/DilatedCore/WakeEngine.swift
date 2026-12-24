@@ -230,11 +230,9 @@ public struct WakeEngine: Sendable {
     return events
   }
   private mutating func recordHistory(
-    hold: Hold, at: Date, reason: HoldEndReason? = nil, kind: HoldEventKind? = nil,
-    restored: Bool = false
+    hold: Hold, at: Date, reason: HoldEndReason? = nil, kind: HoldEventKind? = nil
   ) {
-    historyEvents.append(
-      .init(hold: hold, at: at, endReason: reason, kind: kind, restored: restored))
+    historyEvents.append(.init(hold: hold, at: at, endReason: reason, kind: kind))
     if historyEvents.count > 1024 { historyEvents.removeFirst(historyEvents.count - 1024) }
   }
   public mutating func stop(id: UUID, reason: HoldEndReason = .stopped, now: Date = Date()) {
@@ -328,7 +326,7 @@ public struct WakeEngine: Sendable {
       }
       hold.closedLid = nil
       holds.append(hold)
-      recordHistory(hold: hold, at: now, restored: true)
+      recordHistory(hold: hold, at: now)
       didRestore = true
     }
     if didRestore {

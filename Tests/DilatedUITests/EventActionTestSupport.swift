@@ -56,7 +56,8 @@ final class FakeEventRunner: EventActionRunner, @unchecked Sendable {
     lock.withLock { opened += 1 }
     if let folderFailure { throw InputError(folderFailure) }
   }
-  func run(_ action: EventAction, arguments: [String]) async throws {
+  /// On the main actor, so runs from different queues are recorded in the order they were started.
+  @MainActor func run(_ action: EventAction, arguments: [String]) async throws {
     lock.withLock { recorded.append(Run(name: action.name, arguments: arguments)) }
     if sleeps {
       do { try await Task.sleep(for: .seconds(3600)) } catch {

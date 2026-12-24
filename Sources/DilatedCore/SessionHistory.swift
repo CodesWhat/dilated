@@ -39,13 +39,9 @@ public struct HoldHistoryEvent: Sendable {
   public let hold: Hold
   public let at: Date
   public let endReason: HoldEndReason?
-  /// A start that brings back a hold after a user switch.
-  public let restored: Bool
   public init(
-    hold: Hold, at: Date, endReason: HoldEndReason? = nil, kind: HoldEventKind? = nil,
-    restored: Bool = false
+    hold: Hold, at: Date, endReason: HoldEndReason? = nil, kind: HoldEventKind? = nil
   ) {
-    self.restored = restored
     self.kind = kind ?? (endReason == nil ? .started : .ended)
     self.hold = hold
     self.at = at
