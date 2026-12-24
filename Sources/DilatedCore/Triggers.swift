@@ -279,6 +279,8 @@ public struct TriggerInputs: Sendable {
   public var mountedVolumes: Set<String>?
   public var audioOutputUID: String?
   public var usbDevices: Set<USBDeviceIdentity>?
+  /// A connected device couldn't be read, so one missing from `usbDevices` isn't known to be absent.
+  public var usbDeviceUnreadable = false
   public var connectedBluetoothDevices: Set<BluetoothDeviceIdentity>?
   public var cpuPercent: Double?
   public var networkBytesPerSecond: Double?
@@ -392,7 +394,9 @@ extension TriggerCriterion {
       }
     case .audioOutput(let uid, _): return input.audioOutputUID.map { $0 == uid }
     case .usb(let device, _):
-      return input.usbDevices.map { $0.contains(where: device.matches) }
+      guard let devices = input.usbDevices else { return nil }
+      if devices.contains(where: device.matches) { return true }
+      return input.usbDeviceUnreadable ? nil : false
     case .bluetooth(let device, _):
       guard let device else { return nil }
       return input.connectedBluetoothDevices.map { $0.contains(device) }

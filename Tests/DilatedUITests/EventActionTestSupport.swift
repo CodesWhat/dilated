@@ -118,6 +118,7 @@ let actionPerEvent = EventAction.Event.allCases.map {
   let runner = FakeEventRunner()
   let assertions = EventAssertions()
   var clock: TimeInterval = 1000
+  var duringPowerRead: (() -> Void)?
   var model: AppModel!
 
   init(directory: URL? = nil) {
@@ -126,7 +127,11 @@ let actionPerEvent = EventAction.Event.allCases.map {
       directory
       ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     model = AppModel(
-      endpoint: .init(stateDirectory: self.directory), power: { .init() },
+      endpoint: .init(stateDirectory: self.directory),
+      power: { [unowned self] in
+        duringPowerRead?()
+        return .init()
+      },
       assertions: assertions, closedLid: inertClosedLid(),
       helperMigration: inertMigration(self.directory),
       closedLidPermission: readyPermissionModel(),

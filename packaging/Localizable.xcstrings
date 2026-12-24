@@ -5451,6 +5451,16 @@
         }
       }
     },
+    "Ended" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ended"
+          }
+        }
+      }
+    },
     "Ending after grace period" : {
       "localizations" : {
         "en" : {

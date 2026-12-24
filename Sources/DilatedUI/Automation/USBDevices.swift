@@ -36,8 +36,34 @@ struct NativeUSBDevice: Identifiable, Equatable, Sendable {
   }
 }
 
+/// The connected devices that could be read, and whether any couldn't.
+struct USBDeviceScan: Equatable, Sendable {
+  let devices: [NativeUSBDevice]
+  let hasUnreadable: Bool
+
+  /// One entry per connected device, `nil` where the registry gave no properties.
+  init(entries: [[String: Any]?]) {
+    var devices: [USBDeviceIdentity: NativeUSBDevice] = [:]
+    var hasUnreadable = false
+    for entry in entries {
+      // No usable identity counts as unreadable too: it could be the wanted device.
+      guard let device = entry.flatMap(NativeUSBDevice.init(properties:)) else {
+        hasUnreadable = true
+        continue
+      }
+      devices[device.identity] = device
+    }
+    self.devices = devices.values.sorted {
+      $0.label.localizedStandardCompare($1.label) == .orderedAscending
+    }
+    self.hasUnreadable = hasUnreadable
+  }
+}
+
 enum USBDeviceCatalog {
-  static func read() -> [NativeUSBDevice]? {
+  static func read() -> [NativeUSBDevice]? { scan()?.devices }
+
+  static func scan() -> USBDeviceScan? {
     guard let matching = IOServiceMatching(kIOUSBHostDeviceClassName) else { return nil }
     var iterator: io_iterator_t = 0
     guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS
@@ -45,23 +71,17 @@ enum USBDeviceCatalog {
       return nil
     }
     defer { IOObjectRelease(iterator) }
-    var devices: [USBDeviceIdentity: NativeUSBDevice] = [:]
+    var entries: [[String: Any]?] = []
     while true {
       let service = IOIteratorNext(iterator)
       guard service != 0 else { break }
       defer { IOObjectRelease(service) }
       var properties: Unmanaged<CFMutableDictionary>?
-      guard
-        IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0)
-          == KERN_SUCCESS,
-        let values = properties?.takeRetainedValue() as? [String: Any],
-        let device = NativeUSBDevice(properties: values)
-      else { continue }
-      devices[device.identity] = device
+      let result = IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0)
+      entries.append(
+        result == KERN_SUCCESS ? properties?.takeRetainedValue() as? [String: Any] : nil)
     }
-    return devices.values.sorted {
-      $0.label.localizedStandardCompare($1.label) == .orderedAscending
-    }
+    return USBDeviceScan(entries: entries)
   }
 }
 

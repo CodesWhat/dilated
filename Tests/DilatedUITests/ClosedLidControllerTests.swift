@@ -468,6 +468,44 @@ import os
     }
   }
 
+  @Test(arguments: [false, true])
+  func aHoldExpiringDuringQuitPreparationEndsOnceOnlyIfTheQuitFails(fails: Bool) async throws {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let runner = FakeEventRunner()
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(), closedLid: fixture.controller(),
+      helperMigration: inertMigration(directory), closedLidPermission: readyPermissionModel(),
+      eventRunner: runner, isolatedForUISmoke: true)
+    defer { model.shutdown() }
+    model.settings.eventActions = actionPerEvent.filter { $0.event == .holdEnded }
+    model.begin()
+    model.start(duration: 120)
+    let lid = try #require(model.engine.holds.first)
+    try await model.setClosedLid(id: lid.id, enabled: true)
+    model.start(duration: 0.5)
+    try #require(model.engine.holds.count == 2)
+    if fails { await fixture.power.denyReset() }
+    fixture.transport.beforeDisable = { [weak model] in
+      Thread.sleep(forTimeInterval: 0.6)
+      model?.tick()
+    }
+
+    #expect(await model.prepareToQuit() != fails)
+    try await settleEvents(model)
+    if fails {
+      #expect(model.engine.holds.map(\.id) == [lid.id])
+      #expect(await model.prepareToQuit() == false)
+      try await settleEvents(model)
+      #expect(runner.runs.map(\.arguments) == [["hold-ended", "Manual timer", "expired"]])
+      await fixture.power.allowReset()
+    } else {
+      #expect(runner.runs.isEmpty)
+    }
+  }
+
   @Test func anUpdateCannotEndAnActiveClosedLidSession() async throws {
     let fixture = await ControllerFixture()
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

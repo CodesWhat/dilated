@@ -376,6 +376,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private var stopped = false
   @ObservationIgnored private var preparingToQuit = false
   @ObservationIgnored private var deferredEndReason: HoldEndReason?
+  /// Holds that ended while a quit, update or package preparation was still undecided.
+  @ObservationIgnored private var heldBackEnds: [HoldHistoryEvent] = []
   @ObservationIgnored private var savedForUpdate = false
   @ObservationIgnored private var historyShutdownReason = HoldEndReason.quit
   @ObservationIgnored private var lidChange: Task<Void, any Error>?
@@ -881,6 +883,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   private func finishShutdownPreparation(failureMessage: String?) {
     preparingToQuit = false
+    let ends = heldBackEnds
+    heldBackEnds = []
+    // Still running, so these weren't part of a quit. The updater can still be holding new work
+    // back after its preparation fails, so this goes past `fireEvent`.
+    if !stopped {
+      for event in ends {
+        eventDispatcher.dispatch(
+          .holdEnded, actions: settings.eventActions, label: event.hold.label,
+          reason: event.endReason?.rawValue ?? "")
+      }
+    }
     let reason = deferredEndReason
     deferredEndReason = nil
     var replayFailure: String?
@@ -1972,9 +1985,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard settingsRecoveryIssue == nil else { return }
     for event in events {
       switch event.kind {
-      case .started: fireEvent(.holdStarted, label: event.hold.label)
+      case .started:
+        if !event.restored { fireEvent(.holdStarted, label: event.hold.label) }
       case .ended:
-        fireEvent(.holdEnded, label: event.hold.label, reason: event.endReason?.rawValue ?? "")
+        if preparingToQuit {
+          if eventsReady { heldBackEnds.append(event) }
+        } else {
+          fireEvent(.holdEnded, label: event.hold.label, reason: event.endReason?.rawValue ?? "")
+        }
       case .extended: break
       }
     }

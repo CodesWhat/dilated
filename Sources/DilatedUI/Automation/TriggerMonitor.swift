@@ -141,6 +141,7 @@ func observeWorkspaceRunningApplications(
   private let readPower: () -> PowerState
   private let audioOutput: AudioOutputObserver
   private let usb: USBDeviceObserver
+  private let readUSB: () -> USBDeviceScan?
   private let wifi: WiFiObserver
   private let bluetooth: BluetoothObserver
   let calendarEvents: CalendarEventObserver
@@ -197,6 +198,7 @@ func observeWorkspaceRunningApplications(
   init(
     readPower: @escaping () -> PowerState, wifiAccess: WiFiAccess? = nil,
     readWiFi: (() -> Set<Data>?)? = nil, bluetoothAccess: BluetoothAccess? = nil,
+    readUSB: @escaping () -> USBDeviceScan? = USBDeviceCatalog.scan,
     makeBluetoothSession: (() -> any BluetoothSession)? = nil,
     calendarAccess: CalendarAccess? = nil,
     makeCalendarReader: @escaping () -> any CalendarEventReading = { NativeCalendarEvents() },
@@ -226,6 +228,7 @@ func observeWorkspaceRunningApplications(
     self.readRemoteSessions = readRemoteSessions
     audioOutput = AudioOutputObserver(changed: changed)
     usb = USBDeviceObserver(changed: changed)
+    self.readUSB = readUSB
     wifi = WiFiObserver(access: wifiAccess, readSSIDs: readWiFi, changed: changed)
     bluetooth = BluetoothObserver(
       access: bluetoothAccess, makeSession: makeBluetoothSession, changed: changed)
@@ -448,8 +451,9 @@ func observeWorkspaceRunningApplications(
     if requirements.audioOutput && audioOutput.isMonitoring {
       input.audioOutputUID = AudioOutputCatalog.defaultUID()
     }
-    if requirements.usb && usb.isMonitoring {
-      input.usbDevices = USBDeviceCatalog.read().map { Set($0.map(\.identity)) }
+    if requirements.usb && usb.isMonitoring, let scan = readUSB() {
+      input.usbDevices = Set(scan.devices.map(\.identity))
+      input.usbDeviceUnreadable = scan.hasUnreadable
     }
     if requirements.idle { input.idleSeconds = NativeActivityInputs.idleSeconds() }
     if requirements.cpu {

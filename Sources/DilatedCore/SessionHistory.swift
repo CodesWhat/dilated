@@ -5,6 +5,8 @@ public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
   case sleep, userSwitch, screenLocked, onBattery, quit, update, packageRemoval, helperFailure,
     interrupted,
     recordingDisabled
+  /// Stands for a saved reason this build doesn't know. Nothing ends a hold with it.
+  case unrecognized
 
   public var title: String {
     switch self {
@@ -25,6 +27,7 @@ public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
     case .helperFailure: String(localized: "Closed-lid start failed")
     case .interrupted: String(localized: "Interrupted, last checkpoint")
     case .recordingDisabled: String(localized: "History recording turned off")
+    case .unrecognized: String(localized: "Ended")
     }
   }
 }
@@ -36,7 +39,13 @@ public struct HoldHistoryEvent: Sendable {
   public let hold: Hold
   public let at: Date
   public let endReason: HoldEndReason?
-  public init(hold: Hold, at: Date, endReason: HoldEndReason? = nil, kind: HoldEventKind? = nil) {
+  /// A start that brings back a hold after a user switch.
+  public let restored: Bool
+  public init(
+    hold: Hold, at: Date, endReason: HoldEndReason? = nil, kind: HoldEventKind? = nil,
+    restored: Bool = false
+  ) {
+    self.restored = restored
     self.kind = kind ?? (endReason == nil ? .started : .ended)
     self.hold = hold
     self.at = at
@@ -52,7 +61,15 @@ public struct SessionRecord: Codable, Equatable, Identifiable, Sendable {
   public var startedAt: Date
   public var lastObservedAt: Date
   public var endedAt: Date?
-  public var endReason: HoldEndReason?
+  /// The reason as saved, so one from a newer build survives a load and save.
+  private var savedEndReason: String?
+  public var endReason: HoldEndReason? {
+    savedEndReason.map { HoldEndReason(rawValue: $0) ?? .unrecognized }
+  }
+  private enum CodingKeys: String, CodingKey {
+    case id, holdID, source, label, startedAt, lastObservedAt, endedAt
+    case savedEndReason = "endReason"
+  }
   public var duration: TimeInterval {
     max(0, (endedAt ?? lastObservedAt).timeIntervalSince(startedAt))
   }
@@ -69,7 +86,7 @@ public struct SessionRecord: Codable, Equatable, Identifiable, Sendable {
     let end = max(startedAt, at)
     endedAt = end
     lastObservedAt = end
-    endReason = reason
+    savedEndReason = reason.rawValue
   }
   var valid: Bool {
     label.count <= 200 && startedAt.timeIntervalSince1970.isFinite

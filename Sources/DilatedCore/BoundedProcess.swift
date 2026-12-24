@@ -100,6 +100,10 @@ public enum SupervisedProcess {
   static let drainGrace: Duration = .milliseconds(200)
   /// The most the final nonblocking read after a stop will keep, counting what was already read.
   static let finalDrainLimit = 1 << 20
+  /// The longest the supervising thread sleeps without looking again. An exit or a cancel wakes it
+  /// at once. The wait's clock stops while the Mac sleeps and the deadlines' clock doesn't, so this
+  /// also bounds how late a deadline that passed during sleep is noticed.
+  static let longestWait: Duration = .milliseconds(250)
 
   /// Returns nil when nothing was launched: the task was already cancelled, or the executable
   /// couldn't start.
@@ -117,7 +121,8 @@ public enum SupervisedProcess {
   /// child wrote before exiting is still sitting in the pipe when the stop arrives.
   static func run(
     executable: URL, arguments: [String], environment: [String: String], capture: Capture,
-    timeout: TimeInterval, readerGate: (@Sendable (_ stopRequested: () -> Bool) -> Void)?
+    timeout: TimeInterval, readerGate: (@Sendable (_ stopRequested: () -> Bool) -> Void)?,
+    onWait: (@Sendable () -> Void)? = nil
   ) async -> SupervisedProcessResult? {
     let control = Control()
     return await withTaskCancellationHandler {
@@ -127,7 +132,8 @@ public enum SupervisedProcess {
           continuation.resume(
             returning: execute(
               executable: executable, arguments: arguments, environment: environment,
-              capture: capture, timeout: timeout, control: control, readerGate: readerGate))
+              capture: capture, timeout: timeout, control: control, readerGate: readerGate,
+              onWait: onWait))
         }
       }
     } onCancel: {
@@ -138,7 +144,8 @@ public enum SupervisedProcess {
   private static func execute(
     executable: URL, arguments: [String], environment: [String: String], capture: Capture,
     timeout: TimeInterval, control: Control,
-    readerGate: (@Sendable (_ stopRequested: () -> Bool) -> Void)?
+    readerGate: (@Sendable (_ stopRequested: () -> Bool) -> Void)?,
+    onWait: (@Sendable () -> Void)?
   ) -> SupervisedProcessResult? {
     let process = Process()
     process.executableURL = executable
@@ -149,7 +156,10 @@ public enum SupervisedProcess {
     process.standardOutput = capture == .combined ? pipe : FileHandle.nullDevice
     process.standardError = pipe ?? FileHandle.nullDevice
     let childExit = ChildExit()
-    process.terminationHandler = { _ in childExit.markExited() }
+    process.terminationHandler = { _ in
+      childExit.markExited()
+      control.wake()
+    }
     guard control.launch(process) else {
       try? pipe?.fileHandleForReading.close()
       try? pipe?.fileHandleForWriting.close()
@@ -178,7 +188,11 @@ public enum SupervisedProcess {
         process.terminate()
         terminatedAt = now
       }
-      usleep(10_000)
+      let next =
+        killedAt?.advanced(by: reapGrace) ?? terminatedAt?.advanced(by: terminationGrace)
+        ?? deadline
+      onWait?()
+      control.wait(min(clock.now.duration(to: next), longestWait))
     }
     let exited = !process.isRunning
     var output = Data()
@@ -196,6 +210,7 @@ public enum SupervisedProcess {
   private final class Control: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
+    private let woken = DispatchSemaphore(value: 0)
 
     var isCancelled: Bool { lock.withLock { cancelled } }
 
@@ -207,7 +222,19 @@ public enum SupervisedProcess {
       }
     }
 
-    func cancel() { lock.withLock { cancelled = true } }
+    func cancel() {
+      lock.withLock { cancelled = true }
+      wake()
+    }
+
+    /// A signal sent before the wait starts is kept, so none is lost.
+    func wake() { woken.signal() }
+
+    func wait(_ limit: Duration) {
+      let parts = limit.components
+      let seconds = Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+      _ = woken.wait(timeout: .now() + max(seconds, 0))
+    }
   }
 
   /// Reads a pipe on its own queue with a nonblocking descriptor, so it can be told to stop even

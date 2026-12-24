@@ -16,7 +16,7 @@ struct LocalizedCopyTests {
         "onBattery=Switched to battery", "quit=Quit", "update=App update",
         "packageRemoval=Prepared for removal", "helperFailure=Closed-lid start failed",
         "interrupted=Interrupted, last checkpoint",
-        "recordingDisabled=History recording turned off",
+        "recordingDisabled=History recording turned off", "unrecognized=Ended",
       ])
   }
 

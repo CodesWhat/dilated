@@ -53,6 +53,67 @@ import Testing
     #expect(fixture.runner.runs == [ended("Restored", .stopped)])
   }
 
+  @Test func holdsRestoredAfterAUserSwitchDoNotStartAgain() async throws {
+    let fixture = EventFixture()
+    defer { fixture.close() }
+    fixture.begin()
+    fixture.model.settings.stopOnUserSwitch = true
+    fixture.model.settings.resumeOnUserReturn = true
+    let rule = TriggerRule(name: "AC", criteria: [.power(onBattery: false)])
+    try fixture.model.saveTrigger(rule)
+    fixture.model.start(duration: 600)
+    fixture.model.reconcileTriggers(.init())
+    try await settleEvents(fixture.model)
+    fixture.model.handleSystemTransition(.userSwitch)
+    try await settleEvents(fixture.model)
+    fixture.model.handleSystemTransition(.userReturn)
+    fixture.model.reconcileTriggers(.init())
+    try await settleEvents(fixture.model)
+    try #require(fixture.model.engine.holds.count == 2)
+    // The trigger starts a new hold. The user's own hold only comes back.
+    #expect(fixture.runner.runs.filter { $0 == started("Manual timer") }.count == 1)
+    #expect(fixture.runner.runs.filter { $0 == started("AC") }.count == 2)
+    #expect(fixture.model.history.active.count == 2)
+    fixture.model.start(duration: 60)
+    try await settleEvents(fixture.model)
+    #expect(fixture.runner.runs.filter { $0 == started("Manual timer") }.count == 2)
+    fixture.model.stopAll()
+    try await settleEvents(fixture.model)
+    #expect(fixture.runner.runs.filter { $0 == ended("Manual timer", .stopped) }.count == 2)
+  }
+
+  /// An update's preparation fails here when the state file can't be written. The updater is still
+  /// holding new work back at that point.
+  @Test(arguments: [false, true])
+  func aHoldExpiringDuringAFailedUpdateQuitEndsOnce(installing: Bool) async throws {
+    let fixture = EventFixture()
+    defer { fixture.close() }
+    var duringPowerRead: (() -> Void)?
+    fixture.duringPowerRead = {
+      let read = duringPowerRead
+      duringPowerRead = nil
+      read?()
+    }
+    fixture.begin()
+    fixture.model.start(duration: 0.2)
+    try await eventually { fixture.runner.runs.count == 1 }
+    let file = StateStore(directory: fixture.directory).file
+    try FileManager.default.removeItem(at: file)
+    try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+    if installing { fixture.model.updater.updateWillRelaunch() }
+    duringPowerRead = { [weak model = fixture.model] in
+      Thread.sleep(forTimeInterval: 0.3)
+      model?.tick()
+    }
+    #expect(await fixture.model.prepareToUpdate() == false)
+    #expect(duringPowerRead == nil && fixture.model.engine.holds.isEmpty)
+    try await settleEvents(fixture.model)
+    #expect(await fixture.model.prepareToUpdate() == false)
+    try await settleEvents(fixture.model)
+    #expect(
+      fixture.runner.runs == [started("Manual timer"), ended("Manual timer", .expired)])
+  }
+
   @Test func nothingRunsBeforeTheAppHasBegun() async throws {
     let fixture = EventFixture()
     defer { fixture.close() }

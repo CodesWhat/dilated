@@ -212,7 +212,7 @@ one runs a Shortcut or a script when:
 
 | Event | Script's first argument | When |
 |---|---|---|
-| A hold starts | `hold-started` | Any new hold. Extending or renewing one doesn't count, and neither do holds restored at launch |
+| A hold starts | `hold-started` | Any new hold. Extending or renewing one doesn't count, and neither do holds restored at launch or when you switch back to your account |
 | A hold ends | `hold-ended` | A hold ends for any reason except quitting, updating or removing Dilated |
 | Closed-lid mode stops | `closed-lid-stopped` | A closed-lid session is ended for you, for example by a safety limit |
 | An agent finishes | `agent-finished` | Direct download only. A hooked coding agent finishes, whatever your notification settings are |
