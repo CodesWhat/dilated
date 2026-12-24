@@ -5411,12 +5411,12 @@
         }
       }
     },
-    "End only the waiting agent’s hold. A new prompt starts another hold." : {
+    "End only the waiting agent’s hold. A new prompt starts another hold. Most agents don’t report your answer, so set this longer than your longest command." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "End only the waiting agent’s hold. A new prompt starts another hold."
+            "value" : "End only the waiting agent’s hold. A new prompt starts another hold. Most agents don’t report your answer, so set this longer than your longest command."
           }
         }
       }

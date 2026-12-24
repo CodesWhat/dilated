@@ -40,13 +40,21 @@ import Testing
           isolated: false, environment: [DilatedStateDirectory.environmentKey: "/tmp/test"]) == nil)
     }
 
-    @Test func missingAgentExplainsHowToRecoverAndDoesNotRegister() throws {
+    @Test func agentNotFoundYetIsRegistered() {
       let service = RecoveryService()
       service.status = .notFound
+      #expect(LoginRecovery(service: service).registerIfNeeded() == nil)
+      #expect(service.registrations == 1)
+    }
+
+    @Test func agentStillMissingAfterRegisteringExplainsHowToRecover() throws {
+      let service = RecoveryService()
+      service.status = .notFound
+      service.statusAfterRegistering = .notFound
       let recovery = LoginRecovery(service: service)
       #expect(recovery.registerIfNeeded()?.contains("Open Dilated after a restart") == true)
       try recovery.unregisterIfNeeded()
-      #expect(service.registrations == 0)
+      #expect(service.registrations == 1)
       #expect(service.removals == 0)
     }
 
@@ -76,9 +84,10 @@ import Testing
     var registrations = 0
     var removals = 0
     var removalError: (any Error)?
+    var statusAfterRegistering = SMAppService.Status.enabled
     func register() throws {
       registrations += 1
-      status = .enabled
+      status = statusAfterRegistering
     }
     func unregister() throws {
       removals += 1
