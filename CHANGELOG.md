@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- When Dilated can't open its command-line connection at launch, it no longer risks removing the connection of another copy that is just starting.
+
 ## [2.4.1] - 2026-12-25
 
 ### Fixed
