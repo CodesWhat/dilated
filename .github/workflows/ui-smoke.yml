@@ -2,6 +2,14 @@ name: UI Smoke
 on:
   pull_request:
     branches: [main, dev/m2]
+    # Skipped only when every changed file is one of these. None of them changes the app it drives,
+    # and Mac runners are scarce.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'website/**'
+      - 'Tests/**'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
 concurrency:
   group: ui-smoke-${{ github.event.pull_request.number || github.ref }}

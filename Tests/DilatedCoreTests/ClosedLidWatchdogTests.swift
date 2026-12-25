@@ -187,6 +187,7 @@ struct ClosedLidWatchdogTests {
     let store = ClosedLidMarkerStore(
       directory: FileManager.default.temporaryDirectory.appendingPathComponent(
         "lid-watchdog-lock-\(UUID().uuidString)"))
+    defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
     try store.write(marker(old))
     // The app holds the lock while it replaces the marker.
     let appLock = try await store.acquireLock()
@@ -237,6 +238,7 @@ struct ClosedLidWatchdogTests {
     let store = ClosedLidMarkerStore(
       directory: FileManager.default.temporaryDirectory.appendingPathComponent(
         "lid-watchdog-\(UUID().uuidString)"))
+    defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
     try store.write(
       ClosedLidSessionMarker(
         pid: pid, processStartMicros: start, generation: generation, enabledAt: Date()))
@@ -336,6 +338,7 @@ struct ClosedLidWatchdogCommandTests {
   @Test func runDoesNothingWithoutAMatchingUsableMarker() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       "lid-command-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
     let store = ClosedLidMarkerStore(directory: directory)
     let launch = ClosedLidWatchdogLaunch(pid: 123, marker: store.file, generation: generation)
     #expect(await ClosedLidWatchdogCommand.run(launch) == 0)
