@@ -71,7 +71,7 @@ import SwiftUI
   }
 }
 
-@MainActor private struct ShortcutRecorderView: View {
+@MainActor struct ShortcutRecorderView: View {
   @Bindable var model: AppModel
   let action: ShortcutAction
   @Environment(\.dismiss) private var dismiss

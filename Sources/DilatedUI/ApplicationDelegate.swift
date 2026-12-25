@@ -102,16 +102,7 @@ import os
       @MainActor (AppModel, @escaping @MainActor @Sendable () -> Void) -> Void = { model, start in
         let percent = String(model.engine.power.batteryPercent ?? 0)
         RunLoopAlert.present {
-          let alert = NSAlert()
-          alert.messageText = String(localized: "Start below your battery floor?")
-          alert.informativeText =
-            String(
-              localized:
-                "Battery is at \(percent)%. Start Anyway overrides the floor for this hold only."
-            )
-          alert.addButton(withTitle: String(localized: "Cancel"))
-          alert.addButton(withTitle: String(localized: "Start Anyway"))
-          return alert
+          ApplicationDelegate.belowBatteryFloorAlert(percent)
         } then: { response in
           if response == .alertSecondButtonReturn { start() }
         }
@@ -125,18 +116,8 @@ import os
       confirmBatteryOverride(model) { model.startAppRun(app, batteryOverride: true) }
     }
     model.onClosedLidBatteryWarning = {
-      await RunLoopAlert.run {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Keep working with the lid closed on battery?")
-        alert.informativeText =
-          String(
-            localized:
-              "Keep your Mac ventilated. Don't put it in a bag while it's working. Closed-lid mode replaces macOS sleep protections with Dilated's battery, temperature and time limits."
-          )
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.addButton(withTitle: String(localized: "Enable Closed-Lid"))
-        return alert
-      } == .alertSecondButtonReturn
+      await RunLoopAlert.run { ApplicationDelegate.closedLidBatteryAlert() }
+        == .alertSecondButtonReturn
     }
     model.onSleepRestoreFailed = { [weak model] reason in
       RunLoopAlert.present {
@@ -338,6 +319,32 @@ import os
     (NSApp.delegate as? ApplicationDelegate)?.settings?.dismissSheetsForQuit()
     for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
     NSApp.terminate(nil)
+  }
+
+  static func belowBatteryFloorAlert(_ percent: String) -> NSAlert {
+    let alert = NSAlert()
+    alert.messageText = String(localized: "Start below your battery floor?")
+    alert.informativeText =
+      String(
+        localized:
+          "Battery is at \(percent)%. Start Anyway overrides the floor for this hold only."
+      )
+    alert.addButton(withTitle: String(localized: "Cancel"))
+    alert.addButton(withTitle: String(localized: "Start Anyway"))
+    return alert
+  }
+
+  static func closedLidBatteryAlert() -> NSAlert {
+    let alert = NSAlert()
+    alert.messageText = String(localized: "Keep working with the lid closed on battery?")
+    alert.informativeText =
+      String(
+        localized:
+          "Keep your Mac ventilated. Don't put it in a bag while it's working. Closed-lid mode replaces macOS sleep protections with Dilated's battery, temperature and time limits."
+      )
+    alert.addButton(withTitle: String(localized: "Cancel"))
+    alert.addButton(withTitle: String(localized: "Enable Closed-Lid"))
+    return alert
   }
 
   static func quitAnywayAlert(_ reason: String) -> NSAlert {

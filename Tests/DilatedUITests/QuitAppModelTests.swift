@@ -407,6 +407,60 @@ private struct MissingPermissionRunner: PowerCommandRunning {
     #expect(quit.stayed == (owned ? 1 : 0) && quit.reasons.isEmpty)
   }
 
+  @Test(arguments: [false, true])
+  func aLogoutDuringAnUpdateRelaunchRepliesWithWhetherItIsSafe(restoreFails: Bool) async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, _) = fixture(runner: runner)
+    defer { model.shutdown() }
+    if restoreFails {
+      try await fixture.controller.enable(policy: .init())
+      await runner.deny()
+    }
+    model.updater.updateWillRelaunch()
+    let quit = QuitHarness()
+    quit.systemQuit = true
+    #expect(quit.controller.shouldTerminate(model) == .terminateLater)
+    await waitUntil { await MainActor.run { !quit.replies.isEmpty } }
+    #expect(quit.replies == [!restoreFails])
+    #expect(quit.stayed == (restoreFails ? 1 : 0))
+    #expect(model.isStopped == !restoreFails)
+    #expect(quit.terminations == 0)
+    await runner.allow()
+  }
+
+  @Test(arguments: [false, true])
+  func anUpdateRelaunchWithALeftoverMarkerRestoresFirst(restoreFails: Bool) async throws {
+    _ = NSApplication.shared
+    let runner = FakeSudoRunner()
+    await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
+    if restoreFails { await runner.deny() }
+    let directory = folders.url("lid-update-")
+    let store = ClosedLidMarkerStore(directory: directory)
+    try store.write(
+      ClosedLidSessionMarker(
+        pid: 999_999, processStartMicros: 1_000, generation: UUID(),
+        enabledAt: Date(timeIntervalSince1970: 1)))
+    let controller = ClosedLidController.configured(
+      stateDirectory: directory,
+      power: SerialPowerDriver(runner: runner, readback: { await runner.readback() }),
+      launchWatchdog: { _ in }, scriptBeat: {})
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
+      closedLid: controller, closedLidPermission: readyPermissionModel(),
+      updater: AppUpdater(driver: nil, activity: { .idle }))
+    defer { model.shutdown() }
+    model.updater.updateWillRelaunch()
+    let quit = QuitHarness()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    #expect(!model.isStopped)
+    await waitUntil { await MainActor.run { quit.terminations == 1 || quit.stayed == 1 } }
+    #expect(quit.terminations == (restoreFails ? 0 : 1))
+    #expect(quit.stayed == (restoreFails ? 1 : 0))
+    #expect(store.exists == restoreFails)
+    #expect(model.isStopped == !restoreFails)
+    await runner.allow()
+  }
+
   @Test func onlyAQuitAppleEventCountsAsASystemQuit() {
     func event(_ id: AEEventID) -> NSAppleEventDescriptor {
       NSAppleEventDescriptor(
