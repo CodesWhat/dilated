@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
   <key>DilatedDisplayVersion</key>
-  <string>2.4.0</string>
+  <string>2.4.1</string>
   <key>CFBundleShortVersionString</key>
-  <string>2.4.0</string>
+  <string>2.4.1</string>
   <key>CFBundleVersion</key>
-  <string>32</string>
+  <string>33</string>
   <key>MASBundleVersion</key>
   <string>20</string>
 </dict>
