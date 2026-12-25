@@ -284,6 +284,8 @@
       #expect(migration.needsAttention)
       migration.sleepRestored()
       #expect(migration.record?.outcome == .restoredSleep && !migration.needsAttention)
+      #expect(migration.record?.displayText == "Normal sleep is back on.")
+      #expect(migration.record?.displayText == migration.record?.message)
       // sleepRestored only touches a pending restore.
       migration.dismiss()
       migration.sleepRestored()
@@ -362,6 +364,97 @@
       #expect(await migration.helperJobStillPresent())
       world.job = .loaded
       #expect(await migration.helperJobStillPresent())
+    }
+
+    @Test(
+      arguments: [
+        (HelperMigrationRecord.Outcome.removed, false, "Removed the old background helper."),
+        (
+          .restoredSleep, false,
+          "Removed the old background helper and turned normal sleep back on."
+        ),
+        (.restoredSleep, true, "Normal sleep is back on."),
+        (
+          .needsRestore, false,
+          "Removed the old background helper, but it left sleep turned off. Use Restore normal sleep."
+        ),
+        (
+          .failed, false,
+          "Dilated couldn't remove its old background helper (launchd still lists the job.). Turn off Dilated under Login Items & Extensions in System Settings."
+        ),
+      ])
+    func theDisplayTextComesFromTheSavedFacts(
+      outcome: HelperMigrationRecord.Outcome, restoredByUser: Bool, text: String
+    ) {
+      let record = HelperMigrationRecord(
+        outcome: outcome, message: "saved", date: Date(), restoredByUser: restoredByUser)
+      #expect(record.displayText == text)
+    }
+
+    @Test func aFailureShowsTheSavedUnregisterError() {
+      let record = HelperMigrationRecord(
+        outcome: .failed, message: "saved", date: Date(), detail: "Operation not permitted",
+        restoredByUser: false)
+      #expect(record.displayText.contains("(Operation not permitted)"))
+    }
+
+    @Test(arguments: [true, false])
+    func theRunSavesWhatItsDisplayTextNeeds(unregisterFails: Bool) async {
+      let directory = scratch()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let world = MigrationWorld(sleepDisabled: true)
+      let service = FakeHelperRegistration(status: .enabled)
+      if unregisterFails {
+        service.unregisterError = UnregisterFailure()
+      } else {
+        service.onUnregister = { world.job = .absent }
+      }
+      let migration = makeMigration(service, world, directory)
+      await migration.run()
+      let reopened = makeMigration(service, world, directory).record
+      #expect(reopened?.detail == (unregisterFails ? "Operation not permitted" : nil))
+      #expect(reopened?.restoredByUser == false)
+      // Without a catalog the localized text is the English that was saved.
+      #expect(reopened?.displayText == reopened?.message)
+    }
+
+    @Test(arguments: ["removed", "restoredSleep", "needsRestore", "failed"])
+    func aFileWithoutTheNewFieldsShowsItsSavedMessage(outcome: String) throws {
+      let directory = scratch()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      let json = """
+        {"outcome":"\(outcome)","message":"As 2.4.1 wrote it","date":"2026-12-25T00:00:00Z"}
+        """
+      try Data(json.utf8).write(to: directory.appendingPathComponent(HelperMigration.fileName))
+      let migration = makeMigration(
+        FakeHelperRegistration(status: .notRegistered), MigrationWorld(job: .absent), directory)
+      #expect(migration.record?.displayText == "As 2.4.1 wrote it")
+    }
+
+    @Test func anOlderBuildCanStillReadTheWrittenFile() async throws {
+      /// The record as 2.4.1 declares it.
+      struct Older: Decodable {
+        var outcome: HelperMigrationRecord.Outcome
+        var message: String
+        var date: Date
+      }
+      let directory = scratch()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let world = MigrationWorld()
+      let service = FakeHelperRegistration(status: .enabled)
+      service.unregisterError = UnregisterFailure()
+      await makeMigration(service, world, directory).run()
+      let decoder = JSONDecoder()
+      decoder.dateDecodingStrategy = .iso8601
+      let older = try decoder.decode(
+        Older.self,
+        from: Data(contentsOf: directory.appendingPathComponent(HelperMigration.fileName)))
+      #expect(older.outcome == .failed)
+      #expect(
+        older.message
+          == "Dilated couldn't remove its old background helper (Operation not permitted). Turn off Dilated under Login Items & Extensions in System Settings."
+      )
     }
 
     @Test func theRecordSurvivesUndecodableFilesAndIgnoresThem() throws {

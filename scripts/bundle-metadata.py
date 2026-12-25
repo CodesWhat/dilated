@@ -6,10 +6,13 @@ stamp APP_INFO_PLIST [--display-version] [--updates 0|1] [--mas-build]
     the version keys onto the controls extension. --mas-build stamps MASBundleVersion as the
     CFBundleVersion (the Mac App Store build counter); MASBundleVersion never lands in a bundle.
     Run from the repository root.
+localizations INFO_PLIST CATALOG
+    Sets CFBundleLocalizations to the languages in a string catalog.
 entitlements SOURCE DESTINATION TEAM_ID BUNDLE_ID
     Writes a copy of an entitlements file with the application and team identifiers filled in.
 """
 import argparse
+import json
 import plistlib
 import re
 import subprocess
@@ -38,6 +41,35 @@ def stamp(destination, display_version, updates, mas_build=False):
     extension.write_bytes(plistlib.dumps(control_info))
 
 
+def localizations(destination, catalog):
+    data = json.loads(Path(catalog).read_text())
+    source = data['sourceLanguage']
+    found = {language for entry in data['strings'].values() for language in entry.get('localizations', {})}
+    languages = [source, *sorted(found - {source})]
+    info = plistlib.loads(destination.read_bytes())
+    # An unchanged list leaves the file alone.
+    if info.get('CFBundleLocalizations') != languages:
+        info['CFBundleLocalizations'] = languages
+        destination.write_bytes(plistlib.dumps(info))
+
+
+def string_tables(bundle, table='Localizable'):
+    """{language: {key: value}} of one compiled table, for English and every language the bundle's Info.plist
+    declares. Raises ValueError for a language without it."""
+    info = plistlib.loads((bundle / 'Contents/Info.plist').read_bytes())
+    tables = {}
+    for language in sorted({'en', *info.get('CFBundleLocalizations', [])}):
+        strings = {}
+        for suffix in ('strings', 'stringsdict'):
+            path = bundle / f'Contents/Resources/{language}.lproj/{table}.{suffix}'
+            if path.is_file():
+                strings.update(plistlib.loads(path.read_bytes()))
+        if not strings:
+            raise ValueError(f'String catalog is missing or empty in {bundle.name}: no {table} table for {language}')
+        tables[language] = strings
+    return tables
+
+
 def entitlements(source, destination, team, bundle_id):
     values = plistlib.loads(Path(source).read_bytes())
     values['com.apple.application-identifier'] = f'{team}.{bundle_id}'
@@ -53,12 +85,17 @@ def main(argv):
     stamp_parser.add_argument('--display-version', action='store_true')
     stamp_parser.add_argument('--mas-build', action='store_true')
     stamp_parser.add_argument('--updates', choices=('0', '1'), default=None)
+    localizations_parser = commands.add_parser('localizations')
+    localizations_parser.add_argument('info_plist', type=Path)
+    localizations_parser.add_argument('catalog', type=Path)
     entitlements_parser = commands.add_parser('entitlements')
     for name in ('source', 'destination', 'team', 'bundle_id'):
         entitlements_parser.add_argument(name)
     args = parser.parse_args(argv)
     if args.command == 'stamp':
         stamp(args.info_plist, args.display_version, args.updates, args.mas_build)
+    elif args.command == 'localizations':
+        localizations(args.info_plist, args.catalog)
     else:
         entitlements(args.source, args.destination, args.team, args.bundle_id)
 

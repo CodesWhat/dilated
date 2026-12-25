@@ -185,7 +185,7 @@ import SwiftUI
         if let record = model.helperMigration.record {
           SettingsRow(
             title: record.needsAttention ? "Old helper needs attention" : "Old helper removed",
-            verbatimDetail: record.message
+            verbatimDetail: record.displayText
           ) {
             HStack {
               if record.outcome == .needsRestore {

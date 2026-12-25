@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep packaging/Localizable.xcstrings in step with the localizable strings in the app's sources.
+"""Keep the string catalogs in packaging/ in step with the localizable strings in the app's sources.
 
 Usage: python3 -I scripts/check-strings.py [--write]
 
@@ -7,8 +7,13 @@ Keys come from the compiler (-emit-localized-strings), so only what type checks 
 Both channels are compiled because each has text behind MAS_CHANNEL. The check fails on a key that
 isn't in the catalog, a catalog key no source uses, a string literal handed to a watched call that
 takes a plain String, and a literal the compiler should have extracted but didn't.
+The compiler doesn't extract App Intents parameter summaries or App Shortcut phrases, so those come
+from the source: Summary("...") goes in Localizable.xcstrings and phrases: [...] in
+AppShortcuts.xcstrings, with \\(\\.$name) written ${name} and \\(.applicationName) ${applicationName}.
+Every other language in a catalog has to cover every key, in state translated, with the English
+format specifiers and ${...} names, and both catalogs need the same languages.
 `// not localized: reason` allows one line: its own, or the one under a comment that stands alone.
---write updates the catalog.
+--write updates the catalogs.
 Needs the resolved Sparkle artifact in .build, which any `swift build` leaves there.
 """
 import argparse
@@ -21,6 +26,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = 'packaging/Localizable.xcstrings'
+SHORTCUTS = 'packaging/AppShortcuts.xcstrings'
 SOURCE_ROOTS = ('Sources/DilatedCore', 'Sources/DilatedControl', 'Sources/DilatedUI', 'Sources/Dilated',
                 'packaging/controls')
 SPARKLE = '.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64'
@@ -64,6 +70,15 @@ LOCALIZING = re.compile(
     r'\b(?:(?:String|AttributedString)\s*\(\s*localized:|LocalizedString(?:Resource|Key)\s*\()')
 ALLOW = re.compile(r'//\s*not localized:\s*\S')
 SPECIFIER = re.compile(r'%(%|(?:\d+\$)?(?:lld|llu|ld|lu|lf|d|u|f|@))')
+# Any printf conversion a translation might hold. No space flag, so "100 % done" isn't one.
+CONVERSION = re.compile(
+    r'%(?:%|(?:(\d+)\$)?[-+#0]*\d*(?:\.\d+)?((?:hh|h|ll|l|q|L|z|t|j)?[@diouxXeEfFgGaAcCsSp]))')
+NAME = re.compile(r'\$\{(\w+)\}')
+SUMMARY = re.compile(r'(?<![.\w])Summary\s*\(\s*')
+PHRASES = re.compile(r'\bphrases\s*:\s*')
+# \(\.$name) and \(.applicationName), the interpolations the system has a ${...} name for.
+INTERPOLATION = re.compile(r'\\\((?:\\\.\$(\w+)|\.(applicationName))\)')
+ESCAPES = {'"': '"', "'": "'", '\\': '\\', 'n': '\n', 't': '\t'}
 
 
 def scan(text):
@@ -247,6 +262,139 @@ def bypasses(text):
     return [found[start] for start in sorted(found)]
 
 
+def intent_key(text, start):
+    """(key, end) for the summary or phrase literal at `start`, or None when it isn't one this can
+    turn into a key."""
+    if not text.startswith('"', start) or text.startswith('"""', start):
+        return None
+    parts = []
+    index = start + 1
+    while index < len(text) and text[index] not in '"\n':
+        interpolation = INTERPOLATION.match(text, index)
+        if interpolation:
+            parts.append('${%s}' % (interpolation.group(1) or interpolation.group(2)))
+            index = interpolation.end()
+        elif text[index] == '\\':
+            escaped = ESCAPES.get(text[index + 1:index + 2])
+            if escaped is None:
+                return None
+            parts.append(escaped)
+            index += 2
+        else:
+            parts.append(text[index])
+            index += 1
+    return (''.join(parts), index + 1) if text.startswith('"', index) else None
+
+
+def intent_strings(text):
+    """(summary keys, phrase keys, lines that couldn't be converted) for one source file."""
+    code, _, _ = scan(text)
+    summaries, phrases, failed = [], [], []
+    if not re.search(r'^\s*import AppIntents\b', code, re.MULTILINE):
+        return summaries, phrases, failed
+
+    def line(index):
+        return text.count('\n', 0, index) + 1
+
+    for match in SUMMARY.finditer(code):
+        found = intent_key(text, match.end())
+        if found and code[found[1]:].lstrip().startswith(')'):
+            summaries.append(found[0])
+        else:
+            failed.append(line(match.start()))
+    space = re.compile(r'\s*')
+    for match in PHRASES.finditer(code):
+        if not code.startswith('[', match.end()):
+            failed.append(line(match.start()))
+            continue
+        end = closing(code, match.end() + 1)
+        index = space.match(code, match.end() + 1).end()
+        while index < end:
+            found = intent_key(text, index)
+            after = space.match(code, found[1]).end() if found else 0
+            if not found or (after < end and code[after] != ','):
+                failed.append(line(index))
+                break
+            phrases.append(found[0])
+            index = space.match(code, after + 1).end() if after < end else end
+    return summaries, phrases, failed
+
+
+def specifiers(value):
+    """{(argument number, type)} for the format specifiers in `value`."""
+    found = set()
+    position = 0
+    for match in CONVERSION.finditer(value):
+        number, kind = match.groups()
+        if kind is None:
+            continue
+        if not number:
+            position += 1
+        found.add((int(number or position), kind))
+    return found
+
+
+def units(node):
+    """(state, value) for every string a catalog localization can resolve to, plural and device
+    variations included."""
+    if 'stringUnit' in node:
+        yield node['stringUnit'].get('state'), node['stringUnit'].get('value', '')
+    if 'stringSet' in node:
+        for value in node['stringSet'].get('values', []):
+            yield node['stringSet'].get('state'), value
+    for cases in node.get('variations', {}).values():
+        for child in cases.values():
+            yield from units(child)
+
+
+def translation_problem(key, localization):
+    """What's wrong with one language's entry for `key`, or None."""
+    reference = positional(key)
+    substitutions = localization.get('substitutions', {})
+    found = list(units(localization))
+    states = [state for state, _ in found]
+    values = []
+    for _, value in found:
+        # %#@name@ stands for the argument its substitution describes.
+        for name, substitution in substitutions.items():
+            argument = f'%{substitution["argNum"]}${substitution["formatSpecifier"]}'
+            value = value.replace(f'%#@{name}@', argument)
+        values.append((value, specifiers(reference), set(NAME.findall(reference))))
+    for substitution in substitutions.values():
+        number, kind = substitution['argNum'], substitution['formatSpecifier']
+        leaves = list(units(substitution))
+        states += [state for state, _ in leaves] or [None]
+        # Inside a substitution %arg is its own argument.
+        values += [(value.replace('%arg', f'%{number}${kind}'), {(number, kind)}, set())
+                   for _, value in leaves]
+    if not found or any(state != 'translated' for state in states):
+        return 'is not translated'
+    if any(specifiers(value) != wanted for value, wanted, _ in values):
+        return "doesn't use the same format specifiers as the English"
+    if any(set(NAME.findall(value)) != names for value, _, names in values):
+        return "doesn't use the same ${...} names as the English"
+    return None
+
+
+def language_problems(catalogs):
+    """Every language other than English has to be complete, in both catalogs."""
+    languages = {name: {language for entry in catalog['strings'].values()
+                        for language in entry.get('localizations', {})} - {'en'}
+                 for name, catalog in catalogs.items()}
+    every = sorted(set().union(*languages.values()))
+    problems = []
+    for name, catalog in catalogs.items():
+        if catalog['strings']:
+            problems += [f'{name}: {language}: the other catalog has this language and this one does not'
+                         for language in every if language not in languages[name]]
+        for key, entry in sorted(catalog['strings'].items()):
+            for language in every:
+                problem = translation_problem(key, entry.get('localizations', {}).get(language, {}))
+                if problem:
+                    problems.append(f'{name}: {language}: {key!r} {problem}')
+    return problems
+
+
 def source_files(root):
     return sorted(path for folder in SOURCE_ROOTS for path in (root / folder).rglob('*.swift'))
 
@@ -358,16 +506,38 @@ def serialize(catalog):
     return json.dumps(catalog, ensure_ascii=False, indent=2, separators=(',', ' : ')) + '\n'
 
 
+def check_catalog(root, name, keys, users, write):
+    """Compare one catalog with the `keys` ({key: comment}) its sources use, or update it. Returns
+    (catalog, failures)."""
+    path = root / name
+    text = path.read_text() if path.is_file() else ''
+    existing = json.loads(text) if text else {'strings': {}}
+    catalog = build_catalog(keys, existing)
+    wanted = serialize(catalog)
+    if write:
+        # A catalog that has never had a key isn't created.
+        if keys or text:
+            path.write_text(wanted)
+        return catalog, []
+    present = existing['strings']
+    problems = [f'{users[key]}: {key!r} is not in {name}' for key in sorted(set(keys) - set(present))]
+    problems += [f'{name}: no source uses {key!r}' for key in sorted(set(present) - set(keys))]
+    if (keys or text) and set(keys) == set(present) and text != wanted:
+        problems.append(f'{name}: content is out of date')
+    return existing, problems
+
+
 def run(root, extracted, write=False):
     """Return the failures, one line each."""
     problems = []
     files = {str(path.relative_to(root)): path for path in source_files(root)}
-    keys = {}
-    users = {}
+    keys, shortcuts = {}, {}
+    users, shortcut_users = {}, {}
     for source, found in sorted(extracted.items()):
         for key, comment, _, _ in sorted(found):
             keys[key] = keys.get(key) or comment
             users.setdefault(key, source)
+    unconverted = []
     for source, path in files.items():
         text = path.read_text()
         problems += [f'{source}:{line}: string literal skips localization ({name})'
@@ -376,24 +546,29 @@ def run(root, extracted, write=False):
         problems += [f'{source}:{line}: the compiler did not extract this string. Wrap each branch in '
                      'its own String(localized:) or take a non-optional LocalizedStringResource'
                      for line in missed(text, locations)]
-    catalog_path = root / CATALOG
-    text = catalog_path.read_text() if catalog_path.is_file() else ''
-    existing = json.loads(text) if text else {'strings': {}}
-    wanted = serialize(build_catalog(keys, existing))
-    if write:
-        catalog_path.write_text(wanted)
-        return problems
-    present = existing['strings']
-    problems += [f'{users[key]}: {key!r} is not in {CATALOG}' for key in sorted(set(keys) - set(present))]
-    problems += [f'{CATALOG}: no source uses {key!r}' for key in sorted(set(present) - set(keys))]
-    if set(keys) == set(present) and text != wanted:
-        problems.append(f'{CATALOG}: content is out of date')
-    return problems
+        summaries, phrases, failed = intent_strings(text)
+        for key in summaries:
+            keys.setdefault(key, '')
+            users.setdefault(key, source)
+        for key in phrases:
+            shortcuts.setdefault(key, '')
+            shortcut_users.setdefault(key, source)
+        unconverted += [f'{source}:{line}: can\'t turn this summary or phrase into a catalog key. Use a '
+                        'plain literal with only \\(\\.$name) and \\(.applicationName) interpolated'
+                        for line in failed]
+    problems += unconverted
+    # Writing without a key would throw its translations away.
+    write = write and not unconverted
+    catalogs = {}
+    for name, wanted, sources in ((CATALOG, keys, users), (SHORTCUTS, shortcuts, shortcut_users)):
+        catalogs[name], found = check_catalog(root, name, wanted, sources, write)
+        problems += found
+    return problems + language_problems(catalogs)
 
 
 def main(argv=None, root=ROOT, extractor=extract):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--write', action='store_true', help='update the catalog')
+    parser.add_argument('--write', action='store_true', help='update the catalogs')
     args = parser.parse_args(argv)
     root = Path(root).resolve()
     try:

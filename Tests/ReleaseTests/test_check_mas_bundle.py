@@ -44,6 +44,7 @@ class CheckMasBundleTests(unittest.TestCase):
             'CFBundleShortVersionString': '1.0.0',
             'LSApplicationCategoryType': 'public.app-category.utilities',
             'DilatedUpdatesEnabled': False,
+            'CFBundleLocalizations': ['en'],
         }
         self.entitlements = {
             'com.apple.security.app-sandbox': True,
@@ -92,6 +93,18 @@ class CheckMasBundleTests(unittest.TestCase):
         self.assertTrue(any(text in failure for failure in failures), failures)
 
     def test_clean_fixture_passes(self):
+        self.assertEqual(self.check(), [])
+
+    def test_a_phrase_without_a_catalog_entry_fails(self):
+        metadata = self.app / 'Contents/Resources/Metadata.appintents/extract.actionsdata'
+        data = json.loads(metadata.read_text())
+        data['autoShortcuts'] = [{'phraseTemplates': [{'key': 'Stop ${applicationName}'}]}]
+        metadata.write_text(json.dumps(data))
+        self.assert_fails_with('no AppShortcuts table for en')
+        table = self.app / 'Contents/Resources/en.lproj/AppShortcuts.strings'
+        table.write_bytes(plistlib.dumps({'Other ${applicationName}': 'x'}))
+        self.assert_fails_with('App Intents text without a catalog entry')
+        table.write_bytes(plistlib.dumps({'Stop ${applicationName}': 'Stop ${applicationName}'}))
         self.assertEqual(self.check(), [])
 
     def test_store_display_version_must_match_the_numeric_version(self):

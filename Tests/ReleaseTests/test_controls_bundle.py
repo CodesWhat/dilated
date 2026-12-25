@@ -105,6 +105,19 @@ class ControlsBundleTests(unittest.TestCase):
                         controls.validate(self.app)
                     self.write_plist(catalog, {'On': 'On'})
 
+    def test_every_declared_language_needs_a_table_in_both_targets(self):
+        self.write_plist(self.app / 'Contents/Info.plist', dict(self.info, CFBundleLocalizations=['en', 'de']))
+        self.write_plist(self.extension / 'Contents/Info.plist',
+                         dict(self.extension_info, CFBundleLocalizations=['en', 'de']))
+        for bundle in (self.app, self.extension):
+            with self.assertRaisesRegex(ValueError, f'{bundle.name}: no Localizable table for de'):
+                controls.validate(self.app)
+            self.write_plist(bundle / 'Contents/Resources/de.lproj/Localizable.strings', {'On': 'An'})
+        controls.validate(self.app)
+        self.write_plist(self.extension / 'Contents/Info.plist', self.extension_info)
+        with self.assertRaisesRegex(ValueError, 'languages'):
+            controls.validate(self.app)
+
     def test_only_exact_group_and_sandbox_are_accepted(self):
         valid = {'com.apple.security.app-sandbox': True,
                  'com.apple.security.application-groups': [controls.APP_GROUP]}

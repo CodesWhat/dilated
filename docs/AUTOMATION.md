@@ -232,6 +232,9 @@ arguments, passed as they are with no shell in between:
 3. `$3`: why a hold ended (`stopped`, `expired`, `lowBattery` and so on), the
    closed-lid stop message, or empty
 
+The closed-lid stop message follows the app's language, so have a script check
+`$1` rather than that text.
+
 ```sh
 #!/bin/sh
 # Save as an executable file in the scripts folder.

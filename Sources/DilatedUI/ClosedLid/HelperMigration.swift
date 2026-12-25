@@ -31,10 +31,40 @@
     }
 
     public var outcome: Outcome
+    /// English, so an older build can still read the file. Show `displayText`.
     public var message: String
     public var date: Date
+    /// The unregister error of a `failed` outcome, nil when launchd still lists the job.
+    public var detail: String?
+    /// Whether "Restore normal sleep" is what turned sleep back on. Nil only in a file written
+    /// without these fields.
+    public var restoredByUser: Bool?
 
     public var needsAttention: Bool { outcome == .needsRestore || outcome == .failed }
+
+    /// The result in the app's language. An older file has only its `message` to show.
+    public var displayText: String {
+      guard let restoredByUser else { return message }
+      switch outcome {
+      case .removed:
+        return String(localized: "Removed the old background helper.")
+      case .restoredSleep:
+        if restoredByUser { return String(localized: "Normal sleep is back on.") }
+        return String(
+          localized: "Removed the old background helper and turned normal sleep back on.")
+      case .needsRestore:
+        return String(
+          localized:
+            "Removed the old background helper, but it left sleep turned off. Use Restore normal sleep."
+        )
+      case .failed:
+        let reason = detail ?? String(localized: "launchd still lists the job.")
+        return String(
+          localized:
+            "Dilated couldn't remove its old background helper (\(reason)). Turn off Dilated under Login Items & Extensions in System Settings."
+        )
+      }
+    }
   }
 
   /// Launch-time cleanup for installs that still have the old privileged helper registered.
@@ -104,8 +134,11 @@
     /// Called after "Restore normal sleep" succeeds, so a stale "sleep is still off" notice goes away.
     public func sleepRestored() {
       guard record?.outcome == .needsRestore else { return }
-      // not localized: saved in helper-migration.json
-      save(.init(outcome: .restoredSleep, message: "Normal sleep is back on.", date: now()))
+      save(
+        .init(
+          outcome: .restoredSleep,
+          // not localized: saved in helper-migration.json
+          message: "Normal sleep is back on.", date: now(), restoredByUser: true))
     }
 
     /// Whether the user had approved the old helper in Login Items before the migration removes it.
@@ -146,7 +179,7 @@
             message:
               // not localized: saved in helper-migration.json
               "Dilated couldn't remove its old background helper (\(detail)). Turn off Dilated under Login Items & Extensions in System Settings.",
-            date: now()))
+            date: now(), detail: failure))
         return
       }
       guard sleepWasDisabled, Self.sleepIsDisabled(readPower()), !hasSessionMarker() else {
@@ -202,7 +235,10 @@
       readback.effectiveDisabled == true || readback.storedDisabled == true
     }
 
-    private func save(_ value: HelperMigrationRecord) {
+    private func save(_ result: HelperMigrationRecord) {
+      var value = result
+      // Every record written here has the facts `displayText` needs.
+      value.restoredByUser = result.restoredByUser == true
       record = value
       let encoder = JSONEncoder()
       encoder.dateEncodingStrategy = .iso8601
