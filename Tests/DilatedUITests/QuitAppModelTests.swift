@@ -43,7 +43,8 @@ private struct MissingPermissionRunner: PowerCommandRunning {
   var terminations = 0
   var stayed = 0
   var quitAnyway = false
-  var systemQuit = false
+  /// The Apple event being handled, or nil for the Quit command.
+  var event: NSAppleEventDescriptor?
   private(set) lazy var controller: QuitController = {
     let controller = QuitController(
       confirmQuitAnyway: { [weak self] reason in
@@ -51,11 +52,39 @@ private struct MissingPermissionRunner: PowerCommandRunning {
         return self?.quitAnyway == true
       },
       stayedOpen: { [weak self] in self?.stayed += 1 })
-    controller.isSystemQuit = { [weak self] in self?.systemQuit == true }
+    controller.isSessionEnd = { [weak self] in QuitController.isSessionEnd(self?.event) }
     controller.reply = { [weak self] in self?.replies.append($0) }
     controller.terminate = { [weak self] in self?.terminations += 1 }
     return controller
   }()
+}
+
+private func appleEvent(
+  _ id: AEEventID = AEEventID(kAEQuitApplication), reason: OSType? = nil, asParameter: Bool = false
+) -> NSAppleEventDescriptor {
+  let event = NSAppleEventDescriptor(
+    eventClass: AEEventClass(kCoreEventClass), eventID: id, targetDescriptor: nil,
+    returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+  if let reason {
+    let value = NSAppleEventDescriptor(enumCode: reason)
+    if asParameter {
+      event.setParam(value, forKeyword: AEKeyword(kAEQuitReason))
+    } else {
+      event.setAttribute(value, forKeyword: AEKeyword(kAEQuitReason))
+    }
+  }
+  return event
+}
+
+/// Refuses every request as busy and counts the restores asked for.
+@MainActor private final class BusyTransport: HelperTransporting {
+  var onDisconnect: (() -> Void)?
+  var restores = 0
+  func send(_ request: HelperRequest) async throws -> HelperReply {
+    if request.action == .disable { restores += 1 }
+    throw HelperClientError.busy("busy")
+  }
+  func invalidate() {}
 }
 
 /// The app's own closed-lid wiring over the real stored-value reading, on a preferences domain with
@@ -158,6 +187,17 @@ private struct MissingPermissionRunner: PowerCommandRunning {
     #expect(quit.reasons.isEmpty && quit.terminations == 0)
     #expect(mac.commands.all.isEmpty)
     #expect(mac.alerts == 0)
+  }
+
+  @Test func aFailedSleepIsReportedAndDoesNotHoldUpTheNextQuit() async throws {
+    let mac = try FreshMac(folders: folders, unreadable: true)
+    defer { mac.model.shutdown() }
+    try await mac.launch()
+    await mac.model.sleepNow()
+    #expect(mac.model.message != nil)
+    #expect(!mac.model.quitNeedsRestore)
+    #expect(QuitHarness().controller.shouldTerminate(mac.model) == .terminateNow)
+    #expect(mac.commands.all.isEmpty)
   }
 
   @Test(arguments: [false, true])
@@ -338,7 +378,7 @@ private struct MissingPermissionRunner: PowerCommandRunning {
     try await fixture.controller.enable(policy: .init())
     if hangs { await runner.holdNextRestore() } else { await runner.deny() }
     let quit = QuitHarness()
-    quit.systemQuit = true
+    quit.event = appleEvent(reason: OSType(kAEReallyLogOut))
     quit.controller.deadline = .milliseconds(300)
     #expect(quit.controller.shouldTerminate(model) == .terminateLater)
     await waitUntil { await MainActor.run { quit.replies == [true] } }
@@ -418,7 +458,7 @@ private struct MissingPermissionRunner: PowerCommandRunning {
     }
     model.updater.updateWillRelaunch()
     let quit = QuitHarness()
-    quit.systemQuit = true
+    quit.event = appleEvent(reason: OSType(kAERestart))
     #expect(quit.controller.shouldTerminate(model) == .terminateLater)
     await waitUntil { await MainActor.run { !quit.replies.isEmpty } }
     #expect(quit.replies == [!restoreFails])
@@ -461,16 +501,98 @@ private struct MissingPermissionRunner: PowerCommandRunning {
     await runner.allow()
   }
 
-  @Test func onlyAQuitAppleEventCountsAsASystemQuit() {
-    func event(_ id: AEEventID) -> NSAppleEventDescriptor {
-      NSAppleEventDescriptor(
-        eventClass: AEEventClass(kCoreEventClass), eventID: id, targetDescriptor: nil,
-        returnID: AEReturnID(kAutoGenerateReturnID),
-        transactionID: AETransactionID(kAnyTransactionID))
+  @Test(arguments: [false, true])
+  func onlyAQuitWithASessionEndReasonOrFromLoginwindowEndsTheSession(asParameter: Bool) {
+    for reason in [
+      kAELogOut, kAEReallyLogOut, kAEShowRestartDialog, kAERestart, kAEShowShutdownDialog,
+      kAEShutDown,
+    ] {
+      let event = appleEvent(reason: OSType(reason), asParameter: asParameter)
+      #expect(QuitController.isSessionEnd(event))
     }
-    #expect(QuitController.isQuitEvent(event(kAEQuitApplication)))
-    #expect(!QuitController.isQuitEvent(event(kAEOpenApplication)))
-    #expect(!QuitController.isQuitEvent(nil))
+    #expect(!QuitController.isSessionEnd(appleEvent()))
+    #expect(
+      !QuitController.isSessionEnd(
+        appleEvent(reason: OSType(kAEQuitAll), asParameter: asParameter)))
+    #expect(
+      !QuitController.isSessionEnd(
+        appleEvent(AEEventID(kAEOpenApplication), reason: OSType(kAELogOut))))
+    #expect(!QuitController.isSessionEnd(nil))
+    #expect(QuitController.isSessionEnd(appleEvent()) { _ in "com.apple.loginwindow" })
+    #expect(!QuitController.isSessionEnd(appleEvent()) { _ in "com.apple.dock" })
+  }
+
+  @Test(arguments: [false, true])
+  func aQuitAppleEventWithoutAReasonIsHandledLikeTheQuitCommand(restoreFails: Bool) async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, store) = fixture(runner: runner)
+    defer { model.shutdown() }
+    try await fixture.controller.enable(policy: .init())
+    if restoreFails { await runner.deny() }
+    let quit = QuitHarness()
+    quit.event = appleEvent()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    await waitUntil { await MainActor.run { quit.terminations == 1 || quit.stayed == 1 } }
+    #expect(quit.replies.isEmpty)
+    #expect(quit.reasons.count == (restoreFails ? 1 : 0))
+    #expect(quit.stayed == (restoreFails ? 1 : 0))
+    #expect(quit.terminations == (restoreFails ? 0 : 1))
+    #expect(model.isStopped == !restoreFails)
+    #expect(store.exists == restoreFails)
+    await runner.allow()
+  }
+
+  @Test func aSecondQuitDoesNotSkipAnUpdateBeingPreparedUnlessTheSessionEnds() async throws {
+    _ = NSApplication.shared
+    let runner = FakeSudoRunner()
+    await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
+    await runner.holdNextRestore()
+    let directory = folders.url("lid-update-twice-")
+    try ClosedLidMarkerStore(directory: directory).write(
+      ClosedLidSessionMarker(
+        pid: 999_999, processStartMicros: 1_000, generation: UUID(),
+        enabledAt: Date(timeIntervalSince1970: 1)))
+    let controller = ClosedLidController.configured(
+      stateDirectory: directory,
+      power: SerialPowerDriver(runner: runner, readback: { await runner.readback() }),
+      launchWatchdog: { _ in }, scriptBeat: {})
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
+      closedLid: controller, closedLidPermission: readyPermissionModel(),
+      updater: AppUpdater(driver: nil, activity: { .idle }))
+    defer { model.shutdown() }
+    model.updater.updateWillRelaunch()
+    let quit = QuitHarness()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    await waitUntil { await runner.holding }
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    quit.event = appleEvent()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    quit.event = appleEvent(reason: OSType(kAEShutDown))
+    #expect(quit.controller.shouldTerminate(model) == .terminateNow)
+    #expect(!model.isStopped && quit.terminations == 0)
+    await runner.release()
+    await waitUntil { await MainActor.run { quit.terminations == 1 } }
+    #expect(model.isStopped && quit.stayed == 0)
+  }
+
+  @Test func noNewRestoreAttemptStartsOnceTheDeadlineHasPassed() async throws {
+    _ = NSApplication.shared
+    let directory = folders.url("lid-busy-")
+    try ClosedLidMarkerStore(directory: directory).write(
+      ClosedLidSessionMarker(
+        pid: 999_999, processStartMicros: 1_000, generation: UUID(),
+        enabledAt: Date(timeIntervalSince1970: 1)))
+    let transport = BusyTransport()
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
+      closedLid: ClosedLidController(transport: transport),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    #expect(await model.prepareToQuit(deadline: .milliseconds(50)) == false)
+    // Past the busy retry's own pause.
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(transport.restores == 1)
   }
 
   @Test func theQuitCommandWorksUnderAModalAlert() throws {
