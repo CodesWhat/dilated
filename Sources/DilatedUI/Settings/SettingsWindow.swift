@@ -34,7 +34,7 @@ import SwiftUI
     let minimum = SettingsTheme.fitted(SettingsTheme.minimumSize, visible: visible)
     window.contentMinSize = minimum
     window.setContentSize(
-      model.isolatedForUISmoke
+      model.isolatedForUISmoke && !UISmokeIsolation.isFullSize()
         ? minimum : SettingsTheme.fitted(SettingsTheme.windowSize, visible: visible))
     window.center()
   }

@@ -45,6 +45,8 @@ jobs:
       - name: Run the UI smoke tests
         env:
           TEST_RUNNER_DILATED_APP_PATH: ${{ github.workspace }}/build/Dilated.app
+          # A manual run also takes the README pictures. Other runs skip them.
+          TEST_RUNNER_DILATED_README_PICTURES: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
         run: |
           xcodebuild test \
             -project "$RUNNER_TEMP/ui-smoke-project/DilatedUITests.xcodeproj" \
