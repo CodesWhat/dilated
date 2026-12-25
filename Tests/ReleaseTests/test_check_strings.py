@@ -421,7 +421,7 @@ class UsageCatalogTests(unittest.TestCase):
         catalog = self.catalog()
         catalog['strings'][PROMPT]['localizations']['de'] = german('translated')
         self.save(catalog)
-        self.assertEqual(self.problems(), [])
+        self.assertEqual(self.problems(write=True), [])
         self.plists({PROMPT: 'New text.'})
         self.assertEqual(self.problems(write=True), [f'{checker.USAGE}: de: {PROMPT!r} is not translated'])
         self.assertEqual(self.catalog()['strings'][PROMPT]['localizations']['de'], german('needs_review'))
