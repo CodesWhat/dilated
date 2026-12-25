@@ -1,0 +1,36 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSBluetoothAlwaysUsageDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated uses Bluetooth to match the paired devices you choose for triggers while they are connected. It doesn't scan for nearby devices or change their connections."
+          }
+        }
+      }
+    },
+    "NSCalendarsFullAccessUsageDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated needs full Calendar access to match the calendar event triggers you set up, because macOS has no read-only times option. It uses event times and skips events that are cancelled or that you declined."
+          }
+        }
+      }
+    },
+    "NSLocationUsageDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated needs Location access to match the Wi-Fi network names you choose for triggers. It doesn't request or record your geographic location."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

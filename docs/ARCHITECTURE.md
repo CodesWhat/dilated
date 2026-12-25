@@ -597,7 +597,8 @@ The app ships in English only. UI text lives in `packaging/Localizable.xcstrings
 (`%@`, `%lld` and the like for interpolations). `build-app.sh` and `build-mas.sh` compile it into the main bundle's
 `Contents/Resources/<language>.lproj`, so `Text("…")`, `Button("…")` and `String(localized:)` find it with no `bundle:`
 argument. Unit tests run without it and get the key back. App Shortcut phrases have their own catalog,
-`packaging/AppShortcuts.xcstrings`, the table name the system reads. Only the app gets that one.
+`packaging/AppShortcuts.xcstrings`, the table name the system reads. The macOS permission prompts have a third,
+`packaging/InfoPlist.xcstrings`, keyed by the `Info.plist` key. Only the app gets those two.
 
 To add a string, write it as a literal where a localized type is expected, then run
 `python3 -I scripts/check-strings.py --write` after a `swift build` and commit the catalogs.
@@ -624,6 +625,11 @@ source. `Summary("…")` goes in `Localizable.xcstrings` and each string in `phr
 Both take a plain literal with only those interpolations. The packaged app checks compare the compiled tables with the
 keys in the bundle's own `Metadata.appintents`, and the build runs `appshortcutstringsprocessor` over the phrases.
 
+`InfoPlist.xcstrings` holds every `*UsageDescription` in `packaging/Info.plist` with the same English, and
+`packaging/mas/Info-MAS.plist` has to declare the same ones. To change a prompt, edit both plists and run the check with
+`--write`, which marks that prompt's translations `needs_review`. The packaged app checks require each declared language's `InfoPlist` table to hold every prompt the bundle's
+`Info.plist` declares.
+
 Text the app shows from `DilatedCore` and `DilatedControl` is in the catalog too, and resolves against the main bundle of
 whatever links them: the app or the control extension. `DilatedSetup` has no catalog, so it gets the key, which is the
 English. The check doesn't read `DilatedCLI`, `DilatedSetup` or `DilatedSetupCore`.
@@ -642,11 +648,12 @@ an English `message` for older builds, and the app builds what it shows from the
 
 To add a language:
 
-1. Add it to both catalogs, in Xcode's String Catalog editor or by hand. Every key needs a value in state `translated`.
+1. Add it to all three catalogs, in Xcode's String Catalog editor or by hand. Every key needs a value in state
+   `translated`.
 2. Keep each value's format specifiers and `${…}` names. Number the specifiers (`%1$@`, `%2$lld`) to reorder them.
    Every plural and device form keeps them too, including `one`.
 3. Run `python3 -I scripts/check-strings.py --write`. It tidies the catalogs and lists anything missing or mismatched.
 
-No Swift, plist or script changes are needed. The build compiles each language into both bundles and sets
-`CFBundleLocalizations` from the catalog. The permission prompts in `Info.plist`, the descriptions in `Dilated.sdef`,
-the CLI and `DilatedSetup` aren't in either catalog, so they stay English.
+No Swift, plist or script changes are needed. The build compiles each language into the bundles and sets
+`CFBundleLocalizations` from `Localizable.xcstrings`. The descriptions in `Dilated.sdef`, the CLI and `DilatedSetup`
+aren't in any catalog, so they stay English.

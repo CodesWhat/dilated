@@ -95,6 +95,14 @@ class CheckMasBundleTests(unittest.TestCase):
     def test_clean_fixture_passes(self):
         self.assertEqual(self.check(), [])
 
+    def test_a_permission_prompt_needs_its_compiled_table(self):
+        self.info['NSLocationUsageDescription'] = 'Location.'
+        self.write_info()
+        self.assert_fails_with('no InfoPlist table for en')
+        table = self.app / 'Contents/Resources/en.lproj/InfoPlist.strings'
+        table.write_bytes(plistlib.dumps({'NSLocationUsageDescription': 'Location.'}))
+        self.assertEqual(self.check(), [])
+
     def test_a_phrase_without_a_catalog_entry_fails(self):
         metadata = self.app / 'Contents/Resources/Metadata.appintents/extract.actionsdata'
         data = json.loads(metadata.read_text())
