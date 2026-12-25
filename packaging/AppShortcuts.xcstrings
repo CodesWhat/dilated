@@ -1,0 +1,56 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Extend my awake hold with ${applicationName}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extend my awake hold with ${applicationName}"
+          }
+        }
+      }
+    },
+    "Get my ${applicationName} awake status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get my ${applicationName} awake status"
+          }
+        }
+      }
+    },
+    "Keep my Mac awake with ${applicationName}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep my Mac awake with ${applicationName}"
+          }
+        }
+      }
+    },
+    "Set closed-lid with ${applicationName}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set closed-lid with ${applicationName}"
+          }
+        }
+      }
+    },
+    "Stop keeping awake with ${applicationName}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop keeping awake with ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -4621,6 +4621,16 @@
         }
       }
     },
+    "Dilated couldn't remove its old background helper (%@). Turn off Dilated under Login Items & Extensions in System Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated couldn't remove its old background helper (%@). Turn off Dilated under Login Items & Extensions in System Settings."
+          }
+        }
+      }
+    },
     "Dilated couldn't restore normal sleep" : {
       "localizations" : {
         "en" : {
@@ -5641,6 +5651,16 @@
         }
       }
     },
+    "Extend ${hold} by ${minutes} min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extend ${hold} by ${minutes} min"
+          }
+        }
+      }
+    },
     "Extend awake hold" : {
       "localizations" : {
         "en" : {
@@ -6657,6 +6677,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep selected drives active with small periodic writes."
+          }
+        }
+      }
+    },
+    "Keep the Mac awake" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep the Mac awake"
           }
         }
       }
@@ -7717,6 +7747,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "None"
+          }
+        }
+      }
+    },
+    "Normal sleep is back on." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal sleep is back on."
           }
         }
       }
@@ -9031,6 +9071,36 @@
         }
       }
     },
+    "Removed the old background helper and turned normal sleep back on." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed the old background helper and turned normal sleep back on."
+          }
+        }
+      }
+    },
+    "Removed the old background helper, but it left sleep turned off. Use Restore normal sleep." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed the old background helper, but it left sleep turned off. Use Restore normal sleep."
+          }
+        }
+      }
+    },
+    "Removed the old background helper." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed the old background helper."
+          }
+        }
+      }
+    },
     "Removing the closed-lid permission was cancelled. Run prepare-uninstall again, or leave out --remove-lid-permission." : {
       "localizations" : {
         "en" : {
@@ -9917,6 +9987,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set closed-lid"
+          }
+        }
+      }
+    },
+    "Set closed-lid for ${hold}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set closed-lid for ${hold}"
           }
         }
       }
@@ -12747,6 +12827,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "interval must be a number, such as minutes or hours."
+          }
+        }
+      }
+    },
+    "launchd still lists the job." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "launchd still lists the job."
           }
         }
       }

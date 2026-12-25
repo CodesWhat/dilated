@@ -593,13 +593,14 @@ it. The in-app lease and the relaunch revert still run.
 
 ## Localization
 
-The app is English only. UI text lives in one catalog, `packaging/Localizable.xcstrings`, whose keys are the English text
+The app ships in English only. UI text lives in `packaging/Localizable.xcstrings`, whose keys are the English text
 (`%@`, `%lld` and the like for interpolations). `build-app.sh` and `build-mas.sh` compile it into the main bundle's
-`Contents/Resources/en.lproj`, so `Text("…")`, `Button("…")` and `String(localized:)` find it with no `bundle:` argument.
-Unit tests run without it and get the key back.
+`Contents/Resources/<language>.lproj`, so `Text("…")`, `Button("…")` and `String(localized:)` find it with no `bundle:`
+argument. Unit tests run without it and get the key back. App Shortcut phrases have their own catalog,
+`packaging/AppShortcuts.xcstrings`, the table name the system reads. Only the app gets that one.
 
 To add a string, write it as a literal where a localized type is expected, then run
-`python3 -I scripts/check-strings.py --write` after a `swift build` and commit the catalog.
+`python3 -I scripts/check-strings.py --write` after a `swift build` and commit the catalogs.
 
 - SwiftUI literals such as `Text("…")` are already localizable.
 - `SettingsRow`, `SettingsGroup` and `SettingsNote` take `LocalizedStringResource` for fixed text and `verbatim` for text
@@ -611,11 +612,17 @@ To add a string, write it as a literal where a localized type is expected, then 
 - Errors only the command line can show are built with `InputError.commandLine` or carry a `// not localized:` comment.
 
 `scripts/check-strings.py` runs from `verify.sh`. It asks the compiler for the keys (`-emit-localized-strings`, both
-channels) and fails on a key missing from the catalog, a catalog key no source uses, or a literal passed to one of the
+channels) and fails on a key missing from a catalog, a catalog key no source uses, or a literal passed to one of the
 plain-`String` calls listed in its `WATCHED` table. `// not localized: reason` allows one line, its own or the one
 under a comment that stands alone. Swift 6.4 extracts only the first branch of a ternary that fills an optional
 `LocalizedStringResource`, so the check also fails on a literal whose neighbouring branch was extracted and it wasn't,
 and the shared views take no optional resources.
+
+The compiler doesn't extract App Intents parameter summaries or App Shortcut phrases, so the check reads them from the
+source. `Summary("…")` goes in `Localizable.xcstrings` and each string in `phrases: […]` goes in
+`AppShortcuts.xcstrings`, with `\(\.$hold)` written `${hold}` and `\(.applicationName)` written `${applicationName}`.
+Both take a plain literal with only those interpolations. The packaged app checks compare the compiled tables with the
+keys in the bundle's own `Metadata.appintents`, and the build runs `appshortcutstringsprocessor` over the phrases.
 
 Text the app shows from `DilatedCore` and `DilatedControl` is in the catalog too, and resolves against the main bundle of
 whatever links them: the app or the control extension. `DilatedSetup` has no catalog, so it gets the key, which is the
@@ -627,8 +634,19 @@ does anything else, which saves nothing. That covers `dilated run` and agent hoo
 running app is the exception, as below.
 
 App messages are localized even when they reach the control socket or an AppleScript error. Hold labels, names saved in
-settings or trigger files, the helper migration record and the result of the Get awake status action stay English.
-The compiler doesn't extract App Intents parameter summaries or App Shortcut phrases, so they aren't in the catalog.
+settings or trigger files and the result of the Get awake status action stay English. The helper migration record saves
+an English `message` for older builds, and the app builds what it shows from the record's other fields.
 
-`DilatedControls.appex` has its own main bundle, so both build scripts compile the catalog into it too and
+`DilatedControls.appex` has its own main bundle, so both build scripts compile `Localizable.xcstrings` into it too and
 `controls-bundle.py` checks it.
+
+To add a language:
+
+1. Add it to both catalogs, in Xcode's String Catalog editor or by hand. Every key needs a value in state `translated`.
+2. Keep each value's format specifiers and `${…}` names. Number the specifiers (`%1$@`, `%2$lld`) to reorder them.
+   Every plural and device form keeps them too, including `one`.
+3. Run `python3 -I scripts/check-strings.py --write`. It tidies the catalogs and lists anything missing or mismatched.
+
+No Swift, plist or script changes are needed. The build compiles each language into both bundles and sets
+`CFBundleLocalizations` from the catalog. The permission prompts in `Info.plist`, the descriptions in `Dilated.sdef`,
+the CLI and `DilatedSetup` aren't in either catalog, so they stay English.

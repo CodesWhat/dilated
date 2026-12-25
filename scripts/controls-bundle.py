@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Validate the embedded Control Center extension before and after signing."""
 import argparse
+import importlib.util
 import json
 from pathlib import Path
 import plistlib
 import re
 import struct
 import subprocess
+
+_spec = importlib.util.spec_from_file_location('bundle_metadata', Path(__file__).with_name('bundle-metadata.py'))
+_bundle_metadata = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_bundle_metadata)
 
 APP_GROUP = '3524374A2S.com.codeswhat.dilated.controls'
 # The control's and the widget's intents, with the system protocols each needs.
@@ -39,8 +44,8 @@ def validate(app, signed=False):
                 or info.get('LSMinimumSystemVersion') != '26.0'
                 or info.get('NSExtension') != {'NSExtensionPointIdentifier': 'com.apple.widgetkit-extension'}
                 or any(info.get(key) != host.get(key) for key in
-                       ['CFBundleVersion', 'CFBundleShortVersionString'])):
-            raise ValueError('Control extension identity, version or extension point is invalid')
+                       ['CFBundleVersion', 'CFBundleShortVersionString', 'CFBundleLocalizations'])):
+            raise ValueError('Control extension identity, version, languages or extension point is invalid')
         binary = extension / 'Contents/MacOS/DilatedControls'
         header = b''
         if binary.is_file() and not binary.is_symlink():
@@ -59,9 +64,7 @@ def validate(app, signed=False):
                         or parameters[0].get('isOptional') is not False
                         or parameters[0].get('valueType') != {'primitive': {'wrapper': {'typeIdentifier': 1}}}):
                     raise ValueError(f'{name} intent metadata is invalid in {bundle.name}')
-            catalog = bundle / 'Contents/Resources/en.lproj/Localizable.strings'
-            if not catalog.is_file() or not plistlib.loads(catalog.read_bytes()):
-                raise ValueError(f'String catalog is missing or empty in {bundle.name}')
+            _bundle_metadata.string_tables(bundle)
         if signed:
             validate_signatures(app, extension, host_id)
     except (OSError, KeyError, TypeError, plistlib.InvalidFileException) as error:

@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -57,6 +58,29 @@ class StampTests(unittest.TestCase):
                 self.write_version(extra)
                 with self.assertRaises(SystemExit):
                     self.stamp(mas=True)
+
+
+class LocalizationTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.catalog = Path(temp.name) / 'Localizable.xcstrings'
+        self.info = Path(temp.name) / 'Info.plist'
+        self.info.write_bytes(plistlib.dumps({'CFBundleLocalizations': ['en']}, fmt=plistlib.FMT_BINARY))
+
+    def declare(self, *languages):
+        entries = {'Quit': {'localizations': {language: {} for language in languages}}, 'Stop': {}}
+        self.catalog.write_text(json.dumps({'sourceLanguage': 'en', 'strings': entries}))
+        metadata.main(['localizations', str(self.info), str(self.catalog)])
+        return plistlib.loads(self.info.read_bytes())['CFBundleLocalizations']
+
+    def test_the_plist_lists_the_languages_of_the_catalog(self):
+        self.assertEqual(self.declare('pt-BR', 'en', 'de'), ['en', 'de', 'pt-BR'])
+
+    def test_english_alone_leaves_the_file_untouched(self):
+        before = self.info.read_bytes()
+        self.assertEqual(self.declare('en'), ['en'])
+        self.assertEqual(self.info.read_bytes(), before)
 
 
 if __name__ == '__main__':

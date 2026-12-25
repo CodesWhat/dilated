@@ -655,7 +655,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     // A saved failure or pending restore shows on every launch until it's resolved.
     #if !MAS_CHANNEL
-      if let record = helperMigration.record, record.needsAttention { message = record.message }
+      if let record = helperMigration.record, record.needsAttention {
+        message = record.displayText
+      }
     #endif
     commit()
     eventsReady = true
@@ -666,7 +668,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       #if !MAS_CHANNEL
         await self.helperMigration.run()
         if let record = self.helperMigration.record, record.needsAttention {
-          self.message = record.message
+          self.message = record.displayText
         }
       #endif
       await self.closedLidPermission.refresh()
@@ -1310,7 +1312,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         await helperMigration.run()
         if await helperMigration.helperJobStillPresent() {
           throw InputError(
-            helperMigration.record?.message
+            helperMigration.record?.displayText
               ?? String(
                 localized:
                   "Dilated couldn't confirm its old background helper is gone. Turn off Dilated under Login Items & Extensions in System Settings, then try again."

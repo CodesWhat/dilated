@@ -141,10 +141,12 @@ def check_bundle(app, bundle_id, entitlements):
         failures.append(f'Contents/MacOS/{MAIN_EXECUTABLE}: architectures {[hex(a) for a in main_arches]}, '
                         'expected arm64 only')
 
-    try:
-        release.validate_privacy_manifest(app)
-    except (OSError, RuntimeError) as error:
-        failures.append(str(error))
+    for validate in (release.validate_privacy_manifest, release.validate_string_catalog,
+                     release.validate_intent_strings):
+        try:
+            validate(app)
+        except (OSError, RuntimeError) as error:
+            failures.append(str(error))
 
     control_executable = None
     try:
