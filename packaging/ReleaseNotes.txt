@@ -1,2 +1,2 @@
-Dilated 2.4.1 is a reliability update. Closed-lid mode's power commands keep their time limits when your Mac is busy, and Dilated checks the sleep setting once more before it reports a problem. It also no longer sometimes refuses to reopen right after you quit it.
-If you use Cursor or Grok Build with Dilated's Claude Code hooks and skipped 2.4.0, install the hooks for those tools in Settings → Automation. The Claude Code hooks no longer count their turns.
+Dilated 2.4.2 fixes Quit on Macs where the sleep setting was never changed, and Quit now works while an alert or sheet is open. If your current version won't quit to update, choose Restore Normal Sleep first. Dilated is also available in German, and the installer window is easier to read.
+If you use Grok Build CLI, open Settings → Automation, choose Repair hooks for Grok Build CLI, then restart Grok Build. It refused to run the older hooks.

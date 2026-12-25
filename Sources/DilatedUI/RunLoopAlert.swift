@@ -14,21 +14,26 @@ enum MainRunLoop {
 @MainActor enum RunLoopAlert {
   static func present(
     _ make: @escaping @MainActor @Sendable () -> NSAlert,
+    runModal: @escaping @MainActor @Sendable (NSAlert) -> NSApplication.ModalResponse = showModal,
     then: @escaping @MainActor @Sendable (NSApplication.ModalResponse) -> Void
   ) {
     MainRunLoop.perform {
       let alert = make()
       // A logout doesn't come through the Quit command, and mustn't be held up by an alert.
       alert.window.preventsApplicationTerminationWhenModal = false
-      NSApp.activate()
-      then(alert.runModal())
+      then(runModal(alert))
     }
   }
   static func run(
-    _ make: @escaping @MainActor @Sendable () -> NSAlert
+    _ make: @escaping @MainActor @Sendable () -> NSAlert,
+    runModal: @escaping @MainActor @Sendable (NSAlert) -> NSApplication.ModalResponse = showModal
   ) async -> NSApplication.ModalResponse {
     await withCheckedContinuation { continuation in
-      present(make) { continuation.resume(returning: $0) }
+      present(make, runModal: runModal) { continuation.resume(returning: $0) }
     }
+  }
+  static func showModal(_ alert: NSAlert) -> NSApplication.ModalResponse {
+    NSApp.activate()
+    return alert.runModal()
   }
 }
