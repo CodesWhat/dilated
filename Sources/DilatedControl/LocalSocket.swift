@@ -193,8 +193,9 @@ public final class LocalSocketServer: @unchecked Sendable {
       }
     } catch {
       close(fd)
-      releaseLock(lockFD)
+      // While the lock is still ours, or this could remove the next owner's socket.
       unlink(endpoint.path)
+      releaseLock(lockFD)
       throw error
     }
     configure(fd)
