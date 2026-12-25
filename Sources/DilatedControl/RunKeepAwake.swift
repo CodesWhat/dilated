@@ -26,9 +26,13 @@ import Foundation
   }
 
   public static let leaseSeconds: TimeInterval = 30
+  /// How long a renewal stands before the next one. The saved state is still read on every refresh,
+  /// so a Stop or a restarted app is acted on as soon as it is saved.
+  public static let renewSeconds: TimeInterval = 10
 
   public private(set) var keepingAwake = true
   public private(set) var managedID: UUID?
+  private var renewedAt: Date?
   private var local: WakeEngine
   private let assertions: any AssertionControlling
   private let environment: Environment
@@ -73,6 +77,7 @@ import Foundation
 
   /// Returns the reason keep-awake must end, or nil to carry on.
   private func renewRemote() -> String? {
+    guard renewalIsDue() else { return nil }
     do {
       var response: ControlResponse
       if let id = managedID {
@@ -90,6 +95,7 @@ import Foundation
       }
       guard response.ok else { return response.message ?? "the hold ended" }
       managedID = response.id ?? managedID
+      renewedAt = environment.now()
     } catch {
       do {
         let snapshot = try environment.loadSnapshot()
@@ -109,6 +115,17 @@ import Foundation
       }
     }
     return nil
+  }
+
+  /// True once the last renewal is old, or the saved state no longer shows this run's hold as
+  /// running. An unreadable state or a clock set back renews too, so the app decides.
+  private func renewalIsDue() -> Bool {
+    guard let managedID, let renewedAt else { return true }
+    let age = environment.now().timeIntervalSince(renewedAt)
+    guard age >= 0, age < Self.renewSeconds, let snapshot = try? environment.loadSnapshot() else {
+      return true
+    }
+    return snapshot.automationPaused || !snapshot.holds.contains { $0.id == managedID }
   }
 
   private func register() throws -> ControlResponse {

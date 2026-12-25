@@ -83,6 +83,22 @@ struct MinuteSchedule: TimelineSchedule {
   }
 }
 
+/// `base`, or a single draw while the Settings window can't be seen.
+struct PausableSchedule<Base: TimelineSchedule>: TimelineSchedule {
+  let base: Base
+  let paused: Bool
+
+  func entries(from start: Date, mode: TimelineScheduleMode) -> AnySequence<Date> {
+    paused
+      ? AnySequence(CollectionOfOne(start))
+      : AnySequence(base.entries(from: start, mode: mode))
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var settingsWindowVisible = true
+}
+
 /// The preset pill that is running, or nil when that can't be told.
 enum RunningPreset: Equatable {
   case minutes(Int)

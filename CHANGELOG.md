@@ -17,6 +17,7 @@ All notable changes to Dilated are documented here. The format follows
 - Dilated's window has a new look with larger text, fewer borders and five main pages: Awake, Triggers, Agents, Closed lid and History. Everything else is in Settings.
 - Settings are worded more plainly. "Override Low Power Mode" is now "Low Power Mode is on" under "Let the Mac sleep when", so its switch reads the other way round. Your choice is kept.
 - Deleting a trigger asks first.
+- `dilated run` checks in with the app less often, and the Settings window stops redrawing while it's minimized or covered.
 
 ## [2.4.2] - 2026-12-25
 

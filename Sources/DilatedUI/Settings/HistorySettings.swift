@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 @MainActor struct HistorySettings: View {
   @Bindable var model: AppModel
+  @Environment(\.settingsWindowVisible) private var windowVisible
   @State private var source = "all"
   @State private var visibleCount = 50
   @State private var visiblePowerCount = 25
@@ -79,7 +80,8 @@ import UniformTypeIdentifiers
     }
   }
   private var week: some View {
-    TimelineView(.everyMinute) { context in
+    TimelineView(PausableSchedule(base: EveryMinuteTimelineSchedule(), paused: !windowVisible)) {
+      context in
       let now = max(context.date, Date())
       let calendar = Calendar.current
       let days = model.history.days(7, now: now, calendar: calendar, source: filter)

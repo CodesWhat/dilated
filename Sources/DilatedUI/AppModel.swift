@@ -367,8 +367,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private(set) var timer: Timer?
   /// Seconds the current tick timer was scheduled for, or nil while none is scheduled.
   @ObservationIgnored private(set) var scheduledTickInterval: TimeInterval?
-  /// True while the Settings window is on screen. Its statistics and reasons list read `now` live,
-  /// so it needs the per-second tick a quiet indefinite hold otherwise skips.
+  /// True while the Settings window is open and can be seen, not minimized or covered. Its
+  /// statistics and reasons list read `now` live, so it needs the per-second tick a quiet
+  /// indefinite hold otherwise skips.
   @ObservationIgnored public var settingsWindowOpen = false {
     didSet {
       guard settingsWindowOpen != oldValue else { return }

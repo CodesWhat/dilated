@@ -113,6 +113,8 @@ struct PageIdentity: Hashable {
   var query = ""
   private(set) var sheetEpoch = 0
   private(set) var presentationEpoch = 0
+  /// False while the window is closed, minimized or covered, which pauses the pages' clocks.
+  var windowVisible = true
   func didPresent() { presentationEpoch += 1 }
   /// `NSWindow.endSheet` leaves the SwiftUI presentation state set, so SwiftUI puts the sheet back.
   /// Rebuilding the page is what actually clears that state.

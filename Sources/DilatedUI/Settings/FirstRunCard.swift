@@ -5,11 +5,15 @@ import SwiftUI
 struct GlyphPicker: View {
   @Bindable var model: AppModel
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.settingsWindowVisible) private var windowVisible
 
   private func art(_ glyph: Glyph) -> some View {
     Group {
       if !reduceMotion {
-        TimelineView(.periodic(from: .now, by: 0.75)) { context in
+        TimelineView(
+          PausableSchedule(
+            base: PeriodicTimelineSchedule(from: .now, by: 0.75), paused: !windowVisible)
+        ) { context in
           let frame = glyph.previewFrame(
             elapsed: context.date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion)
           picture(glyph, frame: frame)

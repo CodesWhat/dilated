@@ -9,6 +9,7 @@ import SwiftUI
   /// Reads the agents' own config files, so it runs once when the page appears.
   var agentsAreSetUp: () -> Bool = { false }
   @ViewBuilder var more: () -> More
+  @Environment(\.settingsWindowVisible) private var windowVisible
   @State private var wide = true
   @State private var agentsSetUp: Bool?
 
@@ -39,8 +40,9 @@ import SwiftUI
     .onAppear { agentsSetUp = agentsAreSetUp() }
   }
 
-  private var schedule: MinuteSchedule {
-    MinuteSchedule(ends: model.engine.holds.compactMap(\.expiry))
+  private var schedule: PausableSchedule<MinuteSchedule> {
+    PausableSchedule(
+      base: MinuteSchedule(ends: model.engine.holds.compactMap(\.expiry)), paused: !windowVisible)
   }
 
   @ViewBuilder private var hero: some View {
@@ -252,7 +254,8 @@ import SwiftUI
   }
 
   private var side: some View {
-    TimelineView(.everyMinute) { context in
+    TimelineView(PausableSchedule(base: EveryMinuteTimelineSchedule(), paused: !windowVisible)) {
+      context in
       // The timeline's date is the start of the minute, which would miss a hold just started.
       let figures = figures(now: max(context.date, Date()))
       if !figures.isEmpty {

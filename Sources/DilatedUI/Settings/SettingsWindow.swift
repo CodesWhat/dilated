@@ -9,6 +9,7 @@ import SwiftUI
   private let hosting: NSHostingView<SettingsContent>
   let navigation = SettingsNavigation()
   var onClose: (() -> Void)?
+  private var presented = false
 
   init(model: AppModel) {
     self.model = model
@@ -68,11 +69,34 @@ import SwiftUI
   }
 
   func present() {
-    navigation.didPresent()
-    model.settingsWindowOpen = true
+    markPresented()
     showWindow(nil)
     NSApp.activate()
     window?.makeKeyAndOrderFront(nil)
+  }
+  /// The state half of `present()`, without putting the window on screen.
+  func markPresented() {
+    navigation.didPresent()
+    presented = true
+    setVisible(true)
+  }
+  func windowDidMiniaturize(_ notification: Notification) { readVisibility() }
+  func windowDidDeminiaturize(_ notification: Notification) { readVisibility() }
+  func windowDidChangeOcclusionState(_ notification: Notification) { readVisibility() }
+  private func readVisibility() {
+    guard let window else { return }
+    visibilityChanged(miniaturized: window.isMiniaturized, occlusion: window.occlusionState)
+  }
+  /// A minimized or fully covered window stops updating, and catches up as soon as it shows again.
+  func visibilityChanged(miniaturized: Bool, occlusion: NSWindow.OcclusionState) {
+    guard presented else { return }
+    setVisible(!miniaturized && occlusion.contains(.visible))
+  }
+  private func setVisible(_ visible: Bool) {
+    let returned = visible && !navigation.windowVisible
+    navigation.windowVisible = visible
+    model.settingsWindowOpen = visible
+    if returned { model.tick() }
   }
   func present(page: SettingsPage) {
     navigate(to: page)
@@ -86,7 +110,8 @@ import SwiftUI
   }
   func windowWillClose(_ notification: Notification) {
     navigation.closePanel()
-    model.settingsWindowOpen = false
+    presented = false
+    setVisible(false)
     if !model.settings.onboardingComplete { model.settings.onboardingComplete = true }
     onClose?()
   }
@@ -197,6 +222,7 @@ private enum SidebarItem: Hashable {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(DesignPalette.bg)
+    .environment(\.settingsWindowVisible, navigation.windowVisible)
     .ignoresSafeArea()
     .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink)
     .tint(SettingsTheme.control)
