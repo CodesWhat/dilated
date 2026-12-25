@@ -593,12 +593,17 @@ it. The in-app lease and the relaunch revert still run.
 
 ## Localization
 
-The app ships in English only. UI text lives in `packaging/Localizable.xcstrings`, whose keys are the English text
+The app ships in English and German. UI text lives in `packaging/Localizable.xcstrings`, whose keys are the English text
 (`%@`, `%lld` and the like for interpolations). `build-app.sh` and `build-mas.sh` compile it into the main bundle's
 `Contents/Resources/<language>.lproj`, so `Text("…")`, `Button("…")` and `String(localized:)` find it with no `bundle:`
 argument. Unit tests run without it and get the key back. App Shortcut phrases have their own catalog,
 `packaging/AppShortcuts.xcstrings`, the table name the system reads. The macOS permission prompts have a third,
 `packaging/InfoPlist.xcstrings`, keyed by the `Info.plist` key. Only the app gets those two.
+
+The names Dilated gives its own holds ("Manual timer", "At launch", "While <app> runs" and the like) are saved in
+English, because the code matches and stores them. `HoldName` translates the built-in ones when they're shown. Rule
+names and labels a person typed are shown as they are. The control socket, CLI, AppleScript, Shortcuts status result,
+event scripts, diagnostics export and power assertion names keep the saved English.
 
 To add a string, write it as a literal where a localized type is expected, then run
 `python3 -I scripts/check-strings.py --write` after a `swift build` and commit the catalogs.

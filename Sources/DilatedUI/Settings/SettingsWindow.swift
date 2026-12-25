@@ -443,7 +443,8 @@ struct PageIdentity: Hashable {
     case .driveAlive: DriveAliveSettingsView(model: model)
     case .notifications: FeedbackSettingsView(model: model)
     case .inspector:
-      AwakeInspectorView(reasons: model.engine.holds.map(\.label)).id(navigation.presentationEpoch)
+      AwakeInspectorView(reasons: model.engine.holds.map(\.displayLabel))
+        .id(navigation.presentationEpoch)
     case .statistics: HistorySettings(model: model)
     case .automation: AutomationSettings(model: model)
     case .advanced: advanced

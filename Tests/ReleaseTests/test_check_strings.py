@@ -574,7 +574,7 @@ class ToolchainTests(unittest.TestCase):
                            check=True, capture_output=True, timeout=120)
 
         build('dilated_add_string_catalog')
-        with self.assertRaisesRegex(RuntimeError, 'no InfoPlist table for en'):
+        with self.assertRaisesRegex(RuntimeError, 'no InfoPlist table for de'):
             release.validate_string_catalog(app)
         build('dilated_add_usage_descriptions')
         release.validate_string_catalog(app)
@@ -582,8 +582,12 @@ class ToolchainTests(unittest.TestCase):
         self.assertEqual(prompts, checker.usage_descriptions(ROOT / checker.INFO_PLIST))
         table = plistlib.loads((app / 'Contents/Resources/en.lproj/Localizable.strings').read_bytes())
         self.assertEqual(len(table), len(json.loads((ROOT / checker.CATALOG).read_text())['strings']))
-        # English alone leaves the plist as it was written.
-        self.assertEqual((app / 'Contents/Info.plist').read_bytes(), plistlib.dumps(info))
+        # The build declares the catalog's languages and changes nothing else.
+        self.assertEqual(plistlib.loads((app / 'Contents/Info.plist').read_bytes()),
+                         {**info, 'CFBundleLocalizations': ['en', 'de']})
+        german = plistlib.loads((app / 'Contents/Resources/de.lproj/Localizable.strings').read_bytes())
+        self.assertEqual(set(german), set(table))
+        self.assertEqual(german['Quit Dilated'], 'Dilated beenden')
 
 
 class BundleCatalogTests(unittest.TestCase):

@@ -46,7 +46,7 @@ import UniformTypeIdentifiers
             let started = record.startedAt.formatted(date: .abbreviated, time: .standard)
             let ended = record.endReason?.title ?? String(localized: "Active")
             SettingsRow(
-              verbatim: record.label,
+              verbatim: record.displayLabel,
               verbatimDetail: "\(sourceName(record.source.rawValue)) · \(started)\n\(ended)"
             ) {
               Text(
@@ -171,7 +171,8 @@ import UniformTypeIdentifiers
     let cause =
       event.cause.map { String(localized: "Cause: \($0)") }
       ?? String(localized: "Cause unavailable")
-    let labels = event.holdLabels.joined(separator: ", ")
+    let labels = event.holdLabels.map { HoldName.display($0, source: nil) }.joined(
+      separator: ", ")
     let holds =
       event.holdLabels.isEmpty
       ? String(localized: "No Dilated holds") : String(localized: "Holds: \(labels)")

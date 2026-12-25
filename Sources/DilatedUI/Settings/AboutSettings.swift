@@ -86,7 +86,7 @@ enum AboutInfo {
       SettingsGroup(eyebrow: "LINKS") {
         ForEach(AboutInfo.links, id: \.title) { link in
           SettingsRow(verbatim: link.title, verbatimDetail: link.detail) {
-            Button("Open") { NSWorkspace.shared.open(link.url) }
+            Button("Open Link") { NSWorkspace.shared.open(link.url) }
               .accessibilityLabel("Open \(link.title)")
           }
         }

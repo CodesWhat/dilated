@@ -3,6 +3,12 @@
   "strings" : {
     "NSBluetoothAlwaysUsageDescription" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated verwendet Bluetooth, um die gekoppelten Geräte, die du für Auslöser auswählst, zu erkennen, solange sie verbunden sind. Dilated sucht nicht nach Geräten in der Nähe und ändert keine Verbindungen."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13,6 +19,12 @@
     },
     "NSCalendarsFullAccessUsageDescription" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated benötigt vollen Kalenderzugriff, um die von dir eingerichteten Kalenderauslöser abzugleichen, da macOS keine Option bietet, nur Zeiten zu lesen. Dilated verwendet die Zeiten von Ereignissen und überspringt Ereignisse, die abgesagt wurden oder die du abgelehnt hast."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23,6 +35,12 @@
     },
     "NSLocationUsageDescription" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated benötigt Zugriff auf den Standort, um die WLAN-Namen zu erkennen, die du für Auslöser auswählst. Dein geografischer Standort wird weder abgefragt noch aufgezeichnet."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
