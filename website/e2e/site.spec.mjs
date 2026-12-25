@@ -183,8 +183,8 @@ test.describe('menu preview', () => {
     await trigger.click();
     await row('Keep awake for').click();
     await page.keyboard.press('End');
-    await expectFocus(page, 'folder-download');
-    for (const key of ['for-duration', 'until-time', 'file-download', 'folder-download']) {
+    await expectFocus(page, 'app-runs');
+    for (const key of ['for-duration', 'until-time', 'file-download', 'folder-download', 'app-runs']) {
       const option = demo.locator(`[data-key="${key}"]`);
       await expect(option).toBeDisabled();
       await expect(option).toHaveAccessibleName(/App only/);

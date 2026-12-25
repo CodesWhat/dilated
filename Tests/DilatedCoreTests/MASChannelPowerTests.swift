@@ -2273,6 +2273,7 @@ struct MASChannelLateOnTests {
   @Test func aLateOnAfterTheAppTimeoutIsRevertedByTheApp() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       "lid-mas-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
     let store = ClosedLidMarkerStore(directory: directory)
     let hardware = LateOnHardware()
     let launcher = LateOnLauncher(hardware: hardware)

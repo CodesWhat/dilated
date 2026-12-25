@@ -56,10 +56,10 @@ private actor Gate {
 }
 
 struct ClosedLidProbeSerializationTests {
+  private let folders = TestFolders()
+
   private func makeStore() -> ClosedLidMarkerStore {
-    ClosedLidMarkerStore(
-      directory: FileManager.default.temporaryDirectory.appendingPathComponent(
-        "lid-probe-\(UUID().uuidString)"))
+    ClosedLidMarkerStore(directory: folders.url("lid-probe-"))
   }
 
   @Test func aRestoreRequestedMidProbeWaitsForTheProbeWrite() async throws {

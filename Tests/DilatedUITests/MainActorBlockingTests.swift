@@ -7,6 +7,8 @@ import Testing
 /// These tests block the main thread on purpose, which stalls every other `@MainActor` test running
 /// in parallel. `scripts/verify.sh` runs them apart from the parallel suites.
 @MainActor struct MainActorBlockingTests {
+  private let folders = TestFolders()
+
   @Test func theLeaseExpiresAndRevertsWhileTheMainActorIsBlocked() async throws {
     let fixture = await LocalFixture()
     let controller = fixture.controller()
@@ -36,7 +38,7 @@ import Testing
     // A stale marker after a reboot: the first restore fails and its state is pushed to a main
     // actor that never gets to run it.
     let fixture = GuardedFixture(
-      runner: runner, tickInterval: .milliseconds(5),
+      folders: folders, runner: runner, tickInterval: .milliseconds(5),
       backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)), staleMarker: true)
     defer { fixture.controller.invalidate() }
     // Keep the main actor blocked until the retry lands off it, rather than for a fixed time that a

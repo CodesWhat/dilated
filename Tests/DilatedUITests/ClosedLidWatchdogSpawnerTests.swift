@@ -22,28 +22,35 @@
       init() throws {
         app = Process()
         app.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        app.arguments = ["20"]
+        // Long enough that no stall lets it exit first, which would send the watchdog to sudo.
+        app.arguments = ["300"]
         // Never inherit the test runner's output pipe, or an orphan holds CI's log open.
         app.standardOutput = FileHandle.nullDevice
         app.standardError = FileHandle.nullDevice
         try app.run()
-        let start = try #require(ProcessStartTime.micros(pid: app.processIdentifier))
-        let store = ClosedLidMarkerStore(
-          directory: FileManager.default.temporaryDirectory.appendingPathComponent(
-            "lid-spawn-\(UUID().uuidString)"))
-        let generation = UUID()
-        try store.write(
-          ClosedLidSessionMarker(
-            pid: app.processIdentifier, processStartMicros: start, generation: generation,
-            enabledAt: Date()))
-        launch = ClosedLidWatchdogLaunch(
-          pid: app.processIdentifier, marker: store.file, generation: generation)
+        do {
+          let start = try #require(ProcessStartTime.micros(pid: app.processIdentifier))
+          let store = ClosedLidMarkerStore(
+            directory: FileManager.default.temporaryDirectory.appendingPathComponent(
+              "lid-spawn-\(UUID().uuidString)"))
+          let generation = UUID()
+          try store.write(
+            ClosedLidSessionMarker(
+              pid: app.processIdentifier, processStartMicros: start, generation: generation,
+              enabledAt: Date()))
+          launch = ClosedLidWatchdogLaunch(
+            pid: app.processIdentifier, marker: store.file, generation: generation)
+        } catch {
+          kill(app.processIdentifier, SIGKILL)
+          throw error
+        }
       }
 
       func cleanUp(watchdog: pid_t?) {
         if let watchdog { kill(watchdog, SIGKILL) }
-        app.terminate()
+        // The marker goes first: a watchdog this test lost track of then has nothing to revert.
         try? FileManager.default.removeItem(at: launch.marker.deletingLastPathComponent())
+        if app.isRunning { kill(app.processIdentifier, SIGKILL) }
       }
     }
 
@@ -56,6 +63,26 @@
       let child = try #require(watchdog)
       #expect(getsid(child) != getsid(0))
       #expect(getsid(child) == child)
+    }
+
+    @Test func theWatchdogDoesNotHoldTheAppsPipesOpen() throws {
+      let executable = try #require(Self.executable)
+      let fixture = try Fixture()
+      var watchdog: pid_t?
+      defer { fixture.cleanUp(watchdog: watchdog) }
+      let pipe = Pipe()
+      // Its own record, so a parallel test's spawn doesn't replace and stop this one.
+      watchdog = try ClosedLidWatchdogSpawner.spawn(
+        fixture.launch, executable: executable, current: ClosedLidWatchdogSpawner.Current())
+      let child = try #require(watchdog)
+      try pipe.fileHandleForWriting.close()
+      // Bounded, so an inherited write end fails the test instead of blocking its thread. The limit
+      // allows for a child of a parallel test that is still between fork and exec.
+      var end = pollfd(
+        fd: pipe.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+      #expect(poll(&end, 1, 5_000) == 1)
+      #expect(end.revents & Int16(POLLHUP) != 0)
+      #expect(kill(child, 0) == 0)
     }
 
     @Test func theWatchdogSurvivesItsSpawnerDying() async throws {
@@ -71,7 +98,7 @@
       intermediate.arguments =
         [
           "-MPOSIX", "-e",
-          "my $p = fork; if (!$p) { POSIX::setsid(); exec @ARGV } print \"$p\\n\"; $| = 1; sleep 20",
+          "my $p = fork; if (!$p) { POSIX::setsid(); exec @ARGV } print \"$p\\n\"; $| = 1; sleep 300",
           executable.path,
         ] + ClosedLidWatchdogCommand.arguments(for: fixture.launch)
       intermediate.standardOutput = output
@@ -91,15 +118,13 @@
 
     @Test func aNewGenerationReplacesTheOldWatchdog() async throws {
       let executable = try #require(Self.executable)
-      let first = try Fixture()
-      let second = try Fixture()
-      let current = ClosedLidWatchdogSpawner.Current()
       var older: pid_t?
       var newer: pid_t?
-      defer {
-        first.cleanUp(watchdog: older)
-        second.cleanUp(watchdog: newer)
-      }
+      let first = try Fixture()
+      defer { first.cleanUp(watchdog: older) }
+      let second = try Fixture()
+      defer { second.cleanUp(watchdog: newer) }
+      let current = ClosedLidWatchdogSpawner.Current()
       older = try ClosedLidWatchdogSpawner.spawn(
         first.launch, executable: executable, current: current)
       newer = try ClosedLidWatchdogSpawner.spawn(

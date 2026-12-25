@@ -14,7 +14,7 @@ test('privacy.html exists with a title, h1 and the canonical https://dilated.app
   assert.match(privacy, /<h1>Privacy\.<\/h1>/);
   assert.match(privacy, /<link rel="canonical" href="https:\/\/dilated\.app\/privacy">/);
   assert.match(privacy, /<meta property="og:url" content="https:\/\/dilated\.app\/privacy">/);
-  assert.match(privacy, /EFFECTIVE 2026-11-17/);
+  assert.match(privacy, /EFFECTIVE 2026-12-25/);
 });
 
 test('privacy.html reuses the site stylesheet and loads only the same-origin analytics module', () => {
@@ -30,6 +30,8 @@ test('privacy.html discloses the cookieless PostHog page analytics and keeps the
   assert.match(prose, /e\.codeswhat\.com/);
   assert.match(prose, /The app itself sends nothing to PostHog/);
   assert.match(prose, /Global Privacy Control/);
+  assert.match(prose, /when you leave a page/);
+  assert.match(prose, /fixed label we add to the address when we test the site ourselves/);
   assert.match(prose, /The Dilated app doesn't collect anything/);
   assert.doesNotMatch(prose, /no third-party scripts|sets no cookies|in the app or on this site/);
   assert.doesNotMatch(privacy, /Effective 2026-11-03/);

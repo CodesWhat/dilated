@@ -81,6 +81,8 @@ def build_dmg(app, output, identity=None, timestamp=True):
             'icon_size': ICON_SIZE,
             'text_size': 13,
             'arrange_by': None,
+            # dmgbuild copies the app onto its own mounted image; this runs before it detaches.
+            'create_hook': lambda mount_point, _: package_release.unregister_app(Path(mount_point) / app.name),
             'icon_locations': {app.name: (background.APP_X, background.ICON_Y),
                                'Applications': (background.APPS_X, background.ICON_Y)},
         }

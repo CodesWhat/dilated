@@ -160,36 +160,42 @@ def main():
     output = release.create_output(args.output_dir.resolve(), f'{version}-{source[:12]}' if args.candidate else version)
     app = output / f'{APP_NAME}.app'
     print(f'Building {APP_NAME} {version} from {source}', flush=True)
-    with tempfile.TemporaryDirectory(prefix='dilated-setup-build-') as scratch:
-        executable, resource_bundle = build_executable(ROOT, Path(scratch) / 'build', output / 'build.log')
-        assemble_app(app, executable, resource_bundle,
-                     setup_info(metadata, source, minimum_system_version(ROOT)))
-    # The scratch build is gone now, so SwiftPM's absolute-path lookup can't hide a bad bundle layout.
-    sign_app(app, args.identity)
-    upload = output / 'notarization-upload.zip'
-    release.run(['ditto', '-c', '-k', '--keepParent', str(app), str(upload)], timeout=180)
-    print('Submitting the signed app to Apple', flush=True)
-    submission_id, status = release.notarize(upload, auth, output)
-    release.run(['xcrun', 'stapler', 'staple', str(app)], log=output / 'stapling.log')
-    verify_app(app, output, 'original')
-    check_packaged_app(app)
-    filename = f'Dilated-Closed-Lid-Setup-{version}-macos-arm64.zip'
-    archive = output / filename
-    release.run(['ditto', '-c', '-k', '--keepParent', str(app), str(archive)], timeout=180)
-    with tempfile.TemporaryDirectory(prefix='dilated-setup-extract-') as temporary:
-        extracted = Path(temporary) / 'extracted'
-        release.run(['ditto', '-x', '-k', str(archive), str(extracted)], timeout=180)
-        verify_app(extracted / f'{APP_NAME}.app', output, 'extracted')
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    (output / f'{filename}.sha256').write_text(f'{digest}  {filename}\n')
-    manifest = {'name': APP_NAME, 'bundleID': BUNDLE_ID, 'version': version, 'build': metadata['CFBundleVersion'],
-                'candidate': args.candidate, 'sourceRevision': source, 'architecture': 'arm64',
-                'minimumMacOS': minimum_system_version(ROOT), 'archive': filename, 'archiveSHA256': digest,
-                'archiveBytes': archive.stat().st_size, 'notarizationID': submission_id,
-                'notarizationStatus': status['status']}
-    (output / 'setup-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
-    upload.unlink()
-    print(json.dumps(manifest, indent=2), flush=True)
+    try:
+        with tempfile.TemporaryDirectory(prefix='dilated-setup-build-') as scratch:
+            executable, resource_bundle = build_executable(ROOT, Path(scratch) / 'build', output / 'build.log')
+            assemble_app(app, executable, resource_bundle,
+                         setup_info(metadata, source, minimum_system_version(ROOT)))
+        # The scratch build is gone now, so SwiftPM's absolute-path lookup can't hide a bad bundle layout.
+        sign_app(app, args.identity)
+        upload = output / 'notarization-upload.zip'
+        release.run(['ditto', '-c', '-k', '--keepParent', str(app), str(upload)], timeout=180)
+        print('Submitting the signed app to Apple', flush=True)
+        submission_id, status = release.notarize(upload, auth, output)
+        release.run(['xcrun', 'stapler', 'staple', str(app)], log=output / 'stapling.log')
+        verify_app(app, output, 'original')
+        check_packaged_app(app)
+        filename = f'Dilated-Closed-Lid-Setup-{version}-macos-arm64.zip'
+        archive = output / filename
+        release.run(['ditto', '-c', '-k', '--keepParent', str(app), str(archive)], timeout=180)
+        with tempfile.TemporaryDirectory(prefix='dilated-setup-extract-') as temporary:
+            extracted = Path(temporary) / 'extracted'
+            try:
+                release.run(['ditto', '-x', '-k', str(archive), str(extracted)], timeout=180)
+                verify_app(extracted / f'{APP_NAME}.app', output, 'extracted')
+            finally:
+                release.unregister_app(extracted / f'{APP_NAME}.app')
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        (output / f'{filename}.sha256').write_text(f'{digest}  {filename}\n')
+        manifest = {'name': APP_NAME, 'bundleID': BUNDLE_ID, 'version': version, 'build': metadata['CFBundleVersion'],
+                    'candidate': args.candidate, 'sourceRevision': source, 'architecture': 'arm64',
+                    'minimumMacOS': minimum_system_version(ROOT), 'archive': filename, 'archiveSHA256': digest,
+                    'archiveBytes': archive.stat().st_size, 'notarizationID': submission_id,
+                    'notarizationStatus': status['status']}
+        (output / 'setup-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+        upload.unlink()
+        print(json.dumps(manifest, indent=2), flush=True)
+    finally:
+        release.unregister_app(app)
 
 
 if __name__ == '__main__':

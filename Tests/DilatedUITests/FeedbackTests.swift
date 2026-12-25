@@ -27,6 +27,7 @@ import Testing
       let model = AppModel(
         endpoint: .init(stateDirectory: directory), power: { .init() },
         closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
+        closedLidPermission: readyPermissionModel(),
         leavingClock: { uptime })
       model.feedback = fixture.controller()
       defer { model.shutdown() }
@@ -232,7 +233,8 @@ import Testing
     let fixture = FeedbackFixture()
     let model = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() },
-      closedLid: inertClosedLid(), helperMigration: inertMigration(directory))
+      closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
+      closedLidPermission: readyPermissionModel())
     model.feedback = fixture.controller()
     defer { model.shutdown() }
     model.settings.feedback.notifications = true
@@ -266,7 +268,8 @@ import Testing
     let fixture = FeedbackFixture()
     let model = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() },
-      closedLid: inertClosedLid(), helperMigration: inertMigration(directory))
+      closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
+      closedLidPermission: readyPermissionModel())
     model.feedback = fixture.controller()
     defer { model.shutdown() }
     model.settings.feedback.notifications = true
@@ -381,7 +384,8 @@ import Testing
     let fixture = FeedbackFixture()
     let model = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() },
-      closedLid: inertClosedLid(), helperMigration: inertMigration(directory))
+      closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
+      closedLidPermission: readyPermissionModel())
     model.feedback = fixture.controller()
     defer { model.shutdown() }
     model.settings.historyEnabled = false
@@ -403,7 +407,8 @@ import Testing
     let fixture = FeedbackFixture()
     let model = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() },
-      closedLid: inertClosedLid(), helperMigration: inertMigration(directory))
+      closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
+      closedLidPermission: readyPermissionModel())
     model.feedback = fixture.controller()
     defer { model.shutdown() }
     model.settings.feedback.notifications = true

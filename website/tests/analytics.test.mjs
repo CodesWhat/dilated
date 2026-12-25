@@ -118,6 +118,40 @@ test('web vitals events keep only finite non-negative metrics', () => {
   assert.equal(buildWebVitalsEvent('/', { LCP: -5 }), null);
 });
 
+test('sanitizeEvent keeps the test-visit label on every event and no other campaign value', () => {
+  const events = [
+    ['$pageview', {}],
+    ['$pageleave', {}],
+    ['cta activated', { cta_id: 'download', placement: 'availability' }],
+    ['$web_vitals', { $web_vitals_LCP_value: 1200 }],
+  ];
+  const at = query => ({ ...leaky, $current_url: `https://dilated.app/${query}` });
+  for (const [event, extra] of events) {
+    const marked = sanitizeEvent(
+      envelope(event, { ...at('?utm_campaign=launch&utm_source=codeswhat-test&gclid=1#availability'), ...extra }),
+    );
+    assert.equal(marked.properties.utm_source, 'codeswhat-test', event);
+    for (const key of Object.keys(leaky)) {
+      if (key !== 'utm_source') assert.ok(!(key in marked.properties), `${event} ${key}`);
+    }
+    assert.doesNotMatch(JSON.stringify(marked), /launch|gclid/);
+
+    for (const query of [
+      '',
+      '?utm_source=newsletter',
+      '?utm_source=codeswhat-test-2',
+      '?utm_source=Codeswhat-Test',
+      '?utm_medium=codeswhat-test',
+      '#utm_source=codeswhat-test',
+    ]) {
+      const output = sanitizeEvent(envelope(event, { ...at(query), ...extra }));
+      assert.ok(!('utm_source' in output.properties), `${event} ${query}`);
+    }
+  }
+  const noUrl = sanitizeEvent(envelope('$pageview', { path: '/', $current_url: undefined, utm_source: 'codeswhat-test' }));
+  assert.ok(!('utm_source' in noUrl.properties));
+});
+
 test('sanitizeEvent rebuilds a pageview from the allowlist and drops everything else', () => {
   const output = sanitizeEvent(envelope('$pageview', { ...leaky, $referring_domain: 'news.example.com' }));
   assert.deepEqual(Object.keys(output).sort(), ['event', 'properties', 'timestamp', 'uuid']);

@@ -4,6 +4,8 @@ import Testing
 @testable import DilatedCore
 
 struct SudoPowerRunnerTests {
+  private let folders = TestFolders()
+
   @Test func theCommandIsExactlyTheSudoersRuleWithAbsolutePaths() {
     #expect(
       SudoPowerRunner.arguments(disabled: true)
@@ -20,7 +22,7 @@ struct SudoPowerRunnerTests {
       "sudo: sorry, user x is not allowed to execute '/usr/bin/pmset' as root",
       "sudo: user x may not run sudo on host",
     ] {
-      let runner = SudoPowerRunner(sudo: try fakeSudo(stderr: message, status: 1))
+      let runner = SudoPowerRunner(sudo: try fakeSudo(in: folders, stderr: message, status: 1))
       do {
         try await runner.run(.setSleepDisabled(true))
         Issue.record("expected a throw")
@@ -36,7 +38,7 @@ struct SudoPowerRunnerTests {
       ("pmset: something broke", 1), ("sudo: a password is required", 2), ("", 3),
     ]
     for (message, status) in cases {
-      let runner = SudoPowerRunner(sudo: try fakeSudo(stderr: message, status: status))
+      let runner = SudoPowerRunner(sudo: try fakeSudo(in: folders, stderr: message, status: status))
       do {
         try await runner.run(.setSleepDisabled(false))
         Issue.record("expected a throw")
@@ -65,9 +67,8 @@ struct SudoPowerRunnerTests {
   }
 }
 
-private func fakeSudo(stderr: String, status: Int32) throws -> URL {
-  let directory = FileManager.default.temporaryDirectory
-    .appendingPathComponent("sudo-runner-\(UUID().uuidString)")
+private func fakeSudo(in folders: TestFolders, stderr: String, status: Int32) throws -> URL {
+  let directory = folders.url("sudo-runner-")
   try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   let script = directory.appendingPathComponent("sudo")
   let body = "#!/bin/sh\nprintf '%s\\n' '\(stderr)' >&2\nexit \(status)\n"

@@ -28,7 +28,7 @@
     <nav aria-label="Main navigation"><a href="/">Home</a><a class="nav-source" href="https://github.com/CodesWhat/dilated" data-cta="github_repository" data-cta-placement="header"><span>Source</span> <span aria-hidden="true">↗</span></a></nav>
   </header>
   <main id="main" class="page-width legal">
-    <p class="eyebrow">EFFECTIVE 2026-11-17</p>
+    <p class="eyebrow">EFFECTIVE 2026-12-25</p>
     <h1>Privacy.</h1>
     <p class="legal-lede">The Dilated app doesn't collect anything about you. There's no analytics, no telemetry and no account in the app. The website does count page visits, in a way that doesn't track you. Details are below.</p>
 
@@ -43,7 +43,9 @@
       <li><strong>Calendars.</strong> Used for a calendar event trigger. It needs full Calendar access because macOS has no read-only times option. Dilated uses event times and skips events that are cancelled or that you declined. It doesn't store anything beyond whether the trigger matches.</li>
       <li><strong>Accessibility.</strong> The direct download asks for this only when you turn on Mouse jiggler. It checks idle time and moves the pointer one pixel and back during an awake hold. This can delay automatic screen locking. Pointer positions stay on your Mac.</li>
       <li><strong>Bluetooth.</strong> Used to match the paired devices you pick for a trigger while they're connected. It doesn't scan for nearby devices or change their connections.</li>
-      <li><strong>Files and folders.</strong> Dilated reads only what you choose in an open panel: a download folder or file to watch, an app for a trigger, a custom sound. In the App Store build that choice is saved as a sandbox bookmark. Keep Drives Awake writes a small hidden file to a drive's root, and only after you grant that drive.</li>
+      <li><strong>Files and folders.</strong> For downloads, apps and sounds, Dilated reads only what you choose in an open panel: a download folder or file to watch, an app for a trigger, a custom sound. In the App Store build that choice is saved as a sandbox bookmark. Keep Drives Awake writes a small hidden file to a drive's root, and only after you grant that drive.</li>
+      <li><strong>Coding tool hook files.</strong> The direct download reads the hook and plugin files of supported coding tools, such as <code>~/.claude/settings.json</code>, to show in Settings → Automation whether Dilated's hooks are installed. These files can hold your other settings too. Dilated changes them only when you install, repair or remove hooks, or prepare to uninstall, and it saves a private backup of an existing file next to it first. The App Store build doesn't read or change them.</li>
+      <li><strong>Scripts folder.</strong> Event actions use Dilated's folder in <code>~/Library/Application Scripts</code>. Both builds list the files there, check which can run and run the ones you choose. Dilated creates the folder if you choose Open scripts folder.</li>
       <li><strong>Notifications.</strong> Asked for only when you turn on banners.</li>
     </ul>
     <p>Wi-Fi names, paired devices and chosen paths are read on your Mac to evaluate your triggers. They aren't sent anywhere. A Remote session trigger reads process names and user IDs to see whether an SSH or Screen Sharing session exists.</p>
@@ -55,7 +57,7 @@
 
     <h2>This website</h2>
     <p>The site uses cookieless PostHog page analytics. Events go through <code>e.codeswhat.com</code> to PostHog's US cloud. There are no cookies and nothing is stored in your browser, and there are no person profiles. No IP address is stored: PostHog hashes it with your user agent and a daily rotating salt to count daily visitors, then discards it.</p>
-    <p>It records only the page path, the referring domain, page-load performance (web vitals) and clicks on the download, release history, source and support links. No query strings, no full referrer URLs, no text you type. The app itself sends nothing to PostHog. The site sends nothing at all if your browser has Do Not Track or Global Privacy Control turned on.</p>
+    <p>It records page views, when you leave a page, page-load performance (web vitals) and clicks on the download, release history, source and support links. Each comes with the page path and the referring domain. No full referrer URLs, no text you type. Query strings are dropped, except for a fixed label we add to the address when we test the site ourselves. The app itself sends nothing to PostHog. The site sends nothing at all if your browser has Do Not Track or Global Privacy Control turned on.</p>
 
     <h2>Closed-lid companion</h2>
     <p>Closed-lid mode is optional. It needs a sudo rule limited to <code>pmset -a disablesleep 0</code> and <code>pmset -a disablesleep 1</code>, and nothing else. The direct build installs the rule when you choose to. The App Store build can't run sudo from its sandbox, so it uses a separate Closed-Lid Setup companion that installs the same rule, a small script (<code>dilated-power</code>) and a LaunchAgent that restores normal sleep if the app disappears. All of it runs locally and none of it uses the network.</p>
@@ -66,7 +68,7 @@
 
     <h2>Contact</h2>
     <p>Questions about any of this: <a href="mailto:security@codeswhat.com">security@codeswhat.com</a>. Dilated is MIT licensed and the <a href="https://github.com/CodesWhat/dilated">source</a> is public, so you can check these claims against the code.</p>
-    <p class="legal-date">Effective 2026-11-17. If this changes, the date changes with it.</p>
+    <p class="legal-date">Effective 2026-12-25. If this changes, the date changes with it.</p>
   </main>
   <footer class="page-width"><a class="footer-brand" href="/">dilated</a><p>Made by <a href="https://codeswhat.com">CodesWhat</a>.<br>small, sharp tools from one developer and a lot of agents</p><div><a href="https://mouthtype.app">Also from CodesWhat: Mouthtype ↗</a><a href="https://codeswhat.com/support">SUPPORT</a><a href="/privacy">PRIVACY</a></div><span>FREE SOFTWARE<br>MIT LICENSE</span></footer>
 </body>

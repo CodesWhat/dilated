@@ -32,6 +32,10 @@ the same as the control. Clicking anywhere else opens Dilated.
 The widget checks again at least every 15 minutes while it shows Awake or Paused.
 macOS decides when the check runs, so it can lag after a crash.
 
+If the widget isn't in the gallery, open Dilated once and look again. Still missing?
+Delete any older copies of Dilated on your Mac, such as one in Downloads. macOS can
+take the widget list from a copy that's too old to have it.
+
 ## Command line tool
 
 Use Install command line tool in Settings → Automation to link the bundled
@@ -302,8 +306,7 @@ developer team identity. Use a developer-signed build for real runtime checks.
 
 The dictionary exposes these commands under Dilated's own `DilA` event class. Scripts
 written against other apps need the target app and command names updated. The initial
-surface excludes screen-saver and Keep Drives Awake commands while those mechanisms remain
-unimplemented.
+surface excludes screen-saver and Keep Drives Awake commands.
 
 | Commands | Behavior |
 |---|---|

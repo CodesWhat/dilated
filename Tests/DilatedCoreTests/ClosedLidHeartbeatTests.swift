@@ -3,10 +3,8 @@ import Testing
 
 @testable import DilatedCore
 
-private func makeStore() -> ClosedLidMarkerStore {
-  ClosedLidMarkerStore(
-    directory: FileManager.default.temporaryDirectory.appendingPathComponent(
-      "lid-heartbeat-\(UUID().uuidString)"))
+private func makeStore(_ folders: TestFolders) -> ClosedLidMarkerStore {
+  ClosedLidMarkerStore(directory: folders.url("lid-heartbeat-"))
 }
 
 private func marker(_ generation: UUID, pid: Int32, start: Int64) -> ClosedLidSessionMarker {
@@ -96,8 +94,10 @@ private func watchdog(
 }
 
 struct ClosedLidHeartbeatTests {
+  private let folders = TestFolders()
+
   @Test func aHeartbeatThatStopsChangingRevertsWithoutKillingTheApp() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let generation = UUID()
     // A live pid with a matching start time: only the stall can trigger the revert.
     let start = try #require(ProcessStartTime.micros(pid: getpid()))
@@ -121,7 +121,7 @@ struct ClosedLidHeartbeatTests {
   }
 
   @Test func aHeartbeatThatKeepsChangingNeverReverts() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let generation = UUID()
     let start = try #require(ProcessStartTime.micros(pid: getpid()))
     try store.write(marker(generation, pid: getpid(), start: start))
@@ -149,7 +149,7 @@ struct ClosedLidHeartbeatTests {
   }
 
   @Test func aFutureTimestampAloneDoesNotRevert() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let generation = UUID()
     let start = try #require(ProcessStartTime.micros(pid: getpid()))
     try store.write(marker(generation, pid: getpid(), start: start))
@@ -175,7 +175,7 @@ struct ClosedLidHeartbeatTests {
   }
 
   @Test func theGuardBeatsWhileActiveAndStopsAfterTheSessionEnds() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let clock = MutableClock()
     let guardian = ClosedLidSessionGuard(
       power: FakePower(), store: store, now: { clock.now }, heartbeatInterval: 10)
@@ -201,7 +201,7 @@ struct ClosedLidHeartbeatTests {
     let clock = MutableClock()
     let beats = Tally()
     let guardian = ClosedLidSessionGuard(
-      power: FakePower(), store: makeStore(), now: { clock.now },
+      power: FakePower(), store: makeStore(folders), now: { clock.now },
       heartbeatInterval: ClosedLidSessionGuard.scriptHeartbeatInterval,
       scriptBeat: { beats.add() })
     #expect(ClosedLidSessionGuard.scriptHeartbeatInterval == 20)
@@ -251,7 +251,7 @@ struct ClosedLidHeartbeatTests {
   }
 
   @Test func resumingAfterAHangRevertEndsTheSessionWithoutReEnabling() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = FakePower()
     let guardian = ClosedLidSessionGuard(power: power, store: store)
     let service = ClosedLidService(
@@ -280,7 +280,7 @@ struct ClosedLidHeartbeatTests {
   }
 
   @Test func aRealStoppedAppProcessIsRevertedByItsStalledHeartbeat() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let generation = UUID()
     try FileManager.default.createDirectory(
       at: store.file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -346,8 +346,10 @@ private actor AppliedThenFailingPower: ClosedLidPowerControlling {
 }
 
 struct ClosedLidFailedEnableServiceTests {
+  private let folders = TestFolders()
+
   @Test func anEnableThatAppliedThenFailedRestoresSleepAndClearsTheMarker() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = AppliedThenFailingPower(revertWorks: true)
     let guardian = ClosedLidSessionGuard(power: power, store: store)
     let service = ClosedLidService(
@@ -362,7 +364,7 @@ struct ClosedLidFailedEnableServiceTests {
   }
 
   @Test func aFailedRevertKeepsOwnershipUntilALaterResetRestoresSleep() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = AppliedThenFailingPower(revertWorks: true)
     let guardian = ClosedLidSessionGuard(power: power, store: store)
     let service = ClosedLidService(
@@ -386,12 +388,14 @@ struct ClosedLidFailedEnableServiceTests {
 }
 
 @Suite struct PrivateFileModeTests {
+  private let folders = TestFolders()
+
   private func mode(_ url: URL) throws -> Int {
     (try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? 0
   }
 
   @Test func markerAndHeartbeatAreOwnerOnly() throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
     let generation = UUID()
     try store.write(marker(generation, pid: 1, start: 1))

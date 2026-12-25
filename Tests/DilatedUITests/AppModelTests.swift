@@ -416,7 +416,8 @@ import Testing
     let model = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() },
       assertions: RecoveryAssertions(), closedLid: inertClosedLid(),
-      helperMigration: inertMigration(directory))
+      helperMigration: inertMigration(directory),
+      closedLidPermission: readyPermissionModel())
     defer { model.shutdown() }
     model.begin()
     model.start(duration: 60, batteryOverride: true)

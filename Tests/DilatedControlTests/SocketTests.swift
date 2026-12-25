@@ -54,8 +54,10 @@ struct SocketTests {
     #expect(response.ok)
   }
 
+  private let folders = TestFolders()
+
   private func scratch() -> URL {
-    FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    folders.url()
   }
 
   @Test func theEndpointLivesUnderThePerUserTemporaryDirectoryAndFitsSockaddr() {
@@ -164,6 +166,34 @@ struct SocketTests {
     defer { second.stop() }
     let response = try await send(ControlRequest(action: .status), to: endpoint)
     #expect(response.ok)
+  }
+
+  /// Descriptors this process has open on `file`, matched by resolved path.
+  private func descriptors(openOn file: URL) throws -> [Int32] {
+    var resolved = [CChar](repeating: 0, count: Int(PATH_MAX))
+    try #require(realpath(file.path, &resolved) != nil)
+    let target = String(cString: resolved)
+    return (0..<getdtablesize()).filter { descriptor in
+      var path = [CChar](repeating: 0, count: Int(PATH_MAX))
+      return fcntl(descriptor, F_GETPATH, &path) == 0 && String(cString: path) == target
+    }
+  }
+
+  @Test func stoppingReleasesTheLockWhileALaunchingChildStillHoldsACopy() throws {
+    let state = scratch()
+    defer { try? FileManager.default.removeItem(at: state) }
+    let endpoint = SocketEndpoint(stateDirectory: state)
+    let first = try LocalSocketServer(endpoint: endpoint) { _ in ControlResponse(ok: true) }
+    defer { first.stop() }
+    let held = try descriptors(openOn: state.appendingPathComponent("app.lock"))
+    try #require(held.count == 1)
+    let inherited = dup(held[0])
+    try #require(inherited >= 0)
+    defer { close(inherited) }
+    first.stop()
+    #expect(throws: Never.self) {
+      try LocalSocketServer(endpoint: endpoint) { _ in ControlResponse(ok: true) }.stop()
+    }
   }
 
   /// Sends raw bytes over a fresh connection and reads the reply until EOF, bounded by a 3 s timeout.

@@ -41,10 +41,8 @@ private final class LaunchLog: @unchecked Sendable {
   func record(_ launch: ClosedLidWatchdogLaunch) { lock.withLock { log.append(launch) } }
 }
 
-private func makeStore() -> ClosedLidMarkerStore {
-  ClosedLidMarkerStore(
-    directory: FileManager.default.temporaryDirectory.appendingPathComponent(
-      "lid-session-\(UUID().uuidString)"))
+private func makeStore(_ folders: TestFolders) -> ClosedLidMarkerStore {
+  ClosedLidMarkerStore(directory: folders.url("lid-session-"))
 }
 
 private func staleMarker(pid: Int32 = 999_999, start: Int64 = 1_000) -> ClosedLidSessionMarker {
@@ -54,8 +52,10 @@ private func staleMarker(pid: Int32 = 999_999, start: Int64 = 1_000) -> ClosedLi
 }
 
 struct ClosedLidSessionTests {
+  private let folders = TestFolders()
+
   @Test func theMarkerIsWrittenBeforeEnableAndClearedOnlyAfterConfirmedRevert() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = RecordingPower(store: store)
     let launches = LaunchLog()
     let guardian = ClosedLidSessionGuard(
@@ -71,7 +71,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func aRevertThatIsNotConfirmedKeepsTheMarker() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = RecordingPower(store: store)
     let guardian = ClosedLidSessionGuard(power: power, store: store)
     _ = try await guardian.setSleepDisabled(true)
@@ -81,7 +81,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func oneWatchdogLaunchesPerGeneration() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let launches = LaunchLog()
     let power = RecordingPower(store: store)
     let guardian = ClosedLidSessionGuard(
@@ -99,7 +99,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func concurrentEnablesStillLaunchOneWatchdog() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let launches = LaunchLog()
     let power = RecordingPower(store: store)
     let guardian = ClosedLidSessionGuard(
@@ -113,7 +113,7 @@ struct ClosedLidSessionTests {
 
   @Test func aFailedWatchdogLaunchRefusesToEnable() async throws {
     struct Refused: Error {}
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = RecordingPower(store: store)
     let guardian = ClosedLidSessionGuard(
       power: power, store: store, launchWatchdog: { _ in throw Refused() })
@@ -123,7 +123,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func aFailedEnableClearsTheMarkerAndTheSession() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let launches = LaunchLog()
     let power = RecordingPower(store: store)
     await power.fail(true)
@@ -141,7 +141,7 @@ struct ClosedLidSessionTests {
 
   @Test func anUnreadableOrZeroStartTimeRefusesToEnable() async throws {
     for start: Int64? in [nil, 0] {
-      let store = makeStore()
+      let store = makeStore(folders)
       let launches = LaunchLog()
       let power = RecordingPower(store: store)
       let guardian = ClosedLidSessionGuard(
@@ -157,7 +157,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func theGuardWaitsForTheLockBeforeWritingAMarkerOrEnabling() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = RecordingPower(store: store)
     let held = try await store.acquireLock()
     let guardian = ClosedLidSessionGuard(power: power, store: store)
@@ -172,7 +172,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func aLockThatNeverFreesTimesOutInsteadOfBlocking() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let held = try await store.acquireLock()
     defer { held.release() }
     await #expect(throws: ClosedLidSessionError.lockTimeout) {
@@ -181,7 +181,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func relaunchWithADeadPidRevertsAndClears() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     try store.write(staleMarker())
     let power = RecordingPower(store: store, state: disabledState)
     let guardian = ClosedLidSessionGuard(
@@ -193,7 +193,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func aReusedPidWithADifferentStartTimeCountsAsDead() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     try store.write(staleMarker(pid: 4242, start: 1_000))
     let power = RecordingPower(store: store, state: disabledState)
     let guardian = ClosedLidSessionGuard(power: power, store: store, startMicros: { _ in 2_000 })
@@ -203,7 +203,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func aLiveProcessWithTheSameStartTimeIsLeftAlone() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     try store.write(staleMarker(pid: 4242, start: 1_000))
     let power = RecordingPower(store: store, state: disabledState)
     let guardian = ClosedLidSessionGuard(power: power, store: store, startMicros: { _ in 1_000 })
@@ -215,7 +215,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func disabledSleepWithNoMarkerIsLeftAlone() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = RecordingPower(store: store, state: disabledState)
     let guardian = ClosedLidSessionGuard(power: power, store: store)
     let observed = try await guardian.setSleepDisabled(false)
@@ -229,7 +229,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func aCleanMacNeedsNoPowerCommandToRestoreSleep() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = RecordingPower(store: store, state: enabledState)
     let guardian = ClosedLidSessionGuard(power: power, store: store)
     // A failing runner would throw if the guard ran the command at all.
@@ -243,7 +243,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func anOwnedSessionStillRunsTheRestoreCommand() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = RecordingPower(store: store)
     let guardian = ClosedLidSessionGuard(power: power, store: store)
     _ = try await guardian.setSleepDisabled(true)
@@ -252,7 +252,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func aFailedRelaunchRevertKeepsTheMarkerAndFailsClosed() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let marker = staleMarker()
     try store.write(marker)
     let power = RecordingPower(store: store, state: disabledState)
@@ -273,7 +273,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func aManualRestoreClearsAFailedRevertOnlyWhenMacOSConfirmsIt() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let marker = staleMarker()
     try store.write(marker)
     let power = RecordingPower(store: store, state: disabledState)
@@ -291,7 +291,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func aStaleMarkerIsRevertedBeforeANewSessionStarts() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     try store.write(staleMarker())
     let power = RecordingPower(store: store, state: disabledState)
     let guardian = ClosedLidSessionGuard(
@@ -304,7 +304,7 @@ struct ClosedLidSessionTests {
   }
 
   @Test func clearIgnoresAMarkerFromAnotherGeneration() throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let marker = staleMarker()
     try store.write(marker)
     store.clear(generation: UUID())
@@ -326,8 +326,10 @@ struct ClosedLidSessionTests {
 
 #if !MAS_CHANNEL
   struct ClosedLidLoginRecoveryTests {
+    private let folders = TestFolders()
+
     @Test func restoresSleepAndClearsStaleMarkerAndHeartbeat() async throws {
-      let store = makeStore()
+      let store = makeStore(folders)
       defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
       let marker = try writeSession(to: store)
       let power = RecordingPower(store: store, state: disabledState)
@@ -344,7 +346,7 @@ struct ClosedLidSessionTests {
     }
 
     @Test func leavesLiveOwnerAndHeartbeatUntouched() async throws {
-      let store = makeStore()
+      let store = makeStore(folders)
       defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
       let pid = ProcessInfo.processInfo.processIdentifier
       let startMicros = try #require(ProcessStartTime.micros(pid: pid))
@@ -365,7 +367,7 @@ struct ClosedLidSessionTests {
     }
 
     @Test func skipsPowerDriverWhenThereIsNoMarker() async {
-      let store = makeStore()
+      let store = makeStore(folders)
       defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
       let power = RecordingPower(store: store, state: disabledState)
 
@@ -379,7 +381,7 @@ struct ClosedLidSessionTests {
     }
 
     @Test func keepsStaleMarkerAndHeartbeatAfterFailedRestore() async throws {
-      let store = makeStore()
+      let store = makeStore(folders)
       defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
       let marker = try writeSession(to: store)
       let heartbeat = try #require(store.readHeartbeat())
@@ -431,8 +433,10 @@ private actor AppliedThenFailingPower: ClosedLidPowerControlling {
 }
 
 struct ClosedLidFailedEnableTests {
+  private let folders = TestFolders()
+
   @Test func anEnableThatTookEffectButWasNotConfirmedIsStillReverted() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = AppliedThenFailingPower(revertWorks: true)
     let guardian = ClosedLidSessionGuard(power: power, store: store)
     await #expect(throws: (any Error).self) {
@@ -444,7 +448,7 @@ struct ClosedLidFailedEnableTests {
   }
 
   @Test func aFailedRevertAfterAFailedEnableKeepsTheMarker() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = AppliedThenFailingPower(revertWorks: false)
     let guardian = ClosedLidSessionGuard(power: power, store: store)
     await #expect(throws: (any Error).self) {
@@ -458,7 +462,7 @@ struct ClosedLidFailedEnableTests {
   }
 
   @Test func aForeignDisableWithNoMarkerIsStillLeftAlone() async throws {
-    let store = makeStore()
+    let store = makeStore(folders)
     let power = RecordingPower(store: store, state: disabledState)
     let guardian = ClosedLidSessionGuard(power: power, store: store)
     let observed = try await guardian.setSleepDisabled(false)

@@ -25,10 +25,15 @@ rebuilt from). PostHog and web-vitals are vendored unchanged under
 `dist/assets/vendor/`, with versions and hashes in its README. The app has no
 analytics.
 
+Add `?utm_source=codeswhat-test` to the address when you check the live site, so
+the visit stays out of the traffic counts. Add it to every page you open: nothing
+is stored in the browser, so following a link to another page drops it. It's the
+only query value the contract passes on.
+
 ## Release availability
 
 The checked-in page has no app download. The published site gets one from the
-release metadata for the stable 2.4.0 release (not a prerelease).
+release metadata for the stable 2.4.1 release (not a prerelease).
 The interactive timer is an illustration and doesn't change Mac power settings.
 
 `app.mjs` fetches `./releases/latest.json` without caching. That file isn't checked in. The

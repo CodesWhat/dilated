@@ -54,11 +54,12 @@ test('the duration submenu keeps presets playable and labels dialog items as app
     '15 minutes', '30 minutes', '1 hour', '2 hours', '4 hours', '8 hours',
     'For a duration… (App only)', 'Until a time… (App only)', 'Indefinitely',
     'While a file downloads… (App only)', 'While a folder downloads… (App only)',
+    'While an app runs (App only)',
   ]);
   assert.deepEqual(duration.items.map(item => item.kind === 'separator'), [
-    false, false, false, false, false, false, true, false, false, false, true, false, false,
+    false, false, false, false, false, false, true, false, false, false, true, false, false, false,
   ]);
-  for (const key of ['for-duration', 'until-time', 'file-download', 'folder-download']) {
+  for (const key of ['for-duration', 'until-time', 'file-download', 'folder-download', 'app-runs']) {
     const item = find(duration.items, key);
     assert.equal(item.appOnly, true);
     assert.equal(item.action, undefined);
@@ -131,6 +132,19 @@ test('Quit ends the holds without pausing automation; Settings and About just cl
   assert.deepEqual(find(model, 'about').action, { type: 'close' });
   assert.equal(find(model, 'settings').shortcut, '⌘ ,');
   assert.equal(find(model, 'quit').shortcut, '⌘ Q');
+});
+
+test('When holds finish is app only and sits above the last group, with or without holds', () => {
+  const held = run(demo.initialState(), [{ type: 'start' }, 0]);
+  for (const state of [demo.initialState(), held]) {
+    const items = demo.menuModel(state, 0);
+    const item = find(items, 'holds-finish');
+    assert.equal(item?.label, 'When holds finish (App only)');
+    assert.equal(item.appOnly, true);
+    assert.equal(item.action, undefined);
+    assert.equal(items[items.indexOf(item) + 1].kind, 'separator');
+    assert.equal(items[items.indexOf(item) + 2].key, 'inspector');
+  }
 });
 
 test('the inspector row mirrors the app without accessing Mac assertions', () => {

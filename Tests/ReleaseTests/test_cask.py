@@ -99,7 +99,10 @@ class CaskTests(unittest.TestCase):
                    'Reopen Dilated after the upgrade to restore unexpired timers with their original deadlines.')
         uninstall = ('Before removing Dilated, turn off closed-lid mode and run dilated '
                      'prepare-uninstall. Within ten minutes of preparation, run brew uninstall '
-                     '--cask dilated. Normal uninstall preserves preferences.')
+                     '--cask dilated. Normal uninstall preserves preferences and the closed-lid '
+                     'sudo rule. To remove the rule too, run dilated prepare-uninstall '
+                     '--remove-lid-permission, or uninstall with brew uninstall --zap '
+                     '--cask dilated.')
         for version in ['1.0.0', '1.0.0-beta.1']:
             with self.subTest(version=version):
                 recipe = stage.cask_text({'version': version, 'dmgSHA256': 'a' * 64})
