@@ -38,9 +38,10 @@ import SwiftUI
                 return String(localized: "\(remaining) left")
               } ?? String(localized: "Indefinite")
             SettingsRow(
-              verbatim: hold.label, verbatimDetail: "\(hold.source.displayName) · \(left)"
+              verbatim: hold.displayLabel, verbatimDetail: "\(hold.source.displayName) · \(left)"
             ) {
-              Button("End") { model.stop(id: hold.id) }.accessibilityLabel("End \(hold.label)")
+              let name = hold.displayLabel
+              Button("End") { model.stop(id: hold.id) }.accessibilityLabel("End \(name)")
             }
           }
         }

@@ -10,8 +10,11 @@ takes a plain String, and a literal the compiler should have extracted but didn'
 The compiler doesn't extract App Intents parameter summaries or App Shortcut phrases, so those come
 from the source: Summary("...") goes in Localizable.xcstrings and phrases: [...] in
 AppShortcuts.xcstrings, with \\(\\.$name) written ${name} and \\(.applicationName) ${applicationName}.
+The permission prompts are in InfoPlist.xcstrings, keyed by the Info.plist key: every
+*UsageDescription in packaging/Info.plist, with the same English, and the Mac App Store plist has to
+declare the same ones.
 Every other language in a catalog has to cover every key, in state translated, with the English
-format specifiers and ${...} names, and both catalogs need the same languages.
+format specifiers and ${...} names, and all three catalogs need the same languages.
 `// not localized: reason` allows one line: its own, or the one under a comment that stands alone.
 --write updates the catalogs.
 Needs the resolved Sparkle artifact in .build, which any `swift build` leaves there.
@@ -19,6 +22,7 @@ Needs the resolved Sparkle artifact in .build, which any `swift build` leaves th
 import argparse
 import json
 from pathlib import Path
+import plistlib
 import re
 import subprocess
 import sys
@@ -27,6 +31,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = 'packaging/Localizable.xcstrings'
 SHORTCUTS = 'packaging/AppShortcuts.xcstrings'
+USAGE = 'packaging/InfoPlist.xcstrings'
+INFO_PLIST = 'packaging/Info.plist'
+MAS_INFO_PLIST = 'packaging/mas/Info-MAS.plist'
 SOURCE_ROOTS = ('Sources/DilatedCore', 'Sources/DilatedControl', 'Sources/DilatedUI', 'Sources/Dilated',
                 'packaging/controls')
 SPARKLE = '.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64'
@@ -377,7 +384,7 @@ def translation_problem(key, localization):
 
 
 def language_problems(catalogs):
-    """Every language other than English has to be complete, in both catalogs."""
+    """Every language other than English has to be complete, in every catalog."""
     languages = {name: {language for entry in catalog['strings'].values()
                         for language in entry.get('localizations', {})} - {'en'}
                  for name, catalog in catalogs.items()}
@@ -385,11 +392,15 @@ def language_problems(catalogs):
     problems = []
     for name, catalog in catalogs.items():
         if catalog['strings']:
-            problems += [f'{name}: {language}: the other catalog has this language and this one does not'
+            problems += [f'{name}: {language}: another catalog has this language and this one does not'
                          for language in every if language not in languages[name]]
         for key, entry in sorted(catalog['strings'].items()):
+            localizations = entry.get('localizations', {})
+            # An InfoPlist key is a plist key, so its translations are held to the English value.
+            english = (localizations.get('en', {}).get('stringUnit', {}).get('value', '')
+                       if name == USAGE else key)
             for language in every:
-                problem = translation_problem(key, entry.get('localizations', {}).get(language, {}))
+                problem = translation_problem(english, localizations.get(language, {}))
                 if problem:
                     problems.append(f'{name}: {language}: {key!r} {problem}')
     return problems
@@ -527,6 +538,57 @@ def check_catalog(root, name, keys, users, write):
     return existing, problems
 
 
+def usage_descriptions(path):
+    """{key: text} for the permission prompts an Info.plist declares."""
+    if not path.is_file():
+        return {}
+    info = plistlib.loads(path.read_bytes())
+    return {key: value for key, value in info.items() if key.endswith('UsageDescription')}
+
+
+def check_usage_catalog(root, write):
+    """Compare InfoPlist.xcstrings with the permission prompts in both Info.plists, or update it from
+    the direct build's. Returns (catalog, failures)."""
+    declared = usage_descriptions(root / INFO_PLIST)
+    store = usage_descriptions(root / MAS_INFO_PLIST)
+    problems = [f'{INFO_PLIST} and {MAS_INFO_PLIST} disagree on {key}'
+                for key in sorted(set(declared) | set(store)) if declared.get(key) != store.get(key)]
+    path = root / USAGE
+    text = path.read_text() if path.is_file() else ''
+    existing = json.loads(text) if text else {'strings': {}}
+    present = existing['strings']
+    strings = {}
+    for key, value in sorted(declared.items()):
+        entry = dict(present.get(key, {}))
+        localizations = dict(entry.get('localizations', {}))
+        english = {'stringUnit': {'state': 'translated', 'value': value}}
+        before = localizations.get('en', english).get('stringUnit', {}).get('value')
+        if before != value:
+            # The key stays the same when the English changes, so the old translations need another look.
+            localizations = {language: {'stringUnit': {**unit['stringUnit'], 'state': 'needs_review'}}
+                             if 'stringUnit' in unit else unit for language, unit in localizations.items()}
+        localizations['en'] = english
+        entry['localizations'] = dict(sorted(localizations.items()))
+        strings[key] = entry
+    catalog = {'sourceLanguage': 'en', 'strings': strings, 'version': '1.0'}
+    wanted = serialize(catalog)
+    if write:
+        # Without the plist there is nothing to write from, and translations would be thrown away.
+        if (root / INFO_PLIST).is_file() and (declared or text):
+            path.write_text(wanted)
+        return catalog, problems
+    missing = [f'{INFO_PLIST}: {key!r} is not in {USAGE}' for key in sorted(set(declared) - set(present))]
+    extra = [f'{USAGE}: {INFO_PLIST} does not declare {key!r}' for key in sorted(set(present) - set(declared))]
+    differing = [f'{USAGE}: the English for {key!r} differs from {INFO_PLIST}'
+                 for key in sorted(set(declared) & set(present))
+                 if present[key].get('localizations', {}).get('en', {}).get('stringUnit', {}).get('value')
+                 != declared[key]]
+    found = missing + extra + differing
+    if not found and (declared or text) and text != wanted:
+        found = [f'{USAGE}: content is out of date']
+    return existing, problems + found
+
+
 def run(root, extracted, write=False):
     """Return the failures, one line each."""
     problems = []
@@ -563,6 +625,8 @@ def run(root, extracted, write=False):
     for name, wanted, sources in ((CATALOG, keys, users), (SHORTCUTS, shortcuts, shortcut_users)):
         catalogs[name], found = check_catalog(root, name, wanted, sources, write)
         problems += found
+    catalogs[USAGE], found = check_usage_catalog(root, write)
+    problems += found
     return problems + language_problems(catalogs)
 
 

@@ -143,11 +143,17 @@ def validate_automation_bundle(app):
 
 def validate_string_catalog(app):
     """The compiled catalog has to be in the main bundle, where Text and String(localized:) look, for every
-    language the app declares."""
+    language the app declares. So does an InfoPlist table with each permission prompt the Info.plist declares."""
     try:
         with (app / 'Contents/Info.plist').open('rb') as file:
             info = plistlib.load(file)
         string_tables(app)
+        prompts = sorted(key for key in info if key.endswith('UsageDescription'))
+        if prompts:
+            for language, strings in string_tables(app, 'InfoPlist').items():
+                missing = [key for key in prompts if key not in strings]
+                if missing:
+                    raise ValueError(f'the {language} InfoPlist table has no {", ".join(missing)}')
     except (OSError, plistlib.InvalidFileException, ValueError) as error:
         raise RuntimeError(f'The app is missing its compiled string catalog: {error}') from error
     if 'en' not in info.get('CFBundleLocalizations', []):

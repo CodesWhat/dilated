@@ -34,7 +34,10 @@ public struct AwakeHoldChoice: Sendable {
   public let id: UUID
   public let label: String
   public let expiry: Date?
-  public var pickerTitle: String { "\(label) · \(id.uuidString.prefix(8))" }
+  public let source: HoldSource
+  public var pickerTitle: String {
+    "\(HoldName.display(label, source: source)) · \(id.uuidString.prefix(8))"
+  }
 }
 
 @MainActor public final class AutomationService {
@@ -195,7 +198,7 @@ public struct AwakeHoldChoice: Sendable {
     }
     return snapshot.holds.filter {
       !extendableOnly || ($0.expiry != nil && $0.source != .lease && $0.source != .runner)
-    }.map { AwakeHoldChoice(id: $0.id, label: $0.label, expiry: $0.expiry) }
+    }.map { AwakeHoldChoice(id: $0.id, label: $0.label, expiry: $0.expiry, source: $0.source) }
   }
   public func extend(id: UUID, minutes: Double) async throws {
     guard minutes.isFinite, minutes > 0, minutes <= 5_259_600 else {

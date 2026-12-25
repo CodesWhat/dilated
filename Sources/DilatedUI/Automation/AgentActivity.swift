@@ -11,10 +11,12 @@
       let since: TimeInterval
 
       var title: String {
-        switch phase {
-        case .working: String(localized: "\(label) is working")
-        case .waiting: String(localized: "\(label) is waiting for input")
-        case .finished: String(localized: "\(label) finished")
+        // `label` stays as saved: event actions get it.
+        let name = HoldName.display(label, source: .lease)
+        return switch phase {
+        case .working: String(localized: "\(name) is working")
+        case .waiting: String(localized: "\(name) is waiting for input")
+        case .finished: String(localized: "\(name) finished")
         }
       }
     }

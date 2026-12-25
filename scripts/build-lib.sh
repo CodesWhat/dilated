@@ -27,6 +27,12 @@ dilated_add_string_catalog() {
     python3 scripts/bundle-metadata.py localizations "$app/Contents/Info.plist" packaging/Localizable.xcstrings
 }
 
+# dilated_add_usage_descriptions APP: compiles the permission prompts into the app, which alone asks for them.
+dilated_add_usage_descriptions() {
+    local app="$1"
+    xcrun xcstringstool compile packaging/InfoPlist.xcstrings --output-directory "$app/Contents/Resources"
+}
+
 # dilated_add_shortcut_phrases APP: compiles the App Shortcut phrases into the app, which alone offers shortcuts, and
 # has Apple's processor check them against the app's intents metadata. Needs dilated_copy_shell_parts first.
 dilated_add_shortcut_phrases() {
