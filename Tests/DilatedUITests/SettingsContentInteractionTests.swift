@@ -118,7 +118,7 @@ import ViewInspector
       live.navigation.show(.keepAwake)
       try render(host)
       let picker = try #require(mounted).inspect().find(ViewType.Picker.self) {
-        try $0.labelView().text().string() == "Default duration"
+        try $0.labelView().text().string() == "Keep awake for"
       }
       #expect(try picker.selectedValue(Int.self) == 45)
       let option = try picker.find(text: "45 minutes")

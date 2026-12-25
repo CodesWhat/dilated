@@ -262,7 +262,7 @@ import UniformTypeIdentifiers
         }
         SettingsRow(.retention) {
           DesignPopup(
-            title: String(localized: "Retention"), selection: $model.settings.historyRetentionDays,
+            title: SettingRow.retention.title, selection: $model.settings.historyRetentionDays,
             choices: [
               .init(String(localized: "7 days"), 7), .init(String(localized: "30 days"), 30),
               .init(String(localized: "90 days"), 90),
@@ -343,7 +343,7 @@ extension HoldEndReason {
     switch self {
     case .stopped: String(localized: "stopped")
     case .expired: String(localized: "ended when the timer ran out")
-    case .lowBattery: String(localized: "ended by the battery floor")
+    case .lowBattery: String(localized: "ended by the battery limit")
     case .lowPowerMode: String(localized: "ended for Low Power Mode")
     case .tooHot: String(localized: "ended because the Mac got too hot")
     case .conditionEnded: String(localized: "ended when its conditions stopped matching")

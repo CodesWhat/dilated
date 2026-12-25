@@ -122,7 +122,7 @@ import SwiftUI
         if model.settings.closedLidScreenSaver && model.settings.stopOnScreenLock {
           SettingsNote(
             text:
-              "Stop when the screen locks is on, so locking ends your holds and your Mac can sleep. Turn it off in Battery and safety to keep working."
+              "“The screen locks” is on under “Let the Mac sleep when” in Battery and safety, so locking ends your holds and your Mac can sleep. Turn it off to keep working."
           )
         }
       }

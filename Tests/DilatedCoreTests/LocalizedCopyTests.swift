@@ -9,7 +9,7 @@ struct LocalizedCopyTests {
   @Test func holdEndReasonsKeepTheirTitlesAndRawValues() {
     #expect(
       HoldEndReason.allCases.map { "\($0.rawValue)=\($0.title)" } == [
-        "stopped=Stopped", "expired=Timer ended", "lowBattery=Battery guard",
+        "stopped=Stopped", "expired=Timer ended", "lowBattery=Battery limit",
         "lowPowerMode=Low Power Mode", "tooHot=Mac too hot", "conditionEnded=Conditions ended",
         "reconfigured=Trigger changed or paused", "sleep=Mac went to sleep",
         "userSwitch=Switched users", "screenLocked=Screen locked",
@@ -88,7 +88,7 @@ struct LocalizedCopyTests {
         .lowPowerMode, "lowPowerMode",
         "Stopped: Low Power Mode. Use an explicit override to continue."
       ),
-      (.lowBattery, "lowBattery", "Stopped: battery is below the configured floor."),
+      (.lowBattery, "lowBattery", "Stopped: battery is below the battery limit."),
       (.invalidDuration, "invalidDuration", "Duration must be a positive, finite amount of time."),
       (.notTimed, "notTimed", "An indefinite hold can't be extended."),
       (.tooHot, "tooHot", "Stopped: the Mac is too hot. The heat limit is in Battery and safety."),
@@ -121,7 +121,7 @@ struct LocalizedCopyTests {
       (.invalidClock, "Closed-lid stopped because its safety clock couldn't be verified."),
       (
         .lowBattery,
-        "Closed-lid stopped below the battery floor. Enable it again after charging."
+        "Closed-lid stopped below the battery limit. Enable it again after charging."
       ),
       (.lowPowerMode, "Closed-lid stopped for Low Power Mode."),
       (
@@ -143,7 +143,7 @@ struct LocalizedCopyTests {
     let errors: [(any Error, String)] = [
       (
         ClosedLidError.invalidPolicy,
-        "Use a battery floor of 10–100% and a battery time limit of 1 minute to 24 hours."
+        "Use a battery limit of 10–100% and a battery time limit of 1 minute to 24 hours."
       ),
       (ClosedLidError.alreadyActive, "Closed lid is already in use."),
       (

@@ -456,7 +456,7 @@ private enum SidebarItem: Hashable {
       SettingsGroup(eyebrow: "Defaults") {
         SettingsRow(.keepAwakeFor) {
           DesignPopup(
-            title: String(localized: "Default duration"), selection: $model.settings.defaultMinutes,
+            title: SettingRow.keepAwakeFor.title, selection: $model.settings.defaultMinutes,
             choices: [.init(String(localized: "Indefinitely"), 0)]
               + defaultDurationChoices.map { .init(Self.defaultDurationTitle($0), $0) })
         }

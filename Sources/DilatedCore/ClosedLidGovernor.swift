@@ -57,7 +57,7 @@ public enum ClosedLidStopReason: String, Codable, Sendable, LocalizedError {
       String(localized: "Closed-lid stopped because its safety clock couldn't be verified.")
     case .lowBattery:
       String(
-        localized: "Closed-lid stopped below the battery floor. Enable it again after charging.")
+        localized: "Closed-lid stopped below the battery limit. Enable it again after charging.")
     case .lowPowerMode: String(localized: "Closed-lid stopped for Low Power Mode.")
     case .thermal:
       String(
@@ -80,7 +80,7 @@ public enum ClosedLidError: Error, Equatable, Sendable, LocalizedError {
     case .invalidPolicy:
       String(
         localized:
-          "Use a battery floor of 10–100% and a battery time limit of 1 minute to 24 hours.")
+          "Use a battery limit of 10–100% and a battery time limit of 1 minute to 24 hours.")
     case .alreadyActive: String(localized: "Closed lid is already in use.")
     case .missingLease:
       String(localized: "That closed-lid session has ended. Enable closed-lid again to continue.")

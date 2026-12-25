@@ -136,7 +136,7 @@ import Testing
     var source = AppSettings()
     source.defaultMinutes = minutes
     let changes = try SettingsProfile(settings: source).changes(from: AppSettings())
-    #expect(changes.first { $0.label == "Default duration" }?.after == title)
+    #expect(changes.first { $0.label == "Keep awake for" }?.after == title)
   }
 
   @Test(arguments: [
@@ -166,10 +166,10 @@ import Testing
     source.swapClicks = true
     let changes = try SettingsProfile(settings: source).changes(from: AppSettings())
     func after(_ label: String) -> String? { changes.first { $0.label == label }?.after }
-    #expect(after("Default duration") == "10080 minutes")
+    #expect(after("Keep awake for") == "10080 minutes")
     #expect(after("Duration presets") == "1440 min, 10080 min")
     #expect(after("Show in Dock") == "Always")
-    #expect(after("Icon motion") == "Off")
-    #expect(after("Menu opens with") == "Right click")
+    #expect(after("Animation") == "Off")
+    #expect(after("Click the menu bar icon to") == "Start or stop")
   }
 }

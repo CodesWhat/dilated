@@ -163,7 +163,7 @@ import ViewInspector
       try mounted.card.inspect().find(ViewType.Toggle.self).tap()
       #expect(login.registers == 1)
       #expect(try !mounted.card.inspect().find(ViewType.Toggle.self).isOn())
-      #expect(model.message?.hasPrefix("Couldn’t update launch at login") == true)
+      #expect(model.message?.hasPrefix("Couldn’t update Open at login") == true)
     }
 
     @Test(arguments: Glyph.allCases) func introClickInstructionsFollowTheClickPicker(glyph: Glyph)

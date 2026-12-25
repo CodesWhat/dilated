@@ -2033,6 +2033,22 @@
         }
       }
     },
+    "Allow automation links is off. Turn it on in Settings → Advanced." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Automationslinks erlauben“ ist ausgeschaltet. Schalte es unter Einstellungen → Erweitert ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow automation links is off. Turn it on in Settings → Advanced."
+          }
+        }
+      }
+    },
     "Allow closed-lid automation links" : {
       "localizations" : {
         "de" : {
@@ -3009,34 +3025,18 @@
         }
       }
     },
-    "Battery guard" : {
+    "Battery is at %@%%. Start Anyway overrides the battery limit for this hold only." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schutzabschaltung (Batterie)"
+            "value" : "Die Batterie ist bei %@ %%. „Trotzdem starten“ setzt die Batteriegrenze nur für diese Sitzung außer Kraft."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Battery guard"
-          }
-        }
-      }
-    },
-    "Battery is at %@%%. Start Anyway overrides the floor for this hold only." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Batterie ist bei %@ %%. „Trotzdem starten“ setzt die Untergrenze nur für diese Sitzung außer Kraft."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Battery is at %@%%. Start Anyway overrides the floor for this hold only."
+            "value" : "Battery is at %@%%. Start Anyway overrides the battery limit for this hold only."
           }
         }
       }
@@ -3053,6 +3053,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Battery level"
+          }
+        }
+      }
+    },
+    "Battery limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batteriegrenze"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery limit"
           }
         }
       }
@@ -4657,22 +4673,6 @@
         }
       }
     },
-    "Clock format" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uhrzeitformat"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clock format"
-          }
-        }
-      }
-    },
     "Clock · 1:30" : {
       "localizations" : {
         "de" : {
@@ -5681,18 +5681,18 @@
         }
       }
     },
-    "Closed-lid stopped below the battery floor. Enable it again after charging." : {
+    "Closed-lid stopped below the battery limit. Enable it again after charging." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zugeklappt-Modus unter der Batterie-Untergrenze gestoppt. Aktiviere ihn nach dem Laden erneut."
+            "value" : "Zugeklappt-Modus unter der Batteriegrenze gestoppt. Aktiviere ihn nach dem Laden erneut."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Closed-lid stopped below the battery floor. Enable it again after charging."
+            "value" : "Closed-lid stopped below the battery limit. Enable it again after charging."
           }
         }
       }
@@ -7009,7 +7009,7 @@
         }
       }
     },
-    "Couldn’t update launch at login: %@" : {
+    "Couldn’t update Open at login: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7020,55 +7020,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t update launch at login: %@"
-          }
-        }
-      }
-    },
-    "Countdown format" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Countdown-Format"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Countdown format"
-          }
-        }
-      }
-    },
-    "Countdown seconds" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Countdown-Sekunden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Countdown seconds"
-          }
-        }
-      }
-    },
-    "Countdown text size" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Countdown-Textgröße"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Countdown text size"
+            "value" : "Couldn’t update Open at login: %@"
           }
         }
       }
@@ -7181,22 +7133,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "DNS server in %@"
-          }
-        }
-      }
-    },
-    "Default duration" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Standarddauer"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Default duration"
           }
         }
       }
@@ -7837,22 +7773,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dilated: %@"
-          }
-        }
-      }
-    },
-    "Dim idle icon" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inaktives Symbol abblenden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dim idle icon"
           }
         }
       }
@@ -9601,22 +9521,6 @@
         }
       }
     },
-    "Icon motion" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Symbolanimation"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icon motion"
-          }
-        }
-      }
-    },
     "Idle" : {
       "localizations" : {
         "de" : {
@@ -10897,22 +10801,6 @@
         }
       }
     },
-    "Left click" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Linksklick"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Left click"
-          }
-        }
-      }
-    },
     "Let it stay awake by itself" : {
       "localizations" : {
         "de" : {
@@ -11549,22 +11437,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Menu bar icon"
-          }
-        }
-      }
-    },
-    "Menu opens with" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Menü öffnen mit"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Menu opens with"
           }
         }
       }
@@ -12577,18 +12449,18 @@
         }
       }
     },
-    "Notifications aren't allowed. Enable them in Settings when you're ready." : {
+    "Notifications aren't allowed. Enable them in System Settings when you're ready." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mitteilungen sind nicht erlaubt. Du kannst sie jederzeit in den Einstellungen aktivieren."
+            "value" : "Mitteilungen sind nicht erlaubt. Du kannst sie jederzeit in den Systemeinstellungen aktivieren."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notifications aren't allowed. Enable them in Settings when you're ready."
+            "value" : "Notifications aren't allowed. Enable them in System Settings when you're ready."
           }
         }
       }
@@ -13729,18 +13601,18 @@
         }
       }
     },
-    "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button in Settings." : {
+    "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button on the Closed lid page." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Entfernen ist vorbereitet. Das Anmeldeobjekt und der von Dilated angelegte Befehlszeilen-Link sind entfernt. Die Zugeklappt-Berechtigung bleibt bestehen, bis du prepare-uninstall --remove-lid-permission oder dilated lid-permission remove ausführst oder in den Einstellungen auf „Entfernen“ klickst."
+            "value" : "Das Entfernen ist vorbereitet. Das Anmeldeobjekt und der von Dilated angelegte Befehlszeilen-Link sind entfernt. Die Zugeklappt-Berechtigung bleibt bestehen, bis du prepare-uninstall --remove-lid-permission oder dilated lid-permission remove ausführst oder auf der Seite „Zugeklappt“ auf „Entfernen“ klickst."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button in Settings."
+            "value" : "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button on the Closed lid page."
           }
         }
       }
@@ -15073,22 +14945,6 @@
         }
       }
     },
-    "Retention" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aufbewahrung"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retention"
-          }
-        }
-      }
-    },
     "Review changes before applying." : {
       "localizations" : {
         "de" : {
@@ -15101,22 +14957,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Review changes before applying."
-          }
-        }
-      }
-    },
-    "Right click" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rechtsklick"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right click"
           }
         }
       }
@@ -16321,22 +16161,6 @@
         }
       }
     },
-    "Show countdown" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Countdown anzeigen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show countdown"
-          }
-        }
-      }
-    },
     "Show in Dock" : {
       "localizations" : {
         "de" : {
@@ -16833,18 +16657,18 @@
         }
       }
     },
-    "Start below your battery floor?" : {
+    "Start below your battery limit?" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unter deiner Batterie-Untergrenze starten?"
+            "value" : "Unter deiner Batteriegrenze starten?"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start below your battery floor?"
+            "value" : "Start below your battery limit?"
           }
         }
       }
@@ -16909,22 +16733,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start screen saver when the lid closes"
-          }
-        }
-      }
-    },
-    "Start screen saver while awake" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bildschirmschoner beim Wachhalten starten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Start screen saver while awake"
           }
         }
       }
@@ -17217,22 +17025,6 @@
         }
       }
     },
-    "Stop when the screen locks is on, so locking ends your holds and your Mac can sleep. Turn it off in Battery and safety to keep working." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„Bildschirmsperre“ ist eingeschaltet. Beim Sperren enden deshalb deine Sitzungen und dein Mac kann ruhen. Schalte das unter „Batterie und Schutz“ aus, um weiterzuarbeiten."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stop when the screen locks is on, so locking ends your holds and your Mac can sleep. Turn it off in Battery and safety to keep working."
-          }
-        }
-      }
-    },
     "Stopped" : {
       "localizations" : {
         "de" : {
@@ -17297,18 +17089,18 @@
         }
       }
     },
-    "Stopped: battery is below the configured floor." : {
+    "Stopped: battery is below the battery limit." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gestoppt: Der Batteriestand liegt unter der eingestellten Untergrenze."
+            "value" : "Gestoppt: Der Batteriestand liegt unter der Batteriegrenze."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stopped: battery is below the configured floor."
+            "value" : "Stopped: battery is below the battery limit."
           }
         }
       }
@@ -18113,7 +17905,7 @@
         }
       }
     },
-    "The selected menu bar glyph couldn't be loaded." : {
+    "The selected menu bar icon couldn't be loaded." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18124,7 +17916,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The selected menu bar glyph couldn't be loaded."
+            "value" : "The selected menu bar icon couldn't be loaded."
           }
         }
       }
@@ -18993,22 +18785,6 @@
         }
       }
     },
-    "URL automation is turned off in Settings." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die URL-Automation ist in den Einstellungen ausgeschaltet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "URL automation is turned off in Settings."
-          }
-        }
-      }
-    },
     "USB connected: %@" : {
       "localizations" : {
         "de" : {
@@ -19441,18 +19217,18 @@
         }
       }
     },
-    "Use a battery floor of 10–100% and a battery time limit of 1 minute to 24 hours." : {
+    "Use a battery limit of 10–100% and a battery time limit of 1 minute to 24 hours." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verwende eine Batterie-Untergrenze von 10–100 % und ein Zeitlimit für Batteriebetrieb von 1 Minute bis 24 Stunden."
+            "value" : "Verwende eine Batteriegrenze von 10–100 % und ein Zeitlimit für Batteriebetrieb von 1 Minute bis 24 Stunden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use a battery floor of 10–100% and a battery time limit of 1 minute to 24 hours."
+            "value" : "Use a battery limit of 10–100% and a battery time limit of 1 minute to 24 hours."
           }
         }
       }
@@ -21265,18 +21041,18 @@
         }
       }
     },
-    "ended by the battery floor" : {
+    "ended by the battery limit" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "durch die Batterie-Untergrenze beendet"
+            "value" : "durch die Batteriegrenze beendet"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ended by the battery floor"
+            "value" : "ended by the battery limit"
           }
         }
       }
@@ -22255,6 +22031,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "you've been idle for at most 1 minute"
+          }
+        }
+      }
+    },
+    "“The screen locks” is on under “Let the Mac sleep when” in Battery and safety, so locking ends your holds and your Mac can sleep. Turn it off to keep working." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Bildschirmsperre“ ist in „Batterie und Schutz“ unter „Der Mac darf schlafen bei“ eingeschaltet. Beim Sperren enden deshalb deine Sitzungen und dein Mac kann ruhen. Schalte das aus, um weiterzuarbeiten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“The screen locks” is on under “Let the Mac sleep when” in Battery and safety, so locking ends your holds and your Mac can sleep. Turn it off to keep working."
           }
         }
       }

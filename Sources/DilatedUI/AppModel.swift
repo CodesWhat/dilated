@@ -1504,7 +1504,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
           : closedLidPermission.canRemove
             ? String(
               localized:
-                "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button in Settings."
+                "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button on the Closed lid page."
             )
             : String(
               localized:
@@ -1878,7 +1878,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public func openURL(_ url: URL) async {
     guard settings.urlAutomation else {
-      message = String(localized: "URL automation is turned off in Settings.")
+      message = String(
+        localized: "Allow automation links is off. Turn it on in Settings → Advanced.")
       onChange?()
       return
     }

@@ -328,11 +328,11 @@ import os
 
   static func belowBatteryFloorAlert(_ percent: String) -> NSAlert {
     let alert = NSAlert()
-    alert.messageText = String(localized: "Start below your battery floor?")
+    alert.messageText = String(localized: "Start below your battery limit?")
     alert.informativeText =
       String(
         localized:
-          "Battery is at \(percent)%. Start Anyway overrides the floor for this hold only."
+          "Battery is at \(percent)%. Start Anyway overrides the battery limit for this hold only."
       )
     alert.addButton(withTitle: String(localized: "Cancel"))
     alert.addButton(withTitle: String(localized: "Start Anyway"))

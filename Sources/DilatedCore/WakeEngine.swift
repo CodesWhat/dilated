@@ -83,7 +83,7 @@ public enum WakeError: String, Error, Codable, Sendable, LocalizedError {
     case .notRenewable: String(localized: "Only agent and command holds can be renewed.")
     case .lowPowerMode:
       String(localized: "Stopped: Low Power Mode. Use an explicit override to continue.")
-    case .lowBattery: String(localized: "Stopped: battery is below the configured floor.")
+    case .lowBattery: String(localized: "Stopped: battery is below the battery limit.")
     case .invalidDuration: String(localized: "Duration must be a positive, finite amount of time.")
     case .notTimed: String(localized: "An indefinite hold can't be extended.")
     case .tooHot:

@@ -9,6 +9,8 @@ struct CatalogWordingTests {
     "Battery & Safety", "Batterie & Schutz", "Keyboard Shortcuts", "Notifications & Sounds",
     "Why Awake", "Overview", "Closed Lid", "Enable Keep Drives Awake",
     #"Settings → (Automation|Closed|Battery|Menu|Keep|Notifications)"#, "%lldh %lldm",
+    #"(?i)battery floor|configured floor|overrides the floor"#, "Untergrenze", #"\b[Gg]lyph"#,
+    "Remove button in Settings", "Stop when the screen locks",
   ]
 
   private struct Catalog: Decodable {

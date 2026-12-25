@@ -333,7 +333,7 @@ import AppKit
       }
     }
     guard let image = cache[key] else {
-      model.message = String(localized: "The selected menu bar glyph couldn't be loaded.")
+      model.message = String(localized: "The selected menu bar icon couldn't be loaded.")
       return
     }
     statusItem.button?.image = image
