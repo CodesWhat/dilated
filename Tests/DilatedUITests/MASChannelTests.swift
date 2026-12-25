@@ -175,7 +175,7 @@ import ViewInspector
         let model = channelModel(directory, withUpdateDriver: true)
         defer { model.shutdown() }
         let strings = try settingsStrings(on: .general, model: model)
-        #expect(strings.contains("Menu bar clicks"))
+        #expect(strings.contains("Click the menu bar icon to"))
         for title in ["App updates", "Check for Updates…", "Check automatically", "Updates"] {
           #expect(!strings.contains(title))
         }

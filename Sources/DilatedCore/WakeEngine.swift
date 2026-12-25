@@ -80,14 +80,14 @@ public enum WakeError: String, Error, Codable, Sendable, LocalizedError {
     case .automationPaused:
       String(localized: "Automation is paused. Choose Resume automation in Dilated.")
     case .holdNotFound: String(localized: "That hold has ended or doesn't exist.")
-    case .notRenewable: String(localized: "Only agent leases and command holds can be renewed.")
+    case .notRenewable: String(localized: "Only agent and command holds can be renewed.")
     case .lowPowerMode:
       String(localized: "Stopped: Low Power Mode. Use an explicit override to continue.")
     case .lowBattery: String(localized: "Stopped: battery is below the configured floor.")
     case .invalidDuration: String(localized: "Duration must be a positive, finite amount of time.")
     case .notTimed: String(localized: "An indefinite hold can't be extended.")
     case .tooHot:
-      String(localized: "Stopped: the Mac is too hot. The heat limit is in Battery & Safety.")
+      String(localized: "Stopped: the Mac is too hot. The heat limit is in Battery and safety.")
     }
   }
 }

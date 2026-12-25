@@ -21,7 +21,7 @@ extension FeedbackCue {
       SettingsGroup(
         eyebrow: "Notifications",
         footer:
-          "Banners follow your macOS notification and Focus settings. Enabling notifications asks macOS for permission; starting a hold never prompts."
+          "Banners follow your macOS notification and Focus settings. Turning them on asks macOS for permission; keeping your Mac awake never asks."
       ) {
         SettingsRow(.showNotifications, detail: model.feedback.permission.title) {
           Toggle(
@@ -37,13 +37,12 @@ extension FeedbackCue {
               })
           ).labelsHidden().disabled(model.feedback.requestingPermission)
         }
-        HStack {
+        FlowLayout(spacing: 8) {
           Button("Refresh permission") { Task { await model.feedback.refreshPermission() } }
           Button("macOS notification settings") {
             NSWorkspace.shared.open(
               URL(fileURLWithPath: "/System/Applications/System Settings.app"))
           }.help("Open System Settings, then Notifications → Dilated.")
-          Spacer()
           Button("Test notification") { model.feedback.testNotification() }
             .disabled(
               !model.settings.feedback.notifications || model.feedback.permission != .allowed)
@@ -97,7 +96,7 @@ extension FeedbackCue {
       SettingsGroup(
         eyebrow: "Sounds",
         footer:
-          "Sounds are separate from notification banners and respect system volume. Custom audio is copied locally, up to 2 MB and 10 seconds. Preview plays only when you click it."
+          "Sounds play with or without banners, at your system volume. Your own files are copied to this Mac, up to 2 MB and 10 seconds."
       ) {
         ForEach(FeedbackCue.allCases) { cue in soundRow(cue) }
       }
@@ -113,29 +112,36 @@ extension FeedbackCue {
   private func soundRow(_ cue: FeedbackCue) -> some View {
     let name = String(localized: cue.title)
     return SettingsRow(.sound(cue)) {
-      HStack(spacing: 8) {
-        Toggle(
-          "Play on \(name)",
-          isOn: Binding(
-            get: { model.settings.feedback[keyPath: cue.enabled] },
-            set: { model.settings.feedback[keyPath: cue.enabled] = $0 })
-        ).labelsHidden()
-        DesignPopup(
-          title: String(localized: "\(name) sound"),
-          selection: Binding(
-            get: { model.settings.feedback[keyPath: cue.choice] },
-            set: { choice in
-              do {
-                try model.setFeedbackSound(choice, for: cue)
-                importIssue = nil
-              } catch { importIssue = error.localizedDescription }
-            }),
-          choices: sounds(for: cue).map { .init($0.title, $0) })
-        Button("Import…") { chooseSound(for: cue) }.disabled(importing)
-          .accessibilityLabel("Import \(name) sound")
+      Menu {
         Button("Preview") { model.feedback.preview(model.settings.feedback[keyPath: cue.choice]) }
           .accessibilityLabel("Preview \(name) sound")
+        Button("Import…") { chooseSound(for: cue) }.disabled(importing)
+          .accessibilityLabel("Import \(name) sound")
+      } label: {
+        Image(systemName: "ellipsis")
       }
+      .menuStyle(.button).buttonStyle(.designQuiet).menuIndicator(.hidden).fixedSize()
+      .accessibilityLabel("More for the \(name) sound")
+      DesignPopup(
+        title: String(localized: "\(name) sound"),
+        selection: Binding(
+          get: {
+            model.settings.feedback[keyPath: cue.enabled]
+              ? model.settings.feedback[keyPath: cue.choice] : nil
+          },
+          set: { choice in
+            guard let choice else {
+              model.settings.feedback[keyPath: cue.enabled] = false
+              return
+            }
+            do {
+              try model.setFeedbackSound(choice, for: cue)
+              model.settings.feedback[keyPath: cue.enabled] = true
+              importIssue = nil
+            } catch { importIssue = error.localizedDescription }
+          }),
+        choices: [.init(String(localized: "Off"), FeedbackSound?.none)]
+          + sounds(for: cue).map { .init($0.title, Optional($0)) })
     }
   }
   private func sounds(for cue: FeedbackCue) -> [FeedbackSound] {
@@ -155,6 +161,7 @@ extension FeedbackCue {
         defer { importing = false }
         do {
           try await model.importFeedbackSound(from: file, for: cue)
+          model.settings.feedback[keyPath: cue.enabled] = true
           importIssue = nil
         } catch { importIssue = error.localizedDescription }
       }

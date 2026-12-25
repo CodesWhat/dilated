@@ -95,7 +95,7 @@ import UniformTypeIdentifiers
       VStack(alignment: .leading, spacing: 16) {
         VStack(alignment: .leading, spacing: 8) {
           Text("Last 7 days").secondaryText(SettingsFont.control)
-          HStack(alignment: .top, spacing: 56) {
+          HStack(alignment: .top, spacing: 28) {
             figure(
               shortDuration(model.history.awakeSeconds(in: range, now: now, source: filter)),
               "kept awake")
@@ -118,7 +118,8 @@ import UniformTypeIdentifiers
   private func figure(_ value: String, _ label: LocalizedStringResource) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(verbatim: value).font(DesignFont.heading(SettingsFont.figure)).monospacedDigit()
-      Text(label).secondaryText(SettingsFont.control)
+        .lineLimit(1).fixedSize()
+      Text(label).secondaryText(SettingsFont.control).fixedSize()
     }
     .accessibilityElement(children: .combine)
   }
@@ -278,7 +279,7 @@ import UniformTypeIdentifiers
         "Time requested by Dilated, with overlapping reasons counted once. Commands running without the app have separate holds and aren't recorded."
       ).secondaryText()
       Text(
-        "Active history checkpoints every 20 seconds. After an interruption, the old segment ends at its last checkpoint; restored timers start a new segment. Changing the system clock can affect wall-clock durations."
+        "While something is keeping your Mac awake, history is saved every 20 seconds. After an interruption, the old entry ends at the last save and a restored timer starts a new one. Changing the Mac's clock can affect durations."
       ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
         .fixedSize(horizontal: false, vertical: true)
     }

@@ -29,9 +29,6 @@ import SwiftUI
       guard let self, navigation.pane == nil else { return }
       present(page: .general)
     }
-    hosting.rootView = SettingsContent(model: model, navigation: navigation) {
-      [weak self] in self?.close()
-    }
     window.contentView = hosting
     let visible = (window.screen ?? NSScreen.main)?.visibleFrame.size
     let minimum = SettingsTheme.fitted(SettingsTheme.minimumSize, visible: visible)
@@ -136,8 +133,13 @@ private enum SidebarItem: Hashable {
   #endif
   @Bindable var model: AppModel
   var navigation = SettingsNavigation()
-  var close: () -> Void = {}
   var inspector: () -> AwakeInspectorModel = { AwakeInspectorModel() }
+  var drives: @Sendable () throws -> [MountedDrive] = { try NativeDriveAlive.mounted() }
+  #if !MAS_CHANNEL
+    var lockDelay: @MainActor () async -> ScreenLockDelay = { await ScreenLockDelay.read() }
+  #endif
+  /// Raised in renders so a pane's rows below the fold are drawn too.
+  var panelHeight = SettingsTheme.panelSize.height
   /// Whose agent config files the Awake and Agents pages read.
   var agentHome = FileManager.default.homeDirectoryForCurrentUser
   @FocusState private var focused: SidebarItem?
@@ -160,11 +162,17 @@ private enum SidebarItem: Hashable {
   var body: some View {
     let panelOpen = navigation.pane != nil
     ZStack {
-      HStack(alignment: .top, spacing: 0) {
-        sidebar.frame(width: SettingsTheme.sidebarWidth)
-        pagePanel
-          .padding(.top, SettingsTheme.pageTopInset)
-          .padding([.trailing, .bottom], SettingsTheme.pageEdgeInset)
+      Group {
+        if welcoming {
+          FirstRunCard(model: model, navigation: navigation)
+        } else {
+          HStack(alignment: .top, spacing: 0) {
+            sidebar.frame(width: SettingsTheme.sidebarWidth)
+            pagePanel
+              .padding(.top, SettingsTheme.pageTopInset)
+              .padding([.trailing, .bottom], SettingsTheme.pageEdgeInset)
+          }
+        }
       }
       // The title bar is transparent, so the strip above the page drags the window.
       .overlay(alignment: .top) {
@@ -183,7 +191,7 @@ private enum SidebarItem: Hashable {
           banners
           if model.settingsRecoveryIssue == nil { paneContent(pane) }
         }
-        .frame(maxWidth: SettingsTheme.panelSize.width, maxHeight: SettingsTheme.panelSize.height)
+        .frame(maxWidth: SettingsTheme.panelSize.width, maxHeight: panelHeight)
         .padding(SettingsTheme.panelMargin)
       }
     }
@@ -303,7 +311,6 @@ private enum SidebarItem: Hashable {
             ) {}
             settingsRecovery
           } else {
-            if !model.settings.onboardingComplete, awake { welcome }
             pageContent.environment(
               \.pageNotices, PageNotices(note: recoveryNote, attention: model.attention))
           }
@@ -377,7 +384,7 @@ private enum SidebarItem: Hashable {
           Button("Cancel", role: .cancel) {}
         } message: {
           Text(
-            "Your previous file will be saved privately before defaults are written. Saved timers won't restart. Review Battery & Safety before starting another hold."
+            "Your previous file will be saved privately before defaults are written. Saved timers won't restart. Review Battery and safety before keeping your Mac awake again."
           )
         }
     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -389,8 +396,9 @@ private enum SidebarItem: Hashable {
       AgentSettings.anySetUp(home: agentHome)
     #endif
   }
-  private var welcome: some View {
-    FirstRunCard(model: model, navigation: navigation, close: close)
+  /// The first launch screen stands in for the sidebar and Awake page until it is finished.
+  private var welcoming: Bool {
+    !model.settings.onboardingComplete && page == .overview && model.settingsRecoveryIssue == nil
   }
   @ViewBuilder private var pageContent: some View {
     switch page {
@@ -406,7 +414,12 @@ private enum SidebarItem: Hashable {
       #if !MAS_CHANNEL
         AgentSettings(model: model, home: agentHome)
       #endif
-    case .closedLid: ClosedLidSettings(model: model)
+    case .closedLid:
+      #if MAS_CHANNEL
+        ClosedLidSettings(model: model)
+      #else
+        ClosedLidSettings(model: model, readLockDelay: lockDelay)
+      #endif
     case .statistics: HistorySettings(model: model)
     default: EmptyView()
     }
@@ -419,7 +432,7 @@ private enum SidebarItem: Hashable {
     case .menuBar: MenuBarSettings(model: model)
     case .hotKeys: ShortcutsSettings(model: model)
     case .notifications: FeedbackSettingsView(model: model)
-    case .driveAlive: DriveAliveSettingsView(model: model)
+    case .driveAlive: DriveAliveSettingsView(model: model, readDrives: drives)
     case .advanced: advanced
     case .about: AboutSettings(model: model)
     default: EmptyView()
@@ -447,15 +460,14 @@ private enum SidebarItem: Hashable {
             choices: [.init(String(localized: "Indefinitely"), 0)]
               + defaultDurationChoices.map { .init(Self.defaultDurationTitle($0), $0) })
         }
-        SettingsRow(.durationPresets) {
-          TextField("15, 30, 60", text: $presets).frame(width: 180)
+        SettingsRow(.durationPresets, detail: presetsDetail) {
+          TextField("15, 30, 60", text: $presets).designField()
+            .frame(width: SettingsTheme.controlColumn)
             .focused($presetsFocused)
             .onSubmit(commitPresets)
+            .accessibilityLabel(SettingRow.durationPresets.title)
         }
-        if let values = AppModel.presetValues(presets) {
-          let titles = values.map(AwakeMenu.durationTitle).joined(separator: "  ·  ")
-          SettingsNote(verbatim: String(localized: "Menu · \(titles)"))
-        } else if presetsLoaded {
+        if presetsLoaded, AppModel.presetValues(presets) == nil {
           SettingsNote(verbatim: AppModel.presetsError, tone: DesignPalette.danger)
         }
       }
@@ -464,7 +476,7 @@ private enum SidebarItem: Hashable {
           SettingsRow(
             .mouseJiggler,
             detail: model.engine.holds.isEmpty
-              ? String(localized: "Start a hold first. Requires Accessibility access.") : nil
+              ? String(localized: "Keep your Mac awake first. Needs Accessibility access.") : nil
           ) {
             Toggle(
               "Mouse jiggler",
@@ -477,17 +489,15 @@ private enum SidebarItem: Hashable {
       #endif
       SettingsGroup(eyebrow: "Display and screen saver") {
         SettingsRow(.displaySleep) {
-          Toggle("Allow display sleep", isOn: $model.settings.allowDisplaySleep).labelsHidden()
-            .accessibilityHint("Your Mac keeps working while the screen sleeps.")
+          Toggle(SettingRow.displaySleep.title, isOn: $model.settings.allowDisplaySleep)
+            .labelsHidden().accessibilityHint(SettingRow.displaySleep.detail ?? "")
         }
         SettingsRow(.screenSaverWhileAwake) {
           Toggle(
             "Start screen saver while keeping awake", isOn: $model.settings.screenSaverAfterIdle
           )
           .labelsHidden()
-          .accessibilityHint(
-            "Starts the screen saver once when you've been idle this long and a hold keeps the display awake."
-          )
+          .accessibilityHint(SettingRow.screenSaverWhileAwake.detail ?? "")
         }
         SettingsRow(.screenSaverAfter) {
           DesignPopup(
@@ -512,6 +522,13 @@ private enum SidebarItem: Hashable {
         }
       }
     }
+  }
+  private var presetsDetail: String? {
+    guard let values = AppModel.presetValues(presets) else {
+      return SettingRow.durationPresets.detail
+    }
+    let titles = values.map(AwakeMenu.durationTitle).joined(separator: "  ·  ")
+    return String(localized: "Minutes, separated by commas. Menu: \(titles)")
   }
   private func leavePresets() {
     if presets != AppModel.presetsText(model.settings.presets) {
@@ -583,7 +600,7 @@ private enum SidebarItem: Hashable {
               ) : ""
             let saved = String(
               localized:
-                "Your current settings are saved privately first. Running holds, triggers and history are kept. Review Battery & Safety afterwards."
+                "Your current settings are saved privately first. Running holds, triggers and history are kept. Review Battery and safety afterwards."
             )
             Text(verbatim: closedLid + saved)
           }

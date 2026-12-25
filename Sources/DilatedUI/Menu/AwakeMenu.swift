@@ -62,7 +62,7 @@ func minutesTitle(_ minutes: Int) -> String {
         menu.addItem(item)
       }
     #endif
-    if model.closedLid.active { menu.addItem(information(String(localized: "Closed-lid armed"))) }
+    if model.closedLid.active { menu.addItem(information(String(localized: "Closed lid is on"))) }
     if model.engine.automationPaused {
       menu.addItem(information(String(localized: "Automation paused")))
     }

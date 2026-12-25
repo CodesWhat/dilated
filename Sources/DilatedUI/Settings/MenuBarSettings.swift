@@ -34,41 +34,24 @@ extension Motion {
   }
   var body: some View {
     VStack(spacing: SettingsTheme.groupSpacing) {
-      SettingsGroup(eyebrow: "Menu bar") {
-        SettingsRow(.menuBarClicks) { ClickBehaviorPicker(model: model) }
-        SettingsRow(.preview) {
-          HStack(spacing: 8) {
-            Text("Idle")
-            icon(idle: true)
-            Divider().frame(height: 16)
-            Text("Active")
-            icon(idle: false)
-            if model.settings.countdown {
-              Text(
-                verbatim: model.settings.countdownFormat.remaining(
-                  until: sample.addingTimeInterval(5400), now: sample,
-                  seconds: model.settings.countdownSeconds,
-                  hourCycle: model.settings.countdownHourCycle)
-              ).font(.system(size: model.settings.countdownTextSize.pointSize)).monospacedDigit()
-            }
-          }
-        }
-      }
-      SettingsGroup(eyebrow: "Glyph") {
+      SettingsGroup(eyebrow: "Icon") {
         GlyphPicker(model: model).settingAnchor(.menuBarIcon)
+        if model.settings.customGlyph == nil && model.settings.customIdleGlyph == nil
+          && !model.settings.useCustomGlyph
+        {
+          DisclosureGroup("Use custom PNGs") { CustomGlyphSettingsView(model: model) }
+            .settingAnchor(.customPNGs)
+        }
       }
       if model.settings.customGlyph != nil || model.settings.customIdleGlyph != nil
         || model.settings.useCustomGlyph
       {
         CustomGlyphSettingsView(model: model)
-      } else {
-        DisclosureGroup("Use custom PNGs") { CustomGlyphSettingsView(model: model) }
-          .settingAnchor(.customPNGs)
       }
       if let issue = model.customGlyphCleanupIssue {
         SettingsNote(verbatim: issue, tone: DesignPalette.danger)
       }
-      SettingsGroup(eyebrow: "Appearance") {
+      SettingsGroup(eyebrow: "Look") {
         SettingsRow(.animation) {
           DesignPopup(
             title: String(localized: "Animation"), selection: $model.settings.motion,
@@ -78,7 +61,7 @@ extension Motion {
             model.settings.useCustomGlyph || model.settings.glyph == .catCans)
         }
         SettingsRow(.sessionTime) {
-          Toggle("Show session time", isOn: $model.settings.countdown).labelsHidden()
+          Toggle(SettingRow.sessionTime.title, isOn: $model.settings.countdown).labelsHidden()
         }
         if model.settings.countdown {
           SettingsRow(.timeFormat) {
@@ -110,7 +93,7 @@ extension Motion {
         }
         SettingsRow(.dimIdle) {
           Toggle(
-            "Dim the glyph when idle",
+            SettingRow.dimIdle.title,
             isOn: Binding(
               get: {
                 model.settings.useCustomGlyph
@@ -124,6 +107,26 @@ extension Motion {
                 }
               })
           ).labelsHidden()
+        }
+      }
+      SettingsGroup(eyebrow: "Clicks and preview") {
+        SettingsRow(.menuBarClicks) { ClickBehaviorPicker(model: model) }
+        SettingsRow(.preview) {
+          HStack(spacing: 8) {
+            Text("Idle")
+            icon(idle: true)
+            Divider().frame(height: 16)
+            Text("Active")
+            icon(idle: false)
+            if model.settings.countdown {
+              Text(
+                verbatim: model.settings.countdownFormat.remaining(
+                  until: sample.addingTimeInterval(5400), now: sample,
+                  seconds: model.settings.countdownSeconds,
+                  hourCycle: model.settings.countdownHourCycle)
+              ).font(.system(size: model.settings.countdownTextSize.pointSize)).monospacedDigit()
+            }
+          }
         }
       }
     }

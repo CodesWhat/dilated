@@ -80,6 +80,7 @@ import ViewInspector
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
       defer { model.shutdown() }
+      model.settings.onboardingComplete = true
       var mounted: SettingsContent?
       defer { mounted = nil }
       var content = SettingsContent(model: model)
@@ -184,7 +185,7 @@ import ViewInspector
       let holdID = try #require(model.engine.holds.first?.id)
       try await model.setClosedLid(id: holdID, enabled: true)
       #expect(model.resetEndsClosedLid)
-      #expect(model.closedLidOverview == "Closed-lid mode is armed for this run.")
+      #expect(model.closedLidOverview == "Closed lid is on for this run of Dilated.")
       var mounted: SettingsContent?
       defer { mounted = nil }
       var content = SettingsContent(model: model)
@@ -212,6 +213,7 @@ import ViewInspector
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
       defer { model.shutdown() }
+      model.settings.onboardingComplete = true
       model.settings.defaultMinutes = 0
       model.automaticStart(label: "After wake")
       try #require(model.engine.holds.count == 1)
@@ -235,7 +237,7 @@ import ViewInspector
       let names = sources.map(\.displayName)
       #expect(
         names == [
-          "Manual", "Command line", "Agent lease", "Command", "Automation link", "Trigger",
+          "Manual", "Command line", "Agent session", "Command", "Automation link", "Trigger",
           "Shortcut", "AppleScript",
         ])
       #expect(zip(sources, names).allSatisfy { $0.rawValue != $1 })

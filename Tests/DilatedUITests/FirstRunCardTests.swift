@@ -53,13 +53,13 @@ import ViewInspector
     private func mount(
       model: AppModel, navigation: SettingsNavigation = SettingsNavigation(),
       login: FirstRunLoginService = FirstRunLoginService(), home: URL? = nil,
-      executable: URL? = nil, close: @escaping () -> Void = {}
+      executable: URL? = nil
     ) throws -> Mounted {
       _ = NSApplication.shared
       FontRegistry.registerBundledFonts()
       var live: FirstRunCard?
       var card = FirstRunCard(
-        model: model, navigation: navigation, close: close, loginItem: LoginItem(service: login))
+        model: model, navigation: navigation, loginItem: LoginItem(service: login))
       #if !MAS_CHANNEL
         card.agentSetup = FirstRunAgentSetup(
           home: home ?? directory(),
@@ -80,9 +80,8 @@ import ViewInspector
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = freshModel(directory)
       defer { model.shutdown() }
-      var closed = false
       let navigation = SettingsNavigation()
-      let mounted = try mount(model: model, navigation: navigation, close: { closed = true })
+      let mounted = try mount(model: model, navigation: navigation)
       let inspected = try mounted.card.inspect()
 
       for glyph in Glyph.allCases {
@@ -104,9 +103,21 @@ import ViewInspector
       try inspected.find(button: "Set up closed-lid…").tap()
       #expect(navigation.page == .closedLid)
 
-      #expect(!closed && !model.settings.onboardingComplete)
-      try inspected.find(button: "Done").tap()
-      #expect(closed && model.settings.onboardingComplete)
+      #expect(!model.settings.onboardingComplete)
+      try inspected.find(button: "Look around").tap()
+      #expect(model.settings.onboardingComplete && model.engine.holds.isEmpty)
+    }
+
+    @Test func tryingItStartsOneHourAndFinishesFirstLaunch() throws {
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      try mount(model: model).card.inspect().find(button: "Try it for 1 hour").tap()
+      #expect(model.settings.onboardingComplete)
+      let hold = try #require(model.engine.holds.first)
+      let length = try #require(hold.expiry).timeIntervalSince(hold.createdAt)
+      #expect(abs(length - 3600) < 1)
     }
 
     @Test func showingTheCardRequestsNoPermissionAndTouchesNothing() throws {
@@ -283,13 +294,13 @@ import ViewInspector
       defer { model.shutdown() }
       #expect(!model.settings.onboardingComplete)
       let shown = try settingsStrings(on: .overview, model: model)
-      #expect(shown.contains("Meet your awake button"))
-      #expect(shown.contains("Done"))
+      #expect(shown.contains("Keep your Mac awake while it works"))
+      #expect(shown.contains("Look around"))
       let elsewhere = try settingsStrings(on: .statistics, model: model)
-      #expect(!elsewhere.contains("Meet your awake button"))
+      #expect(!elsewhere.contains("Keep your Mac awake while it works"))
       model.settings.onboardingComplete = true
       let done = try settingsStrings(on: .overview, model: model)
-      #expect(!done.contains("Meet your awake button"))
+      #expect(!done.contains("Keep your Mac awake while it works"))
     }
 
     @Test func cardStaysHiddenWhileSettingsNeedRecovery() throws {
@@ -304,7 +315,7 @@ import ViewInspector
       try #require(model.settingsRecoveryIssue != nil)
       let strings = try settingsStrings(on: .overview, model: model)
       #expect(strings.contains("Settings couldn't be read"))
-      #expect(!strings.contains("Meet your awake button"))
+      #expect(!strings.contains("Keep your Mac awake while it works"))
     }
 
     @Test func closingTheWindowCompletesOnboardingSoTheCardNeverReturns() throws {
@@ -322,7 +333,7 @@ import ViewInspector
       controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
       #expect(model.settings.onboardingComplete)
       let strings = try settingsStrings(on: .overview, model: model)
-      #expect(!strings.contains("Meet your awake button"))
+      #expect(!strings.contains("Keep your Mac awake while it works"))
     }
 
     private func settingsStrings(on page: SettingsPage, model: AppModel) throws -> [String] {

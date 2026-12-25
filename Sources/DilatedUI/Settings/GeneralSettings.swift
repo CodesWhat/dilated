@@ -1,31 +1,39 @@
-import ServiceManagement
+import AppKit
 import SwiftUI
 
 @MainActor struct GeneralSettings: View {
   @Bindable var model: AppModel
   let navigation: SettingsNavigation
+  var loginItem = LoginItem()
+  /// Bumped after every change so the switch is redrawn from what macOS reports.
   @State private var loginRefresh = 0
-  private let loginItem = LoginItem()
 
   var body: some View {
     VStack(spacing: SettingsTheme.groupSpacing) {
-      SettingsGroup(eyebrow: "Startup") {
-        SettingsRow(.launchAtLogin, detail: loginDescription) {
-          Button(
-            loginItem.menuState == .on
-              ? "Turn off" : loginItem.menuState == .mixed ? "Open Login Items" : "Turn on"
-          ) {
-            loginItem.toggle()
-            if let error = loginItem.lastError { model.message = error }
-            loginRefresh += 1
-          }.id(loginRefresh).designColumnControl()
+      SettingsGroup(eyebrow: "Starting up") {
+        SettingsRow(.launchAtLogin, detail: loginDetail) {
+          Toggle(
+            SettingRow.launchAtLogin.title,
+            isOn: Binding(
+              get: {
+                _ = loginRefresh
+                return loginItem.menuState == .on
+              },
+              set: { _ in
+                loginItem.toggle()
+                if let error = loginItem.lastError { model.message = error }
+                loginRefresh += 1
+              })
+          ).labelsHidden().id(loginRefresh)
         }
         SettingsRow(.keepAwakeAtLaunch) {
-          Toggle("Keep awake at launch", isOn: $model.settings.startAtLaunch).labelsHidden()
+          Toggle(SettingRow.keepAwakeAtLaunch.title, isOn: $model.settings.startAtLaunch)
+            .labelsHidden()
         }
         SettingsRow(.keepAwakeAfterWake) {
-          Toggle("Keep awake after wake", isOn: $model.settings.startAfterWake).labelsHidden()
-            .accessibilityHint("Respects your automation pause and safety limits.")
+          Toggle(SettingRow.keepAwakeAfterWake.title, isOn: $model.settings.startAfterWake)
+            .labelsHidden()
+            .accessibilityHint(SettingRow.keepAwakeAfterWake.detail ?? "")
         }
       }
       SettingsGroup(eyebrow: "Behavior") {
@@ -35,12 +43,9 @@ import SwiftUI
             choices: DockIconMode.allCases.map { .init($0.label, $0.rawValue) })
         }
         SettingsRow(.menuClicks) { ClickBehaviorPicker(model: model) }
-        SettingsRow(.globalShortcut) {
-          Text(
-            verbatim: model.settings.shortcuts[.toggle]?.displayName
-              ?? String(localized: "Not assigned")
-          ).font(DesignFont.mono(SettingsFont.detail))
-          Button("Edit shortcut…") { navigation.show(.hotKeys) }.designColumnControl()
+        SettingsRow(.globalShortcut, keys: model.settings.shortcuts[.toggle]?.displayName) {
+          Button("Change…") { navigation.show(.hotKeys) }
+            .accessibilityLabel("Change shortcuts").designColumnControl()
         }
       }
       SettingsTransferSection(model: model)
@@ -64,15 +69,15 @@ import SwiftUI
         }
       #endif
     }
-  }
-  private var loginDescription: String {
-    _ = loginRefresh
-    switch SMAppService.mainApp.status {
-    case .enabled: return String(localized: "Enabled.")
-    case .requiresApproval:
-      return String(localized: "Waiting for approval in System Settings → Login Items.")
-    case .notFound: return String(localized: "Off.")
-    default: return String(localized: "Off.")
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
+    {
+      _ in loginRefresh += 1
     }
+  }
+  private var loginDetail: String? {
+    _ = loginRefresh
+    if let error = loginItem.lastError { return error }
+    return loginItem.menuState == .mixed
+      ? String(localized: "Waiting for approval in System Settings → Login Items.") : nil
   }
 }

@@ -30,7 +30,7 @@ import ViewInspector
     model.settings.countdownFormat = .endTime
     model.settings.countdown = false
     let hidden = try labels()
-    #expect(hidden.isSuperset(of: ["Idle", "Active", "Show session time"]))
+    #expect(hidden.isSuperset(of: ["Idle", "Active", "Show the time by the icon"]))
     #expect(
       hidden.isDisjoint(with: ["Time format", "Seconds", "End-time clock", "Time text size"]))
 

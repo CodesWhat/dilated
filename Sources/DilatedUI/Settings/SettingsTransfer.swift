@@ -12,9 +12,11 @@ import UniformTypeIdentifiers
   var body: some View {
     SettingsGroup(eyebrow: "Preferences file") {
       SettingsRow(.movePreferences) {
-        Button("Export…", action: export)
+        Button("Export…", action: export).designColumnControl()
+      }
+      SettingsRow(.importPreferences) {
         Button("Import…", action: read)
-          .disabled(model.settingsRecoveryIssue != nil)
+          .disabled(model.settingsRecoveryIssue != nil).designColumnControl()
       }
     }
     .sheet(item: $pending) { pending in
@@ -108,9 +110,7 @@ import UniformTypeIdentifiers
         .disabled(changes.isEmpty)
       }
     }
-    .padding(24).frame(width: 560)
-    .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink)
-    .background(DesignPalette.panel)
+    .designSheet().frame(width: 560)
     .onAppear {
       #if DEBUG
         didAppear?(self)

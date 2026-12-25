@@ -1107,7 +1107,7 @@ import os
     let url = URL(string: "dilated://awake?for=1h&lid=closed")!
     await model.openURL(url)
     #expect(model.engine.holds.isEmpty)
-    #expect(model.message?.contains("Closed Lid") == true)
+    #expect(model.message?.contains("Closed lid page") == true)
     model.settings.closedLidURLAutomation = true
     await model.openURL(url)
     #expect(model.closedLid.active)

@@ -34,7 +34,7 @@ struct StartAwakeIntent: AppIntent {
 struct StopAwakeIntent: AppIntent {
   static let title: LocalizedStringResource = "Stop keeping awake"
   static let description = IntentDescription(
-    "End all app-managed awake holds and pause automation until you choose Resume automation in Dilated."
+    "Stop everything Dilated is keeping awake and pause automation until you choose Resume automation in Dilated."
   )
   static var supportedModes: IntentModes { .background }
   @AppDependency var service: AutomationService

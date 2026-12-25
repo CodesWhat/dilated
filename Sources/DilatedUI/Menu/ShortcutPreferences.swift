@@ -11,7 +11,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Sendabl
     case .stop: String(localized: "Stop all & pause automation")
     case .start15: String(localized: "Keep awake for 15 minutes")
     case .start60: String(localized: "Keep awake for 1 hour")
-    case .toggleDisplay: String(localized: "Toggle display sleep for active holds")
+    case .toggleDisplay: String(localized: "Toggle display sleep while awake")
     case .openMenu: String(localized: "Open menu bar menu")
     }
   }

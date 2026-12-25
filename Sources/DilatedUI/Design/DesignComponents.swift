@@ -25,6 +25,7 @@ struct DesignButtonStyle: ButtonStyle {
   private struct Face: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.designFillsColumn) private var fillsColumn
+    @Environment(\.controlSize) private var controlSize
     @Environment(\.designBehindPanel) private var behindPanel
     let kind: Kind
     let configuration: ButtonStyleConfiguration
@@ -51,10 +52,11 @@ struct DesignButtonStyle: ButtonStyle {
         .font(DesignFont.sans(SettingsFont.control, kind == .primary ? .semibold : .medium))
         .foregroundStyle(ink)
         .multilineTextAlignment(.center)
-        .padding(.horizontal, kind == .quiet ? 9 : 14).padding(.vertical, 4)
+        .padding(.horizontal, controlSize == .large ? 26 : kind == .quiet ? 9 : 14)
+        .padding(.vertical, 4)
         .frame(
           minWidth: fillsColumn ? SettingsTheme.controlColumn : nil,
-          minHeight: SettingsTheme.controlHeight
+          minHeight: controlSize == .large ? 48 : SettingsTheme.controlHeight
         )
         .background(fill, in: shape)
         .overlay {
@@ -164,6 +166,48 @@ struct DesignPopup<Value: Hashable>: View {
     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     .opacity(isEnabled || behindPanel ? 1 : 0.45)
     .accessibilityLabel(title).accessibilityValue(current)
+  }
+}
+
+extension View {
+  /// A text field in the same frame as the popups and buttons.
+  func designField() -> some View {
+    let shape = RoundedRectangle(cornerRadius: SettingsTheme.cornerRadius)
+    return textFieldStyle(.plain).font(DesignFont.sans(SettingsFont.control))
+      .padding(.horizontal, 11).frame(minHeight: SettingsTheme.controlHeight)
+      .background(DesignPalette.surface, in: shape)
+      .overlay(shape.strokeBorder(DesignPalette.hair, lineWidth: 1))
+  }
+
+  /// Sheets are their own windows, so they ask for the window's control styles again.
+  func designSheet() -> some View {
+    padding(24).font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink)
+      .tint(SettingsTheme.control).toggleStyle(DesignSwitchStyle()).buttonStyle(.design)
+      .menuStyle(.button).background(DesignPalette.panel)
+  }
+}
+
+/// A shortcut as one cap per key.
+struct Keycaps: View {
+  let shortcut: String
+
+  static func keys(_ shortcut: String) -> [String] {
+    let modifiers = shortcut.prefix { "⌃⌥⇧⌘".contains($0) }
+    let key = String(shortcut.dropFirst(modifiers.count))
+    return modifiers.map(String.init) + (key.isEmpty ? [] : [key])
+  }
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 6)
+    HStack(spacing: 6) {
+      ForEach(Array(Self.keys(shortcut).enumerated()), id: \.offset) { _, key in
+        Text(verbatim: key).font(DesignFont.mono(SettingsFont.minimum))
+          .padding(.horizontal, 8).frame(minWidth: 28, minHeight: 27)
+          .background(DesignPalette.surface, in: shape)
+          .overlay(shape.strokeBorder(DesignPalette.hair, lineWidth: 1))
+      }
+    }
+    .accessibilityElement(children: .ignore).accessibilityLabel(shortcut)
   }
 }
 

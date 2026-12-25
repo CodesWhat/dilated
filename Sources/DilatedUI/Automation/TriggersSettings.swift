@@ -38,24 +38,33 @@ import UniformTypeIdentifiers
         }
       }
       if model.engine.automationPaused { automationRow }
-      VStack(spacing: 0) {
-        SettingsRow(.enableTriggers) {
-          Toggle("Enable triggers", isOn: $model.settings.triggersEnabled).labelsHidden()
-        }
-        .listRow()
-        ForEach(model.triggerRules) { rule in row(rule) }
+      if !model.triggerRules.isEmpty {
+        VStack(spacing: 0) { ForEach(model.triggerRules) { rule in row(rule) } }
       }
       if model.triggerRules.isEmpty {
         SettingsNote(text: "Try a schedule to keep your Mac awake on weekdays during work hours.")
+      }
+      // The two switches for all triggers sit together under the list.
+      VStack(alignment: .leading, spacing: 4) {
+        SettingsRow(.enableTriggers) {
+          Toggle(SettingRow.enableTriggers.title, isOn: $model.settings.triggersEnabled)
+            .labelsHidden()
+        }
+        .listRow()
+        if !model.engine.automationPaused {
+          Button(ShortcutAction.stop.label) { model.stopAll() }
+            .help(SettingRow.automationState.detail ?? "")
+            .accessibilityHint(SettingRow.automationState.detail ?? "")
+            .settingAnchor(.automationState)
+        }
       }
       SettingsNote(text: "Every condition has to match. Triggers can't wake a sleeping Mac.")
       if model.triggerRules.contains(where: \.closedLid) {
         SettingsNote(
           text:
-            "Closed-lid triggers need arming for each run of the app. Relaunch, Stop and safety stops require arming again."
+            "Turn closed lid on for a trigger again after Dilated restarts, Stop or a safety stop."
         )
       }
-      if !model.engine.automationPaused { automationRow }
     }
     .sheet(item: $editing) { rule in
       TriggerRuleEditor(rule: rule) { edited in
@@ -78,17 +87,11 @@ import UniformTypeIdentifiers
 
   private var automationRow: some View {
     SettingsRow(
-      .automationState,
-      title: model.engine.automationPaused
-        ? String(localized: "Automation paused") : String(localized: "Automation running"),
-      detail: model.engine.automationPaused
-        ? String(localized: "Resume to allow rules, links and agents to start new holds.") : nil
+      .automationState, title: String(localized: "Automation paused"),
+      detail: String(
+        localized: "Resume to let triggers, links and agents keep your Mac awake again.")
     ) {
-      if model.engine.automationPaused {
-        Button("Resume automation") { model.resumeAutomation() }.designColumnControl()
-      } else {
-        Button(ShortcutAction.stop.label) { model.stopAll() }.designColumnControl()
-      }
+      Button("Resume automation") { model.resumeAutomation() }.designColumnControl()
     }
     .listRow()
   }
@@ -212,7 +215,7 @@ import UniformTypeIdentifiers
   var rule: TriggerRule
   private var armed: Bool { model.armedClosedLidTriggers.contains(rule.id) }
   var title: String {
-    armed ? String(localized: "Disarm closed-lid") : String(localized: "Arm closed-lid")
+    armed ? String(localized: "Turn off closed lid") : String(localized: "Turn on closed lid")
   }
   var blocked: Bool {
     !armed
@@ -239,8 +242,8 @@ import UniformTypeIdentifiers
     SettingsRow(
       .armClosedLid,
       title: armed
-        ? String(localized: "Closed-lid armed for this run")
-        : String(localized: "Closed-lid automation off")
+        ? String(localized: "Closed lid is on for this trigger")
+        : String(localized: "Closed lid is off for this trigger")
     ) {
       Button(title, action: toggle).disabled(blocked).designColumnControl()
     }
@@ -313,7 +316,7 @@ import UniformTypeIdentifiers
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Text("Edit trigger").font(DesignFont.heading(SettingsFont.sheetTitle))
-      TextField("Name", text: $rule.name)
+      TextField("Name", text: $rule.name).designField()
       SettingsNote(text: "All conditions must match.")
       #if !MAS_CHANNEL
         if isAgentPreset {
@@ -336,7 +339,7 @@ import UniformTypeIdentifiers
           Toggle("Work with the lid closed", isOn: $rule.closedLid)
           if rule.closedLid {
             Text(
-              "Save, then arm closed-lid on this trigger. Stop, relaunch, safety stops and edits disarm it."
+              "Save, then turn on closed lid for this trigger. Stop, restarting Dilated, safety stops and edits turn it off."
             )
             .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
             .fixedSize(horizontal: false, vertical: true)
@@ -345,12 +348,14 @@ import UniformTypeIdentifiers
           HStack {
             Text("Dwell before starting (seconds)")
             Spacer()
-            TextField("Dwell", value: $rule.dwellSeconds, format: .number).frame(width: 80)
+            TextField("Dwell", value: $rule.dwellSeconds, format: .number).designField()
+              .frame(width: 80)
           }
           HStack {
             Text("Grace before ending (seconds)")
             Spacer()
-            TextField("Grace", value: $rule.graceSeconds, format: .number).frame(width: 80)
+            TextField("Grace", value: $rule.graceSeconds, format: .number).designField()
+              .frame(width: 80)
           }
           Text(
             "Battery and closed-lid safety limits still apply. Stop prevents this trigger from restarting until Resume automation."
@@ -386,14 +391,7 @@ import UniformTypeIdentifiers
       let hasLoad = new.contains(where: \.needsLoadDwell)
       if hasLoad && !hadLoad && rule.dwellSeconds == 0 { rule.dwellSeconds = 30 }
     }
-    .padding(24).frame(width: 600, height: 600)
-    .toggleStyle(DesignSwitchStyle())
-    .buttonStyle(.design)
-    .menuStyle(.button)
-    .tint(SettingsTheme.control)
-    .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink).background(
-      DesignPalette.panel
-    )
+    .designSheet().frame(width: 600, height: 600)
     #if DEBUG
       .onAppear { didAppear?(self) }
     #endif

@@ -120,7 +120,7 @@ import Testing
   }
 
   @Test(arguments: [
-    (1, "1 minute"), (30, "30 minutes"), (60, "1h 0m"), (90, "1h 30m"),
+    (1, "1 minute"), (30, "30 minutes"), (60, "1 hour"), (90, "90 minutes"),
   ])
   func batteryLimitTitlesAgreeWithTheCount(minutes: Int, title: String) {
     #expect(ClosedLidSettings.batteryLimitTitle(minutes) == title)

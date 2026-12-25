@@ -6,7 +6,7 @@ import Foundation
 enum SettingRow: Hashable, Sendable {
   // General
   case launchAtLogin, keepAwakeAtLaunch, keepAwakeAfterWake, showInDock, menuClicks, globalShortcut
-  case movePreferences, appUpdates, checkAutomatically
+  case movePreferences, importPreferences, appUpdates, checkAutomatically
   // Keep awake
   case keepAwakeFor, durationPresets, mouseJiggler, displaySleep, screenSaverWhileAwake
   case screenSaverAfter, lockWithScreenSaver
@@ -45,7 +45,7 @@ enum SettingRow: Hashable, Sendable {
   static var all: [SettingRow] {
     var general: [SettingRow] = [
       .launchAtLogin, .keepAwakeAtLaunch, .keepAwakeAfterWake, .showInDock, .menuClicks,
-      .globalShortcut, .movePreferences,
+      .globalShortcut, .movePreferences, .importPreferences,
     ]
     var keepAwake: [SettingRow] = [
       .keepAwakeFor, .durationPresets, .displaySleep, .screenSaverWhileAwake, .screenSaverAfter,
@@ -97,7 +97,7 @@ enum SettingRow: Hashable, Sendable {
   var page: SettingsPage {
     switch self {
     case .launchAtLogin, .keepAwakeAtLaunch, .keepAwakeAfterWake, .showInDock, .menuClicks,
-      .globalShortcut, .movePreferences, .appUpdates, .checkAutomatically:
+      .globalShortcut, .movePreferences, .importPreferences, .appUpdates, .checkAutomatically:
       .general
     case .keepAwakeFor, .durationPresets, .mouseJiggler, .displaySleep, .screenSaverWhileAwake,
       .screenSaverAfter, .lockWithScreenSaver:
@@ -130,13 +130,14 @@ enum SettingRow: Hashable, Sendable {
 
   var title: String {
     switch self {
-    case .launchAtLogin: String(localized: "Launch at login")
-    case .keepAwakeAtLaunch: String(localized: "Keep awake at launch")
-    case .keepAwakeAfterWake: String(localized: "Keep awake after wake")
+    case .launchAtLogin: String(localized: "Open at login")
+    case .keepAwakeAtLaunch: String(localized: "Keep awake when Dilated opens")
+    case .keepAwakeAfterWake: String(localized: "Keep awake after waking")
     case .showInDock: String(localized: "Show in Dock")
-    case .menuClicks, .menuBarClicks: String(localized: "Menu bar clicks")
-    case .globalShortcut: String(localized: "Global shortcut")
+    case .menuClicks, .menuBarClicks: String(localized: "Click the menu bar icon to")
+    case .globalShortcut: String(localized: "Shortcut")
     case .movePreferences: String(localized: "Move preferences to another Mac")
+    case .importPreferences: String(localized: "Import preferences")
     case .appUpdates, .aboutUpdates: String(localized: "App updates")
     case .checkAutomatically: String(localized: "Check automatically")
     case .keepAwakeFor: String(localized: "Keep awake for")
@@ -146,27 +147,27 @@ enum SettingRow: Hashable, Sendable {
     case .screenSaverWhileAwake: String(localized: "Start screen saver while keeping awake")
     case .screenSaverAfter: String(localized: "Screen saver after")
     case .lockWithScreenSaver: String(localized: "Lock when the screen saver starts")
-    case .batteryFloor: String(localized: "Battery floor")
-    case .ignoreFloorOnAC: String(localized: "Ignore battery floor on AC")
-    case .heatStop: String(localized: "Stop when the Mac gets too hot")
-    case .overrideLowPower: String(localized: "Override Low Power Mode")
-    case .stopOnSleep: String(localized: "Stop when the Mac sleeps")
-    case .stopOnUserSwitch: String(localized: "Stop when switching users")
+    case .batteryFloor: String(localized: "The battery gets low")
+    case .ignoreFloorOnAC: String(localized: "Ignore the battery limit on power")
+    case .heatStop: String(localized: "It gets too hot")
+    case .overrideLowPower: String(localized: "Low Power Mode is on")
+    case .stopOnSleep: String(localized: "It goes to sleep")
+    case .stopOnUserSwitch: String(localized: "You switch users")
     case .resumeOnReturn: String(localized: "Resume when you return")
-    case .stopOnScreenLock: String(localized: "Stop when the screen locks")
-    case .stopOnBattery: String(localized: "Stop when switching to battery")
+    case .stopOnScreenLock: String(localized: "The screen locks")
+    case .stopOnBattery: String(localized: "It's unplugged")
     case .preview: String(localized: "Preview")
     case .menuBarIcon: String(localized: "Menu bar icon")
     case .customPNGs: String(localized: "Use custom PNGs")
     case .activePNG: String(localized: "Active PNG")
     case .idlePNG: String(localized: "Idle PNG (optional)")
     case .animation: String(localized: "Animation")
-    case .sessionTime: String(localized: "Show session time")
+    case .sessionTime: String(localized: "Show the time by the icon")
     case .timeFormat: String(localized: "Time format")
     case .seconds: String(localized: "Seconds")
     case .endTimeClock: String(localized: "End-time clock")
     case .timeTextSize: String(localized: "Time text size")
-    case .dimIdle: String(localized: "Dim the glyph when idle")
+    case .dimIdle: String(localized: "Dim when Dilated isn't keeping it awake")
     case .shortcut(let action): action.label
     case .showNotifications: String(localized: "Show notifications")
     case .sessionStarts: String(localized: "Session starts")
@@ -179,7 +180,7 @@ enum SettingRow: Hashable, Sendable {
     case .expiryWarnings: String(localized: "Warn before a timed hold ends")
     case .warningLeadTime: String(localized: "Warning lead time")
     case .sound(let cue): String(localized: cue.title)
-    case .driveAlive: String(localized: "Enable Keep Drives Awake")
+    case .driveAlive: String(localized: "Keep drives awake")
     case .writeInterval: String(localized: "Write interval")
     case .volumeDefault: String(localized: "Default for volumes")
     case .chooseVolumes: String(localized: "Choose volumes")
@@ -205,17 +206,17 @@ enum SettingRow: Hashable, Sendable {
     case .oldHelper: String(localized: "Old helper removed")
     case .powerSetting: String(localized: "Power setting")
     case .lid: String(localized: "Lid")
-    case .closedLidFloor: String(localized: "Closed-lid battery floor")
-    case .closedLidMinutes: String(localized: "Maximum time closed on battery")
-    case .closedLidACOnly: String(localized: "Require a power adapter")
-    case .closedLidSound: String(localized: "Play a sound when closed-lid stops")
+    case .closedLidFloor: String(localized: "Stop at this battery level")
+    case .closedLidMinutes: String(localized: "Longest time on battery")
+    case .closedLidACOnly: String(localized: "Only when plugged in")
+    case .closedLidSound: String(localized: "Play a sound when it stops")
     case .lidScreenSaver: String(localized: "Start screen saver when the lid closes")
     case .lockDelay: String(localized: "Lock delay")
     case .lidLinks: String(localized: "Allow closed-lid automation links")
     case .enableTriggers: String(localized: "Enable triggers")
-    case .automationState: String(localized: "Automation running")
+    case .automationState: String(localized: "Stop all and pause automation")
     case .restoreTriggers: String(localized: "Triggers couldn't be loaded")
-    case .armClosedLid: String(localized: "Closed-lid automation off")
+    case .armClosedLid: String(localized: "Closed lid is off for this trigger")
     case .saveHistory: String(localized: "Save awake history")
     case .recordPower: String(localized: "Record sleep and wake")
     case .retention: String(localized: "Keep recent history")
@@ -226,58 +227,58 @@ enum SettingRow: Hashable, Sendable {
   var detail: String? {
     let text: LocalizedStringResource
     switch self {
-    case .keepAwakeAfterWake: text = "Respects your automation pause and safety limits."
+    case .keepAwakeAfterWake: text = "Your safety limits and automation pause still apply"
     case .globalShortcut:
       text =
-        "Starts with your default duration, or stops all app-managed holds. Stopping also pauses automation."
+        "Starts or stops. Stopping also pauses automation"
     case .movePreferences:
       text =
-        "Transfer timer and appearance preferences with built-in icons. Custom PNGs stay local."
-    case .checkAutomatically: text = "Downloading and installing always asks first."
+        "Timer and appearance settings with built-in icons. Custom PNGs stay on this Mac"
+    case .checkAutomatically: text = "Downloading and installing always asks first"
     case .durationPresets:
-      text = "Minutes, separated by commas. Saved when you press Return or leave the field."
+      text = "Minutes, separated by commas"
     case .mouseJiggler:
       text =
-        "After a minute of inactivity, move the pointer one pixel and back. This can delay automatic lock. Turns off when the last hold ends."
-    case .displaySleep: text = "Your Mac keeps working while the screen sleeps."
+        "Moves the pointer one pixel and back after a minute idle, which can delay automatic lock. Turns off when Dilated stops keeping your Mac awake"
+    case .displaySleep: text = "Your Mac keeps working"
     case .screenSaverWhileAwake:
-      text = "Starts it once when you've been idle this long and a hold keeps the display awake."
+      text = "Once, when you've been idle this long and Dilated is keeping the screen on"
     case .lockWithScreenSaver:
       text =
-        "The Mac locks when the screen saver starts if \"Require password after screen saver begins or display is turned off\" is on and set to Immediately in System Settings > Lock Screen."
+        "Needs \"Require password after screen saver begins or display is turned off\" set to Immediately in System Settings > Lock Screen"
     case .batteryFloor:
-      text = "Ends awake holds below this level. Start Anyway overrides it for one hold."
+      text = "Start Anyway overrides this once"
     case .ignoreFloorOnAC:
       text =
-        "Allows holds below the floor while connected to power. Closed-lid limits are separate."
+        "Closed-lid limits are separate"
     case .heatStop:
       text =
-        "Ends every hold when macOS reports serious thermal pressure. Closed-lid has its own heat limit, which is always on."
+        "When macOS reports serious heat. Closed lid's own heat limit is always on"
     case .overrideLowPower:
       text =
-        "New holds can continue in Low Power Mode, including agent work. The battery floor still applies."
-    case .stopOnSleep: text = "Applies to every system sleep."
+        "Off lets new sessions run, agents too, within the battery limit. Ending one doesn't stop the work"
+    case .stopOnSleep: text = "Any system sleep, however it starts"
     case .resumeOnReturn:
       text =
-        "Restores the holds that were running when you switched away, with their original deadlines, and re-checks triggers. Closed-lid is never restored."
-    case .stopOnBattery: text = "When the Mac disconnects from AC power."
+        "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid is never restored"
+    case .stopOnBattery: text = "Disconnected from AC power"
     case .animation:
-      text = "Custom and Cat cans icons stay still. Reduce Motion always uses a still frame."
+      text = "Custom PNGs, Cat cans and Reduce Motion keep it still"
     case .seconds:
       text = "Format default preserves the usual display. Clock without seconds uses hours:minutes."
     case .endTimeClock: text = "Only changes end time, not countdown durations."
     case .timeTextSize: text = "Time beside the menu bar icon."
     case .shortcut(.toggle):
-      text = "Starts the default duration or stops all app-managed holds and pauses automation."
+      text = "Starts the default duration, or stops everything and pauses automation"
     case .safetyStops:
       text =
-        "Battery, heat, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
-    case .includeAutomation: text = "Starts, ends and extension sounds. Lease renewals stay quiet."
-    case .reminder: text = "For any active hold. Off means no reminders."
+        "Battery, heat, Low Power Mode and closed-lid stops can send banners even when the end alerts are off"
+    case .includeAutomation: text = "Starts, ends and extension sounds. Renewals stay quiet"
+    case .reminder: text = "While Dilated keeps your Mac awake. Off means no reminders"
     case .expiryWarnings:
-      text = "The banner lets you extend that hold by 15 minutes or 1 hour, or end it."
+      text = "The banner can add 15 minutes or 1 hour, or end it"
     case .driveAlive:
-      text = "Write a few bytes to the selected volumes, then remove the temporary file."
+      text = "Writes a few bytes to the selected volumes, then removes the file"
     case .volumeDefault: text = "Each selected volume can override this."
     case .automationLinks:
       text = "Allows dilated://awake, dilated://stop and dilated://toggle links."
@@ -288,31 +289,31 @@ enum SettingRow: Hashable, Sendable {
       text = "Install into ~/.local/bin. Add that directory to your PATH if needed."
     case .exportDiagnostics:
       text =
-        "Saves one JSON file for a bug report: version, macOS, settings, trigger names and status, closed-lid state, recent history and this session's log. Home folders are shortened to ~, agent holds show only the agent name, and hook commands are never included. Hold labels and trigger names you typed are kept, so review the file before sharing."
+        "One JSON file for a bug report: version, macOS, settings, trigger names and status, closed-lid state, recent history and this session's log. Home folders are shortened to ~ and hook commands are left out. Names you typed are kept, so review it before sharing"
     case .resetPreferences:
       text =
-        "Saves a private copy of your current settings, then restores defaults. Running holds, triggers and history are kept, and nothing new starts. If closed-lid mode is on, it's turned off first."
+        "Saves a private copy first. What's running, triggers and history are kept, and nothing new starts. Closed lid is turned off first"
     case .releaseWhileWaiting:
       text =
         "End only the waiting agent’s hold. A new prompt starts another hold. Most agents don’t report your answer, so set this longer than your longest command."
-    case .closedLidFloor: text = "Always applies. Minimum 10%, even with other overrides."
+    case .closedLidFloor: text = "Never lower than 10%"
     case .closedLidMinutes:
       text =
-        "Counts while the lid is closed on battery. Reopening the lid or connecting power resets this limit."
-    case .lidScreenSaver: text = "Only while closed-lid is armed. Your Mac keeps working."
+        "Opening the lid or plugging in starts it over"
+    case .lidScreenSaver: text = "Only while closed lid is on. Your Mac keeps working"
     case .lidLinks:
       text =
         "Allows lid=closed in dilated:// links. Any website can open these links. Stop still pauses all automation."
     case .enableTriggers:
       text =
-        "Turn all triggers on or off while keeping each rule's settings. Stop still pauses automation."
+        "Turning this off keeps your rules"
     case .automationState:
       text =
-        "Stops all app-managed holds, including manual timers. Automation stays paused across restarts. You can start a new manual timer."
+        "Ends everything Dilated is keeping awake, including manual timers. Automation stays paused across restarts. You can still start a new timer"
     case .restoreTriggers: text = "An earlier copy of your automation rules is available."
     case .armClosedLid:
       text =
-        "Set up closed-lid permission in Closed Lid first. Arming is never saved across relaunch."
+        "Set up permission on the Closed lid page first. It turns off again when Dilated quits"
     case .saveHistory: text = "Stored only on this Mac. No analytics or uploads."
     case .recordPower:
       text = "Saves events while Dilated is running, with its holds and any cause macOS reports."

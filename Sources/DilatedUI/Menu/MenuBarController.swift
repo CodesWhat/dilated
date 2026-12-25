@@ -245,7 +245,7 @@ import AppKit
     }
     let description =
       String(localized: "Dilated: \(model.statusText)")
-      + (model.closedLid.active ? String(localized: ". Closed-lid armed.") : "")
+      + (model.closedLid.active ? String(localized: ". Closed lid is on.") : "")
       + (model.attention.map { ". \($0)" } ?? "")
     if description != lastDescription {
       statusItem.button?.toolTip = description

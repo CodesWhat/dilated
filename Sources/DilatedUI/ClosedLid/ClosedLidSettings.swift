@@ -13,10 +13,14 @@ import SwiftUI
       PageHeader(page: .closedLid)
       // A permission that needs attention comes before the settings it blocks.
       if permissionNeedsAttention { permissionGroup }
-      SettingsGroup(eyebrow: "Limits") {
+      SettingsGroup(
+        eyebrow: "Limits",
+        footer:
+          "Closed lid always stops if macOS reports serious heat, and in Low Power Mode unless you let that run in Battery and safety. Changing a limit stops closed lid that's running."
+      ) {
         SettingsRow(.closedLidFloor) {
           DesignPopup(
-            title: String(localized: "Closed-lid battery floor"),
+            title: SettingRow.closedLidFloor.title,
             selection: $model.settings.closedLidBatteryFloor,
             choices: Set([
               10, 15, 20, 25, 30, 40, 50, 75, 100, model.settings.closedLidBatteryFloor,
@@ -25,7 +29,7 @@ import SwiftUI
         }
         SettingsRow(.closedLidMinutes) {
           DesignPopup(
-            title: String(localized: "Maximum time closed on battery"),
+            title: SettingRow.closedLidMinutes.title,
             selection: $model.settings.closedLidBatteryMinutes,
             choices: Set([
               1, 30, 60, 120, 240, 480, 720, 1440, model.settings.closedLidBatteryMinutes,
@@ -33,28 +37,22 @@ import SwiftUI
             .sorted().map { .init(Self.batteryLimitTitle($0), $0) })
         }
         SettingsRow(.closedLidACOnly) {
-          Toggle("Require a power adapter", isOn: $model.settings.closedLidACOnly).labelsHidden()
-        }
-        SettingsRow(.closedLidSound) {
-          Toggle("Play a sound when closed-lid stops", isOn: $model.settings.closedLidWarningSound)
+          Toggle(SettingRow.closedLidACOnly.title, isOn: $model.settings.closedLidACOnly)
             .labelsHidden()
         }
-        SettingsNote(
-          text:
-            "Dilated stops closed-lid when macOS reports serious thermal pressure. Low Power Mode stops it unless you've enabled the override in Battery & Safety. Changing these limits stops active closed-lid requests."
-        )
+        SettingsRow(.closedLidSound) {
+          Toggle(SettingRow.closedLidSound.title, isOn: $model.settings.closedLidWarningSound)
+            .labelsHidden()
+        }
       }
-      SettingsNote(
-        text:
-          "Keep your Mac ventilated. Don't put it in a bag while it works. Dilated checks battery, temperature and its 90-second lease on its own. If Dilated quits or crashes, it restores normal sleep the next time it opens."
-      )
+      SettingsNote(text: "Keep your Mac ventilated. Don't put it in a bag while it works.")
       if !model.engine.holds.isEmpty {
-        SettingsNote(
-          text: model.closedLid.busy || model.closedLidPermission.busy
+        SettingsGroup(
+          eyebrow: "What's keeping it awake",
+          footer: model.closedLid.busy || model.closedLidPermission.busy
             ? "Wait for the current closed-lid change to finish."
-            : "Choose which holds can keep working with the lid closed. Arm them again after relaunch."
-        )
-        SettingsGroup(eyebrow: "What's keeping it awake") {
+            : "Choose what keeps working with the lid closed. Turn it on again after Dilated restarts."
+        ) {
           ForEach(model.engine.holds) { hold in
             let name = AgentHold.tool(label: hold.label)?.title ?? hold.displayLabel
             SettingsRow(
@@ -85,10 +83,8 @@ import SwiftUI
       #endif
       SettingsGroup(eyebrow: "Automation") {
         SettingsRow(.lidLinks) {
-          Toggle("Allow closed-lid automation links", isOn: $model.settings.closedLidURLAutomation)
-            .labelsHidden().accessibilityHint(
-              "Allows lid=closed in dilated:// links. Any website can open these links. Stop still pauses all automation."
-            )
+          Toggle(SettingRow.lidLinks.title, isOn: $model.settings.closedLidURLAutomation)
+            .labelsHidden().accessibilityHint(SettingRow.lidLinks.detail ?? "")
         }
       }
       if !permissionNeedsAttention { permissionGroup }
@@ -103,17 +99,14 @@ import SwiftUI
     return model.closedLidPermission.recoveryTitle != nil
   }
 
-  static func batteryLimitTitle(_ minutes: Int) -> String {
-    guard minutes < 60 else { return String(localized: "\(minutes / 60)h \(minutes % 60)m") }
-    return minutesTitle(minutes)
-  }
+  static func batteryLimitTitle(_ minutes: Int) -> String { AwakeMenu.durationTitle(minutes) }
 
   #if !MAS_CHANNEL
     private var screenSaverGroup: some View {
       SettingsGroup(eyebrow: "When the lid closes") {
         SettingsRow(.lidScreenSaver) {
           Toggle(
-            "Start screen saver when the lid closes",
+            SettingRow.lidScreenSaver.title,
             isOn: $model.settings.closedLidScreenSaver
           ).labelsHidden()
         }
@@ -129,7 +122,7 @@ import SwiftUI
         if model.settings.closedLidScreenSaver && model.settings.stopOnScreenLock {
           SettingsNote(
             text:
-              "Stop when the screen locks is on, so locking ends your holds and your Mac can sleep. Turn it off in Battery & Safety to keep working."
+              "Stop when the screen locks is on, so locking ends your holds and your Mac can sleep. Turn it off in Battery and safety to keep working."
           )
         }
       }
@@ -144,11 +137,15 @@ import SwiftUI
 
   @ViewBuilder private var permissionGroup: some View {
     let permission = model.closedLidPermission
-    SettingsGroup(eyebrow: "Permission") {
+    SettingsGroup(
+      eyebrow: "Permission",
+      footer:
+        "Dilated checks battery and temperature on its own. If it quits or crashes, it turns normal sleep back on the next time it opens."
+    ) {
       SettingsRow(
         .closedLidPermission,
         title: model.closedLid.active
-          ? String(localized: "Closed-lid armed") : permission.title,
+          ? String(localized: "Closed lid is on") : permission.title,
         detail: permission.lastError ?? model.closedLid.lastError
           ?? model.closedLid.state?.message ?? permission.detail
       ) {

@@ -64,6 +64,7 @@ enum SettingsFont {
   static let stat: CGFloat = 40
   static let figure: CGFloat = 56
   static let statement: CGFloat = 64
+  static let welcome: CGFloat = 60
   static let countdown: CGFloat = 84
   static let countdownUnit: CGFloat = 40
   static let triggerName: CGFloat = 18
@@ -79,7 +80,8 @@ enum SettingsFont {
   static let version: CGFloat = 13.5
 
   static let all: [CGFloat] = [
-    wordmark, title, sheetTitle, stat, figure, statement, countdown, countdownUnit, triggerName,
+    wordmark, title, sheetTitle, stat, figure, statement, welcome, countdown, countdownUnit,
+    triggerName,
     keyDisplay, groupHeading, headerDescription, rowName, body,
     sidebarItem, control, detail, footer, version, chartAxis,
   ]
@@ -120,22 +122,25 @@ struct SettingsRow<Controls: View>: View {
   private let row: SettingRow?
   private let title: String
   private let detail: String?
+  private let keys: String?
   private let controls: () -> Controls
 
   /// `title` and `detail` replace the listed text where the row reports what is happening now.
   init(
-    _ row: SettingRow, title: String? = nil, detail: String? = nil,
+    _ row: SettingRow, title: String? = nil, detail: String? = nil, keys: String? = nil,
     @ViewBuilder controls: @escaping () -> Controls
   ) {
     self.row = row
     self.title = title ?? row.title
     self.detail = detail ?? row.detail
+    self.keys = keys
     self.controls = controls
   }
   init(data title: String, detail: String? = nil, @ViewBuilder controls: @escaping () -> Controls) {
     row = nil
     self.title = title
     self.detail = detail
+    keys = nil
     self.controls = controls
   }
 
@@ -143,12 +148,22 @@ struct SettingsRow<Controls: View>: View {
     VStack(alignment: .leading, spacing: SettingsTheme.rowTextSpacing) {
       Text(title).font(DesignFont.sans(SettingsFont.rowName, .medium)).fixedSize(
         horizontal: false, vertical: true)
-      if let detail, !detail.isEmpty {
-        Text(detail).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(
-          DesignPalette.ink2
-        )
-        .fixedSize(horizontal: false, vertical: true)
+      if let keys {
+        FlowLayout(spacing: 8) {
+          Keycaps(shortcut: keys)
+          detailText.frame(minHeight: 27)
+        }
+        .padding(.top, 4)
+      } else {
+        detailText
       }
+    }
+  }
+
+  @ViewBuilder private var detailText: some View {
+    if let detail, !detail.isEmpty {
+      Text(detail).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
+        .fixedSize(horizontal: false, vertical: true)
     }
   }
 

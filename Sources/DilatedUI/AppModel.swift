@@ -466,7 +466,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return error
     }
     if permission.busy || closedLid.busy { return String(localized: "Updating closed-lid mode…") }
-    if closedLid.active { return String(localized: "Closed-lid mode is armed for this run.") }
+    if closedLid.active { return String(localized: "Closed lid is on for this run of Dilated.") }
     return permission.summary
   }
   public var statusText: String {
@@ -1368,7 +1368,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   static let helperApprovalNotice =
     String(
       localized:
-        "Closed-lid mode now uses a one-time administrator approval instead of a helper. Set it up in Settings → Closed Lid."
+        "Closed-lid mode now uses a one-time administrator approval instead of a helper. Set it up on the Closed lid page."
     )
 
   /// Shown once, after an upgrade from a build whose helper the user had approved, when the sudo
@@ -1886,7 +1886,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       let request = try URLInput.parse(url)
       guard !request.closedLid || settings.closedLidURLAutomation else {
         throw HelperClientError.rejected(
-          String(localized: "Allow closed-lid automation links in Closed Lid settings first."))
+          String(localized: "Allow closed-lid automation links on the Closed lid page first."))
       }
       let response = await control(request, origin: .url)
       if !response.ok { message = response.message }
@@ -2587,7 +2587,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     else {
       throw InputError(
         String(
-          localized: "Finish the current closed-lid permission change before arming a trigger."))
+          localized:
+            "Finish the current closed-lid permission change before turning it on for a trigger."))
     }
     guard !engine.automationPaused else { throw WakeError.automationPaused }
     guard settings.triggersEnabled,
@@ -2611,7 +2612,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard closedLid.state?.ready == true else {
       throw InputError(
         String(
-          localized: "Closed-lid isn't ready. Check Closed Lid settings before arming a trigger."))
+          localized:
+            "Closed lid isn't ready. Check the Closed lid page before turning it on for a trigger.")
+      )
     }
     guard commit() else {
       throw InputError(message ?? String(localized: "Couldn't save awake state."))
@@ -2624,7 +2627,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     await triggerLidTask?.value
     guard armedClosedLidTriggers.contains(id) else {
       throw InputError(
-        message ?? String(localized: "Closed-lid disarmed. Arm this trigger again to continue."))
+        message
+          ?? String(
+            localized: "Closed lid turned off. Turn it on for this trigger again to continue."))
     }
   }
   private func requireCurrentTriggerArm(id: UUID, rule: TriggerRule, revision: UUID) throws {
@@ -2698,7 +2703,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
           self.resetTriggerLidArming()
           self.engine.clearClosedLidRequests()
           self.message = String(
-            localized: "Closed-lid triggers disarmed: \(error.localizedDescription)")
+            localized: "Closed lid turned off for triggers: \(error.localizedDescription)")
           self.commit()
           return
         }
@@ -2714,9 +2719,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
       let base = triggerEvaluator.statuses[rule.id] ?? String(localized: "Keeping awake")
       let lid =
         hold.closedLid == true
-        ? String(localized: "closed-lid armed")
+        ? String(localized: "closed lid on")
         : armedClosedLidTriggers.contains(rule.id)
-          ? String(localized: "closed-lid waiting") : String(localized: "arm closed-lid to use it")
+          ? String(localized: "closed-lid waiting")
+          : String(localized: "turn on closed lid to use it")
       triggerStatuses[rule.id] = "\(base); \(lid)"
     }
   }

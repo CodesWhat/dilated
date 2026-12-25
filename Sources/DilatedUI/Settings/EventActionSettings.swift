@@ -143,14 +143,14 @@ import SwiftUI
             row.kind == .shortcut ? editor.setName(id, $0) : editor.chooseScript(id, $0)
           })
         if row.kind == .shortcut {
-          TextField("Shortcut name", text: name).focused($focused, equals: id)
+          TextField("Shortcut name", text: name).designField().focused($focused, equals: id)
             .onSubmit { editor.save() }
             .accessibilityLabel("Shortcut name for action \(number)")
         } else {
-          Picker("Script for action \(number)", selection: name) {
-            Text("Choose a script").tag("")
-            ForEach(editor.choices(for: row), id: \.self) { Text(verbatim: $0).tag($0) }
-          }.labelsHidden().accessibilityLabel("Script for action \(number)")
+          DesignPopup(
+            title: String(localized: "Script for action \(number)"), selection: name,
+            choices: [.init(String(localized: "Choose a script"), "")]
+              + editor.choices(for: row).map { .init($0, $0) })
           Spacer(minLength: 0)
         }
         Button("Run now") { editor.run(id) }.disabled(row.validationMessage != nil).fixedSize()

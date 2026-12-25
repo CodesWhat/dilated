@@ -83,11 +83,14 @@ import Testing
     #expect(!window.isVisible)
     #expect(bitmap.pixelsWide >= Int(target.width) && bitmap.pixelsHigh >= Int(target.height))
     window.contentView = nil
-    if let output = Self.environment["DILATED_SETTINGS_PREVIEWS"] {
+    // scripts/render-german.sh runs these with German loaded and keeps the light set.
+    let german = Bundle.main.preferredLocalizations.first == "de"
+    if let output = Self.environment["DILATED_SETTINGS_PREVIEWS"], !(german && dark) {
       let destination = URL(fileURLWithPath: output)
       try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
       try #require(bitmap.representation(using: .png, properties: [:])).write(
-        to: destination.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png"))
+        to: destination.appendingPathComponent(
+          "\(name)-\(german ? "de-" : "")\(dark ? "dark" : "light").png"))
     }
   }
 
@@ -228,7 +231,7 @@ import Testing
       let navigation = SettingsNavigation()
       navigation.show(scene.page)
       var content = SettingsContent(model: model, navigation: navigation)
-      content.inspector = Self.fakeInspector
+      Self.fake(&content)
       content.agentHome = home
       try render(
         content.frame(width: size.width, height: size.height), size: size, dark: dark,
@@ -255,7 +258,8 @@ import Testing
       let navigation = SettingsNavigation()
       prepare(navigation)
       var content = SettingsContent(model: model, navigation: navigation)
-      content.inspector = Self.fakeInspector
+      Self.fake(&content)
+      if suffix == "-full" { content.panelHeight = size.height }
       // An empty home, so the agent rows don't show this Mac's setup.
       content.agentHome = model.endpoint.stateDirectory.appendingPathComponent("home")
       try render(
@@ -264,7 +268,15 @@ import Testing
     }
   }
 
-  /// The real inspector reads this Mac's power requests.
+  /// Nothing drawn comes from this Mac: power requests, volumes and the lock delay are made up.
+  private static func fake(_ content: inout SettingsContent) {
+    content.inspector = fakeInspector
+    content.drives = { [] }
+    #if !MAS_CHANNEL
+      content.lockDelay = { .immediate }
+    #endif
+  }
+
   private static func fakeInspector() -> AwakeInspectorModel {
     AwakeInspectorModel(read: {
       .init(
@@ -295,7 +307,9 @@ import Testing
     }
   }
 
-  @Test(arguments: [("search-results", "battery"), ("search-none", "qqzzqq")], [false, true])
+  @Test(
+    arguments: [("search-results", String(localized: "Battery")), ("search-none", "qqzzqq")],
+    [false, true])
   func search(_ search: (name: String, query: String), dark: Bool) throws {
     try withModel { model in
       #expect(
@@ -310,9 +324,9 @@ import Testing
   }
 
   @Test(arguments: [false, true])
-  func awakeWithTheFirstRunCard(dark: Bool) throws {
+  func welcome(dark: Bool) throws {
     try withModel(onboarded: false) { model in
-      try renderScreen({ _ in }, model: model, dark: dark, name: "page-awake-first-run")
+      try renderScreen({ _ in }, model: model, dark: dark, name: "welcome")
     }
   }
 

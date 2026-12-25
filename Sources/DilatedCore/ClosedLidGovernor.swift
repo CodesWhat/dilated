@@ -81,11 +81,11 @@ public enum ClosedLidError: Error, Equatable, Sendable, LocalizedError {
       String(
         localized:
           "Use a battery floor of 10–100% and a battery time limit of 1 minute to 24 hours.")
-    case .alreadyActive: String(localized: "Closed-lid mode already has an active lease.")
+    case .alreadyActive: String(localized: "Closed lid is already in use.")
     case .missingLease:
-      String(localized: "That closed-lid lease has ended. Enable closed-lid again to continue.")
+      String(localized: "That closed-lid session has ended. Enable closed-lid again to continue.")
     case .notLeaseOwner:
-      String(localized: "That closed-lid lease belongs to a different app connection.")
+      String(localized: "That closed-lid session belongs to a different app connection.")
     case .unsafe(let reason): reason.localizedDescription
     }
   }

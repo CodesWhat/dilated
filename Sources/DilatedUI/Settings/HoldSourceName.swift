@@ -6,7 +6,7 @@ extension HoldSource {
     switch self {
     case .manual: String(localized: "Manual")
     case .cli: String(localized: "Command line")
-    case .lease: String(localized: "Agent lease")
+    case .lease: String(localized: "Agent session")
     case .runner: String(localized: "Command")
     case .url: String(localized: "Automation link")
     case .trigger: String(localized: "Trigger")

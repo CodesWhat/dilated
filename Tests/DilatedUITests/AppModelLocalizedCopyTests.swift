@@ -170,7 +170,7 @@ import Testing
 
   @Test(arguments: [
     (HelperClientError.disconnected, "Closed-lid stopped. Enable closed-lid again to continue."),
-    (.timedOut, "Closed-lid didn't respond in time. Its safety lease will expire."),
+    (.timedOut, "Closed lid didn't respond in time. It will time out on its own."),
     (.invalidReply, "Closed-lid returned an invalid reply."),
     (.helperUpdate, "Closed-lid needs an update. Restart Dilated."),
     (.rejected("Refused."), "Refused."),

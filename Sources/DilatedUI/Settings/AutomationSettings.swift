@@ -14,10 +14,10 @@ import SwiftUI
 
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
-      SettingsGroup(eyebrow: "Control") {
+      SettingsGroup(eyebrow: "Links and command line") {
         SettingsRow(.automationLinks) {
-          Toggle("Allow automation links", isOn: $model.settings.urlAutomation).labelsHidden()
-            .accessibilityHint("Allows dilated://awake, dilated://stop and dilated://toggle links.")
+          Toggle(SettingRow.automationLinks.title, isOn: $model.settings.urlAutomation)
+            .labelsHidden().accessibilityHint(SettingRow.automationLinks.detail ?? "")
         }
         if model.engine.automationPaused {
           SettingsRow(.automationPaused) {
@@ -27,10 +27,13 @@ import SwiftUI
         #if !MAS_CHANNEL
           SettingsRow(.commandLineTool) {
             Button(
+              cliInstallation.isInstalled ? "Remove" : "Install", action: changeCLIInstallation
+            )
+            .accessibilityLabel(
               cliInstallation.isInstalled
-                ? "Remove command line tool" : "Install command line tool",
-              action: changeCLIInstallation
-            ).id(cliRefresh).designColumnControl()
+                ? "Remove command line tool" : "Install command line tool"
+            )
+            .id(cliRefresh).designColumnControl()
           }
           DisclosureGroup("Command line examples") {
             ForEach(

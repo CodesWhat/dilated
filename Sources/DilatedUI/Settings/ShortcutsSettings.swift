@@ -35,7 +35,7 @@ import SwiftUI
       shortcutGroup("Display and menu", [.toggleDisplay, .openMenu])
       SettingsNote(
         text:
-          "Use Control or Command. Manual starts still work while automation is paused. Shortcuts don’t require Accessibility permission."
+          "Use Control or Command. No Accessibility permission needed. Manual starts still work while automation is paused."
       )
     }
     .sheet(item: $editing, onDismiss: onDismiss) { action in
@@ -47,16 +47,21 @@ import SwiftUI
   {
     SettingsGroup(eyebrow: title) {
       ForEach(actions) { action in
-        SettingsRow(.shortcut(action)) {
+        let shortcut = model.settings.shortcuts[action]
+        SettingsRow(
+          .shortcut(action),
+          detail: shortcut == nil
+            ? String(localized: "Not assigned") : SettingRow.shortcut(action).detail,
+          keys: shortcut?.displayName
+        ) {
           Button(
-            model.settings.shortcuts[action]?.displayName
-              ?? String(localized: "Record shortcut…")
+            shortcut == nil ? String(localized: "Record shortcut…") : String(localized: "Change…")
           ) {
             editing = action
           }
           .accessibilityIdentifier("shortcut." + action.rawValue)
           .accessibilityLabel("Shortcut for \(action.label)")
-          .accessibilityValue(Self.accessibilityValue(for: model.settings.shortcuts[action]))
+          .accessibilityValue(Self.accessibilityValue(for: shortcut))
           .designColumnControl()
         }
       }
@@ -78,15 +83,26 @@ import SwiftUI
     VStack(alignment: .leading, spacing: 18) {
       Text("Keyboard shortcut").font(DesignFont.heading(SettingsFont.sheetTitle))
       Text(verbatim: action.label).font(DesignFont.sans(SettingsFont.body, .semibold))
-      Button(
-        recording
-          ? String(localized: "Press a key combination…")
-          : draft?.displayName ?? String(localized: "Not assigned")
-      ) {
+      Button {
         recording = true
         error = nil
-      }.font(.system(size: SettingsFont.keyDisplay, weight: .medium)).frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
+      } label: {
+        Group {
+          if recording {
+            Text("Press a key combination…")
+          } else if let draft {
+            Keycaps(shortcut: draft.displayName)
+          } else {
+            Text("Not assigned")
+          }
+        }
+        .frame(maxWidth: .infinity, minHeight: 64).settingsSurface().contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(
+        recording
+          ? String(localized: "Press a key combination…")
+          : draft?.displayName ?? String(localized: "Not assigned"))
       Text(
         verbatim: error
           ?? String(
@@ -108,10 +124,7 @@ import SwiftUI
           .disabled(recording)
       }
     }
-    .padding(24).frame(width: 480)
-    .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink).background(
-      DesignPalette.panel
-    )
+    .designSheet().frame(width: 480)
     .onAppear {
       draft = model.settings.shortcuts[action]
       model.shortcutRecording = true

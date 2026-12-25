@@ -3,6 +3,8 @@ import SwiftUI
 
 @MainActor struct DriveAliveSettingsView: View {
   @Bindable var model: AppModel
+  /// Replaced in tests, so a render never lists this Mac's volumes.
+  var readDrives: @Sendable () throws -> [MountedDrive] = { try NativeDriveAlive.mounted() }
   @State private var mounted: [MountedDrive] = []
   @State private var issue: String?
   @State private var primaryPaths: Set<String> = []
@@ -13,13 +15,12 @@ import SwiftUI
       SettingsGroup(
         eyebrow: "Keep drives awake",
         footer:
-          "Stop pauses Keep Drives Awake until Resume automation. It doesn't wake a sleeping Mac or create an awake hold. A drive's own power settings may still take precedence."
+          "Stop pauses this until you resume automation. It doesn't keep your Mac awake or wake it, and a drive's own power settings may still win."
       ) {
         SettingsRow(.driveAlive) {
-          Toggle("Enable Keep Drives Awake", isOn: $model.settings.driveAlive.enabled)
+          Toggle(SettingRow.driveAlive.title, isOn: $model.settings.driveAlive.enabled)
             .labelsHidden()
-            .accessibilityHint(
-              "Write a few bytes to the selected volumes, then remove the temporary file.")
+            .accessibilityHint(SettingRow.driveAlive.detail ?? "")
         }
         SettingsRow(.writeInterval) {
           Stepper(value: $model.settings.driveAlive.intervalSeconds, in: 30...3600, step: 30) {
@@ -45,7 +46,7 @@ import SwiftUI
       SettingsGroup(
         eyebrow: "Volumes",
         footer:
-          "Only selected mounted volumes are written to. Removed or read-only volumes are left alone. The volume root must be writable by your account."
+          "Only selected, mounted volumes are written to, never removed or read-only ones. Your account must be able to write to the volume's root."
       ) {
         SettingsRow(.chooseVolumes) {
           Button("Refresh") { Task { await refresh() } }.disabled(refreshing).designColumnControl()
@@ -180,7 +181,7 @@ import SwiftUI
       awake: !model.engine.holds.isEmpty,
       defaultOnlyWhileAwake: model.settings.driveAlive.onlyWhileAwake)
     {
-      return String(localized: "Waiting for an awake hold")
+      return String(localized: "Waiting until Dilated keeps your Mac awake")
     }
     return model.driveAlive.statuses[drive.volume.id] ?? String(localized: "Waiting")
   }
@@ -196,8 +197,9 @@ import SwiftUI
     refreshing = true
     defer { refreshing = false }
     do {
+      let read = readDrives
       let (drives, paths) = try await Task.detached(priority: .utility) {
-        let drives = try NativeDriveAlive.mounted()
+        let drives = try read()
         let paths = drives.map(\.volume.path).filter { path in
           let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [
             .volumeIsInternalKey, .volumeIsRemovableKey, .volumeIsLocalKey,

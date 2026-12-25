@@ -105,6 +105,7 @@ import ViewInspector
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
       defer { model.shutdown() }
+      model.settings.onboardingComplete = true
       let controller = SettingsWindow(model: model)
       defer {
         controller.close()
