@@ -73,10 +73,16 @@ class DilatedSmokeTestCase: XCTestCase {
     app.menus.containing(NSPredicate(format: "title == %@", keepAwakeTitle)).firstMatch
   }
 
+  /// German puts a non-breaking space before "…", and XCUITest reports it as a plain one.
+  static func spellings(of text: String) -> [String] {
+    [text, text.replacingOccurrences(of: "\u{00A0}", with: " ")]
+  }
+
   /// A descendant of the status menu with this title. There's no fallback: if the status menu lost
   /// the item, the returned element doesn't exist and the assertion fails.
   func statusMenuItem(_ title: String) -> XCUIElement {
-    statusMenu.menuItems.matching(NSPredicate(format: "title == %@", title)).firstMatch
+    statusMenu.menuItems.matching(NSPredicate(format: "title IN %@", Self.spellings(of: title)))
+      .firstMatch
   }
 
   func openMenu() {

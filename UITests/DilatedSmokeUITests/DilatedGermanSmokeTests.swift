@@ -86,9 +86,9 @@ final class DilatedGermanSmokeTests: DilatedSmokeTestCase {
     XCTAssertTrue(alert.waitForExistence(timeout: 10), "\(item) opened no prompt")
     attachScreenshot(of: alert, named: "prompt \(message)")
     for key in [message, detail] {
-      let text = try german(key)
+      let texts = Self.spellings(of: try german(key))
       let shown = alert.staticTexts.matching(
-        NSPredicate(format: "value == %@ OR label == %@", text, text))
+        NSPredicate(format: "value IN %@ OR label IN %@", texts, texts))
       XCTAssertTrue(shown.firstMatch.exists, "The prompt is missing \(key)")
     }
     XCTAssertTrue(alert.buttons[keepAwakeTitle].exists, "The prompt has no Keep Awake button")
