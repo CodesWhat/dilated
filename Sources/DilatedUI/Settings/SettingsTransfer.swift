@@ -71,20 +71,21 @@ import UniformTypeIdentifiers
   var body: some View {
     let changes = profile.changes(from: model.settings)
     VStack(alignment: .leading, spacing: 16) {
-      Text("Import preferences").font(.title2.bold())
+      Text("Import preferences").font(DesignFont.heading(SettingsFont.sheetTitle))
       Text("Review changes before applying.")
       Text("Safety settings, automation, shortcuts and local files stay unchanged.")
-        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2).fixedSize(
+          horizontal: false, vertical: true)
       if changes.isEmpty {
-        Text("These preferences already match this Mac.").foregroundStyle(.secondary)
+        Text("These preferences already match this Mac.").foregroundStyle(DesignPalette.ink2)
       } else {
         ScrollView {
           VStack(alignment: .leading, spacing: 14) {
             ForEach(changes) { change in
               VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: change.label).font(.headline)
+                Text(verbatim: change.label).font(DesignFont.sans(SettingsFont.body, .semibold))
                 HStack(alignment: .top) {
-                  Text(verbatim: change.before).foregroundStyle(.secondary)
+                  Text(verbatim: change.before).foregroundStyle(DesignPalette.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                   Text("→").accessibilityHidden(true)
                   Text(verbatim: change.after).frame(maxWidth: .infinity, alignment: .leading)
@@ -95,7 +96,8 @@ import UniformTypeIdentifiers
         }.frame(maxHeight: 300)
       }
       if let issue {
-        Text(verbatim: issue).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: issue).foregroundStyle(DesignPalette.danger).fixedSize(
+          horizontal: false, vertical: true)
       }
       HStack {
         Spacer()
@@ -110,7 +112,9 @@ import UniformTypeIdentifiers
         .disabled(changes.isEmpty)
       }
     }
-    .padding(24).frame(width: 550).background(.background)
+    .padding(24).frame(width: 560)
+    .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink)
+    .background(DesignPalette.bg)
     .onAppear {
       #if DEBUG
         didAppear?(self)

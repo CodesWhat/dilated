@@ -9,7 +9,7 @@ import SwiftUI
   #endif
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(eyebrow: "CONTROL") {
         SettingsRow(
           title: "Allow automation links",
@@ -47,7 +47,8 @@ import SwiftUI
               ], id: \.self
             ) { command in
               HStack {
-                Text(verbatim: command).font(DesignFont.mono(12)).textSelection(.enabled)
+                Text(verbatim: command).font(DesignFont.mono(SettingsFont.detail)).textSelection(
+                  .enabled)
                 Spacer()
                 Button("Copy") {
                   NSPasteboard.general.clearContents()
@@ -76,7 +77,8 @@ import SwiftUI
                   ? "Off" : "\(model.settings.agentWaitMinutes) min"
               )
               .monospacedDigit()
-            }.accessibilityLabel("Minutes waiting before release").frame(width: 150)
+            }.accessibilityLabel("Minutes waiting before release").frame(
+              width: 150, alignment: .trailing)
           }
           ClaudeHooksSettings { model.message = $0 }
           AgentHooksSettings(report: { model.message = $0 }, tool: .codex)

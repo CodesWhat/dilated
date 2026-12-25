@@ -17,7 +17,7 @@ import Testing
       }.frame(width: 400))
     view.setFrameSize(NSSize(width: 400, height: 10))
     view.layoutSubtreeIfNeeded()
-    #expect(view.fittingSize.height == 130)
+    #expect(view.fittingSize.height == 170)
   }
   @Test func groupHeightIsUnchangedWithANarrowRow() {
     _ = NSApplication.shared
@@ -29,7 +29,7 @@ import Testing
       }.frame(width: 400))
     view.setFrameSize(NSSize(width: 400, height: 10))
     view.layoutSubtreeIfNeeded()
-    #expect(view.fittingSize.height == 105)
+    #expect(view.fittingSize.height == 121)
   }
   @Test func loneNarrowRowStaysAtTheLeadingEdge() throws {
     _ = NSApplication.shared

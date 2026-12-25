@@ -9,7 +9,7 @@ import SwiftUI
     @State private var lockDelay: ScreenLockDelay?
   #endif
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       permissionGroup
       SettingsNote(
         text:

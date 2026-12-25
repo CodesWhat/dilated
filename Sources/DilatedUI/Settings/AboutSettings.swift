@@ -51,16 +51,16 @@ enum AboutInfo {
   @Bindable var model: AppModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(eyebrow: "DILATED") {
         HStack(spacing: 16) {
           Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
             .accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: "Dilated").font(DesignFont.heading(26))
+            Text(verbatim: "Dilated").font(DesignFont.heading(SettingsFont.sheetTitle))
             Text(verbatim: AboutInfo.version()).textSelection(.enabled)
               .foregroundStyle(DesignPalette.ink2)
-            Text(verbatim: AboutInfo.copyright()).font(DesignFont.sans(11.5))
+            Text(verbatim: AboutInfo.copyright()).font(DesignFont.sans(SettingsFont.detail))
               .foregroundStyle(DesignPalette.ink2).fixedSize(horizontal: false, vertical: true)
           }
           Spacer(minLength: 0)
@@ -75,7 +75,7 @@ enum AboutInfo {
             NSPasteboard.general.setString(
               "Dilated \(AboutInfo.version()) · \(channel)", forType: .string)
           }
-        }.padding(12)
+        }
         #if !MAS_CHANNEL
           SettingsRow(title: "App updates", verbatimDetail: model.updater.statusText) {
             Button("Check for Updates…") { model.updater.checkForUpdates() }
@@ -92,9 +92,11 @@ enum AboutInfo {
         }
       }
       #if !MAS_CHANNEL
-        Text(SupportLinks.credits).font(DesignFont.sans(11.5)).foregroundStyle(DesignPalette.ink2)
-          .multilineTextAlignment(.center).frame(maxWidth: .infinity)
-          .fixedSize(horizontal: false, vertical: true)
+        Text(SupportLinks.credits).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(
+          DesignPalette.ink2
+        )
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+        .fixedSize(horizontal: false, vertical: true)
       #endif
     }
   }

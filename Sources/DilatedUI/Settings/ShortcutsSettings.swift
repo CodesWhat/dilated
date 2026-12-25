@@ -23,7 +23,7 @@ import SwiftUI
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       shortcutGroup("START", [.toggle, .startDefault, .start15, .start60])
       shortcutGroup("END", [.stop])
       shortcutGroup("DISPLAY & MENU", [.toggleDisplay, .openMenu])
@@ -65,7 +65,7 @@ import SwiftUI
   }
 }
 
-@MainActor private struct ShortcutRecorderView: View {
+@MainActor struct ShortcutRecorderView: View {
   @Bindable var model: AppModel
   let action: ShortcutAction
   @Environment(\.dismiss) private var dismiss
@@ -76,8 +76,8 @@ import SwiftUI
 
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
-      Text("KEYBOARD SHORTCUT").font(DesignFont.heading(28))
-      Text(verbatim: action.label).font(DesignFont.sans(16, .semibold))
+      Text("KEYBOARD SHORTCUT").font(DesignFont.heading(SettingsFont.sheetTitle))
+      Text(verbatim: action.label).font(DesignFont.sans(SettingsFont.body, .semibold))
       Button(
         recording
           ? String(localized: "Press a key combination…")
@@ -85,7 +85,8 @@ import SwiftUI
       ) {
         recording = true
         error = nil
-      }.font(.system(size: 20, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 12)
+      }.font(.system(size: SettingsFont.keyDisplay, weight: .medium)).frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
       Text(
         verbatim: error
           ?? String(
@@ -106,8 +107,10 @@ import SwiftUI
         Button("Save", action: save).keyboardShortcut(.defaultAction).disabled(recording)
       }
     }
-    .padding(24).frame(width: 460)
-    .font(DesignFont.sans(13)).foregroundStyle(DesignPalette.ink).background(DesignPalette.bg)
+    .padding(24).frame(width: 480)
+    .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink).background(
+      DesignPalette.bg
+    )
     .onAppear {
       draft = model.settings.shortcuts[action]
       model.shortcutRecording = true

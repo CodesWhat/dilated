@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
   @State private var restoreError: String?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(eyebrow: "AUTOMATION") {
         SettingsRow(
           title: "Enable triggers",
@@ -93,13 +93,12 @@ import UniformTypeIdentifiers
           }
           if rule.focusControlled && rule.enabled {
             Text("Enabled by the current Focus filter")
-              .font(.caption).foregroundStyle(.secondary)
+              .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
           }
           ForEach(Array(rule.criteria.enumerated()), id: \.offset) { _, criterion in
-            Text(verbatim: criterion.summary).foregroundStyle(.secondary).fixedSize(
+            Text(verbatim: criterion.summary).foregroundStyle(DesignPalette.ink2).fixedSize(
               horizontal: false, vertical: true
             )
-            .padding(.vertical, 4)
           }
           if rule.closedLid { TriggerClosedLidControls(model: model, rule: rule) }
         }
@@ -125,7 +124,7 @@ import UniformTypeIdentifiers
             }
           }
         #endif
-      }.fixedSize()
+      }.fixedSize().controlSize(.large)
       #if !MAS_CHANNEL
         SettingsNote(
           text:
@@ -231,13 +230,14 @@ import UniformTypeIdentifiers
       Toggle("Match when this isn't true", isOn: row.value.negated)
       if row.wrappedValue.value.isNegated {
         Text("If Dilated can't check this condition, the trigger doesn't match.")
-          .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2).fixedSize(
+            horizontal: false, vertical: true)
       }
       Button("Remove condition") { criteria.remove(id: row.wrappedValue.id) }
         .accessibilityLabel("Remove condition: \(row.wrappedValue.value.summary)")
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(14).background(DesignPalette.surface, in: RoundedRectangle(cornerRadius: 6))
+    .padding(SettingsTheme.rowPaddingHorizontal).settingsSurface()
     #if DEBUG
       card.onGeometryChange(for: CGFloat.self) {
         $0.size.width
@@ -251,7 +251,7 @@ import UniformTypeIdentifiers
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      Text("EDIT TRIGGER").font(DesignFont.heading(28))
+      Text("EDIT TRIGGER").font(DesignFont.heading(SettingsFont.sheetTitle))
       TextField("Name", text: $rule.name)
       SettingsNote(text: "All conditions must match.")
       ScrollView {
@@ -269,7 +269,7 @@ import UniformTypeIdentifiers
             Text(
               "Save, then arm closed-lid on this trigger. Stop, relaunch, safety stops and edits disarm it."
             )
-            .font(DesignFont.sans(12)).foregroundStyle(.secondary)
+            .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
             .fixedSize(horizontal: false, vertical: true)
           }
           Toggle("Override Low Power Mode for this trigger", isOn: $rule.lowPowerOverride)
@@ -286,7 +286,7 @@ import UniformTypeIdentifiers
           Text(
             "Battery and closed-lid safety limits still apply. Stop prevents this trigger from restarting until Resume automation."
           )
-          .font(DesignFont.sans(12)).foregroundStyle(.secondary).fixedSize(
+          .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2).fixedSize(
             horizontal: false, vertical: true)
         }
       }
@@ -310,6 +310,7 @@ import UniformTypeIdentifiers
           } catch { self.error = error.localizedDescription }
         }.keyboardShortcut(.defaultAction)
       }
+      .controlSize(.large)
     }
     .onChange(of: criteria.values) { old, new in
       rule.criteria = new
@@ -317,8 +318,11 @@ import UniformTypeIdentifiers
       let hasLoad = new.contains(where: \.needsLoadDwell)
       if hasLoad && !hadLoad && rule.dwellSeconds == 0 { rule.dwellSeconds = 30 }
     }
-    .padding(24).frame(width: 560, height: 600)
-    .font(DesignFont.sans(13)).foregroundStyle(DesignPalette.ink).background(DesignPalette.bg)
+    .padding(24).frame(width: 600, height: 600)
+    .toggleStyle(EdgedCheckboxStyle())
+    .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink).background(
+      DesignPalette.bg
+    )
     #if DEBUG
       .onAppear { didAppear?(self) }
     #endif
@@ -500,7 +504,7 @@ enum TriggerKind: String, CaseIterable {
       #if MAS_CHANNEL
         case .process, .processInstance:
           Text("Process conditions aren't available in the Mac App Store version.")
-            .font(.caption).foregroundStyle(.secondary)
+            .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       #else
         case .process(let name):
           TextField(
@@ -509,7 +513,7 @@ enum TriggerKind: String, CaseIterable {
           Text(
             "Exact name, such as make, or a full executable path. Ends when the last matching process exits."
           )
-          .font(.caption).foregroundStyle(.secondary)
+          .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
         case .processInstance(let identity):
           Picker(
             "Process",
@@ -527,9 +531,8 @@ enum TriggerKind: String, CaseIterable {
             processes = ProcessCatalog.pickerList()
           }
           Text("Tracks this process instance. A future process with the same PID won't match.")
-            .font(
-              .caption
-            ).foregroundStyle(.secondary)
+            .font(DesignFont.sans(SettingsFont.detail))
+            .foregroundStyle(DesignPalette.ink2)
             .onAppear { processes = ProcessCatalog.pickerList() }
       #endif
       // The card binds this editor to the inner condition, so there's no `not` to draw.
@@ -592,7 +595,7 @@ enum TriggerKind: String, CaseIterable {
         }
         Text(
           "Matches the exact mount path, including a disk image or network volume. Doesn't read or write its files."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .audioOutput(let uid, let name):
         Picker(
           "Sound output",
@@ -611,7 +614,7 @@ enum TriggerKind: String, CaseIterable {
         }
         Button("Refresh outputs") { audioOutputs = AudioOutputCatalog.read() ?? [] }
         Text("Matches the Mac’s selected sound output. It doesn’t require audio to be playing.")
-          .font(.caption).foregroundStyle(.secondary)
+          .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
           .onAppear { audioOutputs = AudioOutputCatalog.read() ?? [] }
       case .usb(let device, let name):
         Picker(
@@ -635,7 +638,7 @@ enum TriggerKind: String, CaseIterable {
           device.serialNumber == nil
             ? "Without a serial number, this matches any connected device of the same model."
             : "Matches this device by its serial number, including after reconnecting to another port."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
           .onAppear { usbDevices = USBDeviceCatalog.read() ?? [] }
       case .cpu(let percent, let atLeast):
         Picker(
@@ -653,7 +656,7 @@ enum TriggerKind: String, CaseIterable {
         )
         Text(
           "System-wide CPU use, sampled every five seconds. Use 30 seconds of dwell to avoid short spikes."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .networkThroughput(let kilobytes, let atLeast):
         throughputEditor(
           "Network throughput", kilobytes: kilobytes, atLeast: atLeast,
@@ -686,7 +689,7 @@ enum TriggerKind: String, CaseIterable {
         }
         Text(
           "Quartz session idle time, checked every five seconds. This reads elapsed time without recording input or changing presence."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .mediaInUse(let source):
         Picker(
           "Watch",
@@ -699,11 +702,11 @@ enum TriggerKind: String, CaseIterable {
         }
         Text(
           "Matches while any app is using the camera or an input device, such as during a call. Playing audio doesn't count. This reads on/off state only and never opens the camera or microphone."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .audioPlaying:
         Text(
           "Matches while another app has sound output open, which some keep while paused or silent. A grace delay covers gaps between songs."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .remoteSession(let watched):
         Picker(
           "Watch",
@@ -716,7 +719,7 @@ enum TriggerKind: String, CaseIterable {
         }
         Text(
           "Matches while someone is connected to this Mac, checked every five seconds. Dilated sees that a session exists, not who connected or what they do."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .calendarEvent(let lead, let trail, let includeAllDay):
         CalendarConditionEditor(criterion: $criterion, lead: lead, trail: trail, all: includeAllDay)
       case .schedule(let schedule):
@@ -740,8 +743,10 @@ enum TriggerKind: String, CaseIterable {
               default: criterion = .network(address: value)
               }
             }))
-        Text("Uses network configuration without Location permission.").font(.caption)
-          .foregroundStyle(.secondary)
+        Text("Uses network configuration without Location permission.").font(
+          DesignFont.sans(SettingsFont.detail)
+        )
+        .foregroundStyle(DesignPalette.ink2)
       }
     }
     #if DEBUG
@@ -767,7 +772,8 @@ enum TriggerKind: String, CaseIterable {
         ).frame(width: 120).accessibilityLabel("\(String(localized: title)) in KB/s")
         Text("KB/s")
       }
-      Text(verbatim: String(localized: help)).font(.caption).foregroundStyle(.secondary)
+      Text(verbatim: String(localized: help)).font(DesignFont.sans(SettingsFont.detail))
+        .foregroundStyle(DesignPalette.ink2)
     }
   }
   private func scheduleEditor(_ schedule: WeeklySchedule) -> some View {
@@ -796,7 +802,7 @@ enum TriggerKind: String, CaseIterable {
         "Until", selection: minuteBinding(schedule, start: false),
         displayedComponents: .hourAndMinute)
       Text("Overnight windows finish the following day. Equal times mean the whole selected day.")
-        .font(.caption).foregroundStyle(.secondary)
+        .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
     }
   }
   private func minuteBinding(_ schedule: WeeklySchedule, start: Bool) -> Binding<Date> {

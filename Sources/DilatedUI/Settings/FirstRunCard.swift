@@ -23,22 +23,22 @@ struct GlyphPicker: View {
                   reduceMotion: reduceMotion)
                 if let image = glyph.image(frame: frame) {
                   Image(nsImage: image).resizable().interpolation(.none).frame(
-                    width: 32, height: 30)
+                    width: 48, height: 45)
                 }
               }
             } else if let image = glyph.image(frame: glyph.stillFrame) {
               Image(nsImage: image).resizable().interpolation(.none).frame(
-                width: 32, height: 30)
+                width: 48, height: 45)
             }
-            Text(verbatim: glyph.label).font(DesignFont.sans(11))
+            Text(verbatim: glyph.label).font(DesignFont.sans(SettingsFont.detail))
           }.padding(12).frame(maxWidth: .infinity)
             .background(
               !model.settings.useCustomGlyph && model.settings.glyph == glyph
                 ? Color.primary.opacity(0.08) : .clear,
-              in: RoundedRectangle(cornerRadius: 10)
+              in: RoundedRectangle(cornerRadius: SettingsTheme.cornerRadius)
             )
             .overlay(
-              RoundedRectangle(cornerRadius: 10).stroke(
+              RoundedRectangle(cornerRadius: SettingsTheme.cornerRadius).stroke(
                 !model.settings.useCustomGlyph && model.settings.glyph == glyph
                   ? SettingsTheme.control : .clear))
         }.buttonStyle(.plain).accessibilityLabel(glyph.label)
@@ -146,11 +146,11 @@ struct FirstRunCard: View {
   @State private var loginFlips = 0
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text("Meet your awake button").font(DesignFont.heading(28))
+    VStack(alignment: .leading, spacing: 16) {
+      Text("Meet your awake button").font(DesignFont.heading(SettingsFont.sheetTitle))
       Text(verbatim: introText).fixedSize(horizontal: false, vertical: true)
       VStack(alignment: .leading, spacing: 8) {
-        Text("Menu bar icon").font(DesignFont.sans(13))
+        Text("Menu bar icon").font(DesignFont.sans(SettingsFont.body))
         GlyphPicker(model: model)
       }
       SettingsRow(title: "Menu bar clicks") { ClickBehaviorPicker(model: model) }
@@ -185,10 +185,10 @@ struct FirstRunCard: View {
       Button("Done") {
         model.settings.onboardingComplete = true
         close()
-      }.buttonStyle(.borderedProminent)
+      }.buttonStyle(.borderedProminent).controlSize(.large)
     }
-    .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
+    .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+    .settingsSurface()
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
     {
       _ in loginState = loginItem.menuState

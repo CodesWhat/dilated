@@ -21,7 +21,7 @@ import UniformTypeIdentifiers
         verbatimDetail: previewIssue ?? String(localized: "Active PNG")
       ) {
         if let preview {
-          Image(nsImage: preview).resizable().interpolation(.none).frame(width: 32, height: 30)
+          Image(nsImage: preview).resizable().interpolation(.none).frame(width: 48, height: 45)
             .accessibilityHidden(true)
         }
         Toggle("Use imported PNGs", isOn: $model.settings.useCustomGlyph)
@@ -43,7 +43,7 @@ import UniformTypeIdentifiers
         verbatimDetail: idlePreviewIssue ?? String(localized: "Idle PNG (optional)")
       ) {
         if let idlePreview {
-          Image(nsImage: idlePreview).resizable().interpolation(.none).frame(width: 32, height: 30)
+          Image(nsImage: idlePreview).resizable().interpolation(.none).frame(width: 48, height: 45)
             .accessibilityHidden(true)
         }
         Button("Import idle PNG…") { choose(.idle) }

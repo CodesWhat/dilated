@@ -10,6 +10,10 @@ All notable changes to Dilated are documented here. The format follows
 
 - Dilated is available in German, including its menu, Settings, notifications, widget, Shortcuts actions and permission prompts. It follows your Mac's language, or you can choose one for Dilated in System Settings → General → Language & Region. The command line tool stays in English.
 
+### Changed
+
+- Settings and its sheets are easier to read, with larger text, more space, fewer borders and stronger contrast. Settings opens larger and shrinks to fit smaller screens.
+
 ### Fixed
 
 - When Dilated can't open its command-line connection at launch, it no longer risks removing the connection of another copy that is just starting.

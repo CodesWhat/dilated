@@ -7,30 +7,57 @@ enum SettingsTheme {
   static let controlNS = DesignPalette.NS.ink
   static let control = Color(nsColor: controlNS)
 
-  static let windowSize = NSSize(width: 900, height: 620)
-  static let minimumSize = NSSize(width: 860, height: 600)
-  static let sidebarWidth: CGFloat = 212
-  static let headerHeight: CGFloat = 46
-  static let rowMinHeight: CGFloat = 36
-  static let rowLabelWidth: CGFloat = 220
+  /// The size the window opens at, and the smallest it resizes to. Both shrink on a smaller screen.
+  static let windowSize = NSSize(width: 1100, height: 760)
+  static let minimumSize = NSSize(width: 900, height: 620)
+  static let sidebarWidth: CGFloat = 232
+  static let sidebarRowMinHeight: CGFloat = 30
+  static let sidebarIconSize: CGFloat = 15
+  static let sidebarIconColumn: CGFloat = 20
+  static let contentMaxWidth: CGFloat = 800
+  static let pageMargin: CGFloat = 32
+  static let groupSpacing: CGFloat = 24
+  static let cornerRadius: CGFloat = 8
+  static let rowMinHeight: CGFloat = 48
+  static let rowPaddingHorizontal: CGFloat = 16
+  static let rowPaddingVertical: CGFloat = 12
+  static let rowTextSpacing: CGFloat = 3
+  static let rowLabelWidth: CGFloat = 200
+
+  /// `size`, cut down to what fits in `visible` (a screen's visible frame).
+  static func fitted(_ size: NSSize, visible: NSSize?) -> NSSize {
+    guard let visible else { return size }
+    return NSSize(
+      width: min(size.width, visible.width), height: min(size.height, visible.height))
+  }
 }
 
-/// Every point size the Settings window uses. Nothing may go below `minimum`.
+/// Every point size the Settings window and its sheets use. Text that is read stays at `minimum`
+/// or above.
 enum SettingsFont {
-  static let minimum: CGFloat = 10
+  static let minimum: CGFloat = 12
+  static let chartAxis: CGFloat = 12
   static let sansName = FontRegistry.sansNames[0]
   static let displayName = FontRegistry.displayName
   static let monoName = FontRegistry.monoName
 
-  static let wordmark: CGFloat = 28
-  static let title: CGFloat = 22
-  static let headerDescription: CGFloat = 12.5
-  static let body: CGFloat = 13
-  static let detail: CGFloat = 11.5
-  static let eyebrow: CGFloat = 10
-  static let footer: CGFloat = 10
+  static let wordmark: CGFloat = 38
+  static let title: CGFloat = 38
+  static let sheetTitle: CGFloat = 28
+  static let stat: CGFloat = 28
+  static let keyDisplay: CGFloat = 20
+  static let headerDescription: CGFloat = 15
+  static let body: CGFloat = 15
+  static let sidebarItem: CGFloat = 14.5
+  static let detail: CGFloat = 13
+  static let groupHeading: CGFloat = 13
+  static let footer: CGFloat = 13
+  static let sidebarSection: CGFloat = 12
 
-  static let all: [CGFloat] = [wordmark, title, headerDescription, body, detail, eyebrow, footer]
+  static let all: [CGFloat] = [
+    wordmark, title, sheetTitle, stat, keyDisplay, headerDescription, body, sidebarItem, detail,
+    groupHeading, footer, sidebarSection, chartAxis,
+  ]
 
   static func sans(_ size: CGFloat) -> Font { .custom(sansName, size: max(size, minimum)) }
   static func heading(_ size: CGFloat) -> Font { .custom(displayName, size: max(size, minimum)) }
@@ -83,7 +110,7 @@ struct SettingsRow<Controls: View>: View {
   }
 
   private var label: some View {
-    VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: SettingsTheme.rowTextSpacing) {
       Text(title).font(SettingsFont.sans(SettingsFont.body)).fixedSize(
         horizontal: false, vertical: true)
       if let detail, !detail.isEmpty {
@@ -99,18 +126,18 @@ struct SettingsRow<Controls: View>: View {
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(alignment: .center, spacing: 14) {
+      HStack(alignment: .center, spacing: 16) {
         label.frame(
           minWidth: SettingsTheme.rowLabelWidth, idealWidth: SettingsTheme.rowLabelWidth,
           maxWidth: .infinity, alignment: .leading)
         controlRow.layoutPriority(1)
       }
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: 8) {
         label.frame(maxWidth: .infinity, alignment: .leading)
         controlRow
       }
     }
-    .frame(minHeight: SettingsTheme.rowMinHeight - 8)
+    .frame(minHeight: SettingsTheme.rowMinHeight - 2 * SettingsTheme.rowPaddingVertical)
   }
 }
 
@@ -119,10 +146,10 @@ struct SettingsNote: View {
   private let text: String
   private let tone: Color
 
-  init(text: LocalizedStringResource, tone: Color = .secondary) {
+  init(text: LocalizedStringResource, tone: Color = DesignPalette.ink2) {
     self.init(verbatim: String(localized: text), tone: tone)
   }
-  init(verbatim text: String, tone: Color = .secondary) {
+  init(verbatim text: String, tone: Color = DesignPalette.ink2) {
     self.text = text
     self.tone = tone
   }
@@ -133,7 +160,7 @@ struct SettingsNote: View {
   }
 }
 
-/// Labelled control rows with the printed rules and square corners of the Gas Station pack.
+/// Labelled control rows on one hairline-edged surface, under a heading that sits outside it.
 struct SettingsGroup<Content: View>: View {
   private let eyebrow: String
   private let footer: String?
@@ -159,37 +186,47 @@ struct SettingsGroup<Content: View>: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text(eyebrow).font(SettingsFont.mono(SettingsFont.eyebrow)).tracking(1)
-        .foregroundStyle(DesignPalette.ink2)
-        .padding(.horizontal, 12).padding(.vertical, 9)
+    VStack(alignment: .leading, spacing: 8) {
+      Text(eyebrow).font(DesignFont.sans(SettingsFont.groupHeading, .semibold))
+        .foregroundStyle(DesignPalette.ink)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityAddTraits(.isHeader)
-      Rectangle().fill(DesignPalette.hair).frame(height: 1)
       Group(subviews: content()) { rows in
         VStack(spacing: 0) {
           ForEach(rows) { row in
-            row.padding(.horizontal, 12).padding(.vertical, 8)
-              .frame(maxWidth: rows.count > 1 ? .infinity : nil)
+            row.padding(.horizontal, SettingsTheme.rowPaddingHorizontal)
+              .padding(.vertical, SettingsTheme.rowPaddingVertical)
+              .frame(
+                maxWidth: .infinity, minHeight: SettingsTheme.rowMinHeight, alignment: .leading
+              )
               .padding(.top, row.id == rows.first?.id ? 0 : 1)
               .overlay(alignment: .top) {
                 if row.id != rows.first?.id {
-                  Rectangle().fill(DesignPalette.hair2).frame(height: 1).padding(.horizontal, 12)
+                  Rectangle().fill(DesignPalette.hair2).frame(height: 1)
+                    .padding(.horizontal, SettingsTheme.rowPaddingHorizontal)
                 }
               }
           }
         }
       }
-      .background(DesignPalette.surface)
+      .settingsSurface()
       if let footer {
-        Text(footer).font(SettingsFont.sans(SettingsFont.detail)).foregroundStyle(
+        Text(footer).font(SettingsFont.sans(SettingsFont.footer)).foregroundStyle(
           DesignPalette.ink2
         )
-        .fixedSize(horizontal: false, vertical: true).padding(12)
+        .fixedSize(horizontal: false, vertical: true)
       }
     }
-    .background(DesignPalette.surface).clipShape(RoundedRectangle(cornerRadius: 4))
-    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(DesignPalette.hair, lineWidth: 1))
+  }
+}
+
+extension View {
+  /// The one surface behind groups, notes and cards.
+  func settingsSurface() -> some View {
+    let shape = RoundedRectangle(cornerRadius: SettingsTheme.cornerRadius)
+    return background(DesignPalette.surface).clipShape(shape)
+      .overlay(shape.strokeBorder(DesignPalette.hair, lineWidth: 1))
   }
 }
 
@@ -198,7 +235,7 @@ extension EnvironmentValues {
   @Entry var settingsFormScrolls = true
 }
 
-/// The scrolling page body: groups stacked 14 pt apart. Inside a `DesignPage` it only stacks, with no margins of its own.
+/// The scrolling page body: groups stacked `groupSpacing` apart. Inside a `DesignPage` it only stacks, with no margins of its own.
 struct SettingsForm<Content: View>: View {
   @Environment(\.settingsFormScrolls) private var scrolls
   @ViewBuilder var content: () -> Content
@@ -206,12 +243,12 @@ struct SettingsForm<Content: View>: View {
   var body: some View {
     if scrolls {
       ScrollView {
-        VStack(alignment: .leading, spacing: 14) { content() }
+        VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) { content() }
           .padding(.horizontal, 24).padding(.top, 6).padding(.bottom, 16).frame(
             maxWidth: .infinity, alignment: .leading)
       }
     } else {
-      VStack(alignment: .leading, spacing: 14) { content() }.frame(
+      VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) { content() }.frame(
         maxWidth: .infinity, alignment: .leading)
     }
   }

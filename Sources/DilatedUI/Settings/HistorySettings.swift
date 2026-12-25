@@ -18,7 +18,7 @@ import UniformTypeIdentifiers
       .filter { source == "all" || $0.source.rawValue == source }
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       if let issue = model.historyIssue {
         Text(verbatim: issue).foregroundStyle(DesignPalette.danger).fixedSize(
           horizontal: false, vertical: true)
@@ -32,15 +32,15 @@ import UniformTypeIdentifiers
           ) {
             Text(verbatim: sourceName($0)).tag($0)
           }
-        }.frame(maxWidth: 240)
+        }.frame(maxWidth: 240, alignment: .leading)
         Spacer()
-        Button("Export JSON…", action: export)
-        Button("Clear history…") { confirmingClear = true }
+        Button("Export JSON…", action: export).controlSize(.large)
+        Button("Clear history…") { confirmingClear = true }.controlSize(.large)
       }
       if let exportIssue { Text(verbatim: exportIssue).foregroundStyle(DesignPalette.danger) }
       SettingsGroup(eyebrow: "RECENT REASONS") {
         if reasons.isEmpty {
-          Text("No recorded reasons yet.").foregroundStyle(DesignPalette.ink2).padding(14)
+          Text("No recorded reasons yet.").foregroundStyle(DesignPalette.ink2)
         } else {
           ForEach(Array(reasons.prefix(visibleCount))) { record in
             let started = record.startedAt.formatted(date: .abbreviated, time: .standard)
@@ -53,11 +53,11 @@ import UniformTypeIdentifiers
                 verbatim: duration(
                   max(0, (record.endedAt ?? model.now).timeIntervalSince(record.startedAt)))
               )
-              .font(DesignFont.mono(12)).monospacedDigit()
+              .font(DesignFont.mono(SettingsFont.detail)).monospacedDigit()
             }
           }
           if reasons.count > visibleCount {
-            Button("Show more") { visibleCount += 50 }.padding(14)
+            Button("Show more") { visibleCount += 50 }
           }
         }
       }
@@ -73,13 +73,13 @@ import UniformTypeIdentifiers
               Text(verbatim: powerClearIssue).foregroundStyle(DesignPalette.danger)
             }
             Button("Clear damaged sleep and wake log…") { confirmingPowerClear = true }
-          }.fixedSize(horizontal: false, vertical: true).padding(14)
+          }.fixedSize(horizontal: false, vertical: true)
         } else if model.history.powerEvents.isEmpty {
           Text(
             model.settings.historyEnabled && model.settings.powerHistoryEnabled
               ? "No sleep or wake events recorded yet."
               : "Turn on sleep and wake recording to add events here."
-          ).foregroundStyle(DesignPalette.ink2).padding(14)
+          ).foregroundStyle(DesignPalette.ink2)
         } else {
           ForEach(Array(model.history.powerEvents.reversed().prefix(visiblePowerCount))) { event in
             SettingsRow(
@@ -89,7 +89,7 @@ import UniformTypeIdentifiers
             }
           }
           if model.history.powerEvents.count > visiblePowerCount {
-            Button("Show more events") { visiblePowerCount += 25 }.padding(14)
+            Button("Show more events") { visiblePowerCount += 25 }
           }
         }
       }
@@ -99,12 +99,11 @@ import UniformTypeIdentifiers
           total("Hold time", value: duration(totals.awakeSeconds))
           total("Completed reasons", value: String(totals.completed))
           total("Active reasons", value: String(model.history.active.count))
-        }.padding(14)
+        }
         Text(
           "Time requested by Dilated, with overlapping reasons counted once. Commands running without the app have separate holds and aren't recorded."
-        ).font(DesignFont.sans(12)).foregroundStyle(DesignPalette.ink2)
-          .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(
-            .bottom, 12)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
+          .fixedSize(horizontal: false, vertical: true)
       }
       SettingsGroup(eyebrow: "LOCAL HISTORY") {
         SettingsRow(
@@ -133,12 +132,12 @@ import UniformTypeIdentifiers
             Text("7 days").tag(7)
             Text("30 days").tag(30)
             Text("90 days").tag(90)
-          }.labelsHidden().frame(width: 120)
+          }.labelsHidden().frame(width: 120, alignment: .trailing)
         }
       }
       Text(
         "Active history checkpoints every 20 seconds. After an interruption, the old segment ends at its last checkpoint; restored timers start a new segment. Changing the system clock can affect wall-clock durations."
-      ).font(DesignFont.sans(12)).foregroundStyle(DesignPalette.ink2)
+      ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
         .fixedSize(horizontal: false, vertical: true)
     }
     .confirmationDialog("Clear saved history?", isPresented: $confirmingClear) {
@@ -184,9 +183,10 @@ import UniformTypeIdentifiers
   }
   private func total(_ title: LocalizedStringResource, value: String) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(verbatim: value).font(DesignFont.heading(28)).monospacedDigit()
-      Text(verbatim: String(localized: title)).font(DesignFont.sans(12)).foregroundStyle(
-        DesignPalette.ink2)
+      Text(verbatim: value).font(DesignFont.heading(SettingsFont.stat)).monospacedDigit()
+      Text(verbatim: String(localized: title)).font(DesignFont.sans(SettingsFont.detail))
+        .foregroundStyle(
+          DesignPalette.ink2)
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
   private func sourceName(_ source: String) -> String {

@@ -17,7 +17,7 @@ extension FeedbackCue {
   @State private var importing = false
   @State private var importIssue: String?
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(
         eyebrow: "NOTIFICATIONS",
         footer:
@@ -88,7 +88,7 @@ extension FeedbackCue {
                 ? "Off" : "Every \(model.settings.feedback.reminderMinutes) min"
             )
             .monospacedDigit()
-          }.frame(width: 190)
+          }.frame(width: 190, alignment: .trailing)
         }
         SettingsRow(
           title: "Warn before a timed hold ends",
@@ -104,7 +104,7 @@ extension FeedbackCue {
             Text("\(model.settings.feedback.expiryMinutes) min").monospacedDigit()
           }
           .accessibilityLabel("Time before the hold ends")
-          .frame(width: 190)
+          .frame(width: 190, alignment: .trailing)
           .disabled(!model.settings.feedback.expiryWarnings)
         }
       }

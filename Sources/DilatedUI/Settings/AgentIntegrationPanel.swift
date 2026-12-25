@@ -42,9 +42,11 @@
         }
         DisclosureGroup("Setup and troubleshooting for \(adapter.rowTitle)") {
           Text(verbatim: adapter.overview)
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
+            .fixedSize(horizontal: false, vertical: true)
           Text(verbatim: adapter.placement)
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
+            .fixedSize(horizontal: false, vertical: true)
         }
       }
       .onAppear(perform: refresh)

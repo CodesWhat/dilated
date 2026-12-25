@@ -9,7 +9,7 @@ import SwiftUI
   @State private var refreshing = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(
         eyebrow: "KEEP DRIVES AWAKE",
         footer:
@@ -27,14 +27,14 @@ import SwiftUI
         SettingsRow(title: "Write interval") {
           Stepper(value: $model.settings.driveAlive.intervalSeconds, in: 30...3600, step: 30) {
             Text("\(model.settings.driveAlive.intervalSeconds) seconds").monospacedDigit()
-          }.frame(width: 170)
+          }.frame(width: 170, alignment: .trailing)
         }
         SettingsRow(title: "Default for volumes", detail: "Each selected volume can override this.")
         {
           Picker("When to write", selection: $model.settings.driveAlive.onlyWhileAwake) {
             Text("While Dilated keeps awake").tag(true)
             Text("Always while Dilated is open").tag(false)
-          }.labelsHidden().frame(maxWidth: 260)
+          }.labelsHidden().frame(maxWidth: 260, alignment: .trailing)
         }
       }
       if let validation = model.settings.driveAlive.validationMessage {
@@ -49,7 +49,7 @@ import SwiftUI
           "Only selected mounted volumes are written to. Removed or read-only volumes are left alone. The volume root must be writable by your account."
       ) {
         HStack {
-          Text("Choose volumes").font(DesignFont.sans(13, .semibold))
+          Text("Choose volumes").font(DesignFont.sans(SettingsFont.body, .semibold))
           Spacer()
           Button("Refresh") { Task { await refresh() } }.disabled(refreshing)
         }

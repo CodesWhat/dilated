@@ -25,13 +25,16 @@ import SwiftUI
     window.title = String(localized: "Dilated Settings")
     window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden
-    window.contentMinSize = SettingsTheme.minimumSize
     window.isReleasedWhenClosed = false
     super.init(window: window)
     window.delegate = self
     applyContent(solid: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+    let visible = (window.screen ?? NSScreen.main)?.visibleFrame.size
+    let minimum = SettingsTheme.fitted(SettingsTheme.minimumSize, visible: visible)
+    window.contentMinSize = minimum
     window.setContentSize(
-      model.isolatedForUISmoke ? SettingsTheme.minimumSize : SettingsTheme.windowSize)
+      model.isolatedForUISmoke
+        ? minimum : SettingsTheme.fitted(SettingsTheme.windowSize, visible: visible))
     window.center()
     accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil,
@@ -234,6 +237,7 @@ struct PageIdentity: Hashable {
   var solid = false
   var navigation = SettingsNavigation()
   var close: () -> Void = {}
+  var inspector: () -> AwakeInspectorModel = { AwakeInspectorModel() }
   @State private var page: SettingsPage? = .overview
   @FocusState private var focusedPage: SettingsPage?
   @State private var presets = ""
@@ -255,7 +259,7 @@ struct PageIdentity: Hashable {
             Image(nsImage: eyes).resizable().interpolation(.none)
               .frame(width: 36, height: 34).accessibilityHidden(true)
           }
-          Text(verbatim: "dilated").font(DesignFont.wordmark(38)).fixedSize()
+          Text(verbatim: "dilated").font(DesignFont.wordmark(SettingsFont.wordmark)).fixedSize()
         }
         .foregroundStyle(DesignPalette.sideSelection)
         .padding(.horizontal, 22).padding(.top, 8)
@@ -265,19 +269,22 @@ struct PageIdentity: Hashable {
       .frame(width: SettingsTheme.sidebarWidth).background(DesignSidebarBackground(solid: solid))
       Divider()
       ScrollView {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
           if !model.settings.onboardingComplete, model.settingsRecoveryIssue == nil,
             (page ?? .overview) == .overview
           {
             welcome
           }
-          Text(verbatim: String(localized: (page ?? .overview).title).uppercased()).font(
-            DesignFont.heading(34)
-          )
-          .accessibilityAddTraits(.isHeader).accessibilityIdentifier(
-            "pane." + (page ?? .overview).rawValue)
-          Text(verbatim: (page ?? .overview).detail).foregroundStyle(DesignPalette.ink2).padding(
-            .top, -14)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: String(localized: (page ?? .overview).title).uppercased()).font(
+              DesignFont.heading(SettingsFont.title)
+            )
+            .accessibilityAddTraits(.isHeader).accessibilityIdentifier(
+              "pane." + (page ?? .overview).rawValue)
+            Text(verbatim: (page ?? .overview).detail)
+              .font(DesignFont.sans(SettingsFont.headerDescription))
+              .foregroundStyle(DesignPalette.ink2).fixedSize(horizontal: false, vertical: true)
+          }
           if model.settingsRecoveryIssue != nil {
             settingsRecovery
           } else {
@@ -286,19 +293,26 @@ struct PageIdentity: Hashable {
                 horizontal: false, vertical: true)
             }
             if let attention = model.attention {
-              Text(verbatim: attention).fixedSize(horizontal: false, vertical: true).padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading).background(
-                  .quaternary, in: RoundedRectangle(cornerRadius: 10))
+              Text(verbatim: attention).fixedSize(horizontal: false, vertical: true)
+                .padding(SettingsTheme.rowPaddingHorizontal)
+                .frame(maxWidth: .infinity, alignment: .leading).settingsSurface()
             }
             pageContent
           }
         }
-        .padding(.horizontal, 28).padding(.top, 12).padding(.bottom, 28)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: SettingsTheme.contentMaxWidth, alignment: .leading)
+        .padding(.horizontal, SettingsTheme.pageMargin).padding(.top, 20)
+        .padding(.bottom, SettingsTheme.pageMargin)
+        .frame(maxWidth: .infinity)
       }.background(DesignPalette.bg).id(PageIdentity(page: page, epoch: navigation.sheetEpoch))
     }
-    .font(DesignFont.sans(13)).foregroundStyle(DesignPalette.ink).tint(SettingsTheme.control)
-    .frame(minWidth: 860, minHeight: 600)
+    .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink).tint(
+      SettingsTheme.control
+    )
+    .toggleStyle(EdgedCheckboxStyle())
+    .frame(
+      minWidth: SettingsTheme.minimumSize.width, minHeight: SettingsTheme.minimumSize.height
+    )
     .onChange(of: navigation.requested) { _, _ in applyRequestedPage() }
     .onAppear {
       applyRequestedPage()
@@ -328,31 +342,36 @@ struct PageIdentity: Hashable {
         VStack(spacing: 2) {
           ForEach(SettingsPage.allCases) { item in
             if let section = item.section {
-              Text(verbatim: section.uppercased()).font(SettingsFont.mono(10)).foregroundStyle(
-                .secondary
-              )
-              .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(
-                .top, 8
-              )
-              .accessibilityAddTraits(.isHeader)
+              Text(verbatim: section.uppercased())
+                .font(DesignFont.sans(SettingsFont.sidebarSection, .semibold)).foregroundStyle(
+                  DesignPalette.ink2
+                )
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(
+                  .top, 8
+                )
+                .accessibilityAddTraits(.isHeader)
             }
             Button {
               page = item
               focusedPage = item
             } label: {
               HStack(spacing: 10) {
-                Image(systemName: item.symbol).frame(width: 18).accessibilityHidden(true)
-                Text(verbatim: item.sidebarTitle).font(DesignFont.sans(13, .semibold))
+                Image(systemName: item.symbol)
+                  .font(.system(size: SettingsTheme.sidebarIconSize))
+                  .frame(width: SettingsTheme.sidebarIconColumn).accessibilityHidden(true)
+                Text(verbatim: item.sidebarTitle).font(
+                  DesignFont.sans(SettingsFont.sidebarItem, .semibold))
                 Spacer(minLength: 0)
               }
               .padding(.horizontal, 10).padding(.vertical, 4)
+              .frame(minHeight: SettingsTheme.sidebarRowMinHeight)
               .foregroundStyle(page == item ? Color.primary : DesignPalette.sideInk)
               .background(
                 page == item ? Color.primary.opacity(0.10) : .clear,
-                in: RoundedRectangle(cornerRadius: 4)
+                in: RoundedRectangle(cornerRadius: SettingsTheme.cornerRadius)
               )
               .overlay {
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: SettingsTheme.cornerRadius)
                   .strokeBorder(
                     focusedPage == item
                       ? Color.primary.opacity(0.75) : .clear, lineWidth: 1)
@@ -391,7 +410,7 @@ struct PageIdentity: Hashable {
   }
   private var settingsRecovery: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("Settings couldn't be read").font(DesignFont.heading(26))
+      Text("Settings couldn't be read").font(DesignFont.heading(SettingsFont.sheetTitle))
       Text(
         "No saved timers were restored. Holds and automation stay off until you recover settings, so unreadable battery and safety preferences can't be bypassed."
       ).fixedSize(horizontal: false, vertical: true)
@@ -407,7 +426,7 @@ struct PageIdentity: Hashable {
         Text(verbatim: recoveryError).fixedSize(horizontal: false, vertical: true)
       }
       Button("Reset unreadable settings…") { confirmSettingsReset = true }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.borderedProminent).controlSize(.large)
         .alert("Reset unreadable settings?", isPresented: $confirmSettingsReset) {
           Button("Reset settings", role: .destructive) {
             do {
@@ -424,8 +443,7 @@ struct PageIdentity: Hashable {
             "Your previous file will be saved privately before defaults are written. Saved timers won't restart. Review Battery & Safety before starting another hold."
           )
         }
-    }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
-      .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+    }.padding(20).frame(maxWidth: .infinity, alignment: .leading).settingsSurface()
   }
   private var welcome: some View {
     FirstRunCard(model: model, navigation: navigation, close: close)
@@ -443,8 +461,10 @@ struct PageIdentity: Hashable {
     case .driveAlive: DriveAliveSettingsView(model: model)
     case .notifications: FeedbackSettingsView(model: model)
     case .inspector:
-      AwakeInspectorView(reasons: model.engine.holds.map(\.displayLabel))
-        .id(navigation.presentationEpoch)
+      AwakeInspectorView(
+        reasons: model.engine.holds.map(\.displayLabel), inspector: inspector()
+      )
+      .id(navigation.presentationEpoch)
     case .statistics: HistorySettings(model: model)
     case .automation: AutomationSettings(model: model)
     case .advanced: advanced
@@ -465,7 +485,7 @@ struct PageIdentity: Hashable {
     minutes == 1 ? minutesTitle(minutes) : String(localized: "\(minutes) minutes")
   }
   private var keepAwake: some View {
-    VStack(spacing: 18) {
+    VStack(spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(eyebrow: "DEFAULTS") {
         SettingsRow(title: "Keep awake for") {
           Picker("Default duration", selection: $model.settings.defaultMinutes) {
@@ -556,7 +576,7 @@ struct PageIdentity: Hashable {
     }
   }
   private var advanced: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       diagnosticsGroup
       resetGroup
     }
@@ -565,7 +585,7 @@ struct PageIdentity: Hashable {
     SettingsGroup(eyebrow: "DIAGNOSTICS") {
       SettingsRow(title: "Active power assertions") {
         Text(verbatim: model.nativeAssertionTypes.sorted().joined(separator: ", ")).font(
-          DesignFont.mono(11)
+          DesignFont.mono(SettingsFont.detail)
         )
         .textSelection(.enabled)
       }
@@ -628,7 +648,6 @@ struct PageIdentity: Hashable {
         Text(verbatim: advancedNote).textSelection(.enabled).fixedSize(
           horizontal: false, vertical: true
         )
-        .padding(.horizontal, 14).padding(.bottom, 12)
       }
     }
   }

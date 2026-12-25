@@ -84,7 +84,7 @@ import SwiftUI
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       HStack {
         if let time = inspector.checkedAt {
           Text("Checked at \(time.formatted(date: .omitted, time: .standard))").monospacedDigit()
@@ -106,8 +106,9 @@ import SwiftUI
           ForEach(AwakeInspectorModel.Owner.allCases, id: \.self) { owner in
             let rows = inspector.rows.filter { $0.owner == owner }
             if !rows.isEmpty {
-              Text(verbatim: String(localized: owner.title)).bold().accessibilityAddTraits(
-                .isHeader)
+              Text(verbatim: String(localized: owner.title))
+                .font(DesignFont.sans(SettingsFont.groupHeading, .semibold))
+                .accessibilityAddTraits(.isHeader)
               ForEach(rows) { row in
                 let request = row.entry.name ?? String(localized: "Unnamed request")
                 SettingsRow(
@@ -127,7 +128,8 @@ import SwiftUI
       Text(
         "Apps can ask macOS to stay awake. This list shows those requests when you open this page or choose Refresh. Closed-lid settings and other macOS behavior can also affect sleep. Change another app's requests in that app."
       )
-      .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      .font(DesignFont.sans(SettingsFont.footer)).foregroundStyle(DesignPalette.ink2)
+      .fixedSize(horizontal: false, vertical: true)
     }
     .onAppear { inspector.open(reasons: reasons) }
   }

@@ -4,7 +4,7 @@ import SwiftUI
   @Bindable var model: AppModel
   let navigation: SettingsNavigation
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(eyebrow: "RIGHT NOW") {
         SettingsRow(
           verbatim: model.engine.holds.isEmpty
@@ -19,7 +19,8 @@ import SwiftUI
           ) {
             model.toggle()
           }.buttonStyle(
-            .borderedProminent)
+            .borderedProminent
+          ).controlSize(.large)
         }
         if model.engine.automationPaused {
           SettingsRow(
@@ -46,10 +47,13 @@ import SwiftUI
           }
         }
       }
-      Button("Why is my Mac awake?") { navigation.show(.inspector) }
+      Button("Why is my Mac awake?") { navigation.show(.inspector) }.controlSize(.large)
       SettingsRow(verbatim: model.closedLidOverview) {
         Button("Closed Lid…") { navigation.show(.closedLid) }
       }
+      .padding(.horizontal, SettingsTheme.rowPaddingHorizontal)
+      .padding(.vertical, SettingsTheme.rowPaddingVertical)
+      .settingsSurface()
     }
   }
 }

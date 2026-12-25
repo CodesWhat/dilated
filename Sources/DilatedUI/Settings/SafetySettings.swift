@@ -4,7 +4,7 @@ import SwiftUI
   @Bindable var model: AppModel
   let navigation: SettingsNavigation
   var body: some View {
-    VStack(spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(eyebrow: "POWER") {
         SettingsRow(
           title: "Battery floor",

@@ -8,7 +8,7 @@ import SwiftUI
   private let loginItem = LoginItem()
 
   var body: some View {
-    VStack(spacing: 18) {
+    VStack(spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(eyebrow: "STARTUP") {
         SettingsRow(title: "Launch at login", verbatimDetail: loginDescription) {
           Button(
@@ -48,7 +48,7 @@ import SwiftUI
           Text(
             verbatim: model.settings.shortcuts[.toggle]?.displayName
               ?? String(localized: "Not assigned")
-          ).font(DesignFont.mono(13))
+          ).font(DesignFont.mono(SettingsFont.detail))
           Button("Edit shortcut…") { navigation.show(.hotKeys) }
         }
       }

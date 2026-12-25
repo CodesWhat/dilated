@@ -33,7 +33,7 @@ extension Motion {
     return settings.glyph.image(frame: idle ? "off" : settings.glyph.stillFrame)
   }
   var body: some View {
-    VStack(spacing: 18) {
+    VStack(spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(eyebrow: "MENU BAR") {
         SettingsRow(title: "Menu bar clicks") { ClickBehaviorPicker(model: model) }
         SettingsRow(title: "Preview") {

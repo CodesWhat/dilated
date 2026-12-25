@@ -37,7 +37,8 @@ import SwiftUI
           .tag(Optional(selection.id))
         }
       }
-      Text(verbatim: access.status.message).font(.caption).foregroundStyle(.secondary)
+      Text(verbatim: access.status.message).font(DesignFont.sans(SettingsFont.detail))
+        .foregroundStyle(DesignPalette.ink2)
       switch access.status {
       case .notDetermined:
         Button("Allow Bluetooth access") { access.request() }
@@ -54,14 +55,15 @@ import SwiftUI
         refreshDevices()
       }.disabled(access.status != .poweredOn)
       if readFailed {
-        Text("Couldn't read paired devices. Check access and try again.").font(.caption)
+        Text("Couldn't read paired devices. Check access and try again.").font(
+          DesignFont.sans(SettingsFont.detail))
       } else if access.status == .poweredOn && devices.isEmpty {
         Text("No paired devices are available. Pair the device in macOS Bluetooth settings first.")
-          .font(.caption).foregroundStyle(.secondary)
+          .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       }
       Text(
         "Matches this paired device by its Bluetooth address while connected. Doesn't scan, pair, connect or disconnect devices."
-      ).font(.caption).foregroundStyle(.secondary)
+      ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
     }
     .onAppear {
       cancelAccess = access.observe { refreshDevices() }
