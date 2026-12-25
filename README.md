@@ -80,22 +80,22 @@ Sometimes a Mac needs to stay awake: a long build, a download, a backup, an agen
 Use **End** to release one hold. **Stop all & pause automation** ends all app-managed holds and pauses automation until you resume it. You can still start a new manual timer.
 A [standalone `dilated run`](docs/AUTOMATION.md#standalone-runs) can keep your Mac awake until its next refresh. Stopping a hold leaves the command running.
 
-In **Battery & Safety**, choose whether to stop when the Mac sleeps, the screen locks, you switch users or you unplug the Mac. Open **Why Awake** to refresh the list of apps asking macOS to stay awake, or **History** to see why a hold ended.
+In **Settings → Battery and safety**, choose whether to stop when the Mac sleeps, the screen locks, you switch users or you unplug the Mac. On the **Awake** page, choose **Refresh** to update the list of other apps asking macOS to stay awake, or open **History** to see why a hold ended.
 
 ![Overview shows Dilated is idle with automation paused.](docs/screenshots/overview.png)
 
 <details>
-<summary>See Keep Awake, Triggers and Battery & Safety in Settings</summary>
+<summary>See Keep awake, Triggers and Battery and safety</summary>
 
-**Keep Awake** sets the default duration and whether the display can sleep during a hold.
+**Settings → Keep awake** sets the default duration and whether the display can sleep during a hold.
 
 ![Keep Awake settings with a 15-minute default and display sleep enabled.](docs/screenshots/keep-awake.jpg)
 
-**Triggers** lets you add rules that keep the Mac awake while their conditions match.
+The **Triggers** page lets you add rules that keep the Mac awake while their conditions match.
 
 ![Triggers settings with controls to enable rules, resume automation and add a trigger.](docs/screenshots/triggers.jpg)
 
-**Battery & Safety** includes the battery floor, the optional heat stop, Low Power Mode override and stop conditions.
+**Settings → Battery and safety** sets when to let the Mac sleep: a low battery, the optional heat stop, Low Power Mode and the stop conditions. The **Low Power Mode is on** switch reads as the reverse of an override: on means the Mac may sleep.
 
 ![Battery and safety limits with the four stop conditions.](docs/screenshots/safety.jpg)
 
@@ -109,19 +109,19 @@ In **Battery & Safety**, choose whether to stop when the Mac sleeps, the screen 
 | --- | --- |
 | **Holds and timers** | Timed and indefinite awake holds from the menu. Type `2h30` or `until 5pm` in the menu, CLI or Shortcuts. Downloads can drive a hold too: choose **While a file downloads…** or **While a folder downloads…**, with 5 to 3600 seconds of inactivity before it ends. |
 | **Display sleep** | Choose whether the display may sleep during a hold. |
-| **Mouse jiggler** | Direct download only. During a hold, turn it on in **Settings → Keep Awake** to move the pointer one pixel and back after a minute of inactivity. It can delay automatic screen locking. |
-| **Guards** | A battery floor (ignored on AC by default, configurable in **Settings → Battery & Safety**) and Low Power Mode guards. **Start Anyway** overrides the floor for one hold. An optional heat stop, off by default, ends every hold at serious thermal pressure and has no override. Closed-lid has its own safety limits. |
+| **Mouse jiggler** | Direct download only. During a hold, turn it on in **Settings → Keep awake** to move the pointer one pixel and back after a minute of inactivity. It can delay automatic screen locking. |
+| **Guards** | A battery limit (ignored on AC by default, configurable in **Settings → Battery and safety**) and Low Power Mode guards. **Start Anyway** overrides the limit for one hold. An optional heat stop, off by default, ends every hold at serious thermal pressure and has no override. Closed-lid has its own safety limits. |
 | **Menu bar** | Four bundled glyphs, or your own static PNG icons (up to 512 × 512 pixels and 2 MB, separate idle image optional). Optional compact, clock or end-time text, with seconds shown or hidden, 12/24-hour choice and small or standard size. Indefinite holds show ∞. |
 | **Triggers** | Named rules that keep the Mac awake while all their conditions match. Conditions: running or frontmost apps, processes, schedules, power, displays, network identity, Wi-Fi SSIDs, mounted volumes, USB and paired Bluetooth devices, selected audio output, camera or microphone in use, audio playing, SSH or Screen Sharing sessions, events on your calendars, CPU load, idle time and aggregate network or disk throughput. Any condition can be flipped to match when it isn't true. Dwell and grace delays. Edit weekly schedules with the grid or precise time fields. |
-| **Agent setup** | Install, check and remove hooks for Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI in Settings. The direct download [shows when agents need input](docs/AUTOMATION.md#agent-activity) and can release a waiting agent’s hold. Stop pauses automation until Resume. Process-and-CPU presets for Claude Code, Codex and OpenCode are a fallback if you don't install their hooks. |
+| **Agent setup** | Set up, check and remove hooks for Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI on the Agents page. The direct download [shows when agents need input](docs/AUTOMATION.md#agent-activity) and can release a waiting agent’s hold. Stop pauses automation until Resume. Process-and-CPU presets for Claude Code, Codex and OpenCode are a fallback if you don't install their hooks. |
 | **Preferences file** | Export timer and appearance choices, then preview them before applying on another Mac. Local safety policy, automation, files, active holds and Stop state stay unchanged. |
-| **Why Awake** | Shows Dilated’s awake reasons and the processes asking macOS to stay awake. Refreshes on open or when you choose Refresh. Other apps’ assertions are read-only. |
+| **Why is my Mac awake?** | Shows Dilated’s awake reasons and the processes asking macOS to stay awake. Refreshes on open or when you choose Refresh. Other apps’ assertions are read-only. |
 | **Automation** | URL scheme, AppleScript, [Shortcuts actions](docs/AUTOMATION.md#shortcuts-actions) to start, extend or stop holds, check status and set closed-lid mode and a `dilated` CLI. The CLI covers `on`, `off`, `status`, `run -- <command>` and renewable agent holds (`hold`, `release`). Configurable global shortcuts. |
 | **When holds finish** | Once the last hold ends, sleep, turn off the display, start the screen saver or, in the direct download, [lock the screen](docs/AUTOMATION.md#when-holds-finish). |
 | **Event actions** | [Run a Shortcut or your own script](docs/AUTOMATION.md#event-actions) when a hold starts or ends, closed-lid mode stops or, in the direct download, an agent finishes. |
-| **Keep Drives Awake** | Opt-in. Writes a small hidden file to selected volumes at an interval you choose (30 to 3600 seconds) so they don't idle. It doesn't wake a sleeping Mac. |
-| **Closed-lid mode** | Keeps the Mac running with the lid closed, through a sudo rule that lets Dilated run only `pmset -a disablesleep 0` and `1`. Admin accounts only. The direct download checks for interrupted sessions at login. A closed-lid trigger has to be armed each app run. The direct download can also start the screen saver when the lid closes. |
-| **Feedback** | Optional banners and sounds are off by default. [Expiry warnings](docs/AUTOMATION.md#expiry-warnings) let you add 15 minutes or an hour, or end the timer. Local history and statistics. Turn on **Record sleep and wake** in History to see what Dilated was keeping awake and why macOS slept or woke. |
+| **Keep drives awake** | Opt-in, in **Settings → Drives**. Writes a small hidden file to selected volumes at an interval you choose (30 to 3600 seconds) so they don't idle. It doesn't wake a sleeping Mac. |
+| **Closed-lid mode** | Keeps the Mac running with the lid closed, through a sudo rule that lets Dilated run only `pmset -a disablesleep 0` and `1`. Admin accounts only. The direct download checks for interrupted sessions at login. A closed-lid trigger has to be turned on again each app run. The direct download can also start the screen saver when the lid closes. |
+| **Feedback** | Optional banners and sounds are off by default. [Expiry warnings](docs/AUTOMATION.md#expiry-warnings) let you add 15 minutes or an hour, or end the timer. Local history and statistics. Turn on **Record sleep and wake** on the History page to see what Dilated was keeping awake and why macOS slept or woke. |
 | **Languages** | English and German. Dilated follows your Mac's language, or pick one for it in **System Settings → General → Language & Region**. The CLI and AppleScript descriptions are English only. |
 
 The [automation reference](docs/AUTOMATION.md) has every command, trigger condition and safety rule.
@@ -144,7 +144,7 @@ the end time, starts a 15-minute hold and stops the same way the control does.
 - **Bluetooth** is used only to match paired devices you choose for triggers. It doesn't scan for nearby devices or change their connections.
 - **Closed-lid mode** needs the sudo rule at `/private/etc/sudoers.d/dilated`. Confirm normal sleep before removing it. Follow the [removal steps for your edition](docs/INSTALLATION.md#remove-dilated). If Dilated crashes, a watchdog restores sleep within seconds. If a restart interrupts that cleanup, a background item in the direct download checks for the leftover session at your next login and restores normal sleep. If you've disabled its background item, open Dilated to check sleep.
 - **Notifications** are requested only when you enable banners.
-- **Files** like a download watch or a Keep Drives Awake volume are accessed through your selection. Two things don't use a file picker. The direct download reads coding tools' hook and plugin files to show their status in Settings → Automation, and changes them only when you install, repair or remove hooks, or prepare to uninstall. Event actions, in both editions, list and run files in Dilated's scripts folder.
+- **Files** like a download watch or a Keep drives awake volume are accessed through your selection. Two things don't use a file picker. The direct download reads coding tools' hook and plugin files to show their status on the Agents page, and changes them only when you set up, repair or remove hooks, or prepare to uninstall. Event actions, in both editions, list and run files in Dilated's scripts folder.
 
 History and statistics stay on your Mac. The only network use in the app code is Sparkle's update check against `dilated.app`. From 1.1.0, Sparkle asks on the second launch whether to check automatically, and until you say yes it only checks when you choose Check for Updates. Versions 1.0.1 and earlier have automatic checks off and don't show that prompt. There's no analytics code in it.
 

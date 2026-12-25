@@ -94,7 +94,7 @@ export function menuModel(state, now) {
       action: { type: 'stopHold', id: hold.id }, say: `${hold.label} stopped.`,
     }));
     if (holds.length > maxListedReasons) {
-      reasons.push({ kind: 'item', key: 'more-reasons', label: `${holds.length - maxListedReasons} more in Settings…`, action: close });
+      reasons.push({ kind: 'item', key: 'more-reasons', label: `${holds.length - maxListedReasons} more in Dilated…`, action: close });
     }
     items.push({ kind: 'submenu', key: 'reasons', label: 'Awake reasons', items: reasons });
   }

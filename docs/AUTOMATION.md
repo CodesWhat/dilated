@@ -38,10 +38,10 @@ take the widget list from a copy that's too old to have it.
 
 ## Command line tool
 
-Use Install command line tool in Settings → Automation to link the bundled
+Choose **Install** next to **Command line tool** in Settings → Advanced to link the bundled
 command into `~/.local/bin`. Keep that directory on your PATH. You can also run
 `build/Dilated.app/Contents/MacOS/dilated` directly from a local build.
-The button changes to Remove command line tool when this copy owns the link.
+The button changes to **Remove** when this copy owns the link.
 Removal preserves other commands and the executable inside the app bundle.
 
 | Command | Behavior |
@@ -75,8 +75,9 @@ minutes or a phrase in Shortcuts, not both. Ambiguous times such as `until 5`
 are rejected. New phrases are limited to seven days; existing single-unit
 numeric input keeps its ten-year limit. `--until` still accepts 24-hour local
 time. A past time means tomorrow. `--override-low-power` permits a
-new hold in Low Power Mode. The configured battery floor still applies. New
-requests also respect the explicit Low Power Mode override in Settings.
+new hold in Low Power Mode. The configured battery limit still applies. New
+requests also respect **Low Power Mode is on** in Settings → Battery and safety.
+On means the Mac may sleep, so turning it off is the override.
 `--lid` requires the app and the closed-lid sudo rule, even for `run`, and never bypasses
 closed-lid safety limits or the first battery-use warning. Renewals preserve an
 active lid request but cannot re-enable one that stopped. See
@@ -109,7 +110,7 @@ Expired IDs are not resurrected.
 
 ## Mouse jiggler
 
-In the direct download, start a hold and turn on **Settings → Keep Awake → Mouse jiggler**.
+In the direct download, start a hold and turn on **Settings → Keep awake → Mouse jiggler**.
 If macOS asks for permission, allow Dilated in **System Settings → Privacy & Security → Accessibility**,
 then turn the switch on again. Ordinary holds work without this permission.
 
@@ -124,20 +125,20 @@ The App Store edition doesn't include this feature.
 
 ## Screen saver on lid close
 
-In the direct download, turn on **Settings → Closed Lid → Start screen saver when the lid closes**.
-It's off by default and only works while closed-lid is armed. Your Mac keeps working, and holds
-and closed-lid limits don't change. If the lid is already closed when closed-lid is armed, nothing
+In the direct download, turn on **Start screen saver when the lid closes** on the Closed lid page.
+It's off by default and only works while closed lid is on. Your Mac keeps working, and holds
+and closed-lid limits don't change. If the lid is already closed when you turn closed lid on, nothing
 happens until you open it and close it again.
 
 Starting the screen saver is what locks your Mac, after the password delay set in
 **System Settings → Lock Screen**. Dilated shows that delay but doesn't change it.
-If **Stop when the screen locks** is on in Battery & Safety, locking ends your holds and your Mac
+If **The screen locks** is on in Settings → Battery and safety, locking ends your holds and your Mac
 can sleep. Turn it off to keep working.
 The App Store edition doesn't include this feature.
 
 ## Keyboard shortcuts
 
-Settings → Keyboard Shortcuts assigns global shortcuts for start/stop, default duration,
+Settings → Shortcuts assigns global shortcuts for start/stop, default duration,
 15 minutes, one hour, ending all app-managed holds, toggling display sleep for current holds,
 and opening the menu bar menu. The original Control-Option-Command-D toggle is
 the only default assignment. Extra actions stay unassigned until configured.
@@ -151,13 +152,13 @@ restore the previously working bindings. A failed save doesn't activate an
 unsaved binding. Shortcuts are stored locally with the other preferences.
 
 Use Dilated → Open Menu Bar Menu to open the same native menu from the keyboard
-or while Settings is visible. A display-sleep shortcut changes current holds;
+or while the Dilated window is visible. A display-sleep shortcut changes current holds;
 it reports when there are no active holds. Starts use manual hold semantics and
 remain available during the durable automation pause.
 
 ## Preferences file
 
-General > Preferences file exports a JSON file for moving timer and appearance
+**Export** under Preferences file in Settings → General saves a JSON file for moving timer and appearance
 choices to another Mac. It includes the default duration, presets, display-sleep
 default, built-in menu bar icon, motion, countdown choices, menu clicks, idle
 opacity and Dock mode. Import shows the current and proposed values before
@@ -211,7 +212,7 @@ command line tool cancels the request and asks you to restart Dilated.
 
 ## Event actions
 
-In **Settings → Automation → When something happens**, add up to 20 actions. Each
+In **Settings → Advanced → When something happens**, add up to 20 actions. Each
 one runs a Shortcut or a script when:
 
 | Event | Script's first argument | When |
@@ -289,7 +290,7 @@ filter's rule, and leaving Focus disables its selected rule. Other rules and man
 holds keep their own settings. Use a dedicated rule if you only want it during Focus.
 
 Stop, the master trigger switch and each rule's pause still apply. A Focus change
-doesn't resume stopped automation, clear a rule's pause or arm closed-lid mode.
+doesn't resume stopped automation, clear a rule's pause or turn closed-lid mode on.
 After relaunch, a previously Focus-controlled rule stays off until macOS returns
 the current Dilated filter. A failed lookup leaves it off and reports the error.
 Dilated uses its own app filter configuration and doesn't read the user's global
@@ -344,13 +345,14 @@ receive success only after state/assertion work and any closed-lid operation com
 
 ## Sleep and user switching
 
-Settings → Battery & Safety can stop all app-managed holds on sleep, screen lock, user switch
-or a change from AC power to battery. All four options start off. Each uses the same durable pause as
+**Let the Mac sleep when**, in Settings → Battery and safety, can stop all app-managed holds
+with **It goes to sleep**, **The screen locks**, **You switch users** and **It's unplugged**.
+All four options start off. Each uses the same durable pause as
 Stop, so waking or returning to the session cannot restart matching triggers
 until Resume automation. The sleep option applies to all system sleep events.
 Manual timers remain available while paused.
 
-**Resume when you return** is a separate opt-in under the user-switching option.
+**Resume when you return** is a separate opt-in under **Exceptions**.
 Within the same app run, it restores the holds that were running when you
 switched away, with their original deadlines, and re-evaluates triggers from
 current conditions instead of replaying them. Closed-lid is never restored. Main
@@ -366,17 +368,17 @@ buttons and precise From/Until fields edit the same schedule, including overnigh
 windows and minute-level times. The grid highlights any hour touched by that
 window; selecting a grid block uses whole hours.
 
-A trigger's saved **Work with the lid closed** choice requires **Arm closed-lid**
-in Settings for the current app run. Saving a rule or launching Dilated cannot
-arm it. Stop, safety stops, rule edits, permission changes and relaunch revoke that
+A trigger's saved **Work with the lid closed** choice requires **Turn on closed lid**
+on the Triggers page for the current app run. Saving a rule or launching Dilated cannot
+turn it on. Stop, safety stops, rule edits, permission changes and relaunch revoke that
 permission. CLI/AppleScript/Shortcuts closed-lid requests still target their
-specified current holds through their existing gates; they don't arm future
-triggers.
+specified current holds through their existing gates; they don't turn closed lid on
+for future triggers.
 
-Settings → Triggers creates named rules. All conditions inside a rule must match;
+The Triggers page creates named rules. All conditions inside a rule must match;
 each matching rule contributes its own awake reason. Rules can keep the display
 awake and explicitly override Low Power Mode. Other battery and closed-lid safety
-limits still apply. Closed-lid follows the explicit arming and permission checks above.
+limits still apply. Closed-lid follows the explicit opt-in and permission checks above.
 
 Conditions include a running or frontmost app, an exact process name/path, a
 specific process instance, weekly/overnight schedules, battery/power, display
@@ -409,7 +411,7 @@ selected day. Triggers cannot wake a sleeping Mac.
 
 The trigger master switch enables or disables all rules without losing their choices.
 Rules can also be disabled or paused for five minutes, an hour or until tomorrow.
-An individual awake reason's Stop suppresses its rule until conditions become
+An individual awake reason's **End** suppresses its rule until conditions become
 false, or Resume this trigger is chosen. Main Stop blocks every trigger until
 Resume automation, including after relaunch/reboot. Resuming an individual rule
 never overrides the global pause. Process discovery checks every five seconds
@@ -603,7 +605,7 @@ Intentional Quit ends app-managed holds and discards saved timers. Standalone
 their original deadlines if guards permit; indefinite manual holds do not.
 A planned in-app update also restores timed holds only, with their original
 deadlines. Closed-lid requests are never restored from saved timers.
-Stop when the Mac gets too hot, in Battery & Safety, is off by default. When on,
+**It gets too hot**, in Settings → Battery and safety, is off by default. When on,
 serious or critical thermal pressure ends every hold, including overridden ones,
 with the History reason Mac too hot. Automation isn't paused, so matching triggers
 start again once the Mac cools below serious; other holds don't. Until then new
@@ -612,8 +614,8 @@ setting off to override it. Closed-lid has its own thermal limit, which is alway
 on.
 Low Power Mode ends holds without an explicit override. Battery guard overrides
 from the app's Start Anyway prompt apply only to the approved hold.
-The ordinary battery floor is ignored on AC by default. Turn off Ignore battery
-floor on AC in Battery & Safety to enforce it while connected to power too.
+The ordinary battery limit is ignored on AC by default. Turn off **Ignore the battery
+limit on power** in Settings → Battery and safety to enforce it while connected to power too.
 Changing this choice immediately checks existing holds. Closed-lid safety limits
 remain separate, and Stop still requires explicit Resume automation.
 
@@ -634,14 +636,14 @@ resetting them keeps automation paused and doesn't restore saved timers.
 
 ## Local history
 
-Settings → History shows recent app-managed awake reasons, sources, durations
-and end causes. Overlapping holds count once in Hold time. These totals describe
+The History page shows the last 7 days, then each app-managed session with its duration
+and end cause, with a source filter. Overlapping holds count once in **kept awake**. These totals describe
 requests made through Dilated, rather than physical Mac uptime. A standalone
 `dilated run` without the app isn't included. Automation links retain their own
 source, separate from command line requests.
 
 To include system sleep and wake events, turn on **Save awake history** and
-**Record sleep and wake** in **Settings → History**. Sleep and wake recording
+**Record sleep and wake** on the History page. Sleep and wake recording
 starts off. Dilated records events while it runs. It saves the time, up to 12
 active hold labels and its own power assertions before applying sleep or wake
 rules. On wake, it adds the reasons macOS reports for that wake and the preceding
@@ -694,12 +696,12 @@ real-package checks.
 
 ## Automation links
 
-Links are enabled by default and can be disabled in Settings → Automation.
+Links are enabled by default and can be disabled in Settings → Advanced.
 Supported links are `dilated://awake?for=90m&display=allow`,
 `dilated://awake?until=17:00&display=prevent`, `dilated://stop`, and
 `dilated://toggle`. Duplicate, conflicting and unknown parameters are rejected.
-The additional `lid=closed` option requires Allow closed-lid links in Settings →
-Closed Lid, which is off by default, plus the closed-lid sudo rule. Any website can
+The additional `lid=closed` option requires **Allow closed-lid automation links** on the
+Closed lid page, which is off by default, plus the closed-lid sudo rule. Any website can
 open these links, so this gate is separate from ordinary URL automation. Stop
 still pauses link starts. With links enabled, stop and toggle can end a manual timer during a pause. Trigger and safety-setting changes aren't supported
 by the URL interface.
@@ -723,17 +725,18 @@ read local planning files. This is a single-user local app, not a network servic
 
 ## Why is my Mac awake?
 
-Choose Why is my Mac awake? from the menu, or Why Awake in Settings. The page
-shows Dilated's awake reasons followed by macOS power assertions, with Dilated's
-assertions first. Each assertion lists its process, PID, type and name. The page
-reads a fresh snapshot when opened and doesn't poll or save other apps' history.
+Choose Why is my Mac awake? from the menu to open the Awake page. It shows
+Dilated's holds under **What's keeping it awake**, then other processes' macOS power
+assertions under **Other apps keeping it awake**. Each assertion lists its process,
+PID, type and name. The page reads a fresh snapshot when opened or when you choose
+**Refresh**, and doesn't poll or save other apps' history.
 It can't change another process's assertions. Closed-lid settings and other macOS
 behavior can also affect sleep without appearing in this list.
 
 ## Agent activity
 
 The direct download shows hook-driven runs in **Agent activity** in the menu
-bar. In **Settings → Automation**, use **Repair hooks** or **Repair plugin**
+bar. On the **Agents** page, use **Repair**
 if you installed an earlier version. Restart the agent and review any new
 Codex hooks before the next turn.
 
@@ -750,8 +753,8 @@ For a banner when the state changes, enable **Show notifications** and
 **Include agent and script activity** in **Settings → Notifications**.
 Background renewals leave the state and waiting timer alone.
 
-**Release while waiting for input** in **Settings → Automation** defaults to
-**Off**. Choose 1 to 1,440 minutes to release just that run's hold after a
+**Release while waiting for input** on the Agents page defaults to
+**Off**. Choose 5 minutes to 4 hours to release just that run's hold after a
 continuous wait. Other holds keep running. Answering after release won't
 restore the hold. Start a new turn or use a manual timer to keep the Mac awake.
 OpenCode reports the reply. With the others, a command you approve counts as
@@ -760,13 +763,13 @@ while it runs.
 
 ## Claude Code hooks
 
-In the direct build, Settings → Automation → Claude Code hooks installs, verifies,
+In the direct build, the Claude Code row on the Agents page sets up, checks,
 repairs or removes Dilated's hooks in `~/.claude/settings.json`. Existing settings
 and unrelated hooks are preserved. Each edit of an existing file saves a private
 `dilated-settings-<ID>.backup` beside it. Invalid JSON is refused without changing
 the file. Restart existing Claude sessions after changing hooks.
 
-The health check reports Missing, Installed or Drifted. Drifted includes partial
+The row reads Not set up, Ready or Needs repair. Needs repair includes partial
 hooks, a changed app path, or Claude's `disableAllHooks` setting. Install and repair
 refuse to write while hooks are disabled, with an explanation. Enable hooks in
 Claude settings, then repair. Removal remains available and preserves that setting.
@@ -786,8 +789,8 @@ The hook protocol follows [Claude Code's hook reference](https://code.claude.com
 
 ## Other coding agents
 
-In Settings → Automation, choose **Install hooks** for your tool or **Install plugin**
-for OpenCode. Restart the tool to load the changes. All adapters use separate run identities, stay quiet on errors and respect
+On the Agents page, choose **Set up** for your tool, including
+OpenCode. Restart the tool to load the changes. All adapters use separate run identities, stay quiet on errors and respect
 Dilated's Stop pause. Automatic quiet-turn renewal is bounded to one hour since
 actual hook activity, followed by at most the remaining ten-minute lease.
 
@@ -827,5 +830,5 @@ name and threshold before saving. These presets are direct-build only.
 Older npm installations of Claude Code may run as `node`, so the `claude` CPU
 preset will not match them. Matching `node` also matches other Node.js processes.
 Install Dilated in Applications before installing hooks or the OpenCode plugin.
-After moving the app, use Repair hooks or Repair plugin in Settings to update
+After moving the app, use Repair on the Agents page to update
 the stored CLI path.
