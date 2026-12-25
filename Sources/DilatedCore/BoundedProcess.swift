@@ -25,51 +25,57 @@ final class ChildExit: @unchecked Sendable {
 }
 
 enum BoundedProcess {
+  /// The child is supervised from a GCD thread, so a starved cooperative pool can't delay its
+  /// deadline or kill. Cancelling the caller doesn't stop it: the child runs to its exit or deadline
+  /// and then this throws `CancellationError`. `timedOut` is true only when the child was still
+  /// running at the deadline and had to be signalled. One that exited first keeps its status, since
+  /// when it exited isn't known and the command's result is real.
   static func run(
     executable: URL, arguments: [String], timeout: TimeInterval, standardError: FileHandle? = nil,
-    environment: [String: String]? = nil
+    environment: [String: String]? = nil, onWait: (@Sendable () -> Void)? = nil
   ) async throws -> ProcessOutcome {
     guard timeout.isFinite, timeout > 0, timeout <= 3 else {
       throw ClosedLidPowerError.invalidDeadline
     }
-    let operation = Task<ProcessOutcome, any Error> {
-      let process = Process()
-      process.executableURL = executable
-      process.arguments = arguments
-      if let environment { process.environment = environment }
-      process.standardInput = FileHandle.nullDevice
-      process.standardOutput = FileHandle.nullDevice
-      process.standardError = standardError ?? FileHandle.nullDevice
-      let childExit = ChildExit()
-      process.terminationHandler = { _ in childExit.markExited() }
-      try process.run()
-      let id = process.processIdentifier
-      defer { childExit.killIfRunning(process) }
-      let deadline = ContinuousClock.now.advanced(by: .seconds(timeout))
-      var timedOut = false
-      while process.isRunning {
-        if ContinuousClock.now >= deadline {
-          timedOut = true
-          process.terminate()
-          let grace = ContinuousClock.now.advanced(by: .milliseconds(150))
-          while process.isRunning && ContinuousClock.now < grace {
-            try await Task.sleep(for: .milliseconds(10))
-          }
-          childExit.killIfRunning(process)
-          let reapDeadline = ContinuousClock.now.advanced(by: .seconds(1))
-          while process.isRunning && ContinuousClock.now < reapDeadline {
-            try await Task.sleep(for: .milliseconds(10))
-          }
-          guard !process.isRunning else { throw ClosedLidPowerError.childDidNotExit }
-          break
-        }
-        try await Task.sleep(for: .milliseconds(10))
+    let result = try await withCheckedThrowingContinuation {
+      (continuation: CheckedContinuation<ProcessOutcome, any Error>) in
+      DispatchQueue.global(qos: .userInitiated).async {
+        continuation.resume(
+          with: Result {
+            try execute(
+              executable: executable, arguments: arguments, timeout: timeout,
+              standardError: standardError, environment: environment, onWait: onWait)
+          })
       }
-      return ProcessOutcome(status: process.terminationStatus, timedOut: timedOut, processID: id)
     }
-    let result = try await operation.value
     try Task.checkCancellation()
     return result
+  }
+
+  private static func execute(
+    executable: URL, arguments: [String], timeout: TimeInterval, standardError: FileHandle?,
+    environment: [String: String]?, onWait: (@Sendable () -> Void)?
+  ) throws -> ProcessOutcome {
+    let process = Process()
+    process.executableURL = executable
+    process.arguments = arguments
+    if let environment { process.environment = environment }
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = standardError ?? FileHandle.nullDevice
+    let childExit = ChildExit()
+    let control = SupervisedProcess.Control()
+    process.terminationHandler = { _ in
+      childExit.markExited()
+      control.wake()
+    }
+    try process.run()
+    let id = process.processIdentifier
+    defer { childExit.killIfRunning(process) }
+    let timedOut = SupervisedProcess.supervise(
+      process, childExit: childExit, control: control, timeout: timeout, onWait: onWait)
+    guard !process.isRunning else { throw ClosedLidPowerError.childDidNotExit }
+    return ProcessOutcome(status: process.terminationStatus, timedOut: timedOut, processID: id)
   }
 }
 
@@ -169,6 +175,25 @@ public enum SupervisedProcess {
       PipeDrain(fileDescriptor: $0.fileHandleForReading.fileDescriptor, readerGate: readerGate)
     }
     drain?.start()
+    let timedOut = supervise(
+      process, childExit: childExit, control: control, timeout: timeout, onWait: onWait)
+    let exited = !process.isRunning
+    var output = Data()
+    if let drain {
+      output = drain.finish(grace: drainGrace)
+      try? pipe?.fileHandleForReading.close()
+    }
+    return SupervisedProcessResult(
+      status: exited ? process.terminationStatus : -1, output: output,
+      timedOut: timedOut || !exited)
+  }
+
+  /// Waits on a launched child until it exits or the wait after SIGKILL runs out, sending the
+  /// signals at the deadline or on cancellation. Returns true when the deadline is what stopped it.
+  fileprivate static func supervise(
+    _ process: Process, childExit: ChildExit, control: Control, timeout: TimeInterval,
+    onWait: (@Sendable () -> Void)?
+  ) -> Bool {
     let clock = ContinuousClock()
     let deadline = clock.now.advanced(by: .seconds(max(timeout, 0)))
     var timedOut = false
@@ -194,20 +219,12 @@ public enum SupervisedProcess {
       onWait?()
       control.wait(min(clock.now.duration(to: next), longestWait))
     }
-    let exited = !process.isRunning
-    var output = Data()
-    if let drain {
-      output = drain.finish(grace: drainGrace)
-      try? pipe?.fileHandleForReading.close()
-    }
-    return SupervisedProcessResult(
-      status: exited ? process.terminationStatus : -1, output: output,
-      timedOut: timedOut || !exited)
+    return timedOut
   }
 
   /// Checks for cancellation and starts the child under one lock, so `cancel()` either stops the
   /// launch or is seen by the supervising loop once the child is running.
-  private final class Control: @unchecked Sendable {
+  fileprivate final class Control: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
     private let woken = DispatchSemaphore(value: 0)

@@ -139,6 +139,13 @@ private func writeLine(_ data: Data, to fd: Int32) throws {
   }
 }
 
+// Unlock before closing: a child being launched holds a copy of the descriptor until exec, and
+// close() alone would leave the lock with it.
+private func releaseLock(_ fd: Int32) {
+  flock(fd, LOCK_UN)
+  close(fd)
+}
+
 public final class LocalSocketServer: @unchecked Sendable {
   private let source: DispatchSourceRead
   private let queue = DispatchQueue(label: "com.codeswhat.dilated.control")
@@ -160,7 +167,7 @@ public final class LocalSocketServer: @unchecked Sendable {
     }
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else {
-      close(lockFD)
+      releaseLock(lockFD)
       throw socketError(String(localized: "Create control socket"))
     }
     do {
@@ -170,7 +177,7 @@ public final class LocalSocketServer: @unchecked Sendable {
       try SocketEndpoint.validateDirectory(endpoint.directory)
     } catch {
       close(fd)
-      close(lockFD)
+      releaseLock(lockFD)
       throw error
     }
     do {
@@ -186,7 +193,7 @@ public final class LocalSocketServer: @unchecked Sendable {
       }
     } catch {
       close(fd)
-      close(lockFD)
+      releaseLock(lockFD)
       unlink(endpoint.path)
       throw error
     }
@@ -199,7 +206,7 @@ public final class LocalSocketServer: @unchecked Sendable {
       close(fd)
       unlink(endpoint.path)
       try? files.removeItem(at: endpoint.directory)
-      close(lockFD)
+      releaseLock(lockFD)
       stopped.leave()
     }
     source.setEventHandler {
