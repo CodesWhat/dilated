@@ -22,6 +22,12 @@ import SwiftUI
       && modifiers.isDisjoint(with: [.command, .control, .option])
   }
 
+  /// Plain Command-Q. The recorder leaves it to the Quit command.
+  static func isQuitKey(characters: String?, modifiers: NSEvent.ModifierFlags) -> Bool {
+    modifiers.intersection([.command, .control, .option, .shift]) == .command
+      && characters?.lowercased() == "q"
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       shortcutGroup("START", [.toggle, .startDefault, .start15, .start60])
@@ -117,6 +123,11 @@ import SwiftUI
       monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
         let consumed = MainActor.assumeIsolated {
           guard recording else { return false }
+          if ShortcutsSettings.isQuitKey(
+            characters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags)
+          {
+            return false
+          }
           if ShortcutsSettings.passesRecorderKeyThrough(
             keyCode: event.keyCode, modifiers: event.modifierFlags)
           {

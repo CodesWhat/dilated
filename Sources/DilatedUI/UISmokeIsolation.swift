@@ -10,6 +10,9 @@ import ServiceManagement
 /// osascript, launchd or the update framework, so a later call site can't leak into the real system.
 enum UISmokeIsolation {
   static let key = "DILATED_UI_SMOKE"
+  /// Also `1`: a Mac where `pmset disablesleep` has never run and no closed-lid permission exists,
+  /// with the closed-lid service running. Counts only inside a smoke run.
+  static let freshMacKey = "DILATED_UI_SMOKE_FRESH_MAC"
 
   static func isActive(
     environment: [String: String] = ProcessInfo.processInfo.environment
@@ -20,6 +23,12 @@ enum UISmokeIsolation {
     return true
   }
 
+  static func isFreshMac(
+    environment: [String: String] = ProcessInfo.processInfo.environment
+  ) -> Bool {
+    isActive(environment: environment) && environment[freshMacKey] == "1"
+  }
+
   /// Builds the model for a smoke run. `onSystemCall` hears every call that reaches an isolated
   /// stand-in, which lets a test prove how little of it a launch touches.
   @MainActor static func makeModel(
@@ -28,9 +37,13 @@ enum UISmokeIsolation {
     assertions: any AssertionControlling = NativeAssertions(),
     onSystemCall: @escaping @Sendable (String) -> Void = { _ in },
     closedLidEnvironment: (@Sendable () -> ClosedLidEnvironment)? = nil,
-    leavingClock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    leavingClock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+    freshMac: Bool = isFreshMac()
   ) -> AppModel {
-    let lidPower = IsolatedClosedLidPower(onCall: onSystemCall)
+    let lidPower: any ClosedLidPowerControlling =
+      freshMac
+      ? freshMacPower(stateDirectory: endpoint.stateDirectory, onCall: onSystemCall)
+      : IsolatedClosedLidPower(onCall: onSystemCall)
     let permission = ClosedLidPermissionModel(
       permission: ClosedLidPermission(
         seams: .init(
@@ -71,7 +84,24 @@ enum UISmokeIsolation {
       requestSleep: { onSystemCall("power.sleepRequest") },
       requestLeaving: { action, _ in onSystemCall("leaving.\(action.rawValue)") },
       eventRunner: IsolatedEventActionRunner(onCall: onSystemCall),
-      isolatedForUISmoke: true)
+      isolatedForUISmoke: true, startsClosedLidService: freshMac)
+  }
+
+  /// The real driver and stored-value reading over a preferences domain nobody has written, with a
+  /// runner that refuses like a missing sudo rule or script. Nothing here reaches pmset or sudo.
+  private static func freshMacPower(
+    stateDirectory: URL, onCall: @escaping @Sendable (String) -> Void
+  ) -> any ClosedLidPowerControlling {
+    let domain = stateDirectory.appendingPathComponent("fresh-mac-power").path
+    return SerialPowerDriver(
+      runner: IsolatedPowerRunner(onCall: onCall),
+      readback: {
+        ClosedLidReadback(
+          effectiveDisabled: false,
+          storedDisabled: NativeClosedLidPower.storedSleepDisabled(
+            domain: domain as CFString, user: kCFPreferencesCurrentUser,
+            host: kCFPreferencesAnyHost))
+      })
   }
 }
 

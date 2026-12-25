@@ -17,6 +17,9 @@ All notable changes to Dilated are documented here. The format follows
 ### Fixed
 
 - When Dilated can't open its command-line connection at launch, it no longer risks removing the connection of another copy that is just starting.
+- Quit now works on Macs where the sleep setting was never changed. If an older version won't quit and you can't update, choose Restore Normal Sleep first.
+- Quit works while an alert or a sheet is open, and from the shortcut recorder. If Dilated can't restore sleep, it asks whether to stay open or quit anyway.
+- Grok Build CLI refused to run Dilated's hooks, so its turns never kept your Mac awake. Open Settings → Automation, choose Repair hooks for Grok Build CLI, then restart Grok Build; cancelled turns then release their hold too.
 
 ## [2.4.1] - 2026-12-25
 

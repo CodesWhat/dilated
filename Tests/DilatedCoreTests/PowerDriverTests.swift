@@ -22,10 +22,9 @@ struct PowerDriverTests {
     #expect(preferences.read() == false)
   }
 
-  @Test func missingOrNonBooleanPowerPreferencesStayUnknown() throws {
+  @Test func nonBooleanPowerPreferencesStayUnknown() throws {
     let preferences = try PowerPreferencesFixture()
     defer { preferences.remove() }
-    #expect(preferences.read() == nil)
     for value: Any in ["true", 1, 0, 2] {
       preferences.set(value)
       #expect(preferences.read() == nil)

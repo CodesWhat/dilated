@@ -219,10 +219,11 @@ final class SeenState: @unchecked Sendable {
     }
   }
 
-  /// A failed restore, a foreign disable, or sleep still disabled. Leaving any of these is a
+  /// A failed restore, a foreign disable, or sleep of ours still disabled. Leaving any of these is a
   /// change the controller has to hear about, however the last state it saw got there.
   private static func needsAttention(_ state: HelperState) -> Bool {
-    state.phase == .failed || state.foreignSleepDisabled || !state.readback.confirmedDisabled
+    state.phase == .failed || state.foreignSleepDisabled
+      || (state.ownsSleep && !state.readback.confirmedDisabled)
   }
 }
 
