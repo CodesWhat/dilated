@@ -6,6 +6,8 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-25
+
 ### Added
 
 - Dilated is available in German, including its menu, Settings, notifications, widget, Shortcuts actions and permission prompts. It follows your Mac's language, or you can choose one for Dilated in System Settings → General → Language & Region. The command line tool stays in English.
@@ -260,7 +262,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.4.1...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.4.2...HEAD
+[2.4.2]: https://github.com/CodesWhat/dilated/compare/v2.4.1...v2.4.2
 [2.4.1]: https://github.com/CodesWhat/dilated/compare/v2.4.0...v2.4.1
 [2.4.0]: https://github.com/CodesWhat/dilated/compare/v2.3.2...v2.4.0
 [2.3.2]: https://github.com/CodesWhat/dilated/compare/v2.3.1...v2.3.2
