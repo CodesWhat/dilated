@@ -119,6 +119,19 @@ function rawPathFromProperties(properties) {
   }
 }
 
+// The one campaign value that passes: it marks our own test visits so they can
+// be left out of the counts. Every other query value is dropped.
+const TEST_VISIT_SOURCE = 'codeswhat-test';
+
+function isTestVisit(properties) {
+  if (typeof properties.$current_url !== 'string') return false;
+  try {
+    return new URL(properties.$current_url).searchParams.get('utm_source') === TEST_VISIT_SOURCE;
+  } catch {
+    return false;
+  }
+}
+
 const DNT_ENABLED = new Set(['1', 'yes']);
 
 // posthog-js 1.449.2 skips its own respect_dnt check when cookieless_mode is
@@ -200,6 +213,7 @@ export function sanitizeEvent(envelope) {
   if (isAcceptableReferringDomain(envelope.properties.$referring_domain)) {
     output.properties.$referring_domain = envelope.properties.$referring_domain;
   }
+  if (isTestVisit(envelope.properties)) output.properties.utm_source = TEST_VISIT_SOURCE;
   if (envelope.properties.distinct_id === COOKIELESS_DISTINCT_ID) {
     output.properties.distinct_id = COOKIELESS_DISTINCT_ID;
   }
