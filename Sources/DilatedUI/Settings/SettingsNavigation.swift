@@ -81,15 +81,16 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
     default: "info.circle"
     }
   }
-  /// The line under a page's title. Panes have only their title.
+  /// The line under a page's title. The Awake page and the panes have none.
   var detail: String? {
     switch self {
-    case .overview: String(localized: "What's keeping your Mac awake, and why.")
     case .closedLid:
-      String(localized: "Keep work running with the lid shut, within your safety limits.")
-    case .triggers: String(localized: "Keep awake while your conditions match.")
-    case .agents: String(localized: "Keep work alive from scripts and agents.")
-    case .statistics: String(localized: "Recent awake reasons, end causes and local totals.")
+      String(
+        localized:
+          "Keep working with the lid shut. Dilated turns sleep back on when you're done.")
+    case .triggers: String(localized: "Keep your Mac awake while something is going on.")
+    case .agents:
+      String(localized: "Stay awake while a coding agent works, and sleep when it's done.")
     default: nil
     }
   }

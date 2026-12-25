@@ -2720,6 +2720,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
       triggerStatuses[rule.id] = "\(base); \(lid)"
     }
   }
+  /// Whether this trigger is one of the things keeping the Mac awake now.
+  func isTriggerHolding(_ id: UUID) -> Bool {
+    guard let hold = triggerEvaluator.activeHoldIDs[id] else { return false }
+    return engine.holds.contains { $0.id == hold }
+  }
   public func saveTrigger(_ rule: TriggerRule) throws {
     if let error = rule.validationMessage { throw TriggerConfigurationError(error) }
     var rules = triggerRules

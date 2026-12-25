@@ -39,7 +39,7 @@ import ViewInspector
     model.open(reasons: [])
     let view = AwakeInspectorView(reasons: [], inspector: model)
     let text = try view.inspect().findAll(ViewType.Text.self).map { try $0.string() }
-    #expect(text.contains("No power assertions reported."))
+    #expect(text.contains("No other apps are asking macOS to stay awake."))
     #expect(text.contains { $0.contains("Closed-lid") })
   }
   @Test func inspectorRendersItsSnapshot() throws {
@@ -127,7 +127,7 @@ import ViewInspector
         let inspector = try live.inspect().find(AwakeInspectorView.self)
         #expect(
           try inspector.findAll(ViewType.Text.self).contains {
-            try $0.string() == "macOS power assertions"
+            try $0.string() == "Other apps keeping it awake"
           })
         controller.close()
       }

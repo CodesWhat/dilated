@@ -48,7 +48,7 @@ import ViewInspector
       }
       func pause(_ title: String) throws {
         try live().inspect().find(ViewType.Menu.self) {
-          try $0.accessibilityLabel().string() == "Pause Studio"
+          try $0.accessibilityLabel().string() == "More for Studio"
         }.find(button: title).tap()
         try render()
       }
@@ -123,7 +123,7 @@ import ViewInspector
       let page = try Page(rules: [stored])
       defer { page.close() }
       let turnOff = try page.live().inspect().find(ViewType.Menu.self) {
-        try $0.accessibilityLabel().string() == "Pause Studio"
+        try $0.accessibilityLabel().string() == "More for Studio"
       }.find(button: "Turn off")
       page.model.removeTrigger(id: stored.id)
       try turnOff.tap()

@@ -29,6 +29,8 @@ import ViewInspector
       host.rootView = content
       try render(host)
       let live = try #require(mounted)
+      // The smallest size, so these pages are longer than the window.
+      window.setContentSize(SettingsTheme.minimumSize)
       for page in [SettingsPage.closedLid, .statistics, .closedLid] {
         live.navigation.show(page)
         try render(host)

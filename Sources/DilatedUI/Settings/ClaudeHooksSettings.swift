@@ -9,11 +9,13 @@
     var report: (String) -> Void
     var installation: AgentHookInstallation
     let tool: AgentHookTool
+    var active: Bool
 
     init(
       report: @escaping (String) -> Void, installation: AgentHookInstallation? = nil,
-      tool: AgentHookTool = .claude
+      tool: AgentHookTool = .claude, active: Bool = false
     ) {
+      self.active = active
       self.report = report
       self.tool = installation?.tool ?? tool
       guard let path = self.tool.settingsPath else {
@@ -32,13 +34,12 @@
       AgentIntegrationPanel(
         report: report,
         adapter: AgentIntegrationAdapter(
-          tool: tool, noun: String(localized: "hooks"),
-          rowTitle: String(localized: "\(tool.title) hooks"),
+          tool: tool,
           executable: installation.executable,
           overview: overview,
           placement: String(
             localized:
-              "Install Dilated in Applications before installing hooks. After moving the app, use Repair hooks to update their paths."
+              "Install Dilated in Applications before setting up an agent. After moving the app, use Repair to update the paths."
           ),
           health: installation.health, install: installation.install,
           remove: installation.remove, detail: detail,
@@ -49,7 +50,8 @@
               ? String(localized: "Installed Claude Code hooks. Restart existing Claude sessions.")
               : String(
                 localized: "Installed \(tool.title) hooks. Restart \(tool.title) to load them."),
-          removedMessage: String(localized: "Removed Dilated's \(tool.title) hooks.")))
+          removedMessage: String(localized: "Removed Dilated's \(tool.title) hooks.")),
+        active: active)
     }
 
     private var overview: String {
@@ -74,16 +76,16 @@
 
     private func detail(_ health: AgentHookInstallation.Health) -> String {
       switch health {
-      case .missing:
-        return String(localized: "Missing. Install to keep awake while \(tool.title) works.")
+      case .missing: return String(localized: "Not set up")
       case .installed:
         return tool == .codex
-          ? String(localized: "Configured. Review and trust these hooks in Codex before use.")
-          : String(localized: "Installed. \(tool.title) turns can request awake holds.")
+          ? String(localized: "Set up. Review and trust the hooks in Codex before use.")
+          : String(localized: "Ready")
       case .drifted:
         return tool == .codex
-          ? String(localized: "Drifted. Hook commands changed or are incomplete.")
-          : String(localized: "Drifted. Check for incomplete or disabled hooks in \(tool.title).")
+          ? String(localized: "Needs repair. Its hooks changed or are incomplete.")
+          : String(
+            localized: "Needs repair. Check for incomplete or disabled hooks in \(tool.title).")
       }
     }
   }

@@ -62,6 +62,11 @@ enum SettingsFont {
   static let title: CGFloat = 38
   static let sheetTitle: CGFloat = 28
   static let stat: CGFloat = 40
+  static let figure: CGFloat = 56
+  static let statement: CGFloat = 64
+  static let countdown: CGFloat = 84
+  static let countdownUnit: CGFloat = 40
+  static let triggerName: CGFloat = 18
   static let keyDisplay: CGFloat = 20
   static let groupHeading: CGFloat = 19
   static let headerDescription: CGFloat = 17
@@ -74,7 +79,8 @@ enum SettingsFont {
   static let version: CGFloat = 13.5
 
   static let all: [CGFloat] = [
-    wordmark, title, sheetTitle, stat, keyDisplay, groupHeading, headerDescription, rowName, body,
+    wordmark, title, sheetTitle, stat, figure, statement, countdown, countdownUnit, triggerName,
+    keyDisplay, groupHeading, headerDescription, rowName, body,
     sidebarItem, control, detail, footer, version, chartAxis,
   ]
 

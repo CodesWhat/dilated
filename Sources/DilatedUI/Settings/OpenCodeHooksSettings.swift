@@ -9,13 +9,13 @@
       file: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
         ".config/opencode/plugins/dilated.js"),
       executable: Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/dilated"))
+    var active = false
 
     var body: some View {
       AgentIntegrationPanel(
         report: report,
         adapter: AgentIntegrationAdapter(
-          tool: .opencode, noun: String(localized: "plugin"),
-          rowTitle: String(localized: "OpenCode plugin"),
+          tool: .opencode,
           executable: installation.executable,
           overview: String(
             localized:
@@ -23,20 +23,20 @@
           ),
           placement: String(
             localized:
-              "Install Dilated in Applications before installing the plugin. After moving the app, use Repair plugin to update its path."
+              "Install Dilated in Applications before setting up an agent. After moving the app, use Repair to update the paths."
           ),
           health: installation.health, install: installation.install,
           remove: installation.remove, detail: detail,
           installedMessage: String(
             localized: "Installed OpenCode plugin. Restart OpenCode to load it."),
-          removedMessage: String(localized: "Removed Dilated's OpenCode plugin.")))
+          removedMessage: String(localized: "Removed Dilated's OpenCode plugin.")),
+        active: active)
     }
 
     private func detail(_ health: AgentHookInstallation.Health) -> String {
       switch health {
-      case .missing:
-        return String(localized: "Missing. Install to keep awake while OpenCode works.")
-      case .installed: return String(localized: "Installed. Restart OpenCode to load this plugin.")
+      case .missing: return String(localized: "Not set up")
+      case .installed: return String(localized: "Set up. Restart OpenCode to load the plugin.")
       case .drifted: return String(localized: "Changed. Repair only replaces Dilated's plugin.")
       }
     }

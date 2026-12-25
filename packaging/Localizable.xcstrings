@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    " and " : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " und "
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " and "
+          }
+        }
+      }
+    },
     " or " : {
       "localizations" : {
         "de" : {
@@ -369,6 +385,38 @@
         }
       }
     },
+    "%@ is connected by Bluetooth" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ über Bluetooth verbunden ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is connected by Bluetooth"
+          }
+        }
+      }
+    },
+    "%@ is connected by USB" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ über USB verbunden ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is connected by USB"
+          }
+        }
+      }
+    },
     "%@ is frontmost" : {
       "localizations" : {
         "de" : {
@@ -381,6 +429,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ is frontmost"
+          }
+        }
+      }
+    },
+    "%@ is in front" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ im Vordergrund ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is in front"
+          }
+        }
+      }
+    },
+    "%@ is open" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ geöffnet ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is open"
           }
         }
       }
@@ -753,6 +833,22 @@
         }
       }
     },
+    "%@ so far" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bisher %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ so far"
+          }
+        }
+      }
+    },
     "%@ sound" : {
       "localizations" : {
         "de" : {
@@ -765,6 +861,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ sound"
+          }
+        }
+      }
+    },
+    "%@ to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bis %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ to %2$@"
+          }
+        }
+      }
+    },
+    "%@ to %@ displays are connected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bis %@ Bildschirme angeschlossen sind"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ to %2$@ displays are connected"
+          }
+        }
+      }
+    },
+    "%@ to %@ external displays are connected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bis %@ externe Bildschirme angeschlossen sind"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ to %2$@ external displays are connected"
           }
         }
       }
@@ -785,18 +929,18 @@
         }
       }
     },
-    "%@ · PID %@ · %@\n%@" : {
+    "%@ · PID %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ · PID %@ · %@\n%@"
+            "value" : "%@ · PID %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ · PID %2$@ · %3$@\n%4$@"
+            "value" : "%1$@ · PID %2$@"
           }
         }
       }
@@ -829,6 +973,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@, %2$@, %3$@"
+          }
+        }
+      }
+    },
+    "%@, since %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, seit %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, since %2$@"
           }
         }
       }
@@ -1537,18 +1697,18 @@
         }
       }
     },
-    "Active reasons" : {
+    "Add a trigger" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktive Gründe"
+            "value" : "Auslöser hinzufügen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Active reasons"
+            "value" : "Add a trigger"
           }
         }
       }
@@ -1617,18 +1777,18 @@
         }
       }
     },
-    "Add trigger…" : {
+    "Add trigger" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auslöser hinzufügen …"
+            "value" : "Auslöser hinzufügen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add trigger…"
+            "value" : "Add trigger"
           }
         }
       }
@@ -1789,38 +1949,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agents"
-          }
-        }
-      }
-    },
-    "Agents and scripts can request awake holds." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agenten und Skripte können Sitzungen anfordern."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agents and scripts can request awake holds."
-          }
-        }
-      }
-    },
-    "All conditions in a trigger must match. Each matching trigger keeps its own awake reason. Triggers can't wake a sleeping Mac. Closed-lid triggers need explicit arming for this app run. Relaunch, Stop and safety stops require arming again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Bedingungen eines Auslösers müssen erfüllt sein. Jeder erfüllte Auslöser zählt als eigener Grund fürs Wachhalten. Auslöser können einen Mac nicht aus dem Ruhezustand wecken. Bei Auslösern mit Zugeklappt-Modus musst du diesen für jeden App-Start ausdrücklich aktivieren. Nach einem Neustart der App, nach „Stoppen“ und nach Schutzabschaltungen musst du ihn erneut aktivieren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All conditions in a trigger must match. Each matching trigger keeps its own awake reason. Triggers can't wake a sleeping Mac. Closed-lid triggers need explicit arming for this app run. Relaunch, Stop and safety stops require arming again."
           }
         }
       }
@@ -2849,6 +2977,22 @@
         }
       }
     },
+    "Awake now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerade wach"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake now"
+          }
+        }
+      }
+    },
     "Awake reasons" : {
       "localizations" : {
         "de" : {
@@ -3313,6 +3457,38 @@
         }
       }
     },
+    "CPU use is at least %@%%" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die CPU-Last mindestens %@ %% beträgt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU use is at least %@%%"
+          }
+        }
+      }
+    },
+    "CPU use is at most %@%%" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die CPU-Last höchstens %@ %% beträgt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU use is at most %@%%"
+          }
+        }
+      }
+    },
     "Calendar access allowed." : {
       "localizations" : {
         "de" : {
@@ -3645,6 +3821,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Check Agent activity in the menu bar. For banners, turn on Show notifications and Include agent and script activity in Notifications."
+          }
+        }
+      }
+    },
+    "Check again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut prüfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check again"
           }
         }
       }
@@ -4337,6 +4529,22 @@
         }
       }
     },
+    "Claude Code, Codex, OpenCode and more" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code, Codex, OpenCode und mehr"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code, Codex, OpenCode and more"
+          }
+        }
+      }
+    },
     "Clear" : {
       "localizations" : {
         "de" : {
@@ -4413,6 +4621,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear history…"
+          }
+        }
+      }
+    },
+    "Clear saved history" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeicherten Verlauf löschen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear saved history"
           }
         }
       }
@@ -4593,22 +4817,6 @@
         }
       }
     },
-    "Closed Lid…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus …"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed Lid…"
-          }
-        }
-      }
-    },
     "Closed lid" : {
       "localizations" : {
         "de" : {
@@ -4621,6 +4829,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed lid"
+          }
+        }
+      }
+    },
+    "Closed lid…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid…"
           }
         }
       }
@@ -5569,6 +5793,22 @@
         }
       }
     },
+    "Closed-lid triggers need arming for each run of the app. Relaunch, Stop and safety stops require arming again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Auslöser musst du bei jedem App-Start aktivieren. Nach Neustart, Stopp und Sicherheitsstopps musst du sie erneut aktivieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid triggers need arming for each run of the app. Relaunch, Stop and safety stops require arming again."
+          }
+        }
+      }
+    },
     "Closed-lid works through another app's sudo rule." : {
       "localizations" : {
         "de" : {
@@ -5585,18 +5825,18 @@
         }
       }
     },
-    "Coding agents" : {
+    "Coding agent, since %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Coding-Agenten"
+            "value" : "Coding-Agent, seit %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Coding agents"
+            "value" : "Coding agent, since %@"
           }
         }
       }
@@ -5745,22 +5985,6 @@
         }
       }
     },
-    "Completed reasons" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beendete Gründe"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Completed reasons"
-          }
-        }
-      }
-    },
     "Completed reasons and sleep and wake events are removed. Active reasons keep running and their history starts again now." : {
       "localizations" : {
         "de" : {
@@ -5853,22 +6077,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Configured Codex hooks. Review and trust them in Codex before use."
-          }
-        }
-      }
-    },
-    "Configured. Review and trust these hooks in Codex before use." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konfiguriert. Prüfe diese Hooks vor der Verwendung in Codex und stufe sie als vertrauenswürdig ein."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configured. Review and trust these hooks in Codex before use."
           }
         }
       }
@@ -7137,6 +7345,22 @@
         }
       }
     },
+    "Delete this trigger?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Auslöser löschen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this trigger?"
+          }
+        }
+      }
+    },
     "Delete trigger" : {
       "localizations" : {
         "de" : {
@@ -7149,6 +7373,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete trigger"
+          }
+        }
+      }
+    },
+    "Delete trigger…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auslöser löschen …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete trigger…"
           }
         }
       }
@@ -7213,22 +7453,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dilated Settings"
-          }
-        }
-      }
-    },
-    "Dilated awake reasons" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dilateds Gründe fürs Wachhalten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dilated awake reasons"
           }
         }
       }
@@ -7485,22 +7709,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dilated is free and open source. If it saves you time, you can support it on "
-          }
-        }
-      }
-    },
-    "Dilated is idle" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dilated ist inaktiv"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dilated is idle"
           }
         }
       }
@@ -8097,38 +8305,6 @@
         }
       }
     },
-    "Drifted. Check for incomplete or disabled hooks in %@." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abweichend. Prüfe, ob Hooks in %@ unvollständig oder deaktiviert sind."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drifted. Check for incomplete or disabled hooks in %@."
-          }
-        }
-      }
-    },
-    "Drifted. Hook commands changed or are incomplete." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abweichend. Hook-Befehle wurden geändert oder sind unvollständig."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drifted. Hook commands changed or are incomplete."
-          }
-        }
-      }
-    },
     "Drives" : {
       "localizations" : {
         "de" : {
@@ -8381,22 +8557,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit"
-          }
-        }
-      }
-    },
-    "Edit %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ bearbeiten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit %@"
           }
         }
       }
@@ -8925,6 +9085,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Every %lld min"
+          }
+        }
+      }
+    },
+    "Every condition has to match. Triggers can't wake a sleeping Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Bedingungen müssen zutreffen. Auslöser können einen schlafenden Mac nicht aufwecken."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every condition has to match. Triggers can't wake a sleeping Mac."
           }
         }
       }
@@ -9537,6 +9713,22 @@
         }
       }
     },
+    "History saving is off, so nothing new is recorded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Speichern des Verlaufs ist aus, es wird nichts Neues aufgezeichnet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History saving is off, so nothing new is recorded."
+          }
+        }
+      }
+    },
     "Hold" : {
       "localizations" : {
         "de" : {
@@ -9581,22 +9773,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold ID must be a UUID returned by Dilated."
-          }
-        }
-      }
-    },
-    "Hold time" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sitzungszeit"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hold time"
           }
         }
       }
@@ -10065,50 +10241,18 @@
         }
       }
     },
-    "Install %@" : {
+    "Install Dilated in Applications before setting up an agent. After moving the app, use Repair to update the paths." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ installieren"
+            "value" : "Installiere Dilated in „Programme“, bevor du einen Agenten einrichtest. Wenn du die App verschiebst, aktualisiere die Pfade mit „Reparieren“."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Install %@"
-          }
-        }
-      }
-    },
-    "Install Dilated in Applications before installing hooks. After moving the app, use Repair hooks to update their paths." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installiere Dilated im Ordner „Programme“, bevor du Hooks installierst. Wenn du die App verschiebst, aktualisiere die Pfade mit „Hooks reparieren“."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Install Dilated in Applications before installing hooks. After moving the app, use Repair hooks to update their paths."
-          }
-        }
-      }
-    },
-    "Install Dilated in Applications before installing the plugin. After moving the app, use Repair plugin to update its path." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installiere Dilated im Ordner „Programme“, bevor du das Plugin installierst. Wenn du die App verschiebst, aktualisiere den Pfad mit „Plugin reparieren“."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Install Dilated in Applications before installing the plugin. After moving the app, use Repair plugin to update its path."
+            "value" : "Install Dilated in Applications before setting up an agent. After moving the app, use Repair to update the paths."
           }
         }
       }
@@ -10237,38 +10381,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installed the command line tool at %@."
-          }
-        }
-      }
-    },
-    "Installed. %@ turns can request awake holds." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installiert. Durchläufe von %@ können Sitzungen anfordern."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installed. %@ turns can request awake holds."
-          }
-        }
-      }
-    },
-    "Installed. Restart OpenCode to load this plugin." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installiert. Starte OpenCode neu, um das Plugin zu laden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installed. Restart OpenCode to load this plugin."
           }
         }
       }
@@ -10577,18 +10689,18 @@
         }
       }
     },
-    "Keep awake while your conditions match." : {
+    "Keep awake: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hält den Mac wach, solange deine Bedingungen erfüllt sind."
+            "value" : "Wach halten: %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep awake while your conditions match."
+            "value" : "Keep awake: %@"
           }
         }
       }
@@ -10705,38 +10817,6 @@
         }
       }
     },
-    "Keep work alive from scripts and agents." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lass die Arbeit von Skripten und Agenten weiterlaufen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep work alive from scripts and agents."
-          }
-        }
-      }
-    },
-    "Keep work running with the lid shut, within your safety limits." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lass deine Arbeit bei geschlossenem Deckel weiterlaufen, innerhalb deiner Schutzgrenzen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep work running with the lid shut, within your safety limits."
-          }
-        }
-      }
-    },
     "Keep working with the lid closed" : {
       "localizations" : {
         "de" : {
@@ -10765,6 +10845,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep working with the lid closed on battery?"
+          }
+        }
+      }
+    },
+    "Keep working with the lid shut. Dilated turns sleep back on when you're done." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeite mit zugeklapptem Deckel weiter. Dilated schaltet den Ruhezustand wieder ein, wenn du fertig bist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep working with the lid shut. Dilated turns sleep back on when you're done."
+          }
+        }
+      }
+    },
+    "Keep your Mac awake while something is going on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte deinen Mac wach, solange etwas läuft."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep your Mac awake while something is going on."
           }
         }
       }
@@ -10813,6 +10925,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keeping awake"
+          }
+        }
+      }
+    },
+    "Keeping your Mac awake" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hält deinen Mac wach"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeping your Mac awake"
           }
         }
       }
@@ -10881,6 +11009,22 @@
         }
       }
     },
+    "Last 7 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte 7 Tage"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 7 days"
+          }
+        }
+      }
+    },
     "Launch at login" : {
       "localizations" : {
         "de" : {
@@ -10941,6 +11085,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Left opens menu"
+          }
+        }
+      }
+    },
+    "Let it stay awake by itself" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von selbst wach bleiben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let it stay awake by itself"
           }
         }
       }
@@ -11037,22 +11197,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lively"
-          }
-        }
-      }
-    },
-    "Local history" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lokaler Verlauf"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Local history"
           }
         }
       }
@@ -11697,34 +11841,18 @@
         }
       }
     },
-    "Missing. Install to keep awake while %@ works." : {
+    "More for %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fehlt. Installieren, um den Mac wach zu halten, während %@ arbeitet."
+            "value" : "Mehr zu %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Missing. Install to keep awake while %@ works."
-          }
-        }
-      }
-    },
-    "Missing. Install to keep awake while OpenCode works." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fehlt. Installieren, um den Mac wach zu halten, während OpenCode arbeitet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Missing. Install to keep awake while OpenCode works."
+            "value" : "More for %@"
           }
         }
       }
@@ -11885,6 +12013,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Needs attention"
+          }
+        }
+      }
+    },
+    "Needs repair. Check for incomplete or disabled hooks in %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muss repariert werden. Prüfe in %@, ob Hooks fehlen oder deaktiviert sind."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs repair. Check for incomplete or disabled hooks in %@."
+          }
+        }
+      }
+    },
+    "Needs repair. Its hooks changed or are incomplete." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muss repariert werden. Die Hooks wurden geändert oder sind unvollständig."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs repair. Its hooks changed or are incomplete."
           }
         }
       }
@@ -12161,6 +12321,22 @@
         }
       }
     },
+    "No other apps are asking macOS to stay awake." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine andere App bittet macOS, wach zu bleiben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No other apps are asking macOS to stay awake."
+          }
+        }
+      }
+    },
     "No paired devices are available. Pair the device in macOS Bluetooth settings first." : {
       "localizations" : {
         "de" : {
@@ -12189,22 +12365,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No partial downloads were found in that folder."
-          }
-        }
-      }
-    },
-    "No power assertions reported." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Power-Assertions gemeldet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No power assertions reported."
           }
         }
       }
@@ -12433,6 +12593,22 @@
         }
       }
     },
+    "Not set up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht eingerichtet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set up"
+          }
+        }
+      }
+    },
     "Not: %@" : {
       "localizations" : {
         "de" : {
@@ -12445,6 +12621,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not: %@"
+          }
+        }
+      }
+    },
+    "Nothing is keeping it awake" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts hält ihn wach"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is keeping it awake"
+          }
+        }
+      }
+    },
+    "Nothing recorded from this source." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von dieser Quelle wurde nichts aufgezeichnet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing recorded from this source."
           }
         }
       }
@@ -13057,6 +13265,22 @@
         }
       }
     },
+    "Or on a schedule, a network or a display" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oder nach Zeitplan, Netzwerk oder Bildschirm"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or on a schedule, a network or a display"
+          }
+        }
+      }
+    },
     "Or use the ID returned by Start keeping awake." : {
       "localizations" : {
         "de" : {
@@ -13085,6 +13309,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Other apps"
+          }
+        }
+      }
+    },
+    "Other apps keeping it awake" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Apps, die ihn wach halten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other apps keeping it awake"
           }
         }
       }
@@ -13293,22 +13533,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause"
-          }
-        }
-      }
-    },
-    "Pause %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ pausieren"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pause %@"
           }
         }
       }
@@ -13937,34 +14161,18 @@
         }
       }
     },
-    "Recent awake reasons, end causes and local totals." : {
+    "Ready" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Letzte Gründe fürs Wachhalten, Ursachen für ihr Ende und lokale Summen."
+            "value" : "Bereit"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recent awake reasons, end causes and local totals."
-          }
-        }
-      }
-    },
-    "Recent reasons" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letzte Gründe"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recent reasons"
+            "value" : "Ready"
           }
         }
       }
@@ -14397,6 +14605,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Removed the old background helper."
+          }
+        }
+      }
+    },
+    "Removes finished sessions and sleep and wake events." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernt beendete Sitzungen sowie Ruhe- und Aufwachereignisse."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes finished sessions and sleep and wake events."
           }
         }
       }
@@ -14961,22 +15185,6 @@
         }
       }
     },
-    "Retained totals" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Summen im Verlauf"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retained totals"
-          }
-        }
-      }
-    },
     "Retention" : {
       "localizations" : {
         "de" : {
@@ -15021,22 +15229,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Right click"
-          }
-        }
-      }
-    },
-    "Right now" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jetzt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right now"
           }
         }
       }
@@ -15345,6 +15537,22 @@
         }
       }
     },
+    "Saved history starts %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der gespeicherte Verlauf beginnt am %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved history starts %@."
+          }
+        }
+      }
+    },
     "Saved shortcuts were disabled: %@" : {
       "localizations" : {
         "de" : {
@@ -15437,6 +15645,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saves one JSON file for a bug report: version, macOS, settings, trigger names and status, closed-lid state, recent history and this session's log. Home folders are shortened to ~, agent holds show only the agent name, and hook commands are never included. Hold labels and trigger names you typed are kept, so review the file before sharing."
+          }
+        }
+      }
+    },
+    "Saving" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speichern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving"
           }
         }
       }
@@ -15841,6 +16065,54 @@
         }
       }
     },
+    "Set up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einrichten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up"
+          }
+        }
+      }
+    },
+    "Set up %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ einrichten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up %@"
+          }
+        }
+      }
+    },
+    "Set up agents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenten einrichten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up agents"
+          }
+        }
+      }
+    },
     "Set up closed-lid permission in Closed Lid first. Arming is never saved across relaunch." : {
       "localizations" : {
         "de" : {
@@ -15901,6 +16173,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set up closed-lid…"
+          }
+        }
+      }
+    },
+    "Set up. Restart OpenCode to load the plugin." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingerichtet. Starte OpenCode neu, um das Plugin zu laden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up. Restart OpenCode to load the plugin."
+          }
+        }
+      }
+    },
+    "Set up. Review and trust the hooks in Codex before use." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingerichtet. Prüfe die Hooks in Codex und vertraue ihnen vor der Nutzung."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up. Review and trust the hooks in Codex before use."
           }
         }
       }
@@ -16893,6 +17197,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Static transparent PNGs, each up to 512 × 512 pixels and 2 MB. The idle PNG is optional; without one, the active PNG is used for both states. Colors follow the menu bar. Idle dimming is set below."
+          }
+        }
+      }
+    },
+    "Stay awake while a coding agent works, and sleep when it's done." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wach bleiben, während ein Coding-Agent arbeitet, und schlafen, wenn er fertig ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stay awake while a coding agent works, and sleep when it's done."
+          }
+        }
+      }
+    },
+    "Still going" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft noch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still going"
           }
         }
       }
@@ -18193,18 +18529,18 @@
         }
       }
     },
-    "This stays paused across relaunch and reboot." : {
+    "This stays paused across relaunch and reboot. You can start a new manual timer." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bleibt auch nach einem Neustart der App oder des Mac pausiert."
+            "value" : "Das bleibt auch nach einem Neustart der App oder des Macs pausiert. Du kannst einen neuen manuellen Timer starten."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This stays paused across relaunch and reboot."
+            "value" : "This stays paused across relaunch and reboot. You can start a new manual timer."
           }
         }
       }
@@ -18369,6 +18705,22 @@
         }
       }
     },
+    "Today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heute"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today"
+          }
+        }
+      }
+    },
     "Toggle display sleep for active holds" : {
       "localizations" : {
         "de" : {
@@ -18493,6 +18845,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trigger starts"
+          }
+        }
+      }
+    },
+    "Trigger, since %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auslöser, seit %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trigger, since %@"
           }
         }
       }
@@ -18897,6 +19265,22 @@
         }
       }
     },
+    "Unless %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Außer wenn %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unless %@"
+          }
+        }
+      }
+    },
     "Unnamed request" : {
       "localizations" : {
         "de" : {
@@ -18977,6 +19361,38 @@
         }
       }
     },
+    "Until %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until %@"
+          }
+        }
+      }
+    },
+    "Until I stop it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis ich stoppe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until I stop it"
+          }
+        }
+      }
+    },
     "Until a time…" : {
       "localizations" : {
         "de" : {
@@ -19005,6 +19421,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Until tomorrow"
+          }
+        }
+      }
+    },
+    "Until you stop it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis du stoppst"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until you stop it"
           }
         }
       }
@@ -19409,22 +19841,6 @@
         }
       }
     },
-    "Verify %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ prüfen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verify %@"
-          }
-        }
-      }
-    },
     "Version %@" : {
       "localizations" : {
         "de" : {
@@ -19713,18 +20129,34 @@
         }
       }
     },
-    "What's keeping your Mac awake, and why." : {
+    "What's keeping it awake" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Was deinen Mac wach hält und warum."
+            "value" : "Was ihn wach hält"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What's keeping your Mac awake, and why."
+            "value" : "What's keeping it awake"
+          }
+        }
+      }
+    },
+    "When an agent waits for you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn ein Agent auf dich wartet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When an agent waits for you"
           }
         }
       }
@@ -19841,6 +20273,22 @@
         }
       }
     },
+    "While %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solange %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While %@"
+          }
+        }
+      }
+    },
     "While %@ runs" : {
       "localizations" : {
         "de" : {
@@ -19853,6 +20301,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "While %@ runs"
+          }
+        }
+      }
+    },
+    "While %@, unless %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solange %@, außer wenn %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While %1$@, unless %2$@"
           }
         }
       }
@@ -19921,6 +20385,22 @@
         }
       }
     },
+    "While an app or a build is running" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solange eine App oder ein Build läuft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While an app or a build is running"
+          }
+        }
+      }
+    },
     "While an app runs" : {
       "localizations" : {
         "de" : {
@@ -19933,6 +20413,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "While an app runs"
+          }
+        }
+      }
+    },
+    "While it's needed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solange nötig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While it's needed"
           }
         }
       }
@@ -19953,6 +20449,22 @@
         }
       }
     },
+    "While your coding agents work" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solange deine Coding-Agenten arbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While your coding agents work"
+          }
+        }
+      }
+    },
     "Why is my Mac awake?" : {
       "localizations" : {
         "de" : {
@@ -19965,6 +20477,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Why is my Mac awake?"
+          }
+        }
+      }
+    },
+    "Wi-Fi is “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "das WLAN „%@“ ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi is “%@”"
           }
         }
       }
@@ -20113,18 +20641,18 @@
         }
       }
     },
-    "You can start a new manual timer." : {
+    "Yesterday" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du kannst einen neuen manuellen Timer starten."
+            "value" : "Gestern"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can start a new manual timer."
+            "value" : "Yesterday"
           }
         }
       }
@@ -20145,6 +20673,38 @@
         }
       }
     },
+    "You started it at %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von dir um %@ gestartet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You started it at %@"
+          }
+        }
+      }
+    },
+    "Your Mac can sleep" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Mac darf schlafen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac can sleep"
+          }
+        }
+      }
+    },
     "Your Mac doesn't ask for a password after the screen saver starts." : {
       "localizations" : {
         "de" : {
@@ -20157,6 +20717,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your Mac doesn't ask for a password after the screen saver starts."
+          }
+        }
+      }
+    },
+    "Your Mac is staying awake" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Mac bleibt wach"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac is staying awake"
+          }
+        }
+      }
+    },
+    "Your Mac is staying awake for %@, until %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Mac bleibt noch %@ wach, bis %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac is staying awake for %1$@, until %2$@."
           }
         }
       }
@@ -20225,6 +20817,22 @@
         }
       }
     },
+    "Your agents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Agenten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your agents"
+          }
+        }
+      }
+    },
     "Your current settings are saved privately first. Running holds, triggers and history are kept. Review Battery & Safety afterwards." : {
       "localizations" : {
         "de" : {
@@ -20273,6 +20881,166 @@
         }
       }
     },
+    "a DNS server is in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein DNS-Server in %@ liegt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a DNS server is in %@"
+          }
+        }
+      }
+    },
+    "a USB device like %@ is connected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein USB-Gerät wie %@ angeschlossen ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a USB device like %@ is connected"
+          }
+        }
+      }
+    },
+    "a calendar event is on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein Kalendertermin läuft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a calendar event is on"
+          }
+        }
+      }
+    },
+    "a calendar event is on or ended within %@ min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein Kalendertermin läuft oder vor höchstens %@ Min. endete"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a calendar event is on or ended within %@ min"
+          }
+        }
+      }
+    },
+    "a calendar event is on or starts within %@ min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein Kalendertermin läuft oder in höchstens %@ Min. beginnt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a calendar event is on or starts within %@ min"
+          }
+        }
+      }
+    },
+    "a calendar event is on, from %@ min before to %@ min after" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein Kalendertermin läuft, von %@ Min. davor bis %@ Min. danach"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a calendar event is on, from %1$@ min before to %2$@ min after"
+          }
+        }
+      }
+    },
+    "a power adapter is connected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein Netzteil angeschlossen ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a power adapter is connected"
+          }
+        }
+      }
+    },
+    "a volume is mounted at %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein Volume unter %@ eingebunden ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a volume is mounted at %@"
+          }
+        }
+      }
+    },
+    "agent runs today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agentenläufe heute"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "agent runs today"
+          }
+        }
+      }
+    },
+    "an external display is connected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein externer Bildschirm angeschlossen ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "an external display is connected"
+          }
+        }
+      }
+    },
     "arm closed-lid to use it" : {
       "localizations" : {
         "de" : {
@@ -20289,6 +21057,22 @@
         }
       }
     },
+    "audio is playing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio läuft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "audio is playing"
+          }
+        }
+      }
+    },
     "automation paused" : {
       "localizations" : {
         "de" : {
@@ -20301,6 +21085,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "automation paused"
+          }
+        }
+      }
+    },
+    "awake today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "heute wach"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "awake today"
+          }
+        }
+      }
+    },
+    "battery" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batterie"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "battery"
+          }
+        }
+      }
+    },
+    "battery, not plugged in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batterie, ohne Netzteil"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "battery, not plugged in"
+          }
+        }
+      }
+    },
+    "battery, plugged in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batterie, am Netzteil"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "battery, plugged in"
           }
         }
       }
@@ -20353,6 +21201,38 @@
         }
       }
     },
+    "disk traffic is at least %@ KB/s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "der Datenträgerverkehr mindestens %@ KB/s beträgt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "disk traffic is at least %@ KB/s"
+          }
+        }
+      }
+    },
+    "disk traffic is at most %@ KB/s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "der Datenträgerverkehr höchstens %@ KB/s beträgt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "disk traffic is at most %@ KB/s"
+          }
+        }
+      }
+    },
     "display must be allow or prevent." : {
       "localizations" : {
         "de" : {
@@ -20385,6 +21265,38 @@
         }
       }
     },
+    "displays are mirrored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die Bildschirme gespiegelt sind"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "displays are mirrored"
+          }
+        }
+      }
+    },
+    "displays aren't mirrored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die Bildschirme nicht gespiegelt sind"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "displays aren't mirrored"
+          }
+        }
+      }
+    },
     "donate directly" : {
       "localizations" : {
         "de" : {
@@ -20401,18 +21313,307 @@
         }
       }
     },
-    "hooks" : {
+    "ended" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hooks"
+            "value" : "beendet"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "hooks"
+            "value" : "ended"
+          }
+        }
+      }
+    },
+    "ended because closed-lid couldn't start" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beendet, weil der Zugeklappt-Modus nicht starten konnte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended because closed-lid couldn't start"
+          }
+        }
+      }
+    },
+    "ended because the Mac got too hot" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beendet, weil der Mac zu heiß wurde"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended because the Mac got too hot"
+          }
+        }
+      }
+    },
+    "ended by the battery floor" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "durch die Batterie-Untergrenze beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended by the battery floor"
+          }
+        }
+      }
+    },
+    "ended for Low Power Mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wegen des Stromsparmodus beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended for Low Power Mode"
+          }
+        }
+      }
+    },
+    "ended for an app update" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "für ein App-Update beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended for an app update"
+          }
+        }
+      }
+    },
+    "ended to prepare for removal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zur Vorbereitung der Deinstallation beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended to prepare for removal"
+          }
+        }
+      }
+    },
+    "ended when Dilated quit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beim Beenden von Dilated beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended when Dilated quit"
+          }
+        }
+      }
+    },
+    "ended when history saving was turned off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beim Ausschalten des Verlaufs beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended when history saving was turned off"
+          }
+        }
+      }
+    },
+    "ended when its conditions stopped matching" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beendet, als die Bedingungen nicht mehr zutrafen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended when its conditions stopped matching"
+          }
+        }
+      }
+    },
+    "ended when the Mac switched to battery" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beendet, als der Mac auf Batterie wechselte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended when the Mac switched to battery"
+          }
+        }
+      }
+    },
+    "ended when the Mac went to sleep" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beendet, als der Mac in den Ruhezustand ging"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended when the Mac went to sleep"
+          }
+        }
+      }
+    },
+    "ended when the screen locked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beendet, als der Bildschirm gesperrt wurde"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended when the screen locked"
+          }
+        }
+      }
+    },
+    "ended when the timer ran out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beendet, als der Timer ablief"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended when the timer ran out"
+          }
+        }
+      }
+    },
+    "ended when the trigger was changed or paused" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beendet, als der Auslöser geändert oder pausiert wurde"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended when the trigger was changed or paused"
+          }
+        }
+      }
+    },
+    "ended when you switched users" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beim Benutzerwechsel beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ended when you switched users"
+          }
+        }
+      }
+    },
+    "every day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jeden Tag ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "every day"
+          }
+        }
+      }
+    },
+    "h" : {
+      "comment" : "Unit after the hours in the large countdown",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "h"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "h"
+          }
+        }
+      }
+    },
+    "interrupted, saved up to the last check" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unterbrochen, bis zur letzten Prüfung gespeichert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "interrupted, saved up to the last check"
           }
         }
       }
@@ -20429,6 +21630,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "interval must be a number, such as minutes or hours."
+          }
+        }
+      }
+    },
+    "it's %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "it's %@"
+          }
+        }
+      }
+    },
+    "it's %@, %@–%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist, %@–%@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "it's %1$@, %2$@–%3$@"
+          }
+        }
+      }
+    },
+    "kept awake" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wach gehalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kept awake"
           }
         }
       }
@@ -20461,6 +21710,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "lid must be open or closed."
+          }
+        }
+      }
+    },
+    "longest" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "längste"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "longest"
+          }
+        }
+      }
+    },
+    "m" : {
+      "comment" : "Unit after the minutes in the large countdown",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "min"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "m"
           }
         }
       }
@@ -20641,22 +21923,6 @@
         }
       }
     },
-    "macOS power assertions" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Power-Assertions von macOS"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS power assertions"
-          }
-        }
-      }
-    },
     "macOS refused to lock the screen (%@)." : {
       "localizations" : {
         "de" : {
@@ -20705,6 +21971,38 @@
         }
       }
     },
+    "network traffic is at least %@ KB/s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "der Netzwerkverkehr mindestens %@ KB/s beträgt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "network traffic is at least %@ KB/s"
+          }
+        }
+      }
+    },
+    "network traffic is at most %@ KB/s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "der Netzwerkverkehr höchstens %@ KB/s beträgt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "network traffic is at most %@ KB/s"
+          }
+        }
+      }
+    },
     "not selected" : {
       "localizations" : {
         "de" : {
@@ -20737,18 +22035,18 @@
         }
       }
     },
-    "plugin" : {
+    "process %@ is running" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plugin"
+            "value" : "der Prozess %@ läuft"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "plugin"
+            "value" : "process %@ is running"
           }
         }
       }
@@ -20765,6 +22063,278 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "selected"
+          }
+        }
+      }
+    },
+    "sessions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sitzungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sessions"
+          }
+        }
+      }
+    },
+    "someone is connected by SSH" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jemand per SSH verbunden ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "someone is connected by SSH"
+          }
+        }
+      }
+    },
+    "someone is connected by SSH or Screen Sharing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jemand per SSH oder Bildschirmfreigabe verbunden ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "someone is connected by SSH or Screen Sharing"
+          }
+        }
+      }
+    },
+    "someone is connected by Screen Sharing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jemand per Bildschirmfreigabe verbunden ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "someone is connected by Screen Sharing"
+          }
+        }
+      }
+    },
+    "sound goes to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "der Ton über %@ ausgegeben wird"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sound goes to %@"
+          }
+        }
+      }
+    },
+    "stopped" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gestoppt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "stopped"
+          }
+        }
+      }
+    },
+    "the IP address is in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die IP-Adresse in %@ liegt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the IP address is in %@"
+          }
+        }
+      }
+    },
+    "the Mac is on battery" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "der Mac im Batteriebetrieb ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the Mac is on battery"
+          }
+        }
+      }
+    },
+    "the battery is between %@%% and %@%%" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die Batterie zwischen %@ %% und %@ %% liegt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the battery is between %1$@%% and %2$@%%"
+          }
+        }
+      }
+    },
+    "the camera is in use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die Kamera verwendet wird"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the camera is in use"
+          }
+        }
+      }
+    },
+    "the camera or microphone is in use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera oder Mikrofon verwendet werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the camera or microphone is in use"
+          }
+        }
+      }
+    },
+    "the gateway is in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "das Gateway in %@ liegt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the gateway is in %@"
+          }
+        }
+      }
+    },
+    "the microphone is in use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "das Mikrofon verwendet wird"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the microphone is in use"
+          }
+        }
+      }
+    },
+    "you've been idle for at least %@ minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "du seit mindestens %@ Minuten inaktiv bist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "you've been idle for at least %@ minutes"
+          }
+        }
+      }
+    },
+    "you've been idle for at least 1 minute" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "du seit mindestens 1 Minute inaktiv bist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "you've been idle for at least 1 minute"
+          }
+        }
+      }
+    },
+    "you've been idle for at most %@ minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "du seit höchstens %@ Minuten inaktiv bist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "you've been idle for at most %@ minutes"
+          }
+        }
+      }
+    },
+    "you've been idle for at most 1 minute" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "du seit höchstens 1 Minute inaktiv bist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "you've been idle for at most 1 minute"
           }
         }
       }

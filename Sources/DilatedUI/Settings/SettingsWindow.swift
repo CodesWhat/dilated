@@ -138,6 +138,8 @@ private enum SidebarItem: Hashable {
   var navigation = SettingsNavigation()
   var close: () -> Void = {}
   var inspector: () -> AwakeInspectorModel = { AwakeInspectorModel() }
+  /// Whose agent config files the Awake and Agents pages read.
+  var agentHome = FileManager.default.homeDirectoryForCurrentUser
   @FocusState private var focused: SidebarItem?
   @State private var presets = ""
   @State private var presetsLoaded = false
@@ -295,15 +297,16 @@ private enum SidebarItem: Hashable {
     return ScrollViewReader { reader in
       ScrollView {
         VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
-          if !model.settings.onboardingComplete, model.settingsRecoveryIssue == nil, awake {
-            welcome
+          if model.settingsRecoveryIssue != nil {
+            DesignPageHeader(
+              title: String(localized: page.title), identifier: "pane." + page.rawValue
+            ) {}
+            settingsRecovery
+          } else {
+            if !model.settings.onboardingComplete, awake { welcome }
+            pageContent.environment(
+              \.pageNotices, PageNotices(note: recoveryNote, attention: model.attention))
           }
-          DesignPageHeader(
-            title: String(localized: page.title), detail: page.detail,
-            identifier: "pane." + page.rawValue
-          ) {}
-          banners
-          if model.settingsRecoveryIssue == nil { pageContent }
         }
         .frame(
           maxWidth: awake ? .infinity : SettingsTheme.contentMaxWidth, alignment: .leading
@@ -379,21 +382,29 @@ private enum SidebarItem: Hashable {
         }
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
+  private func agentsAreSetUp() -> Bool {
+    #if MAS_CHANNEL
+      false
+    #else
+      AgentSettings.anySetUp(home: agentHome)
+    #endif
+  }
   private var welcome: some View {
     FirstRunCard(model: model, navigation: navigation, close: close)
   }
   @ViewBuilder private var pageContent: some View {
     switch page {
     case .overview:
-      OverviewSettings(model: model, navigation: navigation)
-      AwakeInspectorView(
-        reasons: model.engine.holds.map(\.displayLabel), inspector: inspector()
-      )
-      .id(navigation.presentationEpoch)
+      OverviewSettings(model: model, navigation: navigation, agentsAreSetUp: agentsAreSetUp) {
+        AwakeInspectorView(
+          reasons: model.engine.holds.map(\.displayLabel), inspector: inspector()
+        )
+        .id(navigation.presentationEpoch)
+      }
     case .triggers: TriggersSettings(model: model)
     case .agents:
       #if !MAS_CHANNEL
-        AgentSettings(model: model)
+        AgentSettings(model: model, home: agentHome)
       #endif
     case .closedLid: ClosedLidSettings(model: model)
     case .statistics: HistorySettings(model: model)

@@ -1,6 +1,10 @@
 import AppKit
 import SwiftUI
 
+#if !MAS_CHANNEL
+  import DilatedControl
+#endif
+
 @MainActor struct AutomationSettings: View {
   @Bindable var model: AppModel
   #if !MAS_CHANNEL
@@ -70,30 +74,72 @@ import SwiftUI
   /// The Agents page.
   @MainActor struct AgentSettings: View {
     @Bindable var model: AppModel
+    var home = FileManager.default.homeDirectoryForCurrentUser
+
+    static var executable: URL {
+      Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/dilated")
+    }
+    private static func hooks(_ tool: AgentHookTool, home: URL) -> AgentHookInstallation? {
+      tool.settingsPath.map {
+        AgentHookInstallation(
+          settingsURL: home.appendingPathComponent($0), executable: executable, tool: tool)
+      }
+    }
+    private static func plugin(home: URL) -> OpenCodePluginInstallation {
+      OpenCodePluginInstallation(
+        file: home.appendingPathComponent(".config/opencode/plugins/dilated.js"),
+        executable: executable)
+    }
+    /// Only reads. A config that can't be read counts as set up, so nothing is suggested over it.
+    static func anySetUp(home: URL) -> Bool {
+      AgentHookTool.allCases.contains { tool in
+        do {
+          let health =
+            if let hooks = hooks(tool, home: home) { try hooks.health() } else {
+              try plugin(home: home).health()
+            }
+          return health != .missing
+        } catch { return true }
+      }
+    }
+
+    private var waitChoices: [DesignChoice<Int>] {
+      Set([0, 5, 10, 15, 30, 60, 120, 240, model.settings.agentWaitMinutes]).sorted().map {
+        .init($0 == 0 ? String(localized: "Off") : minutesTitle($0), $0)
+      }
+    }
 
     var body: some View {
-      SettingsGroup(
-        eyebrow: "Coding agents",
-        footer:
-          "Check Agent activity in the menu bar. For banners, turn on Show notifications and Include agent and script activity in Notifications."
-      ) {
-        SettingsRow(.releaseWhileWaiting) {
-          Stepper(value: $model.settings.agentWaitMinutes, in: 0...1440) {
-            Text(
-              model.settings.agentWaitMinutes == 0
-                ? "Off" : "\(model.settings.agentWaitMinutes) min"
-            )
-            .monospacedDigit()
-          }.accessibilityLabel("Minutes waiting before release").frame(
-            width: 150, alignment: .trailing)
+      VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
+        PageHeader(page: .agents)
+        SettingsGroup(
+          eyebrow: "Your agents",
+          footer:
+            "Check Agent activity in the menu bar. For banners, turn on Show notifications and Include agent and script activity in Notifications."
+        ) {
+          ForEach(
+            [AgentHookTool.claude, .codex, .opencode, .gemini, .cursor, .copilot, .grok], id: \.self
+          ) { tool in
+            let active = model.engine.holds.contains {
+              $0.source == .lease && AgentHold.tool(label: $0.label) == tool
+            }
+            if let hooks = Self.hooks(tool, home: home) {
+              AgentHooksSettings(
+                report: { model.message = $0 }, installation: hooks, tool: tool, active: active)
+            } else {
+              OpenCodeHooksSettings(
+                report: { model.message = $0 }, installation: Self.plugin(home: home),
+                active: active)
+            }
+          }
         }
-        ClaudeHooksSettings { model.message = $0 }
-        AgentHooksSettings(report: { model.message = $0 }, tool: .codex)
-        OpenCodeHooksSettings { model.message = $0 }
-        AgentHooksSettings(report: { model.message = $0 }, tool: .gemini)
-        AgentHooksSettings(report: { model.message = $0 }, tool: .cursor)
-        AgentHooksSettings(report: { model.message = $0 }, tool: .copilot)
-        AgentHooksSettings(report: { model.message = $0 }, tool: .grok)
+        SettingsGroup(eyebrow: "When an agent waits for you") {
+          SettingsRow(.releaseWhileWaiting) {
+            DesignPopup(
+              title: String(localized: "Minutes waiting before release"),
+              selection: $model.settings.agentWaitMinutes, choices: waitChoices)
+          }
+        }
       }
     }
   }

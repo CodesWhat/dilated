@@ -143,7 +143,7 @@ import Testing
 
     /// The rows that are data, not settings, on a model with one manual hold and one trigger.
     private static let dataRows: Set<String> = [
-      "Manual timer", "Weekday build", "Closed-lid permission hasn't been checked.",
+      "Manual timer", "Weekday build", "Closed lid",
     ]
 
     @Test func everyRowOnEveryScreenIsSearchable() throws {

@@ -25,6 +25,7 @@ enum DesignPalette {
       light: (41, 37, 28, 0.10), dark: (255, 249, 232, 0.10), contrastLight: (0, 0, 0, 0.3),
       contrastDark: (255, 255, 255, 0.34))
     static let sel = pair(light: (41, 37, 28, 0.09), dark: (255, 249, 232, 0.11))
+    static let track = pair(light: 0xE2DCC9, dark: 0x4A4436)
     static let accent = pair(light: 0xFFDF24, dark: 0xFFDF24)
     /// The edge that keeps yellow visible: switches and chart highlights.
     static let mark = pair(light: 0x29251C, dark: 0xFFDF24)
@@ -47,6 +48,7 @@ enum DesignPalette {
   static let hair = Color(nsColor: NS.hair)
   static let hair2 = Color(nsColor: NS.hair2)
   static let sel = Color(nsColor: NS.sel)
+  static let track = Color(nsColor: NS.track)
   static let accent = Color(nsColor: NS.accent)
   static let mark = Color(nsColor: NS.mark)
   static let onAccent = Color(nsColor: NS.onAccent)

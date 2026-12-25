@@ -10,42 +10,9 @@ import SwiftUI
   #endif
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
-      permissionGroup
-      SettingsNote(
-        text:
-          "Keep your Mac ventilated. Don't put it in a bag while it works. Dilated checks battery, temperature and its 90-second lease on its own. If Dilated quits or crashes, it restores normal sleep the next time it opens."
-      )
-      if !model.engine.holds.isEmpty {
-        SettingsNote(
-          text: model.closedLid.busy || model.closedLidPermission.busy
-            ? "Wait for the current closed-lid change to finish."
-            : "Choose which holds can keep working with the lid closed. Arm them again after relaunch."
-        )
-        SettingsGroup(eyebrow: "Awake reasons") {
-          ForEach(model.engine.holds) { hold in
-            SettingsRow(
-              data: hold.displayLabel, detail: String(localized: "Keep working with the lid closed")
-            ) {
-              Toggle(
-                "Work with lid closed for \(hold.displayLabel)",
-                isOn: Binding(
-                  get: { hold.closedLid == true },
-                  set: { enabled in
-                    Task {
-                      do { try await model.setClosedLid(id: hold.id, enabled: enabled) } catch {
-                        model.message = error.localizedDescription
-                        model.onChange?()
-                      }
-                    }
-                  }
-                )
-              ).labelsHidden().accessibilityHint("Keep working with the lid closed")
-                .disabled(
-                  model.closedLid.busy || model.closedLidPermission.busy)
-            }
-          }
-        }
-      }
+      PageHeader(page: .closedLid)
+      // A permission that needs attention comes before the settings it blocks.
+      if permissionNeedsAttention { permissionGroup }
       SettingsGroup(eyebrow: "Limits") {
         SettingsRow(.closedLidFloor) {
           DesignPopup(
@@ -77,6 +44,42 @@ import SwiftUI
             "Dilated stops closed-lid when macOS reports serious thermal pressure. Low Power Mode stops it unless you've enabled the override in Battery & Safety. Changing these limits stops active closed-lid requests."
         )
       }
+      SettingsNote(
+        text:
+          "Keep your Mac ventilated. Don't put it in a bag while it works. Dilated checks battery, temperature and its 90-second lease on its own. If Dilated quits or crashes, it restores normal sleep the next time it opens."
+      )
+      if !model.engine.holds.isEmpty {
+        SettingsNote(
+          text: model.closedLid.busy || model.closedLidPermission.busy
+            ? "Wait for the current closed-lid change to finish."
+            : "Choose which holds can keep working with the lid closed. Arm them again after relaunch."
+        )
+        SettingsGroup(eyebrow: "What's keeping it awake") {
+          ForEach(model.engine.holds) { hold in
+            let name = AgentHold.tool(label: hold.label)?.title ?? hold.displayLabel
+            SettingsRow(
+              data: name, detail: String(localized: "Keep working with the lid closed")
+            ) {
+              Toggle(
+                "Work with lid closed for \(name)",
+                isOn: Binding(
+                  get: { hold.closedLid == true },
+                  set: { enabled in
+                    Task {
+                      do { try await model.setClosedLid(id: hold.id, enabled: enabled) } catch {
+                        model.message = error.localizedDescription
+                        model.onChange?()
+                      }
+                    }
+                  }
+                )
+              ).labelsHidden().accessibilityHint("Keep working with the lid closed")
+                .disabled(
+                  model.closedLid.busy || model.closedLidPermission.busy)
+            }
+          }
+        }
+      }
       #if !MAS_CHANNEL
         screenSaverGroup
       #endif
@@ -88,7 +91,16 @@ import SwiftUI
             )
         }
       }
+      if !permissionNeedsAttention { permissionGroup }
     }
+    .task { await model.closedLidPermission.refresh() }
+  }
+
+  private var permissionNeedsAttention: Bool {
+    #if !MAS_CHANNEL
+      if model.helperMigration.record?.needsAttention == true { return true }
+    #endif
+    return model.closedLidPermission.recoveryTitle != nil
   }
 
   static func batteryLimitTitle(_ minutes: Int) -> String {
@@ -196,6 +208,5 @@ import SwiftUI
         }
       }
     }
-    .task { await permission.refresh() }
   }
 }

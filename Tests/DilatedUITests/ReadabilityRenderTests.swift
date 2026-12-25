@@ -91,6 +91,158 @@ import Testing
     }
   }
 
+  /// What a page is drawn with. Every value is made up; nothing comes from this Mac's use.
+  struct Scene: CustomTestStringConvertible, Sendable {
+    enum Holds { case none, timed, indefinite, mixed }
+    var name: String
+    var page = SettingsPage.overview
+    var holds = Holds.none
+    var week = false
+    var triggers = false
+    var agents = false
+    var testDescription: String { name }
+  }
+
+  nonisolated static let scenes: [Scene] = [
+    .init(name: "awake-timed", holds: .timed, week: true, triggers: true),
+    .init(name: "awake-mixed", holds: .mixed, week: true, triggers: true),
+    .init(name: "awake-indefinite", holds: .indefinite, week: true),
+    .init(name: "asleep"),
+    .init(name: "history-week", page: .statistics, holds: .timed, week: true),
+    .init(name: "history-empty", page: .statistics),
+    .init(name: "triggers-four", page: .triggers, holds: .mixed, triggers: true),
+    .init(name: "agents-mixed", page: .agents, holds: .mixed, agents: true),
+    .init(name: "lid-holds", page: .closedLid, holds: .mixed, triggers: true),
+  ]
+
+  private func weekOfHistory(now: Date) -> SessionHistory {
+    var history = SessionHistory()
+    var engine = WakeEngine()
+    let calendar = Calendar.current
+    let hoursByDaysAgo: [(Int, Double)] = [
+      (6, 1.4), (5, 0.9), (4, 6.2), (3, 7.4), (2, 5.1), (1, 3.3), (0, 2.1),
+    ]
+    for (back, hours) in hoursByDaysAgo {
+      let day = calendar.startOfDay(
+        for: calendar.date(byAdding: .day, value: -back, to: now) ?? now)
+      // Today's sessions end before now, however early the run is.
+      let length = back == 0 ? min(hours * 3600, now.timeIntervalSince(day) / 2) : hours * 3600
+      let start = back == 0 ? day.addingTimeInterval(length / 4) : day.addingTimeInterval(32_400)
+      guard
+        let hold = try? engine.start(
+          source: back % 2 == 0 ? .trigger : .manual,
+          label: back % 2 == 0 ? "Weekday build" : "Manual timer", now: start)
+      else { continue }
+      engine.stop(id: hold.id, now: start)
+      history.receive(
+        [
+          .init(hold: hold, at: start),
+          .init(
+            hold: hold, at: start.addingTimeInterval(length),
+            endReason: back % 2 == 0 ? .conditionEnded : .expired),
+        ], now: now)
+    }
+    return history
+  }
+
+  private func draw(_ scene: Scene, dark: Bool) async throws {
+    _ = NSApplication.shared
+    FontRegistry.registerBundledFonts()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let home = directory.appendingPathComponent("home")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    if scene.week {
+      try HistoryStore(directory: directory).save(weekOfHistory(now: Date()))
+    }
+    let model = UISmokeIsolation.makeModel(
+      endpoint: .init(stateDirectory: directory),
+      power: { .init(onBattery: false, batteryPercent: 84) }, assertions: Quiet())
+    defer { model.shutdown() }
+    model.runningApps = .init(
+      list: { [] }, isRunning: { _ in false }, observeTermination: { _ in {} })
+    let feedback = SilentFeedback()
+    model.feedback = FeedbackController(service: feedback, sounds: feedback)
+    model.settings.onboardingComplete = true
+    model.settings.presets = [30, 60, 120, 240]
+    if scene.triggers {
+      var studio = TriggerRule(
+        name: "On the studio display",
+        criteria: [
+          .displays(minimum: 1, maximum: 32, externalOnly: true), .power(onBattery: false),
+        ])
+      studio.enabled = true
+      var network = TriggerRule(
+        name: "Home network", criteria: [.wifi(ssid: Data("Home".utf8))])
+      network.enabled = false
+      for rule in [
+        TriggerRule(
+          name: "Weekday build",
+          criteria: [
+            scene.holds == .mixed ? .power(onBattery: false) : .process(name: "make")
+          ]),
+        studio,
+        TriggerRule(
+          name: "Video export",
+          criteria: [.process(name: "ffmpeg"), .cpu(percent: 40, atLeast: true)]),
+        network,
+      ] {
+        try model.saveTrigger(rule)
+      }
+    }
+    switch scene.holds {
+    case .none: break
+    case .timed: model.start(duration: 7200)
+    case .indefinite: model.start()
+    case .mixed:
+      model.start(duration: 7200)
+      let response = await model.control(
+        .init(action: .lease, label: AgentCommand.hookLabel(for: "claude"), duration: 4200))
+      #expect(response.ok)
+      var inputs = TriggerInputs()
+      inputs.power = .init(onBattery: false)
+      model.reconcileTriggers(inputs)
+    }
+    #if !MAS_CHANNEL
+      if scene.agents {
+        let executable = AgentSettings.executable
+        try AgentHookInstallation(
+          settingsURL: home.appendingPathComponent(".claude/settings.json"), executable: executable,
+          tool: .claude
+        ).install()
+        try AgentHookInstallation(
+          settingsURL: home.appendingPathComponent(".codex/hooks.json"), executable: executable,
+          tool: .codex
+        ).install()
+        try AgentHookInstallation(
+          settingsURL: home.appendingPathComponent(".gemini/settings.json"),
+          executable: URL(fileURLWithPath: "/usr/bin/true"), tool: .gemini
+        ).install()
+      }
+    #endif
+    let window = SettingsTheme.windowSize
+    for (suffix, size) in [
+      ("", window), ("-min", SettingsTheme.minimumSize),
+      ("-full", NSSize(width: window.width, height: 1800)),
+    ] {
+      let navigation = SettingsNavigation()
+      navigation.show(scene.page)
+      var content = SettingsContent(model: model, navigation: navigation)
+      content.inspector = Self.fakeInspector
+      content.agentHome = home
+      try render(
+        content.frame(width: size.width, height: size.height), size: size, dark: dark,
+        name: scene.name + suffix)
+    }
+  }
+
+  #if !MAS_CHANNEL
+    @Test(arguments: scenes, [false, true])
+    func state(_ scene: Scene, dark: Bool) async throws {
+      try await draw(scene, dark: dark)
+    }
+  #endif
+
   /// The two window sizes, plus a tall frame that shows what is below the fold.
   private func renderScreen(
     _ prepare: (SettingsNavigation) -> Void, model: AppModel, dark: Bool, name: String
@@ -104,6 +256,8 @@ import Testing
       prepare(navigation)
       var content = SettingsContent(model: model, navigation: navigation)
       content.inspector = Self.fakeInspector
+      // An empty home, so the agent rows don't show this Mac's setup.
+      content.agentHome = model.endpoint.stateDirectory.appendingPathComponent("home")
       try render(
         content.frame(width: size.width, height: size.height), size: size, dark: dark,
         name: name + suffix)
@@ -119,6 +273,9 @@ import Testing
           .init(
             pid: 1, processName: "Dilated", type: "PreventUserIdleSystemSleep", name: "Build",
             ours: true),
+          .init(
+            pid: 2, processName: "Music", type: "PreventUserIdleSystemSleep",
+            name: "Playing audio", ours: false),
           .init(
             pid: 0, processName: "powerd", type: "PreventUserIdleDisplaySleep", name: "Display on",
             ours: false),

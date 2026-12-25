@@ -83,53 +83,48 @@ import SwiftUI
     _inspector = State(initialValue: inspector)
   }
 
+  /// Dilated's own requests are the holds listed above them.
+  private var others: [AwakeInspectorModel.Row] { inspector.rows.filter { $0.owner != .dilated } }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
-      HStack {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 12) {
+        Text("Other apps keeping it awake")
+          .font(DesignFont.sans(SettingsFont.groupHeading, .semibold))
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .accessibilityAddTraits(.isHeader)
         if let time = inspector.checkedAt {
           Text("Checked at \(time.formatted(date: .omitted, time: .standard))").monospacedDigit()
+            .secondaryText()
         }
-        Spacer()
         Button("Refresh") { inspector.open(reasons: reasons) }
       }
-      if !inspector.reasons.isEmpty {
-        SettingsGroup(eyebrow: "Dilated awake reasons") {
-          ForEach(inspector.reasons) { reason in
-            SettingsNote(verbatim: reason.label)
-          }
+      VStack(spacing: 0) {
+        if others.isEmpty {
+          Text("No other apps are asking macOS to stay awake.").secondaryText()
+            .listRow(height: 52)
         }
-      }
-      SettingsGroup(eyebrow: "macOS power assertions") {
-        if inspector.rows.isEmpty {
-          SettingsNote(text: "No power assertions reported.")
-        } else {
-          ForEach(AwakeInspectorModel.Owner.allCases, id: \.self) { owner in
-            let rows = inspector.rows.filter { $0.owner == owner }
-            if !rows.isEmpty {
-              Text(verbatim: String(localized: owner.title))
-                .font(DesignFont.sans(SettingsFont.groupHeading, .semibold))
-                .accessibilityAddTraits(.isHeader)
-              ForEach(rows) { row in
-                let request = row.entry.name ?? String(localized: "Unnamed request")
-                SettingsRow(
-                  data: row.entry.processName ?? String(localized: "Unknown process"),
-                  detail: String(
-                    localized:
-                      "\(row.explanation) · PID \(String(row.entry.pid)) · \(row.entry.type)\n\(request)"
-                  )
-                ) {
-                  EmptyView()
-                }
-              }
-            }
+        ForEach(others) { row in
+          let request = row.entry.name ?? String(localized: "Unnamed request")
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: row.entry.processName ?? String(localized: "Unknown process"))
+              .font(DesignFont.sans(SettingsFont.rowName, .medium))
+              .fixedSize(horizontal: false, vertical: true)
+            // Anything that isn't an app says what kind of process it is.
+            let owner =
+              row.owner == .applications ? "" : "\(String(localized: row.owner.title)) · "
+            Text(verbatim: "\(owner)\(row.explanation) · \(request)").secondaryText()
+            Text("\(row.entry.type) · PID \(String(row.entry.pid))")
+              .secondaryText(SettingsFont.minimum)
           }
+          .listRow()
         }
       }
       Text(
         "Apps can ask macOS to stay awake. This list shows those requests when you open this page or choose Refresh. Closed-lid settings and other macOS behavior can also affect sleep. Change another app's requests in that app."
       )
-      .font(DesignFont.sans(SettingsFont.footer)).foregroundStyle(DesignPalette.ink2)
-      .fixedSize(horizontal: false, vertical: true)
+      .secondaryText(SettingsFont.footer)
     }
     .onAppear { inspector.open(reasons: reasons) }
   }

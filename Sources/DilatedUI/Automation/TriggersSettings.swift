@@ -10,26 +10,11 @@ import UniformTypeIdentifiers
   @State private var confirmingRestore = false
   @State private var restoreError: String?
 
+  @State private var deleting: TriggerRule?
+
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
-      SettingsGroup(eyebrow: "Automation") {
-        SettingsRow(.enableTriggers) {
-          Toggle("Enable triggers", isOn: $model.settings.triggersEnabled).labelsHidden()
-        }
-        SettingsRow(
-          .automationState,
-          title: model.engine.automationPaused
-            ? String(localized: "Automation paused") : String(localized: "Automation running"),
-          detail: model.engine.automationPaused
-            ? String(localized: "Resume to allow rules, links and agents to start new holds.") : nil
-        ) {
-          if model.engine.automationPaused {
-            Button("Resume automation") { model.resumeAutomation() }
-          } else {
-            Button(ShortcutAction.stop.label) { model.stopAll() }
-          }
-        }
-      }
+      PageHeader(page: .triggers) { addMenu }
       if let recovery = model.triggerRecovery {
         SettingsGroup(eyebrow: "Restore") {
           SettingsRow(.restoreTriggers) {
@@ -52,83 +37,25 @@ import UniformTypeIdentifiers
           Text(verbatim: recovery.confirmation)
         }
       }
-      ForEach(model.triggerRules) { rule in
-        SettingsGroup(verbatim: rule.name) {
-          SettingsRow(
-            data: rule.name,
-            detail: model.engine.automationPaused
-              ? String(localized: "Automation paused")
-              : model.triggerStatuses[rule.id] ?? String(localized: "Waiting for conditions")
-          ) {
-            Toggle(
-              "Enable \(rule.name)",
-              isOn: Binding(
-                get: { rule.enabled }, set: { value in change(rule.id) { $0.enabled = value } }
-              )
-            ).labelsHidden()
-            Button("Edit") { editing = rule }
-              .accessibilityLabel("Edit \(rule.name)")
-            Menu("Pause") {
-              Button("5 minutes") {
-                change(rule.id) { $0.pausedUntil = Date().addingTimeInterval(300) }
-              }
-              Button("1 hour") {
-                change(rule.id) { $0.pausedUntil = Date().addingTimeInterval(3600) }
-              }
-              Button("Until tomorrow") {
-                change(rule.id) {
-                  $0.pausedUntil = Calendar.current.date(
-                    byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))
-                }
-              }
-              Button("Resume this trigger") { model.resumeTrigger(id: rule.id) }
-              Button("Turn off") { change(rule.id) { $0.enabled = false } }
-            }.fixedSize().accessibilityLabel("Pause \(rule.name)")
-          }
-          if rule.focusControlled && rule.enabled {
-            Text("Enabled by the current Focus filter")
-              .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
-          }
-          ForEach(Array(rule.criteria.enumerated()), id: \.offset) { _, criterion in
-            Text(verbatim: criterion.summary).foregroundStyle(DesignPalette.ink2).fixedSize(
-              horizontal: false, vertical: true
-            )
-          }
-          if rule.closedLid { TriggerClosedLidControls(model: model, rule: rule) }
+      if model.engine.automationPaused { automationRow }
+      VStack(spacing: 0) {
+        SettingsRow(.enableTriggers) {
+          Toggle("Enable triggers", isOn: $model.settings.triggersEnabled).labelsHidden()
         }
+        .listRow()
+        ForEach(model.triggerRules) { rule in row(rule) }
       }
       if model.triggerRules.isEmpty {
         SettingsNote(text: "Try a schedule to keep your Mac awake on weekdays during work hours.")
       }
-      HStack {
-        Menu("Add trigger…") {
-          ForEach(TriggerKind.offered, id: \.rawValue) { kind in
-            Button(String(localized: kind.title)) {
-              editing = Self.newRule(kind.initial)
-            }
-          }
-        }
-        .fixedSize()
-        #if !MAS_CHANNEL
-          Menu("Agent preset…") {
-            ForEach([AgentHookTool.claude, .codex, .opencode], id: \.rawValue) { tool in
-              Button(String(localized: "\(tool.title) CLI")) {
-                editing = AgentPreset.rule(process: tool.rawValue)
-              }
-            }
-          }
-        #endif
-      }.fixedSize().controlSize(.large)
-      #if !MAS_CHANNEL
+      SettingsNote(text: "Every condition has to match. Triggers can't wake a sleeping Mac.")
+      if model.triggerRules.contains(where: \.closedLid) {
         SettingsNote(
           text:
-            "Agent presets combine a CLI process name with total Mac CPU load. Other work can raise that load while the agent is idle. Older npm installs of Claude Code may run as node, so the claude preset will not match. Matching node includes other Node.js processes. Review the conditions before saving; Stop still pauses automation."
+            "Closed-lid triggers need arming for each run of the app. Relaunch, Stop and safety stops require arming again."
         )
-      #endif
-      SettingsNote(
-        text:
-          "All conditions in a trigger must match. Each matching trigger keeps its own awake reason. Triggers can't wake a sleeping Mac. Closed-lid triggers need explicit arming for this app run. Relaunch, Stop and safety stops require arming again."
-      )
+      }
+      if !model.engine.automationPaused { automationRow }
     }
     .sheet(item: $editing) { rule in
       TriggerRuleEditor(rule: rule) { edited in
@@ -137,6 +64,134 @@ import UniformTypeIdentifiers
         model.removeTrigger(id: rule.id)
       }
     }
+    .confirmationDialog(
+      "Delete this trigger?",
+      isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+      presenting: deleting
+    ) { rule in
+      Button("Delete trigger", role: .destructive) { model.removeTrigger(id: rule.id) }
+      Button("Cancel", role: .cancel) {}
+    } message: { rule in
+      Text(verbatim: rule.name)
+    }
+  }
+
+  private var automationRow: some View {
+    SettingsRow(
+      .automationState,
+      title: model.engine.automationPaused
+        ? String(localized: "Automation paused") : String(localized: "Automation running"),
+      detail: model.engine.automationPaused
+        ? String(localized: "Resume to allow rules, links and agents to start new holds.") : nil
+    ) {
+      if model.engine.automationPaused {
+        Button("Resume automation") { model.resumeAutomation() }.designColumnControl()
+      } else {
+        Button(ShortcutAction.stop.label) { model.stopAll() }.designColumnControl()
+      }
+    }
+    .listRow()
+  }
+
+  private var addMenu: some View {
+    Menu {
+      ForEach(TriggerKind.offered, id: \.rawValue) { kind in
+        Button(String(localized: kind.title)) {
+          editing = Self.newRule(kind.initial)
+        }
+      }
+      #if !MAS_CHANNEL
+        Menu("Agent preset…") {
+          ForEach([AgentHookTool.claude, .codex, .opencode], id: \.rawValue) { tool in
+            Button(String(localized: "\(tool.title) CLI")) {
+              editing = AgentPreset.rule(process: tool.rawValue)
+            }
+          }
+        }
+      #endif
+    } label: {
+      Label("Add trigger", systemImage: "plus")
+    }
+    .menuStyle(.button).buttonStyle(.designPrimary).menuIndicator(.hidden).fixedSize()
+  }
+
+  /// What the trigger is doing, when that isn't the ordinary waiting or keeping awake.
+  private func status(_ rule: TriggerRule, holding: Bool) -> String? {
+    if model.engine.automationPaused { return String(localized: "Automation paused") }
+    guard let status = model.triggerStatuses[rule.id] else { return nil }
+    let ordinary = [
+      String(localized: "Waiting for conditions"), String(localized: "Off"),
+      String(localized: "Keeping awake"),
+    ]
+    return ordinary.contains(status) ? nil : status
+  }
+
+  private func row(_ rule: TriggerRule) -> some View {
+    let holding = model.isTriggerHolding(rule.id)
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: rule.name).font(DesignFont.sans(SettingsFont.triggerName, .semibold))
+            .fixedSize(horizontal: false, vertical: true)
+          Text(verbatim: rule.sentence()).secondaryText()
+          if let status = status(rule, holding: holding) {
+            Text(verbatim: status).secondaryText()
+          }
+          if rule.focusControlled && rule.enabled {
+            Text("Enabled by the current Focus filter").secondaryText()
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if holding {
+          HStack(spacing: 8) {
+            StatusDot()
+            Text("Awake now").font(DesignFont.sans(SettingsFont.control, .medium)).fixedSize()
+          }
+          .accessibilityElement(children: .combine)
+        }
+        more(rule)
+        Toggle(
+          "Enable \(rule.name)",
+          isOn: Binding(
+            get: { rule.enabled }, set: { value in change(rule.id) { $0.enabled = value } }
+          )
+        ).labelsHidden()
+      }
+      if rule.closedLid { TriggerClosedLidControls(model: model, rule: rule) }
+    }
+    .listRow(height: 88)
+  }
+
+  private func more(_ rule: TriggerRule) -> some View {
+    Menu {
+      Button("Edit") { editing = rule }
+      Menu("Pause") {
+        Button("5 minutes") {
+          change(rule.id) { $0.pausedUntil = Date().addingTimeInterval(300) }
+        }
+        Button("1 hour") {
+          change(rule.id) { $0.pausedUntil = Date().addingTimeInterval(3600) }
+        }
+        Button("Until tomorrow") {
+          change(rule.id) {
+            $0.pausedUntil = Calendar.current.date(
+              byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))
+          }
+        }
+        Button("Resume this trigger") { model.resumeTrigger(id: rule.id) }
+        Button("Turn off") { change(rule.id) { $0.enabled = false } }
+      }
+      if rule.closedLid {
+        let controls = TriggerClosedLidControls(model: model, rule: rule)
+        Button(controls.title) { controls.toggle() }.disabled(controls.blocked)
+      }
+      Divider()
+      Button("Delete trigger…", role: .destructive) { deleting = rule }
+    } label: {
+      Image(systemName: "ellipsis")
+    }
+    .menuStyle(.button).buttonStyle(.designQuiet).menuIndicator(.hidden).fixedSize()
+    .accessibilityLabel("More for \(rule.name)")
   }
   static func newRule(_ criterion: TriggerCriterion) -> TriggerRule {
     // Only a starting name, which the user can edit.
@@ -156,6 +211,30 @@ import UniformTypeIdentifiers
   @Bindable var model: AppModel
   var rule: TriggerRule
   private var armed: Bool { model.armedClosedLidTriggers.contains(rule.id) }
+  var title: String {
+    armed ? String(localized: "Disarm closed-lid") : String(localized: "Arm closed-lid")
+  }
+  var blocked: Bool {
+    !armed
+      && (!rule.enabled || !model.settings.triggersEnabled
+        || model.engine.automationPaused || model.armingClosedLidTrigger != nil
+        || model.closedLid.busy || model.closedLidPermission.busy)
+  }
+  func toggle() {
+    let disarm = armed
+    Task {
+      do {
+        if disarm {
+          try await model.disarmClosedLidTrigger(id: rule.id)
+        } else {
+          try await model.armClosedLidTrigger(id: rule.id)
+        }
+      } catch {
+        model.message = error.localizedDescription
+        model.onChange?()
+      }
+    }
+  }
   var body: some View {
     SettingsRow(
       .armClosedLid,
@@ -163,27 +242,7 @@ import UniformTypeIdentifiers
         ? String(localized: "Closed-lid armed for this run")
         : String(localized: "Closed-lid automation off")
     ) {
-      Button(armed ? "Disarm closed-lid" : "Arm closed-lid") {
-        let disarm = armed
-        Task {
-          do {
-            if disarm {
-              try await model.disarmClosedLidTrigger(id: rule.id)
-            } else {
-              try await model.armClosedLidTrigger(id: rule.id)
-            }
-          } catch {
-            model.message = error.localizedDescription
-            model.onChange?()
-          }
-        }
-      }
-      .disabled(
-        !armed
-          && (!rule.enabled || !model.settings.triggersEnabled
-            || model.engine.automationPaused || model.armingClosedLidTrigger != nil
-            || model.closedLid.busy || model.closedLidPermission.busy)
-      )
+      Button(title, action: toggle).disabled(blocked).designColumnControl()
     }
   }
 }
@@ -209,6 +268,13 @@ import UniformTypeIdentifiers
     _criteria = State(initialValue: TriggerCriteriaRows(rule.criteria))
     self.save = save
     self.remove = remove
+  }
+
+  /// The name a preset starts with, while it still has the preset's two conditions.
+  private var isAgentPreset: Bool {
+    ["claude", "codex", "opencode"].contains {
+      rule.name == AgentPreset.rule(process: $0).name
+    }
   }
 
   @ViewBuilder private func criterionEditor(_ criterion: Binding<TriggerCriterion>) -> some View {
@@ -249,6 +315,14 @@ import UniformTypeIdentifiers
       Text("Edit trigger").font(DesignFont.heading(SettingsFont.sheetTitle))
       TextField("Name", text: $rule.name)
       SettingsNote(text: "All conditions must match.")
+      #if !MAS_CHANNEL
+        if isAgentPreset {
+          SettingsNote(
+            text:
+              "Agent presets combine a CLI process name with total Mac CPU load. Other work can raise that load while the agent is idle. Older npm installs of Claude Code may run as node, so the claude preset will not match. Matching node includes other Node.js processes. Review the conditions before saving; Stop still pauses automation."
+          )
+        }
+      #endif
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
           ForEach($criteria.rows) { $row in conditionCard($row) }
@@ -303,9 +377,8 @@ import UniformTypeIdentifiers
             try save(edited)
             dismiss()
           } catch { self.error = error.localizedDescription }
-        }.keyboardShortcut(.defaultAction)
+        }.buttonStyle(.designPrimary).keyboardShortcut(.defaultAction)
       }
-      .controlSize(.large)
     }
     .onChange(of: criteria.values) { old, new in
       rule.criteria = new
@@ -315,6 +388,9 @@ import UniformTypeIdentifiers
     }
     .padding(24).frame(width: 600, height: 600)
     .toggleStyle(DesignSwitchStyle())
+    .buttonStyle(.design)
+    .menuStyle(.button)
+    .tint(SettingsTheme.control)
     .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink).background(
       DesignPalette.panel
     )
