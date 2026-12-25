@@ -281,7 +281,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored public var onChange: (() -> Void)?
   @ObservationIgnored public var onBatteryOverrideNeeded: ((TimeInterval?) -> Void)?
   @ObservationIgnored var onAppRunBatteryOverrideNeeded: ((RunningApp) -> Void)?
-  @ObservationIgnored public var onClosedLidBatteryWarning: (() -> Bool)?
+  /// Async so the alert can run from a run loop callback instead of inside the calling task.
+  @ObservationIgnored public var onClosedLidBatteryWarning: (@MainActor () async -> Bool)?
+  @ObservationIgnored private var batteryWarningOpen = false
   /// Called once per failure when a live closed-lid session can't turn sleep back on.
   @ObservationIgnored public var onSleepRestoreFailed: ((String) -> Void)?
   /// True from the moment a live revert fails until sleep is confirmed normal.
@@ -299,6 +301,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored public let endpoint: SocketEndpoint
   /// The CI UI smoke run skips the launch-time helper migration and closed-lid permission probe.
   @ObservationIgnored let isolatedForUISmoke: Bool
+  /// Off in the smoke run, except its fresh-Mac mode, whose service has only stand-ins to reach.
+  @ObservationIgnored private let startsClosedLidService: Bool
   @ObservationIgnored private let store: StateStore
   @ObservationIgnored private let readPower: () -> PowerState
   @ObservationIgnored private let thermalCenter: NotificationCenter
@@ -375,6 +379,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private var lastAssertionRefresh: TimeInterval?
   @ObservationIgnored private var stopped = false
   @ObservationIgnored private var preparingToQuit = false
+  /// A user quit that failed says so in its own alert, so the live-revert one stays quiet.
+  @ObservationIgnored private var quitInProgress = false
   @ObservationIgnored private var deferredEndReason: HoldEndReason?
   /// Events raised while a quit, update or package preparation was still undecided, in order.
   @ObservationIgnored private var heldBackEvents:
@@ -488,9 +494,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     eventRunner: (any EventActionRunner)? = nil,
     agentHooksRemover: (() -> Void)? = nil,
     isolatedForUISmoke: Bool = false,
+    startsClosedLidService: Bool? = nil,
     thermalCenter: NotificationCenter = .default
   ) {
     self.isolatedForUISmoke = isolatedForUISmoke
+    self.startsClosedLidService = startsClosedLidService ?? !isolatedForUISmoke
     self.endpoint = endpoint
     self.store = StateStore(directory: endpoint.stateDirectory)
     self.historyStore = HistoryStore(directory: endpoint.stateDirectory)
@@ -646,7 +654,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func begin() {
     hasBegun = true
     // The smoke run's closed-lid service has nothing to revert, so it doesn't start a tick loop.
-    if !isolatedForUISmoke { closedLid.startService() }
+    if startsClosedLidService { closedLid.startService() }
     let handoff = PackageHandoffStore(directory: endpoint.stateDirectory)
     let helperWasApproved = handoff.peek()?.helperWasApproved == true
     do { try handoff.clear() } catch {
@@ -1019,7 +1027,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
       throw HelperClientError.rejected(
         String(localized: "Closed-lid is already changing. Wait for it to finish."))
     }
-    do { try confirmClosedLidBatteryWarning(allowPrompt: allowPrompt) } catch {
+    do {
+      if try await confirmClosedLidBatteryWarning(allowPrompt: allowPrompt) {
+        // The alert was up while other work ran.
+        guard !stopped, !preparingToQuit, !updater.blocksNewWork, !closedLidPermission.busy,
+          pendingLidRequest == nil, !closedLid.busy,
+          !(requireAutomation && engine.automationPaused)
+        else { throw CancellationError() }
+        guard engine.holds.contains(where: { $0.id == id }) else { throw WakeError.holdNotFound }
+      }
+    } catch {
       Self.log.info("closed-lid request vetoed: battery warning check failed")
       throw error
     }
@@ -1071,16 +1088,27 @@ public struct AppSettings: Codable, Equatable, Sendable {
       throw error
     }
   }
-  private func confirmClosedLidBatteryWarning(allowPrompt: Bool) throws {
-    if readPower().onBattery && !settings.closedLidBatteryWarningAccepted {
-      guard allowPrompt, onClosedLidBatteryWarning?() == true else {
-        throw HelperClientError.rejected(
-          String(localized: "Enable closed-lid from the menu once to review the battery warning."))
-      }
-      var value = settings
-      value.closedLidBatteryWarningAccepted = true
-      try applySettings(value)
+  /// Returns true when the warning was shown, so the caller has been suspended.
+  private func confirmClosedLidBatteryWarning(allowPrompt: Bool) async throws -> Bool {
+    guard readPower().onBattery && !settings.closedLidBatteryWarningAccepted else { return false }
+    guard !batteryWarningOpen else {
+      throw HelperClientError.rejected(
+        String(localized: "Closed-lid is already changing. Wait for it to finish."))
     }
+    var accepted = false
+    if allowPrompt, let ask = onClosedLidBatteryWarning {
+      batteryWarningOpen = true
+      accepted = await ask()
+      batteryWarningOpen = false
+    }
+    guard accepted else {
+      throw HelperClientError.rejected(
+        String(localized: "Enable closed-lid from the menu once to review the battery warning."))
+    }
+    var value = settings
+    value.closedLidBatteryWarningAccepted = true
+    try applySettings(value)
+    return true
   }
   public func synchronizeClosedLid() async throws {
     queueClosedLidReset()
@@ -1192,22 +1220,50 @@ public struct AppSettings: Codable, Equatable, Sendable {
       self.onChange?()
     }
   }
-  public func prepareToQuit() async -> Bool {
-    guard !stopped else { return true }
-    guard !preparingToQuit else { return false }
+  var isStopped: Bool { stopped }
+  private var closedLidMarkerExists: Bool {
+    ClosedLidMarkerStore(directory: endpoint.stateDirectory).exists
+  }
+  /// True when a quit has to see a closed-lid operation or restore through first. The marker is
+  /// read from disk, so this holds before the service has reported anything.
+  var quitNeedsRestore: Bool {
+    closedLid.hasLease || closedLid.pendingEnable || closedLid.busy || lidChange != nil
+      || closedLid.restorationPending || closedLidMarkerExists
+  }
+  /// The quit that needs no restore, finished before returning.
+  func quitNow() {
     preparingToQuit = true
+    defer { finishShutdownPreparation(failureMessage: nil) }
+    discardWorkForQuit()
+    shutdown()
+  }
+  private func discardWorkForQuit() {
     engine.cancelLeaving()
     resetTriggerLidArming()
-    var failureMessage: String?
-    defer { finishShutdownPreparation(failureMessage: failureMessage) }
     engine.clearClosedLidRequests()
     commit()
+  }
+  /// Why the last `prepareToQuit` couldn't restore sleep.
+  private(set) var quitFailure: String?
+  public func prepareToQuit(deadline: Duration = .seconds(5)) async -> Bool {
+    guard !stopped else { return true }
+    quitFailure = nil
+    guard !preparingToQuit else { return false }
+    preparingToQuit = true
+    quitInProgress = true
+    var failureMessage: String?
+    defer {
+      quitInProgress = false
+      finishShutdownPreparation(failureMessage: failureMessage)
+    }
+    discardWorkForQuit()
     do {
-      try await synchronizeClosedLid()
-      try await ensureClosedLidOff()
+      try await restoreForQuit(within: deadline)
       shutdown()
       return true
     } catch {
+      quitFailure = error.localizedDescription
+      if closedLid.restorationPending { sleepRestoreAlertRaised = true }
       failureMessage =
         String(
           localized:
@@ -1216,8 +1272,64 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return false
     }
   }
+  /// The restore, bounded by one deadline. A busy service is asked again until then. The work isn't
+  /// cancelled when time runs out, so a revert that lands late still clears the marker.
+  private func restoreForQuit(within limit: Duration) async throws {
+    let end = ContinuousClock.now.advanced(by: limit)
+    let (results, continuation) = AsyncStream<Result<Void, any Error>>.makeStream()
+    Task {
+      do {
+        while true {
+          do {
+            try await synchronizeClosedLid()
+            try await ensureClosedLidOff()
+            break
+          } catch HelperClientError.busy where ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(100))
+          }
+        }
+        continuation.yield(.success(()))
+      } catch { continuation.yield(.failure(error)) }
+    }
+    let timer = Task {
+      do { try await Task.sleep(until: end, clock: .continuous) } catch { return }
+      continuation.yield(.failure(HelperClientError.timedOut))
+    }
+    defer { timer.cancel() }
+    for await result in results { return try result.get() }
+    throw CancellationError()
+  }
   public func prepareToUpdate() async -> Bool {
     guard !stopped else { return true }
+    guard beginUpdatePreparation() else { return false }
+    var failureMessage: String?
+    defer { finishShutdownPreparation(failureMessage: failureMessage) }
+    do {
+      try await restoreForQuit(within: .seconds(5))
+      try shutDownForUpdate()
+      return true
+    } catch {
+      failureMessage = Self.updatePreparationFailure(error)
+      return false
+    }
+  }
+  /// `prepareToUpdate` without suspending, for a terminate that can't wait for a task. nil when
+  /// sleep has to be restored first.
+  func prepareToUpdateNow() -> Bool? {
+    guard !stopped else { return true }
+    guard updateActivity != .idle || !quitNeedsRestore else { return nil }
+    guard beginUpdatePreparation() else { return false }
+    var failureMessage: String?
+    defer { finishShutdownPreparation(failureMessage: failureMessage) }
+    do {
+      try shutDownForUpdate()
+      return true
+    } catch {
+      failureMessage = Self.updatePreparationFailure(error)
+      return false
+    }
+  }
+  private func beginUpdatePreparation() -> Bool {
     guard !preparingToQuit, updateActivity == .idle else {
       message = String(
         localized: "Turn off closed-lid and finish permission changes before updating.")
@@ -1227,31 +1339,29 @@ public struct AppSettings: Codable, Equatable, Sendable {
     preparingToQuit = true
     engine.cancelLeaving()
     resetTriggerLidArming()
-    var failureMessage: String?
-    defer { finishShutdownPreparation(failureMessage: failureMessage) }
-    do {
-      try await synchronizeClosedLid()
-      try await ensureClosedLidOff()
-      let restored = WakeEngine(
-        snapshot: engine.snapshot, power: readPower(), batteryFloor: engine.batteryFloor,
-        batteryFloorIgnoresAC: engine.batteryFloorIgnoresAC, heatStop: engine.heatStop)
-      try store.save(restored.snapshot)
-      savedForUpdate = true
-      historyShutdownReason = .update
-      shutdown()
-      return true
-    } catch {
-      failureMessage =
-        String(
-          localized:
-            "Couldn't prepare the update. Dilated is staying open: \(error.localizedDescription)")
-      return false
-    }
+    return true
+  }
+  private func shutDownForUpdate() throws {
+    let restored = WakeEngine(
+      snapshot: engine.snapshot, power: readPower(), batteryFloor: engine.batteryFloor,
+      batteryFloorIgnoresAC: engine.batteryFloorIgnoresAC, heatStop: engine.heatStop)
+    try store.save(restored.snapshot)
+    savedForUpdate = true
+    historyShutdownReason = .update
+    shutdown()
+  }
+  private static func updatePreparationFailure(_ error: any Error) -> String {
+    String(
+      localized:
+        "Couldn't prepare the update. Dilated is staying open: \(error.localizedDescription)")
   }
   /// Sleep must not be left disabled across a quit, update or removal. Reverts through the sudo
-  /// path whenever a session is active or the last reading wasn't normal sleep.
+  /// path whenever a session is active or ours hasn't read normal, including a marker the service
+  /// hasn't reported on yet.
   private func ensureClosedLidOff() async throws {
-    if closedLid.hasLease || closedLid.pendingEnable || closedLid.restorationPending {
+    if closedLid.hasLease || closedLid.pendingEnable || closedLid.restorationPending
+      || (closedLidMarkerExists && closedLid.state?.readback.confirmedDisabled != true)
+    {
       try await closedLid.disable()
     }
   }
@@ -1736,8 +1846,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// gets Restore normal sleep and an alert. Sleep another app disabled isn't ours to restore.
   private func syncLiveRevertFailure() {
     let failure: String? = {
-      guard let state = closedLid.state, state.phase == .failed, !state.foreignSleepDisabled,
-        !state.readback.confirmedDisabled, state.sequence > restoredAtSequence
+      guard let state = closedLid.state, state.phase == .failed, state.ownsSleep,
+        !state.foreignSleepDisabled, !state.readback.confirmedDisabled,
+        state.sequence > restoredAtSequence
       else { return nil }
       return state.message ?? String(localized: "macOS hasn't confirmed normal sleep.")
     }()
@@ -1748,6 +1859,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     guard !sleepRestoreAlertRaised else { return }
     sleepRestoreAlertRaised = true
+    guard !quitInProgress else { return }
     // Outside the controller's callback so a modal alert can't re-enter its snapshot drain.
     Task { @MainActor [weak self] in self?.onSleepRestoreFailed?(failure) }
   }
@@ -2492,7 +2604,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     try await requireClosedLidSetup()
     try requireCurrentTriggerArm(id: id, rule: rule, revision: revision)
-    try confirmClosedLidBatteryWarning(allowPrompt: true)
+    _ = try await confirmClosedLidBatteryWarning(allowPrompt: true)
+    try requireCurrentTriggerArm(id: id, rule: rule, revision: revision)
     try await closedLid.refresh()
     try requireCurrentTriggerArm(id: id, rule: rule, revision: revision)
     guard closedLid.state?.ready == true else {

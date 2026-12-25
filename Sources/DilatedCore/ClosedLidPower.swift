@@ -28,9 +28,13 @@ public protocol ClosedLidPowerControlling: Sendable {
   /// True when sleep is disabled by something this process didn't start, so the last
   /// `setSleepDisabled(false)` left it alone. Drivers with no ownership record never say so.
   func foreignSleepDisabled() async -> Bool
+  /// True when sleep is Dilated's to restore: it has a session, or a marker of one. Drivers with no
+  /// ownership record can't tell, so they say yes.
+  func ownsSleep() async -> Bool
 }
 extension ClosedLidPowerControlling {
   public func foreignSleepDisabled() async -> Bool { false }
+  public func ownsSleep() async -> Bool { true }
 }
 public enum ClosedLidPowerError: Error, Sendable, LocalizedError {
   case requiresRoot, commandTimedOut, permissionUnavailable
@@ -202,17 +206,44 @@ public enum NativeClosedLidPower {
       storedDisabled: storedSleepDisabled(domain: "com.apple.PowerManagement" as CFString))
   }
 
-  static func storedSleepDisabled(
+  /// The stored setting. macOS has none until `pmset disablesleep` is first used, and that reads as
+  /// false, as powerd treats it. nil means the preferences couldn't be read or hold another type.
+  package static func storedSleepDisabled(
     domain: CFString, user: CFString = kCFPreferencesAnyUser,
     host: CFString = kCFPreferencesCurrentHost
   ) -> Bool? {
-    guard CFPreferencesSynchronize(domain, user, host),
-      let settings = CFPreferencesCopyValue("SystemPowerSettings" as CFString, domain, user, host)
-        as? [String: Any],
-      let value = settings["SleepDisabled"] as? NSNumber,
-      CFGetTypeID(value) == CFBooleanGetTypeID()
-    else { return nil }
-    return value.boolValue
+    let synchronized = CFPreferencesSynchronize(domain, user, host)
+    if let value = CFPreferencesCopyValue("SystemPowerSettings" as CFString, domain, user, host) {
+      guard let settings = value as? [String: Any] else { return nil }
+      // A missing key is absent whatever synchronize said: the dictionary it would be in was read.
+      guard let stored = settings["SleepDisabled"] else { return false }
+      guard synchronized, let number = stored as? NSNumber,
+        CFGetTypeID(number) == CFBooleanGetTypeID()
+      else { return nil }
+      return number.boolValue
+    }
+    if let keys = CFPreferencesCopyKeyList(domain, user, host) as? [String], !keys.isEmpty {
+      return false
+    }
+    // CFPreferences returns the same nothing, and synchronize still succeeds, for a domain nobody
+    // wrote and for one it can't read. Only the file behind it tells them apart.
+    return holdsNoPowerSettings(preferencesFile(domain: domain as String)) ? false : nil
+  }
+
+  /// Where an any-user domain is stored. A domain given as a path is its own file.
+  private static func preferencesFile(domain: String) -> String {
+    (domain.hasPrefix("/") ? domain : "/Library/Preferences/" + domain) + ".plist"
+  }
+
+  /// True when the file doesn't exist, or reads as a dictionary with no power settings.
+  private static func holdsNoPowerSettings(_ path: String) -> Bool {
+    var info = stat()
+    if stat(path, &info) != 0 { return errno == ENOENT }
+    guard let data = FileManager.default.contents(atPath: path),
+      let root = try? PropertyListSerialization.propertyList(from: data, format: nil)
+        as? [String: Any]
+    else { return false }
+    return root["SystemPowerSettings"] == nil
   }
 
   public static func environment() -> ClosedLidEnvironment {

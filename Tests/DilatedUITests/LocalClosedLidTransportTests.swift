@@ -148,10 +148,13 @@ import Testing
     try await Task.sleep(for: .milliseconds(50))
     await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
     try await fixture.controller.refresh()
-    #expect(fixture.controller.restorationPending)
-    #expect(model.updateActivity == .recovering)
+    // With no session or marker it was never ours, even before it's put down to another app.
+    #expect(!fixture.controller.restorationPending)
+    #expect(model.updateActivity == .idle)
+    await waitUntil {
+      await MainActor.run { fixture.controller.state?.foreignSleepDisabled == true }
+    }
     #expect(await model.prepareToQuit())
-    #expect(fixture.controller.state?.foreignSleepDisabled == true)
     #expect(await runner.calls.isEmpty)
     #expect(await runner.readback().confirmedEnabled)
   }

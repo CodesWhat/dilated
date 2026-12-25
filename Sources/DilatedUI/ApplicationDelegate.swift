@@ -16,7 +16,16 @@ import os
   private var powerSource: CFRunLoopSource?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
   var started = false
-  private var awaitingQuit = false
+  private lazy var quitController = QuitController(
+    confirmQuitAnyway: { reason in
+      await RunLoopAlert.run { ApplicationDelegate.quitAnywayAlert(reason) }
+        == .alertSecondButtonReturn
+    },
+    stayedOpen: { [weak self] in
+      guard let self, let model = self.model else { return }
+      AutomationService.shared.bind(model)
+      self.showSettings()
+    })
 
   /// The sandboxed Mac App Store build doesn't ship the CLI, and its automation goes through AppleEvents and
   /// App Intents, so it never opens the control socket (the sandbox denies the `/tmp` directory it needs).
@@ -89,52 +98,51 @@ import os
       self?.refreshShortcuts()
       if let model { self?.awakeControlPublisher?.publish(model.engine.snapshot) }
     }
-    let confirmBatteryOverride: @MainActor (AppModel) -> Bool = { model in
-      let alert = NSAlert()
-      alert.messageText = String(localized: "Start below your battery floor?")
-      alert.informativeText =
-        String(
-          localized:
-            "Battery is at \(String(model.engine.power.batteryPercent ?? 0))%. Start Anyway overrides the floor for this hold only."
-        )
-      alert.addButton(withTitle: String(localized: "Cancel"))
-      alert.addButton(withTitle: String(localized: "Start Anyway"))
-      NSApp.activate()
-      return alert.runModal() == .alertSecondButtonReturn
-    }
+    let confirmBatteryOverride:
+      @MainActor (AppModel, @escaping @MainActor @Sendable () -> Void) -> Void = { model, start in
+        let percent = String(model.engine.power.batteryPercent ?? 0)
+        RunLoopAlert.present {
+          let alert = NSAlert()
+          alert.messageText = String(localized: "Start below your battery floor?")
+          alert.informativeText =
+            String(
+              localized:
+                "Battery is at \(percent)%. Start Anyway overrides the floor for this hold only."
+            )
+          alert.addButton(withTitle: String(localized: "Cancel"))
+          alert.addButton(withTitle: String(localized: "Start Anyway"))
+          return alert
+        } then: { response in
+          if response == .alertSecondButtonReturn { start() }
+        }
+      }
     model.onBatteryOverrideNeeded = { [weak model] duration in
-      guard let model, confirmBatteryOverride(model) else { return }
-      model.start(duration: duration, batteryOverride: true)
+      guard let model else { return }
+      confirmBatteryOverride(model) { model.start(duration: duration, batteryOverride: true) }
     }
     model.onAppRunBatteryOverrideNeeded = { [weak model] app in
-      guard let model, confirmBatteryOverride(model) else { return }
-      model.startAppRun(app, batteryOverride: true)
+      guard let model else { return }
+      confirmBatteryOverride(model) { model.startAppRun(app, batteryOverride: true) }
     }
     model.onClosedLidBatteryWarning = {
-      let alert = NSAlert()
-      alert.messageText = String(localized: "Keep working with the lid closed on battery?")
-      alert.informativeText =
-        String(
-          localized:
-            "Keep your Mac ventilated. Don't put it in a bag while it's working. Closed-lid mode replaces macOS sleep protections with Dilated's battery, temperature and time limits."
-        )
-      alert.addButton(withTitle: String(localized: "Cancel"))
-      alert.addButton(withTitle: String(localized: "Enable Closed-Lid"))
-      NSApp.activate()
-      return alert.runModal() == .alertSecondButtonReturn
+      await RunLoopAlert.run {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Keep working with the lid closed on battery?")
+        alert.informativeText =
+          String(
+            localized:
+              "Keep your Mac ventilated. Don't put it in a bag while it's working. Closed-lid mode replaces macOS sleep protections with Dilated's battery, temperature and time limits."
+          )
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: String(localized: "Enable Closed-Lid"))
+        return alert
+      } == .alertSecondButtonReturn
     }
     model.onSleepRestoreFailed = { [weak model] reason in
-      let alert = NSAlert()
-      alert.messageText = String(localized: "Dilated couldn't turn sleep back on")
-      alert.informativeText =
-        String(
-          localized:
-            "\(reason) Dilated keeps retrying. Restore normal sleep asks for your password. Quit and update stay blocked until sleep is confirmed normal."
-        )
-      alert.addButton(withTitle: String(localized: "Restore Normal Sleep"))
-      alert.addButton(withTitle: String(localized: "Not Now"))
-      NSApp.activate()
-      if alert.runModal() == .alertFirstButtonReturn {
+      RunLoopAlert.present {
+        ApplicationDelegate.restoreFailedAlert(reason)
+      } then: { response in
+        guard response == .alertFirstButtonReturn else { return }
         Task { await model?.restoreNormalSleep() }
       }
     }
@@ -224,7 +232,9 @@ import os
       })
     appMenu.addItem(.separator())
     appMenu.addItem(
-      AwakeMenu.action(String(localized: "Quit Dilated"), key: "q") { NSApp.terminate(nil) })
+      AwakeMenu.action(String(localized: "Quit Dilated"), key: "q", worksWhenModal: true) {
+        ApplicationDelegate.requestQuit()
+      })
     appItem.submenu = appMenu
     main.addItem(appItem)
     let editItem = NSMenuItem()
@@ -318,17 +328,41 @@ import os
   }
   public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard started, let model else { return .terminateNow }
-    guard !awaitingQuit else { return .terminateLater }
-    awaitingQuit = true
     AutomationService.shared.unavailable()
-    Task { [weak self] in
-      let safe =
-        await (model.updater.blocksNewWork ? model.prepareToUpdate() : model.prepareToQuit())
-      self?.awaitingQuit = false
-      if !safe { AutomationService.shared.bind(model) }
-      if !safe { self?.showSettings() }
-      sender.reply(toApplicationShouldTerminate: safe)
-    }
-    return .terminateLater
+    return quitController.shouldTerminate(model)
+  }
+
+  /// Both Quit commands. A sheet or modal window makes AppKit refuse to terminate, so a sheet's
+  /// unsaved draft goes first and anything still modal stops objecting.
+  static func requestQuit() {
+    (NSApp.delegate as? ApplicationDelegate)?.settings?.dismissSheetsForQuit()
+    for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
+    NSApp.terminate(nil)
+  }
+
+  static func quitAnywayAlert(_ reason: String) -> NSAlert {
+    let alert = NSAlert()
+    alert.messageText = String(localized: "Dilated couldn't turn sleep back on")
+    alert.informativeText =
+      String(
+        localized:
+          "\(reason) If you quit now, your Mac may stay awake with the lid closed until sleep is restored."
+      )
+    alert.addButton(withTitle: String(localized: "Keep Dilated Open"))
+    alert.addButton(withTitle: String(localized: "Quit Anyway"))
+    return alert
+  }
+
+  static func restoreFailedAlert(_ reason: String) -> NSAlert {
+    let alert = NSAlert()
+    alert.messageText = String(localized: "Dilated couldn't turn sleep back on")
+    alert.informativeText =
+      String(
+        localized:
+          "\(reason) Dilated keeps retrying. Restore normal sleep asks for your password. Updates stay blocked until sleep is confirmed normal."
+      )
+    alert.addButton(withTitle: String(localized: "Restore Normal Sleep"))
+    alert.addButton(withTitle: String(localized: "Not Now"))
+    return alert
   }
 }

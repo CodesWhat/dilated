@@ -20,9 +20,10 @@ import Observation
   var localTransport: LocalClosedLidTransport? { transport as? LocalClosedLidTransport }
   public var active: Bool { leaseID != nil && state?.enabled == true }
   public var hasLease: Bool { leaseID != nil }
-  /// Sleep is still disabled and it's ours to restore. Sleep another app disabled doesn't count.
+  /// Sleep isn't confirmed normal and it's ours to restore. Sleep another app disabled, or a reading
+  /// with no session or marker of ours behind it, doesn't count.
   public var restorationPending: Bool {
-    state.map { !$0.readback.confirmedDisabled && !$0.foreignSleepDisabled } == true
+    state.map { $0.ownsSleep && !$0.readback.confirmedDisabled && !$0.foreignSleepDisabled } == true
   }
 
   /// Starts the in-process service at launch so a dead session's sleep-disable is reverted
@@ -143,8 +144,12 @@ import Observation
       let leftForeign =
         !sleep && id == nil && result.foreignSleepDisabled && result.leaseID == nil
         && result.phase == .off
+      // Nothing of ours is left to restore, whatever the reading says. Sleeping still needs a
+      // confirmed one.
+      let nothingOwned =
+        !sleep && !result.ownsSleep && result.leaseID == nil && result.phase == .off
       guard
-        leftForeign
+        leftForeign || nothingOwned
           || (result.readback.confirmedDisabled && result.leaseID == nil && result.phase == .off)
       else {
         throw HelperClientError.rejected(
@@ -170,8 +175,9 @@ import Observation
     }
     if observe(value) { localTransport?.acknowledge(value) }
     guard reply.ok else {
-      throw HelperClientError.rejected(
-        reply.message ?? value.message ?? String(localized: "The helper refused the request."))
+      let text =
+        reply.message ?? value.message ?? String(localized: "The helper refused the request.")
+      throw reply.code == "busy" ? HelperClientError.busy(text) : HelperClientError.rejected(text)
     }
     if checkBuild, try value.buildIdentity != expectedBuild() {
       throw HelperClientError.helperUpdate
