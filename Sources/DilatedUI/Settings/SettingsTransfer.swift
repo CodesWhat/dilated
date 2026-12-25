@@ -10,12 +10,8 @@ import UniformTypeIdentifiers
     let profile: SettingsProfile
   }
   var body: some View {
-    SettingsGroup(eyebrow: "PREFERENCES FILE") {
-      SettingsRow(
-        title: "Move preferences to another Mac",
-        detail:
-          "Transfer timer and appearance preferences with built-in icons. Custom PNGs stay local."
-      ) {
+    SettingsGroup(eyebrow: "Preferences file") {
+      SettingsRow(.movePreferences) {
         Button("Export…", action: export)
         Button("Import…", action: read)
           .disabled(model.settingsRecoveryIssue != nil)
@@ -108,13 +104,13 @@ import UniformTypeIdentifiers
             close()
           } catch { issue = error.localizedDescription }
         }
-        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        .buttonStyle(.designPrimary).keyboardShortcut(.defaultAction)
         .disabled(changes.isEmpty)
       }
     }
     .padding(24).frame(width: 560)
     .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink)
-    .background(DesignPalette.bg)
+    .background(DesignPalette.panel)
     .onAppear {
       #if DEBUG
         didAppear?(self)

@@ -12,13 +12,14 @@ import UniformTypeIdentifiers
   @State private var importing = false
   var body: some View {
     SettingsGroup(
-      eyebrow: "CUSTOM PNG",
+      eyebrow: "Custom PNG",
       footer:
         "Static transparent PNGs, each up to 512 × 512 pixels and 2 MB. The idle PNG is optional; without one, the active PNG is used for both states. Colors follow the menu bar. Idle dimming is set below."
     ) {
       SettingsRow(
-        verbatim: model.settings.customGlyph?.name ?? String(localized: "No active PNG"),
-        verbatimDetail: previewIssue ?? String(localized: "Active PNG")
+        .activePNG,
+        title: model.settings.customGlyph?.name ?? String(localized: "No active PNG"),
+        detail: previewIssue ?? String(localized: "Active PNG")
       ) {
         if let preview {
           Image(nsImage: preview).resizable().interpolation(.none).frame(width: 48, height: 45)
@@ -38,9 +39,10 @@ import UniformTypeIdentifiers
         }
       }
       SettingsRow(
-        verbatim: model.settings.customIdleGlyph?.name
+        .idlePNG,
+        title: model.settings.customIdleGlyph?.name
           ?? String(localized: "Use active PNG while idle"),
-        verbatimDetail: idlePreviewIssue ?? String(localized: "Idle PNG (optional)")
+        detail: idlePreviewIssue ?? String(localized: "Idle PNG (optional)")
       ) {
         if let idlePreview {
           Image(nsImage: idlePreview).resizable().interpolation(.none).frame(width: 48, height: 45)

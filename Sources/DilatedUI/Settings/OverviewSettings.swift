@@ -5,33 +5,32 @@ import SwiftUI
   let navigation: SettingsNavigation
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
-      SettingsGroup(eyebrow: "RIGHT NOW") {
+      SettingsGroup(eyebrow: "Right now") {
         SettingsRow(
-          verbatim: model.engine.holds.isEmpty
+          data: model.engine.holds.isEmpty
             ? String(localized: "Dilated is idle") : model.statusText,
           detail: model.engine.automationPaused
-            ? "You can start a new manual timer."
-            : "Agents and scripts can request awake holds."
+            ? String(localized: "You can start a new manual timer.")
+            : String(localized: "Agents and scripts can request awake holds.")
         ) {
           Button(
             model.engine.holds.isEmpty
               ? String(localized: "Keep Awake") : ShortcutAction.stop.label
           ) {
             model.toggle()
-          }.buttonStyle(
-            .borderedProminent
-          ).controlSize(.large)
+          }.buttonStyle(.designPrimary).designColumnControl()
         }
         if model.engine.automationPaused {
           SettingsRow(
-            title: "Automation paused", detail: "This stays paused across relaunch and reboot."
+            data: String(localized: "Automation paused"),
+            detail: String(localized: "This stays paused across relaunch and reboot.")
           ) {
             Button("Resume automation") { model.resumeAutomation() }
           }
         }
       }
       if !model.engine.holds.isEmpty {
-        SettingsGroup(eyebrow: "AWAKE REASONS") {
+        SettingsGroup(eyebrow: "Awake reasons") {
           ForEach(model.engine.holds) { hold in
             let left =
               hold.expiry.map {
@@ -39,7 +38,7 @@ import SwiftUI
                 return String(localized: "\(remaining) left")
               } ?? String(localized: "Indefinite")
             SettingsRow(
-              verbatim: hold.displayLabel, verbatimDetail: "\(hold.source.displayName) · \(left)"
+              data: hold.displayLabel, detail: "\(hold.source.displayName) · \(left)"
             ) {
               let name = hold.displayLabel
               Button("End") { model.stop(id: hold.id) }.accessibilityLabel("End \(name)")
@@ -47,13 +46,9 @@ import SwiftUI
           }
         }
       }
-      Button("Why is my Mac awake?") { navigation.show(.inspector) }.controlSize(.large)
-      SettingsRow(verbatim: model.closedLidOverview) {
-        Button("Closed Lid…") { navigation.show(.closedLid) }
+      SettingsRow(data: model.closedLidOverview) {
+        Button("Closed Lid…") { navigation.show(.closedLid) }.designColumnControl()
       }
-      .padding(.horizontal, SettingsTheme.rowPaddingHorizontal)
-      .padding(.vertical, SettingsTheme.rowPaddingVertical)
-      .settingsSurface()
     }
   }
 }

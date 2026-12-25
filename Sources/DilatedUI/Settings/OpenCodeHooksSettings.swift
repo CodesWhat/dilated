@@ -14,7 +14,8 @@
       AgentIntegrationPanel(
         report: report,
         adapter: AgentIntegrationAdapter(
-          noun: String(localized: "plugin"), rowTitle: String(localized: "OpenCode plugin"),
+          tool: .opencode, noun: String(localized: "plugin"),
+          rowTitle: String(localized: "OpenCode plugin"),
           executable: installation.executable,
           overview: String(
             localized:

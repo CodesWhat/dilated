@@ -99,13 +99,7 @@ final class DilatedSmokeTests: XCTestCase {
     statusMenuItem("Settings…").click()
     let window = app.windows["Dilated Settings"]
     XCTAssertTrue(window.waitForExistence(timeout: 15))
-    XCTAssertEqual(window.frame.width, 860, accuracy: 2)
-    let pages = [
-      "Overview", "Why Awake", "History", "General", "Menu Bar", "Keep Awake",
-      "Battery & Safety", "Closed Lid", "Keyboard Shortcuts", "Notifications & Sounds",
-      "Triggers", "Keep Drives Awake", "Automation", "Advanced", "About",
-    ]
-    window.buttons["settings.Overview"].click()
+    XCTAssertEqual(window.frame.width, 900, accuracy: 2)
     func checkPage(_ page: String) {
       let heading = window.staticTexts["pane." + page]
       XCTAssertTrue(heading.waitForExistence(timeout: 5), page)
@@ -113,22 +107,41 @@ final class DilatedSmokeTests: XCTestCase {
       XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 5), page)
       XCTAssertTrue(row.isSelected, page)
     }
-    checkPage("Overview")
-    for page in pages.dropFirst() {
-      app.typeKey(.downArrow, modifierFlags: [])
-      checkPage(page)
-      if page == "Keyboard Shortcuts" {
-        window.buttons["shortcut.toggle"].click()
-        let sheet = window.sheets.firstMatch
-        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-        app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+    func walk(_ pages: [String], each: (String) -> Void = { _ in }) {
+      checkPage(pages[0])
+      for page in pages.dropFirst() {
+        app.typeKey(.downArrow, modifierFlags: [])
+        checkPage(page)
+        each(page)
+      }
+      for page in pages.dropLast().reversed() {
+        app.typeKey(.upArrow, modifierFlags: [])
+        checkPage(page)
       }
     }
-    for page in pages.dropLast().reversed() {
-      app.typeKey(.upArrow, modifierFlags: [])
-      checkPage(page)
+    // "Settings…" opens the panel over the Awake page.
+    XCTAssertTrue(window.staticTexts["pane.General"].waitForExistence(timeout: 5))
+    app.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(window.staticTexts["pane.General"].waitForNonExistence(timeout: 5))
+    window.buttons["settings.Overview"].click()
+    walk(["Overview", "Triggers", "Agents", "Closed Lid", "History"])
+
+    window.buttons["settings.Settings"].click()
+    window.buttons["settings.General"].click()
+    walk([
+      "General", "Keep Awake", "Battery & Safety", "Menu Bar", "Keyboard Shortcuts",
+      "Notifications & Sounds", "Keep Drives Awake", "Advanced", "About",
+    ]) { page in
+      guard page == "Keyboard Shortcuts" else { return }
+      window.buttons["shortcut.toggle"].click()
+      let sheet = window.sheets.firstMatch
+      XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+      app.typeKey(.escape, modifierFlags: [])
+      XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+      window.buttons["settings.Keyboard Shortcuts"].click()
     }
+    window.buttons["settings.close"].click()
+    XCTAssertTrue(window.staticTexts["pane.General"].waitForNonExistence(timeout: 5))
   }
 
   func testQuitFromTheMenuEndsTheApp() {

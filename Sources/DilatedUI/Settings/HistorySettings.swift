@@ -38,7 +38,7 @@ import UniformTypeIdentifiers
         Button("Clear history…") { confirmingClear = true }.controlSize(.large)
       }
       if let exportIssue { Text(verbatim: exportIssue).foregroundStyle(DesignPalette.danger) }
-      SettingsGroup(eyebrow: "RECENT REASONS") {
+      SettingsGroup(eyebrow: "Recent reasons") {
         if reasons.isEmpty {
           Text("No recorded reasons yet.").foregroundStyle(DesignPalette.ink2)
         } else {
@@ -46,8 +46,8 @@ import UniformTypeIdentifiers
             let started = record.startedAt.formatted(date: .abbreviated, time: .standard)
             let ended = record.endReason?.title ?? String(localized: "Active")
             SettingsRow(
-              verbatim: record.displayLabel,
-              verbatimDetail: "\(sourceName(record.source.rawValue)) · \(started)\n\(ended)"
+              data: record.displayLabel,
+              detail: "\(sourceName(record.source.rawValue)) · \(started)\n\(ended)"
             ) {
               Text(
                 verbatim: duration(
@@ -61,7 +61,7 @@ import UniformTypeIdentifiers
           }
         }
       }
-      SettingsGroup(eyebrow: "SLEEP AND WAKE") {
+      SettingsGroup(eyebrow: "Sleep and wake") {
         if let issue = model.history.powerIssue {
           VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: issue).foregroundStyle(DesignPalette.danger)
@@ -83,7 +83,8 @@ import UniformTypeIdentifiers
         } else {
           ForEach(Array(model.history.powerEvents.reversed().prefix(visiblePowerCount))) { event in
             SettingsRow(
-              title: event.kind == .sleep ? "Sleep" : "Wake", verbatimDetail: powerDetail(event)
+              data: event.kind == .sleep ? String(localized: "Sleep") : String(localized: "Wake"),
+              detail: powerDetail(event)
             ) {
               EmptyView()
             }
@@ -94,7 +95,7 @@ import UniformTypeIdentifiers
         }
       }
       let totals = model.history.statistics(now: model.now)
-      SettingsGroup(eyebrow: "RETAINED TOTALS") {
+      SettingsGroup(eyebrow: "Retained totals") {
         HStack(alignment: .top, spacing: 24) {
           total("Hold time", value: duration(totals.awakeSeconds))
           total("Completed reasons", value: String(totals.completed))
@@ -105,34 +106,25 @@ import UniformTypeIdentifiers
         ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
           .fixedSize(horizontal: false, vertical: true)
       }
-      SettingsGroup(eyebrow: "LOCAL HISTORY") {
-        SettingsRow(
-          title: "Save awake history", detail: "Stored only on this Mac. No analytics or uploads."
-        ) {
+      SettingsGroup(eyebrow: "Local history") {
+        SettingsRow(.saveHistory) {
           Toggle("Save awake history", isOn: $model.settings.historyEnabled).labelsHidden()
             .accessibilityHint("Stored only on this Mac. No analytics or uploads.")
         }
-        SettingsRow(
-          title: "Record sleep and wake",
-          detail:
-            "Saves events while Dilated is running, with its holds and any cause macOS reports."
-        ) {
+        SettingsRow(.recordPower) {
           Toggle("Record sleep and wake", isOn: $model.settings.powerHistoryEnabled)
             .labelsHidden().disabled(
               !model.settings.historyEnabled || model.history.powerIssue != nil
             )
             .accessibilityHint("Requires Save awake history.")
         }
-        SettingsRow(
-          title: "Keep recent history",
-          detail:
-            "Up to 2,000 completed reasons (2 MB), 1,024 active reasons and 2,000 sleep and wake events (2 MB)."
-        ) {
-          Picker("Retention", selection: $model.settings.historyRetentionDays) {
-            Text("7 days").tag(7)
-            Text("30 days").tag(30)
-            Text("90 days").tag(90)
-          }.labelsHidden().frame(width: 120, alignment: .trailing)
+        SettingsRow(.retention) {
+          DesignPopup(
+            title: String(localized: "Retention"), selection: $model.settings.historyRetentionDays,
+            choices: [
+              .init(String(localized: "7 days"), 7), .init(String(localized: "30 days"), 30),
+              .init(String(localized: "90 days"), 90),
+            ])
         }
       }
       Text(

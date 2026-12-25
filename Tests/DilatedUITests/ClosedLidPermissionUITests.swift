@@ -225,7 +225,7 @@
       await permission.refresh()
       let view = ClosedLidSettings(model: model)
       let shown = try texts(view)
-      #expect(shown.contains("PERMISSION"))
+      #expect(shown.contains("Permission"))
       #expect(shown.contains(title))
       #expect(model.closedLidOverview == permission.summary)
       #expect(!shown.contains("HELPER"))
@@ -425,7 +425,7 @@
       defer { model.shutdown() }
       let view = ClosedLidSettings(model: model)
       let shown = try texts(view)
-      #expect(shown.contains("PERMISSION"))
+      #expect(shown.contains("Permission"))
       #expect(!shown.contains("HELPER"))
       #expect(!shown.contains("Check helper status"))
       #expect(!shown.contains { $0.contains("Login Items") })

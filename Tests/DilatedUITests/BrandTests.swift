@@ -24,7 +24,7 @@ import Testing
     for name in [NSAppearance.Name.aqua, .darkAqua] {
       let appearance = try #require(NSAppearance(named: name))
       appearance.performAsCurrentDrawingAppearance {
-        for ground in [DesignPalette.NS.bg, DesignPalette.NS.surface] {
+        for ground in [DesignPalette.NS.bg, DesignPalette.NS.panel] {
           #expect(contrast(DesignPalette.NS.ink, ground) >= 4.5)
           #expect(contrast(DesignPalette.NS.ink2, ground) >= 4.5)
           #expect(contrast(DesignPalette.NS.danger, ground) >= 4.5)
@@ -39,8 +39,8 @@ import Testing
     for name in [NSAppearance.Name.aqua, .darkAqua] {
       let appearance = try #require(NSAppearance(named: name))
       appearance.performAsCurrentDrawingAppearance {
-        for ground in [DesignPalette.NS.bg, DesignPalette.NS.surface] {
-          #expect(contrast(EdgedCheckboxStyle.edgeNS, ground) >= 3)
+        for ground in [DesignPalette.NS.bg, DesignPalette.NS.panel] {
+          #expect(contrast(DesignPalette.NS.switchOff, ground) >= 3)
         }
       }
     }

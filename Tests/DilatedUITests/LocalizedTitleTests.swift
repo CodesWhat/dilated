@@ -12,7 +12,11 @@ import Testing
 
   @Test func titlesMatchTheNamesTheyReplaced() {
     #expect(
-      SettingsPage.allCases.map { english($0.title) } == SettingsPage.allCases.map(\.rawValue))
+      (SettingsPage.mainPages + SettingsPage.panes).map { english($0.title) } == [
+        "Awake", "Triggers", "Agents", "Closed lid", "History", "General", "Keep awake",
+        "Battery and safety", "Menu bar", "Shortcuts", "Notifications", "Drives", "Advanced",
+        "About",
+      ])
     #expect(TriggerKind.allCases.map { english($0.title) } == TriggerKind.allCases.map(\.rawValue))
     #expect(FeedbackCue.allCases.map { english($0.title) } == FeedbackCue.allCases.map(\.rawValue))
     #expect(
@@ -26,6 +30,7 @@ import Testing
       SettingsPage.allCases.map(\.rawValue) == [
         "Overview", "Why Awake", "History", "General", "Menu Bar", "Keep Awake", "Battery & Safety",
         "Closed Lid", "Keyboard Shortcuts", "Notifications & Sounds", "Triggers",
+        "Agents",
         "Keep Drives Awake", "Automation", "Advanced", "About",
       ])
     #expect(

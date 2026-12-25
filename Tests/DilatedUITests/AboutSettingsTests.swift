@@ -32,7 +32,7 @@ import ViewInspector
   }
 
   @Test func aboutIsTheLastPageAndLinksAreWellFormed() {
-    #expect(SettingsPage.allCases.last == .about)
+    #expect(SettingsPage.panes.last == .about)
     #expect(AboutInfo.links.allSatisfy { $0.url.scheme == "https" })
     #expect(AboutInfo.links.count == 6)
     #expect(AboutInfo.links.contains { $0.url.absoluteString == "https://dilated.app/privacy" })
@@ -55,7 +55,7 @@ import ViewInspector
         if preRequested { navigation.show(.about) }
         var mounted: SettingsContent?
         defer { mounted = nil }
-        var content = SettingsContent(model: model, solid: true, navigation: navigation)
+        var content = SettingsContent(model: model, navigation: navigation)
         content.didAppear = { mounted = $0 }
         let view = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
         let window = NSWindow(
@@ -71,7 +71,7 @@ import ViewInspector
           navigation.show(.about)
           try render(view, size: size)
         }
-        #expect(navigation.requested == nil)
+        #expect(navigation.pane == .about)
         #expect(try showsAboutLinks(live))
       }
     }

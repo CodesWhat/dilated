@@ -121,8 +121,8 @@ func minutesTitle(_ minutes: Int) -> String {
       if model.engine.holds.count > 6 {
         reasons.addItem(
           action(
-            String(localized: "\(String(model.engine.holds.count - 6)) more in Settings…"),
-            body: openSettings))
+            String(localized: "\(String(model.engine.holds.count - 6)) more in Dilated…"),
+            body: openInspector))
       }
       let item = NSMenuItem(
         title: String(localized: "Awake reasons"), action: nil, keyEquivalent: "")
@@ -276,7 +276,7 @@ func minutesTitle(_ minutes: Int) -> String {
     if rules.count > triggerLimit {
       submenu.addItem(
         action(
-          String(localized: "\(String(rules.count - triggerLimit)) more in Settings…"),
+          String(localized: "\(String(rules.count - triggerLimit)) more in Dilated…"),
           body: openTriggers))
     }
     submenu.addItem(.separator())

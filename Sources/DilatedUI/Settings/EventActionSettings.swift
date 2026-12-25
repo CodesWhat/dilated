@@ -86,7 +86,7 @@ import SwiftUI
   @FocusState private var focused: UUID?
 
   var body: some View {
-    VStack(spacing: 0) { group }
+    VStack(spacing: 0) { group }.settingAnchor(.eventActions)
       .onChange(of: focused) { editor.save() }
       .onAppear { editor.reloadScripts() }
       .onDisappear { editor.save() }
@@ -98,7 +98,7 @@ import SwiftUI
 
   private var group: some View {
     SettingsGroup(
-      eyebrow: "WHEN SOMETHING HAPPENS",
+      eyebrow: "When something happens",
       footer:
         "Scripts get three arguments: the event, the hold or agent name, and why it ended. Shortcuts get no input."
     ) {
@@ -124,21 +124,17 @@ import SwiftUI
   private func actionRow(_ row: EventAction, number: Int) -> some View {
     let id = row.id
     return VStack(alignment: .leading, spacing: 6) {
-      SettingsRow(title: "Action \(number)") {
-        Picker(
-          "Event for action \(number)",
+      SettingsRow(data: String(localized: "Action \(number)")) {
+        DesignPopup(
+          title: String(localized: "Event for action \(number)"),
           selection: Binding(
-            get: { editor.row(id)?.event ?? row.event }, set: { editor.setEvent(id, $0) })
-        ) {
-          ForEach(EventAction.Event.offered, id: \.self) { Text(verbatim: $0.title).tag($0) }
-        }.labelsHidden().fixedSize().accessibilityLabel("Event for action \(number)")
-        Picker(
-          "Type of action \(number)",
+            get: { editor.row(id)?.event ?? row.event }, set: { editor.setEvent(id, $0) }),
+          choices: EventAction.Event.offered.map { .init($0.title, $0) })
+        DesignPopup(
+          title: String(localized: "Type of action \(number)"),
           selection: Binding(
-            get: { editor.row(id)?.kind ?? row.kind }, set: { editor.setKind(id, $0) })
-        ) {
-          ForEach(EventAction.Kind.allCases, id: \.self) { Text(verbatim: $0.title).tag($0) }
-        }.labelsHidden().fixedSize().accessibilityLabel("Type of action \(number)")
+            get: { editor.row(id)?.kind ?? row.kind }, set: { editor.setKind(id, $0) }),
+          choices: EventAction.Kind.allCases.map { .init($0.title, $0) })
       }
       HStack(spacing: 8) {
         let name = Binding(

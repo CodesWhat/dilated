@@ -32,7 +32,8 @@
       AgentIntegrationPanel(
         report: report,
         adapter: AgentIntegrationAdapter(
-          noun: String(localized: "hooks"), rowTitle: String(localized: "\(tool.title) hooks"),
+          tool: tool, noun: String(localized: "hooks"),
+          rowTitle: String(localized: "\(tool.title) hooks"),
           executable: installation.executable,
           overview: overview,
           placement: String(

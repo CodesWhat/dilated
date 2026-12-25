@@ -10,33 +10,23 @@ import SwiftUI
 
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
-      SettingsGroup(eyebrow: "CONTROL") {
-        SettingsRow(
-          title: "Allow automation links",
-          detail: "Allows dilated://awake, dilated://stop and dilated://toggle links."
-        ) {
+      SettingsGroup(eyebrow: "Control") {
+        SettingsRow(.automationLinks) {
           Toggle("Allow automation links", isOn: $model.settings.urlAutomation).labelsHidden()
             .accessibilityHint("Allows dilated://awake, dilated://stop and dilated://toggle links.")
         }
         if model.engine.automationPaused {
-          SettingsRow(
-            title: "Automation paused",
-            detail:
-              "Automation can’t start or renew holds. Enabled Stop and Toggle links can still end active holds."
-          ) {
-            Button("Resume automation") { model.resumeAutomation() }
+          SettingsRow(.automationPaused) {
+            Button("Resume automation") { model.resumeAutomation() }.designColumnControl()
           }
         }
         #if !MAS_CHANNEL
-          SettingsRow(
-            title: "Command line tool",
-            detail: "Install into ~/.local/bin. Add that directory to your PATH if needed."
-          ) {
+          SettingsRow(.commandLineTool) {
             Button(
               cliInstallation.isInstalled
                 ? "Remove command line tool" : "Install command line tool",
               action: changeCLIInstallation
-            ).id(cliRefresh)
+            ).id(cliRefresh).designColumnControl()
           }
           DisclosureGroup("Command line examples") {
             ForEach(
@@ -58,37 +48,9 @@ import SwiftUI
             }
             SettingsNote(text: "Replace ID with the hold ID returned by the first hold command.")
           }
+          .settingAnchor(.commandLineExamples)
         #endif
       }
-      #if !MAS_CHANNEL
-        SettingsGroup(
-          eyebrow: "CODING AGENTS",
-          footer:
-            "Check Agent activity in the menu bar. For banners, turn on Show notifications and Include agent and script activity in Notifications."
-        ) {
-          SettingsRow(
-            title: "Release while waiting for input",
-            detail:
-              "End only the waiting agent’s hold. A new prompt starts another hold. Most agents don’t report your answer, so set this longer than your longest command."
-          ) {
-            Stepper(value: $model.settings.agentWaitMinutes, in: 0...1440) {
-              Text(
-                model.settings.agentWaitMinutes == 0
-                  ? "Off" : "\(model.settings.agentWaitMinutes) min"
-              )
-              .monospacedDigit()
-            }.accessibilityLabel("Minutes waiting before release").frame(
-              width: 150, alignment: .trailing)
-          }
-          ClaudeHooksSettings { model.message = $0 }
-          AgentHooksSettings(report: { model.message = $0 }, tool: .codex)
-          OpenCodeHooksSettings { model.message = $0 }
-          AgentHooksSettings(report: { model.message = $0 }, tool: .gemini)
-          AgentHooksSettings(report: { model.message = $0 }, tool: .cursor)
-          AgentHooksSettings(report: { model.message = $0 }, tool: .copilot)
-          AgentHooksSettings(report: { model.message = $0 }, tool: .grok)
-        }
-      #endif
       EventActionSettings(model: model)
     }
   }
@@ -103,3 +65,36 @@ import SwiftUI
     }
   #endif
 }
+
+#if !MAS_CHANNEL
+  /// The Agents page.
+  @MainActor struct AgentSettings: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+      SettingsGroup(
+        eyebrow: "Coding agents",
+        footer:
+          "Check Agent activity in the menu bar. For banners, turn on Show notifications and Include agent and script activity in Notifications."
+      ) {
+        SettingsRow(.releaseWhileWaiting) {
+          Stepper(value: $model.settings.agentWaitMinutes, in: 0...1440) {
+            Text(
+              model.settings.agentWaitMinutes == 0
+                ? "Off" : "\(model.settings.agentWaitMinutes) min"
+            )
+            .monospacedDigit()
+          }.accessibilityLabel("Minutes waiting before release").frame(
+            width: 150, alignment: .trailing)
+        }
+        ClaudeHooksSettings { model.message = $0 }
+        AgentHooksSettings(report: { model.message = $0 }, tool: .codex)
+        OpenCodeHooksSettings { model.message = $0 }
+        AgentHooksSettings(report: { model.message = $0 }, tool: .gemini)
+        AgentHooksSettings(report: { model.message = $0 }, tool: .cursor)
+        AgentHooksSettings(report: { model.message = $0 }, tool: .copilot)
+        AgentHooksSettings(report: { model.message = $0 }, tool: .grok)
+      }
+    }
+  }
+#endif

@@ -32,9 +32,7 @@ import ViewInspector
         host = NSHostingView(rootView: content)
         host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
         try render()
-        try live().inspect().find(ViewType.Button.self) {
-          try $0.accessibilityLabel().string() == "Triggers"
-        }.tap()
+        try live().navigation.show(.triggers)
         try render()
       }
       func live() throws -> SettingsContent { try #require(box.value) }

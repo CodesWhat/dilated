@@ -657,18 +657,18 @@
         }
       }
     },
-    "%@ more in Settings…" : {
+    "%@ more in Dilated…" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Noch %@ in den Einstellungen …"
+            "value" : "Noch %@ in Dilated …"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ more in Settings…"
+            "value" : "%@ more in Dilated…"
           }
         }
       }
@@ -1425,70 +1425,6 @@
         }
       }
     },
-    "A small sign that your Mac is staying awake." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein kleines Zeichen, dass dein Mac wach bleibt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A small sign that your Mac is staying awake."
-          }
-        }
-      }
-    },
-    "APPEARANCE" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ERSCHEINUNGSBILD"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "APPEARANCE"
-          }
-        }
-      }
-    },
-    "AUTOMATION" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AUTOMATION"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AUTOMATION"
-          }
-        }
-      }
-    },
-    "AWAKE REASONS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GRÜNDE FÜRS WACHHALTEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AWAKE REASONS"
-          }
-        }
-      }
-    },
     "About" : {
       "localizations" : {
         "de" : {
@@ -1613,22 +1549,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Active reasons"
-          }
-        }
-      }
-    },
-    "Activity" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktivität"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activity"
           }
         }
       }
@@ -1853,6 +1773,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agent preset…"
+          }
+        }
+      }
+    },
+    "Agents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents"
           }
         }
       }
@@ -2433,6 +2369,22 @@
         }
       }
     },
+    "Appearance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erscheinungsbild"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance"
+          }
+        }
+      }
+    },
     "AppleScript" : {
       "localizations" : {
         "de" : {
@@ -2525,22 +2477,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arm closed-lid"
-          }
-        }
-      }
-    },
-    "Assign shortcuts to your awake controls." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Weise den Wachhalte-Funktionen Kurzbefehle zu."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assign shortcuts to your awake controls."
           }
         }
       }
@@ -2977,34 +2913,18 @@
         }
       }
     },
-    "BANNERS" : {
+    "Banners" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BANNER"
+            "value" : "Banner"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BANNERS"
-          }
-        }
-      }
-    },
-    "BEHAVIOR" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VERHALTEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BEHAVIOR"
+            "value" : "Banners"
           }
         }
       }
@@ -3057,22 +2977,6 @@
         }
       }
     },
-    "Battery & Safety" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Batterie & Schutz"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Battery & Safety"
-          }
-        }
-      }
-    },
     "Battery and closed-lid safety limits still apply. Stop prevents this trigger from restarting until Resume automation." : {
       "localizations" : {
         "de" : {
@@ -3085,6 +2989,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Battery and closed-lid safety limits still apply. Stop prevents this trigger from restarting until Resume automation."
+          }
+        }
+      }
+    },
+    "Battery and safety" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batterie und Schutz"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery and safety"
           }
         }
       }
@@ -3165,6 +3085,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Battery, heat, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
+          }
+        }
+      }
+    },
+    "Behavior" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verhalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behavior"
           }
         }
       }
@@ -3329,38 +3265,6 @@
         }
       }
     },
-    "CODING AGENTS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CODING-AGENTEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CODING AGENTS"
-          }
-        }
-      }
-    },
-    "CONTROL" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "STEUERUNG"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CONTROL"
-          }
-        }
-      }
-    },
     "CPU load" : {
       "localizations" : {
         "de" : {
@@ -3405,22 +3309,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CPU use at most %@%%"
-          }
-        }
-      }
-    },
-    "CUSTOM PNG" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "EIGENES PNG"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CUSTOM PNG"
           }
         }
       }
@@ -4433,38 +4321,6 @@
         }
       }
     },
-    "Choose what happens when you start keeping awake." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lege fest, was passiert, wenn du das Wachhalten startest."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose what happens when you start keeping awake."
-          }
-        }
-      }
-    },
-    "Choose when Dilated speaks up." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lege fest, wann Dilated sich meldet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose when Dilated speaks up."
-          }
-        }
-      }
-    },
     "Choose which holds can keep working with the lid closed. Arm them again after relaunch." : {
       "localizations" : {
         "de" : {
@@ -4705,6 +4561,22 @@
         }
       }
     },
+    "Close" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
     "Closed" : {
       "localizations" : {
         "de" : {
@@ -4721,22 +4593,6 @@
         }
       }
     },
-    "Closed Lid" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed Lid"
-          }
-        }
-      }
-    },
     "Closed Lid…" : {
       "localizations" : {
         "de" : {
@@ -4749,6 +4605,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed Lid…"
+          }
+        }
+      }
+    },
+    "Closed lid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid"
           }
         }
       }
@@ -5713,6 +5585,22 @@
         }
       }
     },
+    "Coding agents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coding-Agenten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coding agents"
+          }
+        }
+      }
+    },
     "Combined read and write bytes across block devices, including other apps. Virtual devices may also count on their backing drive. 1 KB = 1,000 bytes. Sampled every five seconds; use dwell and grace to filter bursts." : {
       "localizations" : {
         "de" : {
@@ -5997,6 +5885,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conflicting URL options."
+          }
+        }
+      }
+    },
+    "Control" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steuerung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control"
           }
         }
       }
@@ -7153,102 +7057,6 @@
         }
       }
     },
-    "DEFAULTS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "STANDARDWERTE"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DEFAULTS"
-          }
-        }
-      }
-    },
-    "DIAGNOSTICS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DIAGNOSE"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DIAGNOSTICS"
-          }
-        }
-      }
-    },
-    "DILATED" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DILATED"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DILATED"
-          }
-        }
-      }
-    },
-    "DILATED AWAKE REASONS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DILATEDS GRÜNDE FÜRS WACHHALTEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DILATED AWAKE REASONS"
-          }
-        }
-      }
-    },
-    "DISPLAY & MENU" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DISPLAY & MENÜ"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DISPLAY & MENU"
-          }
-        }
-      }
-    },
-    "DISPLAY & SCREEN SAVER" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DISPLAY & BILDSCHIRMSCHONER"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DISPLAY & SCREEN SAVER"
-          }
-        }
-      }
-    },
     "DNS server" : {
       "localizations" : {
         "de" : {
@@ -7313,6 +7121,22 @@
         }
       }
     },
+    "Defaults" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardwerte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Defaults"
+          }
+        }
+      }
+    },
     "Delete trigger" : {
       "localizations" : {
         "de" : {
@@ -7345,6 +7169,22 @@
         }
       }
     },
+    "Diagnostics" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostics"
+          }
+        }
+      }
+    },
     "Dilated" : {
       "localizations" : {
         "de" : {
@@ -7373,6 +7213,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dilated Settings"
+          }
+        }
+      }
+    },
+    "Dilated awake reasons" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilateds Gründe fürs Wachhalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated awake reasons"
           }
         }
       }
@@ -8001,6 +7857,38 @@
         }
       }
     },
+    "Display and menu" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display und Menü"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display and menu"
+          }
+        }
+      }
+    },
+    "Display and screen saver" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display und Bildschirmschoner"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display and screen saver"
+          }
+        }
+      }
+    },
     "Display mirroring" : {
       "localizations" : {
         "de" : {
@@ -8241,6 +8129,22 @@
         }
       }
     },
+    "Drives" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laufwerke"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drives"
+          }
+        }
+      }
+    },
     "Duration and interval must be finite and nonnegative." : {
       "localizations" : {
         "de" : {
@@ -8433,38 +8337,6 @@
         }
       }
     },
-    "EDIT TRIGGER" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AUSLÖSER BEARBEITEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "EDIT TRIGGER"
-          }
-        }
-      }
-    },
-    "END" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BEENDEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "END"
-          }
-        }
-      }
-    },
     "Each selected volume can override this." : {
       "localizations" : {
         "de" : {
@@ -8557,6 +8429,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit shortcut…"
+          }
+        }
+      }
+    },
+    "Edit trigger" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auslöser bearbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit trigger"
           }
         }
       }
@@ -9361,22 +9249,6 @@
         }
       }
     },
-    "GLYPH" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SYMBOL"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GLYPH"
-          }
-        }
-      }
-    },
     "Gateway" : {
       "localizations" : {
         "de" : {
@@ -9485,6 +9357,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Global shortcut"
+          }
+        }
+      }
+    },
+    "Glyph" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbol"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glyph"
           }
         }
       }
@@ -10177,22 +10065,6 @@
         }
       }
     },
-    "Inspect the current state and export diagnostics." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prüfe den aktuellen Zustand und exportiere Diagnosedaten."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inspect the current state and export diagnostics."
-          }
-        }
-      }
-    },
     "Install %@" : {
       "localizations" : {
         "de" : {
@@ -10545,38 +10417,6 @@
         }
       }
     },
-    "KEEP DRIVES AWAKE" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LAUFWERKE AKTIV HALTEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KEEP DRIVES AWAKE"
-          }
-        }
-      }
-    },
-    "KEYBOARD SHORTCUT" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TASTATURKURZBEFEHL"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KEYBOARD SHORTCUT"
-          }
-        }
-      }
-    },
     "Keep Awake" : {
       "localizations" : {
         "de" : {
@@ -10605,22 +10445,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep Dilated Open"
-          }
-        }
-      }
-    },
-    "Keep Drives Awake" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Laufwerke aktiv halten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep Drives Awake"
           }
         }
       }
@@ -10769,6 +10593,22 @@
         }
       }
     },
+    "Keep drives awake" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laufwerke aktiv halten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep drives awake"
+          }
+        }
+      }
+    },
     "Keep recent history" : {
       "localizations" : {
         "de" : {
@@ -10781,22 +10621,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep recent history"
-          }
-        }
-      }
-    },
-    "Keep selected drives active with small periodic writes." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hält ausgewählte Laufwerke durch kleine, regelmäßige Schreibvorgänge aktiv."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep selected drives active with small periodic writes."
           }
         }
       }
@@ -11041,66 +10865,18 @@
         }
       }
     },
-    "Keyboard Shortcuts" : {
+    "Keyboard shortcut" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tastaturkurzbefehle"
+            "value" : "Tastaturkurzbefehl"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keyboard Shortcuts"
-          }
-        }
-      }
-    },
-    "LIMITS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GRENZWERTE"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LIMITS"
-          }
-        }
-      }
-    },
-    "LINKS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LINKS"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LINKS"
-          }
-        }
-      }
-    },
-    "LOCAL HISTORY" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LOKALER VERLAUF"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LOCAL HISTORY"
+            "value" : "Keyboard shortcut"
           }
         }
       }
@@ -11201,6 +10977,38 @@
         }
       }
     },
+    "Limits" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grenzwerte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limits"
+          }
+        }
+      }
+    },
+    "Links" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links"
+          }
+        }
+      }
+    },
     "Listen on control socket" : {
       "localizations" : {
         "de" : {
@@ -11229,6 +11037,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lively"
+          }
+        }
+      }
+    },
+    "Local history" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokaler Verlauf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local history"
           }
         }
       }
@@ -11409,38 +11233,6 @@
         }
       }
     },
-    "MACOS POWER ASSERTIONS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "POWER-ASSERTIONS VON MACOS"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MACOS POWER ASSERTIONS"
-          }
-        }
-      }
-    },
-    "MENU BAR" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MENÜLEISTE"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MENU BAR"
-          }
-        }
-      }
-    },
     "MIT." : {
       "localizations" : {
         "de" : {
@@ -11485,22 +11277,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac went to sleep"
-          }
-        }
-      }
-    },
-    "Make Dilated fit how you work." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passe Dilated an deine Arbeitsweise an."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Make Dilated fit how you work."
           }
         }
       }
@@ -11729,7 +11505,7 @@
         }
       }
     },
-    "Menu Bar" : {
+    "Menu bar" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11740,7 +11516,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Menu Bar"
+            "value" : "Menu bar"
           }
         }
       }
@@ -12065,22 +11841,6 @@
         }
       }
     },
-    "NOTIFICATIONS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MITTEILUNGEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "NOTIFICATIONS"
-          }
-        }
-      }
-    },
     "Name" : {
       "localizations" : {
         "de" : {
@@ -12369,18 +12129,18 @@
         }
       }
     },
-    "No coding agents found. You can add hooks later in Automation." : {
+    "No coding agents found. You can add hooks later in Agents." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keine Coding-Agenten gefunden. Du kannst Hooks später unter „Automation“ hinzufügen."
+            "value" : "Keine Coding-Agenten gefunden. Du kannst Hooks später unter „Agenten“ hinzufügen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No coding agents found. You can add hooks later in Automation."
+            "value" : "No coding agents found. You can add hooks later in Agents."
           }
         }
       }
@@ -12493,6 +12253,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No saved timers were restored. Holds and automation stay off until you recover settings, so unreadable battery and safety preferences can't be bypassed."
+          }
+        }
+      }
+    },
+    "No settings match" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine passende Einstellung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No settings match"
           }
         }
       }
@@ -12685,22 +12461,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notifications"
-          }
-        }
-      }
-    },
-    "Notifications & Sounds" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mitteilungen & Töne"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notifications & Sounds"
           }
         }
       }
@@ -13409,38 +13169,6 @@
         }
       }
     },
-    "Overview" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Übersicht"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Overview"
-          }
-        }
-      }
-    },
-    "PERMISSION" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BERECHTIGUNG"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PERMISSION"
-          }
-        }
-      }
-    },
     "PID %d (ended)" : {
       "localizations" : {
         "de" : {
@@ -13453,54 +13181,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PID %d (ended)"
-          }
-        }
-      }
-    },
-    "POINTER" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ZEIGER"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "POINTER"
-          }
-        }
-      }
-    },
-    "POWER" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ENERGIE"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "POWER"
-          }
-        }
-      }
-    },
-    "PREFERENCES FILE" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "EINSTELLUNGSDATEI"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PREFERENCES FILE"
           }
         }
       }
@@ -13697,6 +13377,22 @@
         }
       }
     },
+    "Permission" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berechtigung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permission"
+          }
+        }
+      }
+    },
     "Play a sound when closed-lid stops" : {
       "localizations" : {
         "de" : {
@@ -13725,6 +13421,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Play on %@"
+          }
+        }
+      }
+    },
+    "Pointer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeiger"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pointer"
+          }
+        }
+      }
+    },
+    "Power" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energie"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Power"
           }
         }
       }
@@ -13793,22 +13521,6 @@
         }
       }
     },
-    "Preferences" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einstellungen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preferences"
-          }
-        }
-      }
-    },
     "Preferences exported." : {
       "localizations" : {
         "de" : {
@@ -13821,6 +13533,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preferences exported."
+          }
+        }
+      }
+    },
+    "Preferences file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungsdatei"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preferences file"
           }
         }
       }
@@ -14161,86 +13889,6 @@
         }
       }
     },
-    "RECENT REASONS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LETZTE GRÜNDE"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "RECENT REASONS"
-          }
-        }
-      }
-    },
-    "RESET" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ZURÜCKSETZEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "RESET"
-          }
-        }
-      }
-    },
-    "RESTORE" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WIEDERHERSTELLEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "RESTORE"
-          }
-        }
-      }
-    },
-    "RETAINED TOTALS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SUMMEN IM VERLAUF"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "RETAINED TOTALS"
-          }
-        }
-      }
-    },
-    "RIGHT NOW" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "JETZT"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "RIGHT NOW"
-          }
-        }
-      }
-    },
     "Read control response" : {
       "localizations" : {
         "de" : {
@@ -14301,6 +13949,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recent awake reasons, end causes and local totals."
+          }
+        }
+      }
+    },
+    "Recent reasons" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Gründe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent reasons"
           }
         }
       }
@@ -14913,6 +14577,22 @@
         }
       }
     },
+    "Reset" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurücksetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset"
+          }
+        }
+      }
+    },
     "Reset preferences" : {
       "localizations" : {
         "de" : {
@@ -15281,6 +14961,22 @@
         }
       }
     },
+    "Retained totals" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summen im Verlauf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retained totals"
+          }
+        }
+      }
+    },
     "Retention" : {
       "localizations" : {
         "de" : {
@@ -15325,6 +15021,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Right click"
+          }
+        }
+      }
+    },
+    "Right now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right now"
           }
         }
       }
@@ -15425,38 +15137,6 @@
         }
       }
     },
-    "SLEEP AND WAKE" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "RUHEZUSTAND UND AUFWACHEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SLEEP AND WAKE"
-          }
-        }
-      }
-    },
-    "SOUNDS" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TÖNE"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SOUNDS"
-          }
-        }
-      }
-    },
     "SSH" : {
       "localizations" : {
         "de" : {
@@ -15533,54 +15213,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SSID 0x%@"
-          }
-        }
-      }
-    },
-    "START" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "STARTEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "START"
-          }
-        }
-      }
-    },
-    "STARTUP" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "START"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "STARTUP"
-          }
-        }
-      }
-    },
-    "STOP WHEN…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "STOPPEN, WENN …"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "STOP WHEN…"
           }
         }
       }
@@ -15969,6 +15601,38 @@
         }
       }
     },
+    "Search results" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suchergebnisse"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search results"
+          }
+        }
+      }
+    },
+    "Search settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen durchsuchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search settings"
+          }
+        }
+      }
+    },
     "Seconds" : {
       "localizations" : {
         "de" : {
@@ -15997,22 +15661,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seconds without download activity"
-          }
-        }
-      }
-    },
-    "See the processes asking macOS to stay awake." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sieh dir an, welche Prozesse macOS bitten, wach zu bleiben."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "See the processes asking macOS to stay awake."
           }
         }
       }
@@ -16193,22 +15841,6 @@
         }
       }
     },
-    "Set limits for battery use, heat and Low Power Mode." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lege Grenzen für Batterienutzung, Hitze und Stromsparmodus fest."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set limits for battery use, heat and Low Power Mode."
-          }
-        }
-      }
-    },
     "Set up closed-lid permission in Closed Lid first. Arming is never saved across relaunch." : {
       "localizations" : {
         "de" : {
@@ -16269,6 +15901,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set up closed-lid…"
+          }
+        }
+      }
+    },
+    "Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
           }
         }
       }
@@ -16465,6 +16113,22 @@
         }
       }
     },
+    "Shortcuts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurzbefehle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shortcuts"
+          }
+        }
+      }
+    },
     "Show" : {
       "localizations" : {
         "de" : {
@@ -16609,6 +16273,22 @@
         }
       }
     },
+    "Sleep and wake" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruhezustand und Aufwachen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep and wake"
+          }
+        }
+      }
+    },
     "Sleep now" : {
       "localizations" : {
         "de" : {
@@ -16749,6 +16429,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sound output is %@"
+          }
+        }
+      }
+    },
+    "Sounds" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Töne"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sounds"
           }
         }
       }
@@ -17169,6 +16865,22 @@
         }
       }
     },
+    "Startup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startup"
+          }
+        }
+      }
+    },
     "Static transparent PNGs, each up to 512 × 512 pixels and 2 MB. The idle PNG is optional; without one, the active PNG is used for both states. Colors follow the menu bar. Idle dimming is set below." : {
       "localizations" : {
         "de" : {
@@ -17377,6 +17089,22 @@
         }
       }
     },
+    "Stop when…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stoppen, wenn …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop when…"
+          }
+        }
+      }
+    },
     "Stopped" : {
       "localizations" : {
         "de" : {
@@ -17517,22 +17245,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Subtle"
-          }
-        }
-      }
-    },
-    "Support" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Support"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Support"
           }
         }
       }
@@ -19057,22 +18769,6 @@
         }
       }
     },
-    "UPDATES" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "UPDATES"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "UPDATES"
-          }
-        }
-      }
-    },
     "URL automation is turned off in Settings." : {
       "localizations" : {
         "de" : {
@@ -19341,6 +19037,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Update Available…"
+          }
+        }
+      }
+    },
+    "Updates" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updates"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updates"
           }
         }
       }
@@ -19697,22 +19409,6 @@
         }
       }
     },
-    "VOLUMES" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VOLUMES"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VOLUMES"
-          }
-        }
-      }
-    },
     "Verify %@" : {
       "localizations" : {
         "de" : {
@@ -19729,18 +19425,18 @@
         }
       }
     },
-    "Version, license and links." : {
+    "Version %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Version, Lizenz und Links."
+            "value" : "Version %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Version, license and links."
+            "value" : "Version %@"
           }
         }
       }
@@ -19761,34 +19457,18 @@
         }
       }
     },
-    "WHEN SOMETHING HAPPENS" : {
+    "Volumes" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WENN ETWAS PASSIERT"
+            "value" : "Volumes"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WHEN SOMETHING HAPPENS"
-          }
-        }
-      }
-    },
-    "WHEN THE LID CLOSES" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BEIM ZUKLAPPEN"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WHEN THE LID CLOSES"
+            "value" : "Volumes"
           }
         }
       }
@@ -20065,6 +19745,22 @@
         }
       }
     },
+    "When something happens" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn etwas passiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When something happens"
+          }
+        }
+      }
+    },
     "When the Mac disconnects from AC power." : {
       "localizations" : {
         "de" : {
@@ -20077,6 +19773,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When the Mac disconnects from AC power."
+          }
+        }
+      }
+    },
+    "When the lid closes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Zuklappen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the lid closes"
           }
         }
       }
@@ -20237,22 +19949,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "While keeping awake"
-          }
-        }
-      }
-    },
-    "Why Awake" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Warum wach"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Why Awake"
           }
         }
       }
@@ -20941,6 +20637,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS only lets Dilated write to a volume you grant. Turning a volume on asks you to choose its root folder."
+          }
+        }
+      }
+    },
+    "macOS power assertions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Power-Assertions von macOS"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS power assertions"
           }
         }
       }

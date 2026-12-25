@@ -155,7 +155,7 @@ import Testing
     let titles = reasons.items.map(\.title)
     #expect(titles.contains { $0.hasPrefix("End ") && $0.hasSuffix("(Indefinite)") })
     #expect(titles.contains { $0.hasPrefix("End ") && $0.hasSuffix(" left)") })
-    #expect(titles.last == "1 more in Settings…")
+    #expect(titles.last == "1 more in Dilated…")
   }
 
   @Test func shortcutDurationProblemsAreExplained() async {

@@ -102,7 +102,7 @@ import ViewInspector
 
       _ = try inspected.find(ViewType.Toggle.self)
       try inspected.find(button: "Set up closed-lid…").tap()
-      #expect(navigation.requested == .closedLid)
+      #expect(navigation.page == .closedLid)
 
       #expect(!closed && !model.settings.onboardingComplete)
       try inspected.find(button: "Done").tap()
@@ -122,7 +122,7 @@ import ViewInspector
       let mounted = try mount(model: model, navigation: navigation, login: login, home: home)
       _ = try shownStrings(mounted.card)
       #expect(login.registers == 0 && login.unregisters == 0 && login.openedSettings == 0)
-      #expect(navigation.requested == nil)
+      #expect(navigation.page == .overview && navigation.pane == nil)
       #expect(!model.closedLidPermission.busy && !model.closedLid.busy)
       #expect(
         !FileManager.default.fileExists(
@@ -285,7 +285,7 @@ import ViewInspector
       let shown = try settingsStrings(on: .overview, model: model)
       #expect(shown.contains("Meet your awake button"))
       #expect(shown.contains("Done"))
-      let elsewhere = try settingsStrings(on: .general, model: model)
+      let elsewhere = try settingsStrings(on: .statistics, model: model)
       #expect(!elsewhere.contains("Meet your awake button"))
       model.settings.onboardingComplete = true
       let done = try settingsStrings(on: .overview, model: model)
@@ -316,7 +316,6 @@ import ViewInspector
       defer { model.shutdown() }
       let controller = SettingsWindow(model: model)
       defer {
-        controller.stop()
         controller.close()
       }
       #expect(!model.settings.onboardingComplete)
@@ -331,7 +330,7 @@ import ViewInspector
       navigation.show(page)
       var mounted: SettingsContent?
       defer { mounted = nil }
-      var content = SettingsContent(model: model, solid: true, navigation: navigation)
+      var content = SettingsContent(model: model, navigation: navigation)
       content.didAppear = { mounted = $0 }
       let host = NSHostingView(rootView: content)
       try render(host, size: SettingsTheme.minimumSize)

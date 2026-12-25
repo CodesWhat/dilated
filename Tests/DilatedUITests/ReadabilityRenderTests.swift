@@ -7,8 +7,8 @@ import Testing
 
 @testable import DilatedUI
 
-/// Draws every Settings page without showing a window. `DILATED_SETTINGS_PREVIEWS` writes the PNGs out,
-/// `DILATED_PREVIEW_SIZE=min` draws them at the minimum window size, and `DILATED_PREVIEW_HOME` points
+/// Draws every page, every Settings pane and search, without showing a window, at the window's opening and
+/// minimum sizes. `DILATED_SETTINGS_PREVIEWS` writes the PNGs out and `DILATED_PREVIEW_HOME` points
 /// the agent hook rows at an empty home folder (run these tests on their own with it).
 ///
 /// Not isolated: the drive list, the lock delay and the login item state are read from this Mac.
@@ -28,11 +28,6 @@ import Testing
   }
 
   private static var environment: [String: String] { ProcessInfo.processInfo.environment }
-  private static var size: NSSize {
-    environment["DILATED_PREVIEW_SIZE"] == "min"
-      ? SettingsTheme.minimumSize : SettingsTheme.windowSize
-  }
-
   private func makeModel(_ directory: URL, onboarded: Bool = true) throws -> AppModel {
     _ = NSApplication.shared
     FontRegistry.registerBundledFonts()
@@ -96,14 +91,18 @@ import Testing
     }
   }
 
-  /// The window size, plus a tall frame that shows what is below the fold.
-  private func renderPage(_ page: SettingsPage, model: AppModel, dark: Bool, name: String) throws {
+  /// The two window sizes, plus a tall frame that shows what is below the fold.
+  private func renderScreen(
+    _ prepare: (SettingsNavigation) -> Void, model: AppModel, dark: Bool, name: String
+  ) throws {
+    let window = SettingsTheme.windowSize
     for (suffix, size) in [
-      ("", Self.size), ("-full", NSSize(width: Self.size.width, height: 2400)),
+      ("", window), ("-min", SettingsTheme.minimumSize),
+      ("-full", NSSize(width: window.width, height: 2400)),
     ] {
       let navigation = SettingsNavigation()
-      navigation.show(page)
-      var content = SettingsContent(model: model, solid: true, navigation: navigation)
+      prepare(navigation)
+      var content = SettingsContent(model: model, navigation: navigation)
       content.inspector = Self.fakeInspector
       try render(
         content.frame(width: size.width, height: size.height), size: size, dark: dark,
@@ -128,21 +127,35 @@ import Testing
   }
 
   private static func slug(_ page: SettingsPage) -> String {
-    page.rawValue.lowercased().replacingOccurrences(of: "&", with: "and")
-      .replacingOccurrences(of: " ", with: "-")
+    (page.isPane ? "pane-" : "page-")
+      + String(localized: page.title).lowercased().replacingOccurrences(of: " ", with: "-")
   }
 
-  @Test(arguments: SettingsPage.allCases, [false, true])
-  func page(_ page: SettingsPage, dark: Bool) throws {
+  @Test(arguments: SettingsPage.mainPages + SettingsPage.panes, [false, true])
+  func screen(_ page: SettingsPage, dark: Bool) throws {
     try withModel { model in
-      try renderPage(page, model: model, dark: dark, name: Self.slug(page))
+      try renderScreen({ $0.show(page) }, model: model, dark: dark, name: Self.slug(page))
+    }
+  }
+
+  @Test(arguments: [("search-results", "battery"), ("search-none", "qqzzqq")], [false, true])
+  func search(_ search: (name: String, query: String), dark: Bool) throws {
+    try withModel { model in
+      #expect(
+        SettingsSearch.results(search.query, model: model).isEmpty == (search.name == "search-none")
+      )
+      try renderScreen(
+        {
+          $0.show(.general)
+          $0.query = search.query
+        }, model: model, dark: dark, name: search.name)
     }
   }
 
   @Test(arguments: [false, true])
-  func overviewWithTheFirstRunCard(dark: Bool) throws {
+  func awakeWithTheFirstRunCard(dark: Bool) throws {
     try withModel(onboarded: false) { model in
-      try renderPage(.overview, model: model, dark: dark, name: "overview-first-run")
+      try renderScreen({ _ in }, model: model, dark: dark, name: "page-awake-first-run")
     }
   }
 

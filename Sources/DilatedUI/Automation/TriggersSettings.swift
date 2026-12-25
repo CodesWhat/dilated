@@ -12,19 +12,16 @@ import UniformTypeIdentifiers
 
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
-      SettingsGroup(eyebrow: "AUTOMATION") {
-        SettingsRow(
-          title: "Enable triggers",
-          detail:
-            "Turn all triggers on or off while keeping each rule's settings. Stop still pauses automation."
-        ) {
+      SettingsGroup(eyebrow: "Automation") {
+        SettingsRow(.enableTriggers) {
           Toggle("Enable triggers", isOn: $model.settings.triggersEnabled).labelsHidden()
         }
         SettingsRow(
-          title: model.engine.automationPaused ? "Automation paused" : "Automation running",
+          .automationState,
+          title: model.engine.automationPaused
+            ? String(localized: "Automation paused") : String(localized: "Automation running"),
           detail: model.engine.automationPaused
-            ? "Resume to allow rules, links and agents to start new holds."
-            : "Stops all app-managed holds, including manual timers. Automation stays paused across restarts. You can start a new manual timer."
+            ? String(localized: "Resume to allow rules, links and agents to start new holds.") : nil
         ) {
           if model.engine.automationPaused {
             Button("Resume automation") { model.resumeAutomation() }
@@ -34,11 +31,8 @@ import UniformTypeIdentifiers
         }
       }
       if let recovery = model.triggerRecovery {
-        SettingsGroup(eyebrow: "RESTORE") {
-          SettingsRow(
-            title: "Triggers couldn't be loaded",
-            detail: "An earlier copy of your automation rules is available."
-          ) {
+        SettingsGroup(eyebrow: "Restore") {
+          SettingsRow(.restoreTriggers) {
             Button("Restore last good…") { confirmingRestore = true }
           }
           if let restoreError {
@@ -59,10 +53,10 @@ import UniformTypeIdentifiers
         }
       }
       ForEach(model.triggerRules) { rule in
-        SettingsGroup(verbatim: rule.name.uppercased()) {
+        SettingsGroup(verbatim: rule.name) {
           SettingsRow(
-            verbatim: rule.name,
-            verbatimDetail: model.engine.automationPaused
+            data: rule.name,
+            detail: model.engine.automationPaused
               ? String(localized: "Automation paused")
               : model.triggerStatuses[rule.id] ?? String(localized: "Waiting for conditions")
           ) {
@@ -164,9 +158,10 @@ import UniformTypeIdentifiers
   private var armed: Bool { model.armedClosedLidTriggers.contains(rule.id) }
   var body: some View {
     SettingsRow(
-      title: armed ? "Closed-lid armed for this run" : "Closed-lid automation off",
-      detail:
-        "Set up closed-lid permission in Closed Lid first. Arming is never saved across relaunch."
+      .armClosedLid,
+      title: armed
+        ? String(localized: "Closed-lid armed for this run")
+        : String(localized: "Closed-lid automation off")
     ) {
       Button(armed ? "Disarm closed-lid" : "Arm closed-lid") {
         let disarm = armed
@@ -237,7 +232,7 @@ import UniformTypeIdentifiers
         .accessibilityLabel("Remove condition: \(row.wrappedValue.value.summary)")
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(SettingsTheme.rowPaddingHorizontal).settingsSurface()
+    .padding(16).settingsSurface()
     #if DEBUG
       card.onGeometryChange(for: CGFloat.self) {
         $0.size.width
@@ -251,7 +246,7 @@ import UniformTypeIdentifiers
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      Text("EDIT TRIGGER").font(DesignFont.heading(SettingsFont.sheetTitle))
+      Text("Edit trigger").font(DesignFont.heading(SettingsFont.sheetTitle))
       TextField("Name", text: $rule.name)
       SettingsNote(text: "All conditions must match.")
       ScrollView {
@@ -319,9 +314,9 @@ import UniformTypeIdentifiers
       if hasLoad && !hadLoad && rule.dwellSeconds == 0 { rule.dwellSeconds = 30 }
     }
     .padding(24).frame(width: 600, height: 600)
-    .toggleStyle(EdgedCheckboxStyle())
+    .toggleStyle(DesignSwitchStyle())
     .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink).background(
-      DesignPalette.bg
+      DesignPalette.panel
     )
     #if DEBUG
       .onAppear { didAppear?(self) }

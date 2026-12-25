@@ -104,7 +104,6 @@ import Testing
     window = try #require(controller.window)
   }
   func close() {
-    controller.stop()
     controller.close()
     model.shutdown()
     try? FileManager.default.removeItem(at: directory)

@@ -7,6 +7,7 @@
   /// shared panel supplies the buttons, refresh and error handling around it.
   struct AgentIntegrationAdapter {
     /// "hooks" or "plugin", localized, used in the button labels.
+    var tool: AgentHookTool
     var noun: String
     var rowTitle: String
     var executable: URL
@@ -29,7 +30,7 @@
     var body: some View {
       VStack(alignment: .leading, spacing: 6) {
         SettingsRow(
-          verbatim: adapter.rowTitle, verbatimDetail: issue ?? adapter.detail(health)
+          .agent(adapter.tool), title: adapter.rowTitle, detail: issue ?? adapter.detail(health)
         ) {
           Button(
             health == .installed

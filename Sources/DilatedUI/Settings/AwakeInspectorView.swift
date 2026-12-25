@@ -93,13 +93,13 @@ import SwiftUI
         Button("Refresh") { inspector.open(reasons: reasons) }
       }
       if !inspector.reasons.isEmpty {
-        SettingsGroup(eyebrow: "DILATED AWAKE REASONS") {
+        SettingsGroup(eyebrow: "Dilated awake reasons") {
           ForEach(inspector.reasons) { reason in
             SettingsNote(verbatim: reason.label)
           }
         }
       }
-      SettingsGroup(eyebrow: "MACOS POWER ASSERTIONS") {
+      SettingsGroup(eyebrow: "macOS power assertions") {
         if inspector.rows.isEmpty {
           SettingsNote(text: "No power assertions reported.")
         } else {
@@ -112,8 +112,8 @@ import SwiftUI
               ForEach(rows) { row in
                 let request = row.entry.name ?? String(localized: "Unnamed request")
                 SettingsRow(
-                  verbatim: row.entry.processName ?? String(localized: "Unknown process"),
-                  verbatimDetail: String(
+                  data: row.entry.processName ?? String(localized: "Unknown process"),
+                  detail: String(
                     localized:
                       "\(row.explanation) · PID \(String(row.entry.pid)) · \(row.entry.type)\n\(request)"
                   )

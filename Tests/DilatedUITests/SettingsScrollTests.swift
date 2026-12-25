@@ -18,7 +18,6 @@ import ViewInspector
       defer { model.shutdown() }
       let controller = SettingsWindow(model: model)
       defer {
-        controller.stop()
         controller.close()
       }
       let window = try #require(controller.window)
@@ -30,10 +29,8 @@ import ViewInspector
       host.rootView = content
       try render(host)
       let live = try #require(mounted)
-      for page in ["Battery & Safety", "Closed Lid", "Battery & Safety"] {
-        try live.inspect().find(ViewType.Button.self) {
-          (try? $0.accessibilityLabel().string()) == page
-        }.tap()
+      for page in [SettingsPage.closedLid, .statistics, .closedLid] {
+        live.navigation.show(page)
         try render(host)
         let scroll = try #require(
           descendants(of: host).compactMap { $0 as? NSScrollView }.max {

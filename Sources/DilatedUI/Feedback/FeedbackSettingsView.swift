@@ -19,13 +19,11 @@ extension FeedbackCue {
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(
-        eyebrow: "NOTIFICATIONS",
+        eyebrow: "Notifications",
         footer:
           "Banners follow your macOS notification and Focus settings. Enabling notifications asks macOS for permission; starting a hold never prompts."
       ) {
-        SettingsRow(
-          title: "Show notifications", verbatimDetail: model.feedback.permission.title
-        ) {
+        SettingsRow(.showNotifications, detail: model.feedback.permission.title) {
           Toggle(
             "Show notifications",
             isOn: Binding(
@@ -51,37 +49,28 @@ extension FeedbackCue {
               !model.settings.feedback.notifications || model.feedback.permission != .allowed)
         }
       }
-      SettingsGroup(eyebrow: "BANNERS") {
-        SettingsRow(title: "Session starts") {
+      SettingsGroup(eyebrow: "Banners") {
+        SettingsRow(.sessionStarts) {
           Toggle("Session starts", isOn: $model.settings.feedback.sessionStarts).labelsHidden()
         }
-        SettingsRow(title: "Session ends") {
+        SettingsRow(.sessionEnds) {
           Toggle("Session ends", isOn: $model.settings.feedback.sessionEnds).labelsHidden()
         }
-        SettingsRow(title: "Trigger starts") {
+        SettingsRow(.triggerStarts) {
           Toggle("Trigger starts", isOn: $model.settings.feedback.triggerStarts).labelsHidden()
         }
-        SettingsRow(title: "Trigger ends") {
+        SettingsRow(.triggerEnds) {
           Toggle("Trigger ends", isOn: $model.settings.feedback.triggerEnds).labelsHidden()
         }
-        SettingsRow(
-          title: "Safety stops",
-          detail:
-            "Battery, heat, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
-        ) {
+        SettingsRow(.safetyStops) {
           Toggle("Safety stops", isOn: $model.settings.feedback.guardStops).labelsHidden()
         }
-        SettingsRow(
-          title: "Include agent and script activity",
-          detail: "Starts, ends and extension sounds. Lease renewals stay quiet."
-        ) {
+        SettingsRow(.includeAutomation) {
           Toggle(
             "Include agent and script activity", isOn: $model.settings.feedback.includeAutomation
           ).labelsHidden()
         }
-        SettingsRow(
-          title: "Remind me while awake", detail: "For any active hold. Off means no reminders."
-        ) {
+        SettingsRow(.reminder) {
           Stepper(value: $model.settings.feedback.reminderMinutes, in: 0...1440, step: 1) {
             Text(
               model.settings.feedback.reminderMinutes == 0
@@ -90,14 +79,11 @@ extension FeedbackCue {
             .monospacedDigit()
           }.frame(width: 190, alignment: .trailing)
         }
-        SettingsRow(
-          title: "Warn before a timed hold ends",
-          detail: "The banner lets you extend that hold by 15 minutes or 1 hour, or end it."
-        ) {
+        SettingsRow(.expiryWarnings) {
           Toggle("Warn before a timed hold ends", isOn: $model.settings.feedback.expiryWarnings)
             .labelsHidden()
         }
-        SettingsRow(title: "Warning lead time") {
+        SettingsRow(.warningLeadTime) {
           Stepper(
             value: $model.settings.feedback.expiryMinutes, in: FeedbackSettings.expiryMinuteRange
           ) {
@@ -109,7 +95,7 @@ extension FeedbackCue {
         }
       }
       SettingsGroup(
-        eyebrow: "SOUNDS",
+        eyebrow: "Sounds",
         footer:
           "Sounds are separate from notification banners and respect system volume. Custom audio is copied locally, up to 2 MB and 10 seconds. Preview plays only when you click it."
       ) {
@@ -126,7 +112,7 @@ extension FeedbackCue {
 
   private func soundRow(_ cue: FeedbackCue) -> some View {
     let name = String(localized: cue.title)
-    return SettingsRow(verbatim: name) {
+    return SettingsRow(.sound(cue)) {
       HStack(spacing: 8) {
         Toggle(
           "Play on \(name)",
@@ -134,8 +120,8 @@ extension FeedbackCue {
             get: { model.settings.feedback[keyPath: cue.enabled] },
             set: { model.settings.feedback[keyPath: cue.enabled] = $0 })
         ).labelsHidden()
-        Picker(
-          "\(name) sound",
+        DesignPopup(
+          title: String(localized: "\(name) sound"),
           selection: Binding(
             get: { model.settings.feedback[keyPath: cue.choice] },
             set: { choice in
@@ -143,20 +129,18 @@ extension FeedbackCue {
                 try model.setFeedbackSound(choice, for: cue)
                 importIssue = nil
               } catch { importIssue = error.localizedDescription }
-            })
-        ) {
-          ForEach([FeedbackSound.awake, .rest, .extended], id: \.self) {
-            Text(verbatim: $0.title).tag($0)
-          }
-          let selected = model.settings.feedback[keyPath: cue.choice]
-          if selected.customID != nil { Text(verbatim: selected.title).tag(selected) }
-        }.labelsHidden().frame(width: 145)
+            }),
+          choices: sounds(for: cue).map { .init($0.title, $0) })
         Button("Import…") { chooseSound(for: cue) }.disabled(importing)
           .accessibilityLabel("Import \(name) sound")
         Button("Preview") { model.feedback.preview(model.settings.feedback[keyPath: cue.choice]) }
           .accessibilityLabel("Preview \(name) sound")
       }
     }
+  }
+  private func sounds(for cue: FeedbackCue) -> [FeedbackSound] {
+    let selected = model.settings.feedback[keyPath: cue.choice]
+    return [.awake, .rest, .extended] + (selected.customID == nil ? [] : [selected])
   }
   private func chooseSound(for cue: FeedbackCue) {
     let panel = NSOpenPanel()

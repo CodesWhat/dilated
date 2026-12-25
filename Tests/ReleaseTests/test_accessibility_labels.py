@@ -27,14 +27,16 @@ class AccessibilityLabelTests(unittest.TestCase):
         )
 
     def test_settings_sidebar_buttons_are_named_by_page(self):
-        path = ROOT / "Sources/DilatedUI/Settings/SettingsWindow.swift"
-        text = path.read_text(encoding="utf-8")
-        start = text.index("ForEach(SettingsPage.allCases)")
-        end = text.index(".onMoveCommand", start)
+        settings = ROOT / "Sources/DilatedUI/Settings"
+        window = (settings / "SettingsWindow.swift").read_text(encoding="utf-8")
+        panel = (settings / "SettingsPanel.swift").read_text(encoding="utf-8")
+        named = "title: String(localized: item.title)"
+        self.assertIn(named, window[window.index("ForEach(SettingsPage.mainPages)"):])
+        self.assertIn(named, panel[panel.index("ForEach(SettingsPage.panes)"):])
         self.assertIn(
-            ".accessibilityLabel(String(localized: item.title))",
-            text[start:end],
-            "Settings sidebar buttons must expose the page name as their "
+            ".accessibilityLabel(title)",
+            panel,
+            "Settings navigation rows must expose the page name as their "
             "accessibility label",
         )
 

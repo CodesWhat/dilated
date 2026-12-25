@@ -11,30 +11,29 @@ import SwiftUI
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(
-        eyebrow: "KEEP DRIVES AWAKE",
+        eyebrow: "Keep drives awake",
         footer:
           "Stop pauses Keep Drives Awake until Resume automation. It doesn't wake a sleeping Mac or create an awake hold. A drive's own power settings may still take precedence."
       ) {
-        SettingsRow(
-          title: "Enable Keep Drives Awake",
-          detail: "Write a few bytes to the selected volumes, then remove the temporary file."
-        ) {
+        SettingsRow(.driveAlive) {
           Toggle("Enable Keep Drives Awake", isOn: $model.settings.driveAlive.enabled)
             .labelsHidden()
             .accessibilityHint(
               "Write a few bytes to the selected volumes, then remove the temporary file.")
         }
-        SettingsRow(title: "Write interval") {
+        SettingsRow(.writeInterval) {
           Stepper(value: $model.settings.driveAlive.intervalSeconds, in: 30...3600, step: 30) {
             Text("\(model.settings.driveAlive.intervalSeconds) seconds").monospacedDigit()
           }.frame(width: 170, alignment: .trailing)
         }
-        SettingsRow(title: "Default for volumes", detail: "Each selected volume can override this.")
-        {
-          Picker("When to write", selection: $model.settings.driveAlive.onlyWhileAwake) {
-            Text("While Dilated keeps awake").tag(true)
-            Text("Always while Dilated is open").tag(false)
-          }.labelsHidden().frame(maxWidth: 260, alignment: .trailing)
+        SettingsRow(.volumeDefault) {
+          DesignPopup(
+            title: String(localized: "When to write"),
+            selection: $model.settings.driveAlive.onlyWhileAwake,
+            choices: [
+              .init(String(localized: "While Dilated keeps awake"), true),
+              .init(String(localized: "Always while Dilated is open"), false),
+            ])
         }
       }
       if let validation = model.settings.driveAlive.validationMessage {
@@ -44,14 +43,12 @@ import SwiftUI
         SettingsNote(text: "Paused until you choose Resume automation.")
       }
       SettingsGroup(
-        eyebrow: "VOLUMES",
+        eyebrow: "Volumes",
         footer:
           "Only selected mounted volumes are written to. Removed or read-only volumes are left alone. The volume root must be writable by your account."
       ) {
-        HStack {
-          Text("Choose volumes").font(DesignFont.sans(SettingsFont.body, .semibold))
-          Spacer()
-          Button("Refresh") { Task { await refresh() } }.disabled(refreshing)
+        SettingsRow(.chooseVolumes) {
+          Button("Refresh") { Task { await refresh() } }.disabled(refreshing).designColumnControl()
         }
         if let issue { SettingsNote(verbatim: issue, tone: DesignPalette.danger) }
         if DownloadTargetRecord.isSandboxed {
@@ -71,7 +68,7 @@ import SwiftUI
             !mounted.contains { $0.volume.id == saved.id }
           }
         ) { saved in
-          SettingsRow(verbatim: saved.name, detail: "Not mounted. No writes.") {
+          SettingsRow(data: saved.name, detail: String(localized: "Not mounted. No writes.")) {
             modePicker(for: saved)
             Toggle("Use \(saved.name)", isOn: binding(for: saved)).labelsHidden()
           }
@@ -90,8 +87,7 @@ import SwiftUI
   private func driveRows(_ drives: [MountedDrive]) -> some View {
     ForEach(drives, id: \.volume.path) { drive in
       SettingsRow(
-        verbatim: drive.volume.name,
-        verbatimDetail: drive.volume.path + "\n" + status(for: drive)
+        data: drive.volume.name, detail: drive.volume.path + "\n" + status(for: drive)
       ) {
         if selected(drive.volume.id) {
           if needsGrant(drive.volume.id) {
@@ -155,8 +151,8 @@ import SwiftUI
       })
   }
   private func modePicker(for volume: DriveAliveVolume) -> some View {
-    Picker(
-      "When to write to \(volume.name)",
+    DesignPopup(
+      title: String(localized: "When to write to \(volume.name)"),
       selection: Binding(
         get: { model.settings.driveAlive.volumes.first { $0.id == volume.id }?.mode ?? .inherit },
         set: { mode in
@@ -166,10 +162,8 @@ import SwiftUI
           }
           settings.volumes[index].mode = mode
           model.settings.driveAlive = settings
-        })
-    ) {
-      ForEach(DriveAliveMode.allCases, id: \.rawValue) { Text(verbatim: $0.label).tag($0) }
-    }.labelsHidden().fixedSize()
+        }),
+      choices: DriveAliveMode.allCases.map { .init($0.label, $0) })
   }
   private func ambiguous(_ id: String) -> Bool { mounted.filter { $0.volume.id == id }.count > 1 }
   private func status(for drive: MountedDrive) -> String {

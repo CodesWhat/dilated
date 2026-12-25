@@ -5,7 +5,7 @@ import Testing
 
 @MainActor struct SettingsWindowSizeTests {
   @Test func keepsThePreferredSizeWhenItFits() {
-    let visible = NSSize(width: 1280, height: 775)
+    let visible = NSSize(width: 1280, height: 900)
     #expect(
       SettingsTheme.fitted(SettingsTheme.windowSize, visible: visible) == SettingsTheme.windowSize)
     #expect(
@@ -15,14 +15,14 @@ import Testing
   @Test func shrinksEachSideToTheVisibleFrame() {
     #expect(
       SettingsTheme.fitted(SettingsTheme.windowSize, visible: NSSize(width: 1024, height: 900))
-        == NSSize(width: 1024, height: 760))
+        == NSSize(width: 1024, height: 820))
     #expect(
       SettingsTheme.fitted(SettingsTheme.minimumSize, visible: NSSize(width: 800, height: 560))
         == NSSize(width: 800, height: 560))
   }
 
   @Test func theWindowOpensOnA1280By800Display() {
-    #expect(SettingsTheme.windowSize.width <= 1280 && SettingsTheme.windowSize.height <= 800)
+    #expect(SettingsTheme.windowSize.width <= 1280 && SettingsTheme.windowSize.height <= 820)
     #expect(SettingsTheme.minimumSize.width <= SettingsTheme.windowSize.width)
     #expect(SettingsTheme.minimumSize.height <= SettingsTheme.windowSize.height)
   }

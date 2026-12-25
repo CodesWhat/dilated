@@ -9,8 +9,8 @@ import SwiftUI
 
   var body: some View {
     VStack(spacing: SettingsTheme.groupSpacing) {
-      SettingsGroup(eyebrow: "STARTUP") {
-        SettingsRow(title: "Launch at login", verbatimDetail: loginDescription) {
+      SettingsGroup(eyebrow: "Startup") {
+        SettingsRow(.launchAtLogin, detail: loginDescription) {
           Button(
             loginItem.menuState == .on
               ? "Turn off" : loginItem.menuState == .mixed ? "Open Login Items" : "Turn on"
@@ -18,51 +18,40 @@ import SwiftUI
             loginItem.toggle()
             if let error = loginItem.lastError { model.message = error }
             loginRefresh += 1
-          }.id(loginRefresh)
+          }.id(loginRefresh).designColumnControl()
         }
-        SettingsRow(title: "Keep awake at launch") {
+        SettingsRow(.keepAwakeAtLaunch) {
           Toggle("Keep awake at launch", isOn: $model.settings.startAtLaunch).labelsHidden()
         }
-        SettingsRow(
-          title: "Keep awake after wake",
-          detail: "Respects your automation pause and safety limits."
-        ) {
+        SettingsRow(.keepAwakeAfterWake) {
           Toggle("Keep awake after wake", isOn: $model.settings.startAfterWake).labelsHidden()
             .accessibilityHint("Respects your automation pause and safety limits.")
         }
       }
-      SettingsGroup(eyebrow: "BEHAVIOR") {
-        SettingsRow(title: "Show in Dock") {
-          Picker("Show in Dock", selection: $model.settings.dockMode) {
-            ForEach(DockIconMode.allCases, id: \.rawValue) {
-              Text(verbatim: $0.label).tag($0.rawValue)
-            }
-          }.labelsHidden().fixedSize()
+      SettingsGroup(eyebrow: "Behavior") {
+        SettingsRow(.showInDock) {
+          DesignPopup(
+            title: String(localized: "Show in Dock"), selection: $model.settings.dockMode,
+            choices: DockIconMode.allCases.map { .init($0.label, $0.rawValue) })
         }
-        SettingsRow(title: "Menu bar clicks") { ClickBehaviorPicker(model: model) }
-        SettingsRow(
-          title: "Global shortcut",
-          detail:
-            "Starts with your default duration, or stops all app-managed holds. Stopping also pauses automation."
-        ) {
+        SettingsRow(.menuClicks) { ClickBehaviorPicker(model: model) }
+        SettingsRow(.globalShortcut) {
           Text(
             verbatim: model.settings.shortcuts[.toggle]?.displayName
               ?? String(localized: "Not assigned")
           ).font(DesignFont.mono(SettingsFont.detail))
-          Button("Edit shortcut…") { navigation.show(.hotKeys) }
+          Button("Edit shortcut…") { navigation.show(.hotKeys) }.designColumnControl()
         }
       }
       SettingsTransferSection(model: model)
       #if !MAS_CHANNEL
-        SettingsGroup(eyebrow: "UPDATES") {
-          SettingsRow(title: "App updates", verbatimDetail: model.updater.statusText) {
+        SettingsGroup(eyebrow: "Updates") {
+          SettingsRow(.appUpdates, detail: model.updater.statusText) {
             Button("Check for Updates…") { model.updater.checkForUpdates() }
-              .disabled(!model.updater.canCheckForUpdates)
+              .disabled(!model.updater.canCheckForUpdates).designColumnControl()
           }
           if model.updater.isAvailable {
-            SettingsRow(
-              title: "Check automatically", detail: "Downloading and installing always asks first."
-            ) {
+            SettingsRow(.checkAutomatically) {
               Toggle(
                 "Check automatically",
                 isOn: Binding(

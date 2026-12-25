@@ -107,7 +107,6 @@ import ViewInspector
       defer { model.shutdown() }
       let controller = SettingsWindow(model: model)
       defer {
-        controller.stop()
         controller.close()
       }
       let host = try #require(controller.hostingViewForTesting as? NSHostingView<SettingsContent>)
@@ -128,7 +127,7 @@ import ViewInspector
         let inspector = try live.inspect().find(AwakeInspectorView.self)
         #expect(
           try inspector.findAll(ViewType.Text.self).contains {
-            try $0.string() == "MACOS POWER ASSERTIONS"
+            try $0.string() == "macOS power assertions"
           })
         controller.close()
       }

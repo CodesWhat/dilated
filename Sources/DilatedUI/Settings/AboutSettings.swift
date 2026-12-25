@@ -52,7 +52,7 @@ enum AboutInfo {
 
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
-      SettingsGroup(eyebrow: "DILATED") {
+      SettingsGroup(eyebrow: "Dilated") {
         HStack(spacing: 16) {
           Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
             .accessibilityHidden(true)
@@ -76,18 +76,20 @@ enum AboutInfo {
               "Dilated \(AboutInfo.version()) · \(channel)", forType: .string)
           }
         }
+        .settingAnchor(.version)
         #if !MAS_CHANNEL
-          SettingsRow(title: "App updates", verbatimDetail: model.updater.statusText) {
+          SettingsRow(.aboutUpdates, detail: model.updater.statusText) {
             Button("Check for Updates…") { model.updater.checkForUpdates() }
-              .disabled(!model.updater.canCheckForUpdates)
+              .disabled(!model.updater.canCheckForUpdates).designColumnControl()
           }
         #endif
       }
-      SettingsGroup(eyebrow: "LINKS") {
-        ForEach(AboutInfo.links, id: \.title) { link in
-          SettingsRow(verbatim: link.title, verbatimDetail: link.detail) {
+      SettingsGroup(eyebrow: "Links") {
+        ForEach(AboutInfo.links.indices, id: \.self) { index in
+          let link = AboutInfo.links[index]
+          SettingsRow(.link(index)) {
             Button("Open Link") { NSWorkspace.shared.open(link.url) }
-              .accessibilityLabel("Open \(link.title)")
+              .accessibilityLabel("Open \(link.title)").designColumnControl()
           }
         }
       }

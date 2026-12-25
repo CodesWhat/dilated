@@ -30,9 +30,9 @@ import SwiftUI
 
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
-      shortcutGroup("START", [.toggle, .startDefault, .start15, .start60])
-      shortcutGroup("END", [.stop])
-      shortcutGroup("DISPLAY & MENU", [.toggleDisplay, .openMenu])
+      shortcutGroup("Start", [.toggle, .startDefault, .start15, .start60])
+      shortcutGroup("End", [.stop])
+      shortcutGroup("Display and menu", [.toggleDisplay, .openMenu])
       SettingsNote(
         text:
           "Use Control or Command. Manual starts still work while automation is paused. Shortcuts don’t require Accessibility permission."
@@ -47,14 +47,7 @@ import SwiftUI
   {
     SettingsGroup(eyebrow: title) {
       ForEach(actions) { action in
-        SettingsRow(
-          verbatim: action.label,
-          verbatimDetail: action == .toggle
-            ? String(
-              localized:
-                "Starts the default duration or stops all app-managed holds and pauses automation.")
-            : nil
-        ) {
+        SettingsRow(.shortcut(action)) {
           Button(
             model.settings.shortcuts[action]?.displayName
               ?? String(localized: "Record shortcut…")
@@ -64,6 +57,7 @@ import SwiftUI
           .accessibilityIdentifier("shortcut." + action.rawValue)
           .accessibilityLabel("Shortcut for \(action.label)")
           .accessibilityValue(Self.accessibilityValue(for: model.settings.shortcuts[action]))
+          .designColumnControl()
         }
       }
     }
@@ -82,7 +76,7 @@ import SwiftUI
 
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
-      Text("KEYBOARD SHORTCUT").font(DesignFont.heading(SettingsFont.sheetTitle))
+      Text("Keyboard shortcut").font(DesignFont.heading(SettingsFont.sheetTitle))
       Text(verbatim: action.label).font(DesignFont.sans(SettingsFont.body, .semibold))
       Button(
         recording
@@ -110,12 +104,13 @@ import SwiftUI
         }
         Spacer()
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-        Button("Save", action: save).keyboardShortcut(.defaultAction).disabled(recording)
+        Button("Save", action: save).buttonStyle(.designPrimary).keyboardShortcut(.defaultAction)
+          .disabled(recording)
       }
     }
     .padding(24).frame(width: 480)
     .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink).background(
-      DesignPalette.bg
+      DesignPalette.panel
     )
     .onAppear {
       draft = model.settings.shortcuts[action]

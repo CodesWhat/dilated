@@ -8,21 +8,38 @@ enum SettingsTheme {
   static let control = Color(nsColor: controlNS)
 
   /// The size the window opens at, and the smallest it resizes to. Both shrink on a smaller screen.
-  static let windowSize = NSSize(width: 1100, height: 760)
+  static let windowSize = NSSize(width: 1200, height: 820)
   static let minimumSize = NSSize(width: 900, height: 620)
-  static let sidebarWidth: CGFloat = 232
-  static let sidebarRowMinHeight: CGFloat = 30
-  static let sidebarIconSize: CGFloat = 15
+
+  static let sidebarWidth: CGFloat = 224
+  static let sidebarRowHeight: CGFloat = 40
+  static let sidebarIconSize: CGFloat = 16
   static let sidebarIconColumn: CGFloat = 20
+
+  /// The page panel, inset from the window's top, right and bottom edges.
+  static let pageTopInset: CGFloat = 48
+  static let pageEdgeInset: CGFloat = 8
+  static let pageRadius: CGFloat = 12
   static let contentMaxWidth: CGFloat = 800
-  static let pageMargin: CGFloat = 32
+  static let pageMargin: CGFloat = 36
+  static let awakeMargin: CGFloat = 44
+  static let pageTop: CGFloat = 44
+  static let pageBottom: CGFloat = 40
+
+  static let panelSize = NSSize(width: 1000, height: 680)
+  static let panelMargin: CGFloat = 16
+  static let panelRadius: CGFloat = 14
+  static let paneMargin: CGFloat = 48
+
   static let groupSpacing: CGFloat = 24
   static let cornerRadius: CGFloat = 8
-  static let rowMinHeight: CGFloat = 48
-  static let rowPaddingHorizontal: CGFloat = 16
+  static let surfaceRadius: CGFloat = 12
+  static let rowMinHeight: CGFloat = 72
   static let rowPaddingVertical: CGFloat = 12
-  static let rowTextSpacing: CGFloat = 3
+  static let rowTextSpacing: CGFloat = 2
   static let rowLabelWidth: CGFloat = 200
+  static let controlColumn: CGFloat = 184
+  static let controlHeight: CGFloat = 36
 
   /// `size`, cut down to what fits in `visible` (a screen's visible frame).
   static func fitted(_ size: NSSize, visible: NSSize?) -> NSSize {
@@ -35,28 +52,30 @@ enum SettingsTheme {
 /// Every point size the Settings window and its sheets use. Text that is read stays at `minimum`
 /// or above.
 enum SettingsFont {
-  static let minimum: CGFloat = 12
-  static let chartAxis: CGFloat = 12
+  static let minimum: CGFloat = 13
+  static let chartAxis: CGFloat = 13
   static let sansName = FontRegistry.sansNames[0]
   static let displayName = FontRegistry.displayName
   static let monoName = FontRegistry.monoName
 
-  static let wordmark: CGFloat = 38
+  static let wordmark: CGFloat = 31
   static let title: CGFloat = 38
   static let sheetTitle: CGFloat = 28
-  static let stat: CGFloat = 28
+  static let stat: CGFloat = 40
   static let keyDisplay: CGFloat = 20
-  static let headerDescription: CGFloat = 15
-  static let body: CGFloat = 15
-  static let sidebarItem: CGFloat = 14.5
-  static let detail: CGFloat = 13
-  static let groupHeading: CGFloat = 13
-  static let footer: CGFloat = 13
-  static let sidebarSection: CGFloat = 12
+  static let groupHeading: CGFloat = 19
+  static let headerDescription: CGFloat = 17
+  static let rowName: CGFloat = 16.5
+  static let body: CGFloat = 16
+  static let sidebarItem: CGFloat = 16
+  static let control: CGFloat = 15
+  static let detail: CGFloat = 14.5
+  static let footer: CGFloat = 14.5
+  static let version: CGFloat = 13.5
 
   static let all: [CGFloat] = [
-    wordmark, title, sheetTitle, stat, keyDisplay, headerDescription, body, sidebarItem, detail,
-    groupHeading, footer, sidebarSection, chartAxis,
+    wordmark, title, sheetTitle, stat, keyDisplay, groupHeading, headerDescription, rowName, body,
+    sidebarItem, control, detail, footer, version, chartAxis,
   ]
 
   static func sans(_ size: CGFloat) -> Font { .custom(sansName, size: max(size, minimum)) }
@@ -64,57 +83,62 @@ enum SettingsFont {
   static func mono(_ size: CGFloat) -> Font { .custom(monoName, size: max(size, minimum)) }
 }
 
-/// One row of a grouped form: title and optional detail on the left, controls on the right. Text wraps, never truncates.
-/// Fixed text is a `LocalizedStringResource`; text the user typed, macOS reported or a model built goes through
-/// `verbatim`. Both render as plain text, so nothing is read as Markdown.
+/// A row or anchored control that is on screen, so a test can hold the screens to the search list.
+struct RenderedSettingRow: Equatable, Sendable {
+  let row: SettingRow?
+  let title: String
+}
+
+struct RenderedSettingRows: PreferenceKey {
+  static let defaultValue: [RenderedSettingRow] = []
+  static func reduce(value: inout [RenderedSettingRow], nextValue: () -> [RenderedSettingRow]) {
+    value += nextValue()
+  }
+}
+
+extension View {
+  /// Marks something that isn't a `SettingsRow` as the place search scrolls to for `row`.
+  func settingAnchor(_ row: SettingRow) -> some View {
+    id(AnyHashable(row)).transformPreference(RenderedSettingRows.self) {
+      $0.append(.init(row: row, title: row.title))
+    }
+  }
+}
+
+/// One row: title and optional detail on the left, controls in a lined-up column on the right. Text wraps, never
+/// truncates. A setting is built from its `SettingRow`, which is also what search reads. `data` is for rows made of
+/// what the user or macOS put there (holds, volumes, history). Both render as plain text, so nothing is read as
+/// Markdown.
 /// The label column keeps at least `rowLabelWidth`; when the controls don't fit beside it they wrap below the label.
-/// Callers keep buttons and popups at their intrinsic size with `.fixedSize()`; nothing is elided, the row grows or wraps instead.
 struct SettingsRow<Controls: View>: View {
+  private let row: SettingRow?
   private let title: String
   private let detail: String?
   private let controls: () -> Controls
 
-  // No optional resource parameters here: Swift extracts only the first branch of a ternary that
-  // fills an optional one.
-  init(title: LocalizedStringResource, @ViewBuilder controls: @escaping () -> Controls) {
-    self.init(verbatim: String(localized: title), controls: controls)
-  }
+  /// `title` and `detail` replace the listed text where the row reports what is happening now.
   init(
-    title: LocalizedStringResource, detail: LocalizedStringResource,
+    _ row: SettingRow, title: String? = nil, detail: String? = nil,
     @ViewBuilder controls: @escaping () -> Controls
   ) {
-    self.init(
-      verbatim: String(localized: title), verbatimDetail: String(localized: detail),
-      controls: controls)
+    self.row = row
+    self.title = title ?? row.title
+    self.detail = detail ?? row.detail
+    self.controls = controls
   }
-  init(
-    title: LocalizedStringResource, verbatimDetail: String?,
-    @ViewBuilder controls: @escaping () -> Controls
-  ) {
-    self.init(
-      verbatim: String(localized: title), verbatimDetail: verbatimDetail, controls: controls)
-  }
-  init(
-    verbatim title: String, detail: LocalizedStringResource,
-    @ViewBuilder controls: @escaping () -> Controls
-  ) {
-    self.init(verbatim: title, verbatimDetail: String(localized: detail), controls: controls)
-  }
-  init(
-    verbatim title: String, verbatimDetail: String? = nil,
-    @ViewBuilder controls: @escaping () -> Controls
-  ) {
+  init(data title: String, detail: String? = nil, @ViewBuilder controls: @escaping () -> Controls) {
+    row = nil
     self.title = title
-    detail = verbatimDetail
+    self.detail = detail
     self.controls = controls
   }
 
   private var label: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.rowTextSpacing) {
-      Text(title).font(SettingsFont.sans(SettingsFont.body)).fixedSize(
+      Text(title).font(DesignFont.sans(SettingsFont.rowName, .medium)).fixedSize(
         horizontal: false, vertical: true)
       if let detail, !detail.isEmpty {
-        Text(detail).font(SettingsFont.sans(SettingsFont.detail)).foregroundStyle(
+        Text(detail).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(
           DesignPalette.ink2
         )
         .fixedSize(horizontal: false, vertical: true)
@@ -122,22 +146,39 @@ struct SettingsRow<Controls: View>: View {
     }
   }
 
-  private var controlRow: some View { HStack(spacing: 8) { controls() } }
+  @ViewBuilder private var controlColumn: some View {
+    if Controls.self != EmptyView.self {
+      HStack(spacing: 8) { controls() }
+        .frame(minWidth: SettingsTheme.controlColumn, alignment: .trailing)
+    }
+  }
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(alignment: .center, spacing: 16) {
+      HStack(alignment: .center, spacing: 24) {
         label.frame(
           minWidth: SettingsTheme.rowLabelWidth, idealWidth: SettingsTheme.rowLabelWidth,
           maxWidth: .infinity, alignment: .leading)
-        controlRow.layoutPriority(1)
+        controlColumn.layoutPriority(1)
       }
       VStack(alignment: .leading, spacing: 8) {
         label.frame(maxWidth: .infinity, alignment: .leading)
-        controlRow
+        controlColumn
       }
     }
     .frame(minHeight: SettingsTheme.rowMinHeight - 2 * SettingsTheme.rowPaddingVertical)
+    .modifier(RowAnchor(row: row))
+    .transformPreference(RenderedSettingRows.self) {
+      $0.append(.init(row: row, title: title))
+    }
+  }
+}
+
+/// Only listed rows are scroll targets; data rows may share a title.
+private struct RowAnchor: ViewModifier {
+  let row: SettingRow?
+  @ViewBuilder func body(content: Content) -> some View {
+    if let row { content.id(AnyHashable(row)) } else { content }
   }
 }
 
@@ -160,7 +201,7 @@ struct SettingsNote: View {
   }
 }
 
-/// Labelled control rows on one hairline-edged surface, under a heading that sits outside it.
+/// Rows on the page with hairlines between them, under a heading.
 struct SettingsGroup<Content: View>: View {
   private let eyebrow: String
   private let footer: String?
@@ -186,7 +227,7 @@ struct SettingsGroup<Content: View>: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 2) {
       Text(eyebrow).font(DesignFont.sans(SettingsFont.groupHeading, .semibold))
         .foregroundStyle(DesignPalette.ink)
         .fixedSize(horizontal: false, vertical: true)
@@ -195,22 +236,17 @@ struct SettingsGroup<Content: View>: View {
       Group(subviews: content()) { rows in
         VStack(spacing: 0) {
           ForEach(rows) { row in
-            row.padding(.horizontal, SettingsTheme.rowPaddingHorizontal)
-              .padding(.vertical, SettingsTheme.rowPaddingVertical)
-              .frame(
-                maxWidth: .infinity, minHeight: SettingsTheme.rowMinHeight, alignment: .leading
-              )
+            row.padding(.vertical, SettingsTheme.rowPaddingVertical)
+              .frame(maxWidth: .infinity, alignment: .leading)
               .padding(.top, row.id == rows.first?.id ? 0 : 1)
               .overlay(alignment: .top) {
                 if row.id != rows.first?.id {
                   Rectangle().fill(DesignPalette.hair2).frame(height: 1)
-                    .padding(.horizontal, SettingsTheme.rowPaddingHorizontal)
                 }
               }
           }
         }
       }
-      .settingsSurface()
       if let footer {
         Text(footer).font(SettingsFont.sans(SettingsFont.footer)).foregroundStyle(
           DesignPalette.ink2
@@ -222,34 +258,8 @@ struct SettingsGroup<Content: View>: View {
 }
 
 extension View {
-  /// The one surface behind groups, notes and cards.
+  /// The soft fill behind side stats, icon tiles and choices.
   func settingsSurface() -> some View {
-    let shape = RoundedRectangle(cornerRadius: SettingsTheme.cornerRadius)
-    return background(DesignPalette.surface).clipShape(shape)
-      .overlay(shape.strokeBorder(DesignPalette.hair, lineWidth: 1))
-  }
-}
-
-/// Set false by `DesignPage`, which owns the scrolling, so a hosted `SettingsForm` page lays out in place instead of nesting a scroll view.
-extension EnvironmentValues {
-  @Entry var settingsFormScrolls = true
-}
-
-/// The scrolling page body: groups stacked `groupSpacing` apart. Inside a `DesignPage` it only stacks, with no margins of its own.
-struct SettingsForm<Content: View>: View {
-  @Environment(\.settingsFormScrolls) private var scrolls
-  @ViewBuilder var content: () -> Content
-
-  var body: some View {
-    if scrolls {
-      ScrollView {
-        VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) { content() }
-          .padding(.horizontal, 24).padding(.top, 6).padding(.bottom, 16).frame(
-            maxWidth: .infinity, alignment: .leading)
-      }
-    } else {
-      VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) { content() }.frame(
-        maxWidth: .infinity, alignment: .leading)
-    }
+    background(DesignPalette.soft, in: RoundedRectangle(cornerRadius: SettingsTheme.surfaceRadius))
   }
 }

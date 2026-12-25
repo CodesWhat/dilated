@@ -32,15 +32,11 @@ struct GlyphPicker: View {
             }
             Text(verbatim: glyph.label).font(DesignFont.sans(SettingsFont.detail))
           }.padding(12).frame(maxWidth: .infinity)
-            .background(
-              !model.settings.useCustomGlyph && model.settings.glyph == glyph
-                ? Color.primary.opacity(0.08) : .clear,
-              in: RoundedRectangle(cornerRadius: SettingsTheme.cornerRadius)
-            )
+            .settingsSurface()
             .overlay(
-              RoundedRectangle(cornerRadius: SettingsTheme.cornerRadius).stroke(
+              RoundedRectangle(cornerRadius: SettingsTheme.surfaceRadius).strokeBorder(
                 !model.settings.useCustomGlyph && model.settings.glyph == glyph
-                  ? SettingsTheme.control : .clear))
+                  ? SettingsTheme.control : .clear, lineWidth: 2.5))
         }.buttonStyle(.plain).accessibilityLabel(glyph.label)
           .accessibilityAddTraits(
             !model.settings.useCustomGlyph && model.settings.glyph == glyph ? .isSelected : [])
@@ -54,10 +50,12 @@ struct ClickBehaviorPicker: View {
   @Bindable var model: AppModel
 
   var body: some View {
-    Picker("Menu bar clicks", selection: $model.settings.swapClicks) {
-      Text("Left opens menu").tag(false)
-      Text("Right opens menu").tag(true)
-    }.labelsHidden().fixedSize()
+    DesignPopup(
+      title: String(localized: "Menu bar clicks"), selection: $model.settings.swapClicks,
+      choices: [
+        .init(String(localized: "Left opens menu"), false),
+        .init(String(localized: "Right opens menu"), true),
+      ])
   }
 }
 
@@ -153,8 +151,8 @@ struct FirstRunCard: View {
         Text("Menu bar icon").font(DesignFont.sans(SettingsFont.body))
         GlyphPicker(model: model)
       }
-      SettingsRow(title: "Menu bar clicks") { ClickBehaviorPicker(model: model) }
-      SettingsRow(title: "Launch at login", verbatimDetail: loginDetail) {
+      SettingsRow(data: SettingRow.menuClicks.title) { ClickBehaviorPicker(model: model) }
+      SettingsRow(data: SettingRow.launchAtLogin.title, detail: loginDetail) {
         Toggle(
           "Launch at login",
           isOn: Binding(
@@ -172,12 +170,12 @@ struct FirstRunCard: View {
       }
       DisclosureGroup("More setup options") {
         #if !MAS_CHANNEL
-          SettingsRow(title: "Using coding agents?", verbatimDetail: agentDetail) {
+          SettingsRow(data: String(localized: "Using coding agents?"), detail: agentDetail) {
             Button("Install hooks") { installHooks() }.disabled((agents ?? []).isEmpty)
           }
         #endif
         SettingsRow(
-          title: "Keep working with the lid closed", verbatimDetail: closedLidDetail
+          data: String(localized: "Keep working with the lid closed"), detail: closedLidDetail
         ) {
           Button("Set up closed-lid…") { navigation.show(.closedLid) }
         }
@@ -185,10 +183,10 @@ struct FirstRunCard: View {
       Button("Done") {
         model.settings.onboardingComplete = true
         close()
-      }.buttonStyle(.borderedProminent).controlSize(.large)
+      }.buttonStyle(.designPrimary)
     }
-    .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-    .settingsSurface()
+    .padding(.bottom, SettingsTheme.groupSpacing).frame(maxWidth: .infinity, alignment: .leading)
+    .overlay(alignment: .bottom) { Rectangle().fill(DesignPalette.hair2).frame(height: 1) }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
     {
       _ in loginState = loginItem.menuState
@@ -255,7 +253,7 @@ struct FirstRunCard: View {
       if let agentResult { return agentResult }
       let names = (agents ?? []).map(\.title)
       guard !names.isEmpty else {
-        return String(localized: "No coding agents found. You can add hooks later in Automation.")
+        return String(localized: "No coding agents found. You can add hooks later in Agents.")
       }
       let found = ListFormatter.localizedString(byJoining: names)
       return String(
