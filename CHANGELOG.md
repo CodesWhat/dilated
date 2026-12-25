@@ -6,6 +6,18 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-25
+
+### Fixed
+
+- Closed-lid mode's power commands keep their time limits when your Mac is busy, and Dilated checks the sleep setting once more before it reports that a change didn't apply.
+- Dilated no longer sometimes refuses to reopen right after you quit it.
+- The process that restores sleep after a crash no longer holds on to Dilated's other connections, which could leave the app waiting on a finished command.
+
+### Changed
+
+- The documentation covers restoring sleep at login, which files Dilated reads and changes, and what to do if the Keep Awake widget isn't in the gallery.
+
 ## [2.4.0] - 2026-12-24
 
 ### Added
@@ -233,7 +245,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.4.1...HEAD
+[2.4.1]: https://github.com/CodesWhat/dilated/compare/v2.4.0...v2.4.1
 [2.4.0]: https://github.com/CodesWhat/dilated/compare/v2.3.2...v2.4.0
 [2.3.2]: https://github.com/CodesWhat/dilated/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/CodesWhat/dilated/compare/v2.3.0...v2.3.1
