@@ -247,7 +247,7 @@ public actor ClosedLidService {
       sleepOwned = owned
       guard observed.confirmedDisabled else {
         guard await power.foreignSleepDisabled() else {
-          if owned { throw ClosedLidPowerError.readbackMismatch }
+          if owned || intent == .explicit { throw ClosedLidPowerError.readbackMismatch }
           guard operation == current else { return }
           settleUnowned()
           return
@@ -276,8 +276,8 @@ public actor ClosedLidService {
       guard operation == current else { return }
       sleepOwned = owned
       // A restore that fails with nothing of ours to restore isn't a failure. A failed sleep
-      // request after a confirmed restore still is.
-      guard owned || resetConfirmed else {
+      // request after a confirmed restore still is, and so is one the user asked for.
+      guard owned || resetConfirmed || intent == .explicit else {
         settleUnowned()
         return
       }

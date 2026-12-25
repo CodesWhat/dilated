@@ -5,11 +5,11 @@ import AppKit
 /// A quit with nothing of ours to restore is finished before returning. One that has to restore sleep
 /// first can't use `.terminateLater` when `terminate` was called from a menu, shortcut or task: the
 /// task that would reply never runs from there. So it cancels, restores, then terminates again. A
-/// logout or other Apple event arrives on the run loop, where replying later works and doesn't cancel
-/// the logout.
+/// logout, restart or shutdown arrives as an Apple event on the run loop, where replying later works
+/// and doesn't cancel it.
 @MainActor final class QuitController {
-  var isSystemQuit: @MainActor () -> Bool = {
-    QuitController.isQuitEvent(NSAppleEventManager.shared().currentAppleEvent)
+  var isSessionEnd: @MainActor () -> Bool = {
+    QuitController.isSessionEnd(NSAppleEventManager.shared().currentAppleEvent)
   }
   var reply: @MainActor (Bool) -> Void = { NSApp.reply(toApplicationShouldTerminate: $0) }
   var terminate: @MainActor () -> Void = { MainRunLoop.perform { NSApp.terminate(nil) } }
@@ -18,6 +18,7 @@ import AppKit
   private let confirmQuitAnyway: @MainActor (String) async -> Bool
   private let stayedOpen: @MainActor () -> Void
   private var pending = false
+  private var preparingUpdate = false
 
   init(
     confirmQuitAnyway: @escaping @MainActor (String) async -> Bool,
@@ -27,23 +28,49 @@ import AppKit
     self.stayedOpen = stayedOpen
   }
 
-  /// Logout, restart, shutdown, the Dock and scripts all quit with this Apple event.
-  static func isQuitEvent(_ event: NSAppleEventDescriptor?) -> Bool {
-    event?.eventClass == AEEventClass(kCoreEventClass)
-      && event?.eventID == AEEventID(kAEQuitApplication)
+  /// True for the quit of a logout, restart or shutdown, which nothing may cancel. The Dock, scripts
+  /// and Homebrew send the same quit event without a reason, and are treated like the Quit command.
+  nonisolated static func isSessionEnd(
+    _ event: NSAppleEventDescriptor?,
+    sender: (NSAppleEventDescriptor) -> String? = QuitController.senderBundleIdentifier
+  ) -> Bool {
+    guard let event, event.eventClass == AEEventClass(kCoreEventClass),
+      event.eventID == AEEventID(kAEQuitApplication)
+    else { return false }
+    let keyword = AEKeyword(kAEQuitReason)
+    let reason =
+      event.attributeDescriptor(forKeyword: keyword) ?? event.paramDescriptor(forKeyword: keyword)
+    let sessionEnds = [
+      kAELogOut, kAEReallyLogOut, kAEShowRestartDialog, kAERestart, kAEShowShutdownDialog,
+      kAEShutDown,
+    ].map { OSType($0) }
+    if let reason,
+      sessionEnds.contains(reason.enumCodeValue) || sessionEnds.contains(reason.typeCodeValue)
+    {
+      return true
+    }
+    // In case a session end arrives without its reason.
+    return sender(event) == "com.apple.loginwindow"
+  }
+
+  nonisolated static func senderBundleIdentifier(_ event: NSAppleEventDescriptor) -> String? {
+    guard let pid = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value
+    else { return nil }
+    return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
   }
 
   func shouldTerminate(_ model: AppModel) -> NSApplication.TerminateReply {
+    guard !model.isStopped else { return .terminateNow }
     // A second quit doesn't wait for the first one's restore. The marker stays for the watchdog,
-    // the repair agent or the next launch.
-    guard !model.isStopped, !pending else { return .terminateNow }
+    // the repair agent or the next launch. Only a session end skips an update being prepared.
+    if pending { return preparingUpdate && !isSessionEnd() ? .terminateCancel : .terminateNow }
     if model.updater.blocksNewWork { return quitForUpdate(model) }
     guard model.quitNeedsRestore else {
       model.quitNow()
       return .terminateNow
     }
     pending = true
-    if isSystemQuit() {
+    if isSessionEnd() {
       Task {
         // Failed or not, the session ends. An unconfirmed restore keeps its marker.
         _ = await model.prepareToQuit(deadline: deadline)
@@ -72,11 +99,13 @@ import AppKit
 
   /// The updater's relaunch keeps its meaning: it goes ahead only once the update is prepared.
   private func quitForUpdate(_ model: AppModel) -> NSApplication.TerminateReply {
-    if isSystemQuit() {
+    if isSessionEnd() {
       pending = true
+      preparingUpdate = true
       Task {
         let safe = await model.prepareToUpdate()
         pending = false
+        preparingUpdate = false
         if !safe { stayedOpen() }
         reply(safe)
       }
@@ -89,8 +118,12 @@ import AppKit
       return .terminateCancel
     case nil:
       pending = true
+      preparingUpdate = true
       Task {
-        defer { pending = false }
+        defer {
+          pending = false
+          preparingUpdate = false
+        }
         if await model.prepareToUpdate() { terminate() } else { stayedOpen() }
       }
       return .terminateCancel
