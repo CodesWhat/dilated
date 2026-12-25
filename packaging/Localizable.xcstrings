@@ -129,18 +129,18 @@
         }
       }
     },
-    "%@ Dilated keeps retrying. Restore normal sleep asks for your password. Quit and update stay blocked until sleep is confirmed normal." : {
+    "%@ Dilated keeps retrying. Restore normal sleep asks for your password. Updates stay blocked until sleep is confirmed normal." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Dilated versucht es weiter. Für „Normalen Ruhezustand wiederherstellen“ wird dein Passwort abgefragt. Beenden und Aktualisieren bleiben gesperrt, bis der normale Ruhezustand bestätigt ist."
+            "value" : "%@ Dilated versucht es weiter. Für „Normalen Ruhezustand wiederherstellen“ wird dein Passwort abgefragt. Aktualisieren bleibt gesperrt, bis der normale Ruhezustand bestätigt ist."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Dilated keeps retrying. Restore normal sleep asks for your password. Quit and update stay blocked until sleep is confirmed normal."
+            "value" : "%@ Dilated keeps retrying. Restore normal sleep asks for your password. Updates stay blocked until sleep is confirmed normal."
           }
         }
       }
@@ -157,6 +157,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ Everything below is optional, and you can change it later in Settings."
+          }
+        }
+      }
+    },
+    "%@ If you quit now, your Mac may stay awake with the lid closed until sleep is restored." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Wenn du jetzt beendest, bleibt dein Mac bei zugeklapptem Deckel möglicherweise wach, bis der Ruhezustand wiederhergestellt ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ If you quit now, your Mac may stay awake with the lid closed until sleep is restored."
           }
         }
       }
@@ -10577,6 +10593,22 @@
         }
       }
     },
+    "Keep Dilated Open" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated geöffnet lassen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Dilated Open"
+          }
+        }
+      }
+    },
     "Keep Drives Awake" : {
       "localizations" : {
         "de" : {
@@ -14093,6 +14125,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quit"
+          }
+        }
+      }
+    },
+    "Quit Anyway" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotzdem beenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit Anyway"
           }
         }
       }

@@ -67,7 +67,9 @@ sudo call runs with an empty environment under a bounded timeout.
 Stored power settings are read through CFPreferences, synchronized before each
 read. Reading the plist directly can return an old disk snapshot after macOS has
 accepted a change. Effective sleep-disable is checked separately in IORegistry;
-both readings must match, and missing or non-boolean values stay unknown.
+both readings must match, and unreadable or non-boolean values stay unknown. A
+stored setting that was never written reads as not disabled: macOS stores none
+until `pmset disablesleep` first runs.
 
 Closed-lid mode uses fixed-argument `pmset` operations through a serialized,
 bounded driver. Both stored and effective sleep-disable readings must confirm the
@@ -83,9 +85,9 @@ process, which restores sleep within seconds of the app exiting and then clears
 the marker. At launch, a leftover marker triggers a revert. Sleep that is
 disabled with no marker is treated as someone else's (Amphetamine, a manual
 `pmset`) and left alone with a notice; it never runs the power command, never
-blocks quit or update, and never sleeps the Mac when it later clears. A Mac that
-already allows sleep with nothing of ours to restore runs no power command at
-launch or later. The service's tick sleeps with no lease and nothing of ours to
+blocks quit or update, and never sleeps the Mac when it later clears. With no
+session and no marker file there is nothing of ours to restore: no power command
+runs, even while the setting can't be read, and nothing blocks quit or update. The service's tick sleeps with no lease and nothing of ours to
 restore, wakes on a request, and backs off while a restore keeps failing. A Sleep
 request or a closed-lid stop sleeps only inside the reset it started, and a
 stop sleeps only if the lid is still closed then. The setting persists across a
@@ -94,8 +96,10 @@ enabled. At your next login it checks for a leftover session without opening
 Dilated, uses the sudo rule to restore normal sleep and leaves live sessions
 alone. If its background item is disabled or the rule is missing, open Dilated to
 check sleep. A
-failed disable of our own keeps retrying and blocks quit and update until sleep
-is confirmed normal. These mechanisms are implemented, but real lid, crash, reboot and
+failed disable of our own keeps retrying, keeps its marker and blocks updates
+and package removal until sleep is confirmed normal. A quit tries the restore
+for about five seconds, then offers to stay open or quit anyway; a logout or
+shutdown goes ahead. The marker stays for the next attempt. These mechanisms are implemented, but real lid, crash, reboot and
 power-transition acceptance remains open. Unit tests do not establish hardware
 recovery.
 

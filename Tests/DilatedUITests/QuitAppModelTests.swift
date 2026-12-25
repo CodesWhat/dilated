@@ -1,0 +1,498 @@
+import AppKit
+import Carbon
+import DilatedControl
+import DilatedCore
+import Foundation
+import Testing
+
+@testable import DilatedUI
+
+private final class CommandLog: @unchecked Sendable {
+  private let lock = NSLock()
+  private var log: [PowerCommand] = []
+  var all: [PowerCommand] { lock.withLock { log } }
+  func add(_ command: PowerCommand) { lock.withLock { log.append(command) } }
+}
+
+private final class CallNames: @unchecked Sendable {
+  private let lock = NSLock()
+  private var names: [String] = []
+  var all: [String] { lock.withLock { names } }
+  func add(_ name: String) { lock.withLock { names.append(name) } }
+}
+
+/// A Mac with no sudo rule and no script: every command is refused.
+private struct MissingPermissionRunner: PowerCommandRunning {
+  let log: CommandLog
+  func run(_ command: PowerCommand) async throws {
+    log.add(command)
+    throw ClosedLidPowerError.permissionUnavailable
+  }
+}
+
+@MainActor private final class NoAssertions: AssertionControlling {
+  var activeTypes: Set<String> { [] }
+  func synchronize(holds: [Hold], now: Date) throws {}
+  func releaseAll() {}
+}
+
+/// Records what the quit decision did, with stand-ins for AppKit's reply, terminate and alert.
+@MainActor private final class QuitHarness {
+  var reasons: [String] = []
+  var replies: [Bool] = []
+  var terminations = 0
+  var stayed = 0
+  var quitAnyway = false
+  var systemQuit = false
+  private(set) lazy var controller: QuitController = {
+    let controller = QuitController(
+      confirmQuitAnyway: { [weak self] reason in
+        self?.reasons.append(reason)
+        return self?.quitAnyway == true
+      },
+      stayedOpen: { [weak self] in self?.stayed += 1 })
+    controller.isSystemQuit = { [weak self] in self?.systemQuit == true }
+    controller.reply = { [weak self] in self?.replies.append($0) }
+    controller.terminate = { [weak self] in self?.terminations += 1 }
+    return controller
+  }()
+}
+
+/// The app's own closed-lid wiring over the real stored-value reading, on a preferences domain with
+/// nothing in it, as on a Mac where `pmset disablesleep` has never run.
+@MainActor private final class FreshMac {
+  let directory: URL
+  let commands = CommandLog()
+  let controller: ClosedLidController
+  let model: AppModel
+  var alerts = 0
+  var sleepRequests = 0
+  var clock: TimeInterval = 1000
+
+  init(folders: TestFolders, unreadable: Bool) throws {
+    _ = NSApplication.shared
+    directory = folders.url("fresh-mac-")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let domain = directory.appendingPathComponent("power").path
+    if unreadable {
+      try Data("not a plist {{{".utf8).write(to: URL(fileURLWithPath: domain + ".plist"))
+    }
+    let effective: Bool? = unreadable ? nil : false
+    controller = ClosedLidController.configured(
+      stateDirectory: directory,
+      power: SerialPowerDriver(
+        runner: MissingPermissionRunner(log: commands),
+        readback: {
+          ClosedLidReadback(
+            effectiveDisabled: effective,
+            storedDisabled: NativeClosedLidPower.storedSleepDisabled(
+              domain: domain as CFString, user: kCFPreferencesCurrentUser,
+              host: kCFPreferencesAnyHost))
+        }),
+      launchWatchdog: { _ in }, scriptBeat: {},
+      environment: { .init(powerSource: .ac, thermal: .nominal, lidClosed: false) })
+    final class Box { weak var owner: FreshMac? }
+    let box = Box()
+    model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
+      closedLid: controller, helperMigration: inertMigration(directory),
+      closedLidPermission: missingPermissionModel(),
+      leavingClock: { box.owner?.clock ?? 0 },
+      requestSleep: { box.owner?.sleepRequests += 1 })
+    box.owner = self
+    model.onSleepRestoreFailed = { [weak self] _ in self?.alerts += 1 }
+    model.onClosedLidBatteryWarning = { [weak self] in
+      self?.alerts += 1
+      return false
+    }
+    model.onBatteryOverrideNeeded = { [weak self] _ in self?.alerts += 1 }
+  }
+
+  /// Launch, then wait for the service to have finished its first pass.
+  func launch() async throws {
+    model.begin()
+    try await controller.refresh()
+    try await Task.sleep(for: .milliseconds(100))
+  }
+}
+
+@MainActor struct FreshMacAppModelTests {
+  private let folders = TestFolders()
+
+  @Test(arguments: [false, true])
+  func aMacThatNeverStoredTheSettingCanStopSleepAndQuit(unreadable: Bool) async throws {
+    let mac = try FreshMac(folders: folders, unreadable: unreadable)
+    let model = mac.model
+    defer { model.shutdown() }
+    try await mac.launch()
+    #expect(mac.commands.all.isEmpty)
+    #expect(mac.alerts == 0)
+    #expect(model.updateActivity == .idle)
+    #expect(!model.closedLid.restorationPending && !model.quitNeedsRestore)
+    let state = try #require(model.closedLid.state)
+    #expect(state.phase == .off && state.message == nil)
+    // Readable, closed-lid can be enabled. Unreadable, it can't, and that blocks nothing else.
+    #expect(state.ready == !unreadable)
+
+    model.start(duration: 120)
+    #expect(await model.control(.init(action: .stopAll)).ok)
+    // Stop pauses automation, which control starts respect.
+    model.resumeAutomation()
+    #expect(await model.control(.init(action: .toggle)).ok)
+    #expect(await model.control(.init(action: .toggle)).ok)
+    model.resumeAutomation()
+    let started = await model.control(.init(action: .start))
+    let id = try #require(started.id)
+    #expect(await model.control(.init(action: .release, id: id)).ok)
+
+    try model.leaveWhenIdle()
+    model.tick()
+    mac.clock += 5
+    model.tick()
+    await waitUntil { await MainActor.run { mac.sleepRequests == 1 } }
+    #expect(!model.engine.leavingPending && model.message == nil)
+
+    let quit = QuitHarness()
+    #expect(quit.controller.shouldTerminate(model) == .terminateNow)
+    #expect(model.isStopped)
+    #expect(quit.reasons.isEmpty && quit.terminations == 0)
+    #expect(mac.commands.all.isEmpty)
+    #expect(mac.alerts == 0)
+  }
+
+  @Test(arguments: [false, true])
+  func theAsyncQuitAndUpdatePreparationsSucceedToo(update: Bool) async throws {
+    let mac = try FreshMac(folders: folders, unreadable: false)
+    defer { mac.model.shutdown() }
+    try await mac.launch()
+    #expect(update ? await mac.model.prepareToUpdate() : await mac.model.prepareToQuit())
+    #expect(mac.commands.all.isEmpty)
+  }
+
+  /// What the UI smoke run's fresh-Mac mode launches.
+  @Test func theSmokeRunsFreshMacQuitsWithoutARestore() async throws {
+    _ = NSApplication.shared
+    let calls = CallNames()
+    let model = UISmokeIsolation.makeModel(
+      endpoint: .init(stateDirectory: folders.url("smoke-fresh-")), power: { .init() },
+      assertions: NoAssertions(), onSystemCall: { calls.add($0) },
+      closedLidEnvironment: { .init(powerSource: .ac, thermal: .nominal, lidClosed: false) },
+      freshMac: true)
+    defer { model.shutdown() }
+    model.begin()
+    try await model.closedLid.refresh()
+    #expect(model.closedLid.state?.ready == true)
+    #expect(QuitHarness().controller.shouldTerminate(model) == .terminateNow)
+    #expect(!calls.all.contains("restore.run"))
+  }
+
+  @Test func packagePreparationSucceeds() async throws {
+    let mac = try FreshMac(folders: folders, unreadable: false)
+    defer { mac.model.shutdown() }
+    try await mac.launch()
+    #expect(
+      await mac.model.prepareForPackage(.update, app: mac.directory.appendingPathComponent("A.app"))
+    )
+    #expect(mac.commands.all.isEmpty)
+  }
+}
+
+@MainActor struct QuitAppModelTests {
+  private let folders = TestFolders()
+
+  private func fixture(
+    runner: FakeSudoRunner, staleMarker: Bool = false
+  ) -> (GuardedFixture, AppModel, ClosedLidMarkerStore) {
+    _ = NSApplication.shared
+    let fixture = GuardedFixture(
+      folders: folders, runner: runner, tickInterval: .milliseconds(5),
+      backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)),
+      staleMarker: staleMarker)
+    let model = AppModel(
+      endpoint: .init(stateDirectory: fixture.directory), power: { .init() },
+      assertions: NoAssertions(), closedLid: fixture.controller,
+      closedLidPermission: readyPermissionModel())
+    return (fixture, model, ClosedLidMarkerStore(directory: fixture.directory))
+  }
+
+  private func restored(_ controller: ClosedLidController) async {
+    await waitUntil { await MainActor.run { !controller.restorationPending } }
+  }
+
+  @Test func anOwnedSessionIsRestoredThenTerminatesAgain() async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, store) = fixture(runner: runner)
+    defer { model.shutdown() }
+    try await fixture.controller.enable(policy: .init())
+    #expect(model.quitNeedsRestore)
+    let quit = QuitHarness()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    await waitUntil { await MainActor.run { quit.terminations == 1 } }
+    #expect(model.isStopped && !store.exists && quit.reasons.isEmpty)
+    #expect(await runner.readback().confirmedDisabled)
+    #expect(quit.controller.shouldTerminate(model) == .terminateNow)
+  }
+
+  @Test func aFailedOwnedRestoreOffersTheChoiceAndKeepingItOpenBlocksUpdates() async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, store) = fixture(runner: runner)
+    defer { model.shutdown() }
+    var liveAlerts = 0
+    model.onSleepRestoreFailed = { _ in liveAlerts += 1 }
+    try await fixture.controller.enable(policy: .init())
+    await runner.deny()
+    let quit = QuitHarness()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    await waitUntil { await MainActor.run { quit.stayed == 1 } }
+    #expect(quit.reasons.count == 1 && quit.terminations == 0)
+    #expect(!model.isStopped && store.exists)
+    #expect(model.updateActivity == .recovering)
+    #expect(await model.prepareToUpdate() == false)
+    #expect(await model.prepareForPackage(.uninstall) == false)
+    // The quit alert said it, so the live-revert alert doesn't repeat it.
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(liveAlerts == 0)
+    await runner.allow()
+    await restored(fixture.controller)
+    #expect(!store.exists)
+    #expect(quit.controller.shouldTerminate(model) == .terminateNow)
+  }
+
+  @Test func quitAnywayEndsTheAppAndKeepsTheMarker() async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, store) = fixture(runner: runner)
+    defer { model.shutdown() }
+    try await fixture.controller.enable(policy: .init())
+    await runner.deny()
+    let quit = QuitHarness()
+    quit.quitAnyway = true
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    await waitUntil { await MainActor.run { quit.terminations == 1 } }
+    #expect(model.isStopped && quit.stayed == 0)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(store.exists)
+    #expect(quit.controller.shouldTerminate(model) == .terminateNow)
+  }
+
+  @Test func aSecondQuitDuringAPendingRestoreExitsAtOnceAndKeepsTheMarker() async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, store) = fixture(runner: runner)
+    defer { model.shutdown() }
+    try await fixture.controller.enable(policy: .init())
+    await runner.holdNextRestore()
+    let quit = QuitHarness()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    await waitUntil { await runner.holding }
+    #expect(quit.controller.shouldTerminate(model) == .terminateNow)
+    #expect(store.exists)
+    await runner.release()
+    await waitUntil { await MainActor.run { quit.terminations == 1 } }
+  }
+
+  @Test func aHangingRestoreReachesTheDeadlineAndLeavesTheModelUsable() async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, store) = fixture(runner: runner)
+    defer { model.shutdown() }
+    try await fixture.controller.enable(policy: .init())
+    await runner.holdNextRestore()
+    let began = ContinuousClock.now
+    #expect(await model.prepareToQuit(deadline: .milliseconds(300)) == false)
+    #expect(began.duration(to: .now) < .seconds(4))
+    #expect(model.quitFailure == HelperClientError.timedOut.errorDescription)
+    #expect(store.exists)
+    // Not stuck preparing to quit.
+    model.start(duration: 60)
+    #expect(model.engine.holds.count == 1)
+    await runner.release()
+    await waitUntil { !store.exists }
+  }
+
+  @Test func aBusyServiceIsAskedAgainUntilItAnswers() async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, store) = fixture(runner: runner)
+    defer { model.shutdown() }
+    try await fixture.controller.enable(policy: .init())
+    await runner.deny()
+    await #expect(throws: (any Error).self) { try await fixture.controller.disable() }
+    // The service's own retry is now mid-command.
+    await runner.holdNextRestore()
+    await runner.allow()
+    await waitUntil { await runner.holding }
+    let quitting = Task { await model.prepareToQuit() }
+    await waitUntil {
+      await MainActor.run {
+        fixture.controller.lastError == "The helper is finishing a power operation."
+      }
+    }
+    #expect(!model.isStopped)
+    await runner.release()
+    #expect(await quitting.value)
+    #expect(!store.exists)
+  }
+
+  @Test(arguments: [false, true])
+  func aLogoutRepliesAfterTheRestoreWithoutAnAlert(hangs: Bool) async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, store) = fixture(runner: runner)
+    defer { model.shutdown() }
+    try await fixture.controller.enable(policy: .init())
+    if hangs { await runner.holdNextRestore() } else { await runner.deny() }
+    let quit = QuitHarness()
+    quit.systemQuit = true
+    quit.controller.deadline = .milliseconds(300)
+    #expect(quit.controller.shouldTerminate(model) == .terminateLater)
+    await waitUntil { await MainActor.run { quit.replies == [true] } }
+    #expect(quit.reasons.isEmpty && quit.terminations == 0)
+    #expect(store.exists)
+    await runner.release()
+  }
+
+  @Test(arguments: [false, true])
+  func aMarkerOnDiskIsSeenBeforeTheServiceHasReported(corrupt: Bool) async throws {
+    _ = NSApplication.shared
+    let directory = folders.url("lid-early-")
+    let store = ClosedLidMarkerStore(directory: directory)
+    try store.write(
+      ClosedLidSessionMarker(
+        pid: 999_999, processStartMicros: 1_000, generation: UUID(),
+        enabledAt: Date(timeIntervalSince1970: 1)))
+    if corrupt { try Data("{".utf8).write(to: store.file) }
+    let runner = FakeSudoRunner()
+    await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
+    let controller = ClosedLidController.configured(
+      stateDirectory: directory,
+      power: SerialPowerDriver(runner: runner, readback: { await runner.readback() }),
+      launchWatchdog: { _ in }, scriptBeat: {})
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
+      closedLid: controller, closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    #expect(controller.state == nil && model.quitNeedsRestore)
+    let quit = QuitHarness()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    await waitUntil { await MainActor.run { quit.terminations == 1 } }
+    #expect(!store.exists)
+    #expect(await runner.readback().confirmedDisabled)
+  }
+
+  @Test func aForeignDisableDoesNotHoldUpAQuit() async throws {
+    let runner = FakeSudoRunner()
+    await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
+    let (fixture, model, _) = fixture(runner: runner)
+    defer { model.shutdown() }
+    await waitUntil {
+      await MainActor.run { fixture.controller.state?.foreignSleepDisabled == true }
+    }
+    #expect(QuitHarness().controller.shouldTerminate(model) == .terminateNow)
+    #expect(await runner.calls.isEmpty)
+  }
+
+  @Test(arguments: [false, true])
+  func theUpdateRelaunchStillNeedsClosedLidOffAndNeverWaitsToAllowIt(owned: Bool) async throws {
+    _ = NSApplication.shared
+    let runner = FakeSudoRunner()
+    let fixture = GuardedFixture(folders: folders, runner: runner, tickInterval: .milliseconds(5))
+    let updater = AppUpdater(driver: nil, activity: { .idle })
+    let model = AppModel(
+      endpoint: .init(stateDirectory: fixture.directory), power: { .init() },
+      assertions: NoAssertions(), closedLid: fixture.controller,
+      closedLidPermission: readyPermissionModel(), updater: updater)
+    defer { model.shutdown() }
+    if owned { try await fixture.controller.enable(policy: .init()) }
+    updater.updateWillRelaunch()
+    let quit = QuitHarness()
+    #expect(
+      quit.controller.shouldTerminate(model) == (owned ? .terminateCancel : .terminateNow))
+    #expect(model.isStopped == !owned)
+    #expect(quit.stayed == (owned ? 1 : 0) && quit.reasons.isEmpty)
+  }
+
+  @Test(arguments: [false, true])
+  func aLogoutDuringAnUpdateRelaunchRepliesWithWhetherItIsSafe(restoreFails: Bool) async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, _) = fixture(runner: runner)
+    defer { model.shutdown() }
+    if restoreFails {
+      try await fixture.controller.enable(policy: .init())
+      await runner.deny()
+    }
+    model.updater.updateWillRelaunch()
+    let quit = QuitHarness()
+    quit.systemQuit = true
+    #expect(quit.controller.shouldTerminate(model) == .terminateLater)
+    await waitUntil { await MainActor.run { !quit.replies.isEmpty } }
+    #expect(quit.replies == [!restoreFails])
+    #expect(quit.stayed == (restoreFails ? 1 : 0))
+    #expect(model.isStopped == !restoreFails)
+    #expect(quit.terminations == 0)
+    await runner.allow()
+  }
+
+  @Test(arguments: [false, true])
+  func anUpdateRelaunchWithALeftoverMarkerRestoresFirst(restoreFails: Bool) async throws {
+    _ = NSApplication.shared
+    let runner = FakeSudoRunner()
+    await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
+    if restoreFails { await runner.deny() }
+    let directory = folders.url("lid-update-")
+    let store = ClosedLidMarkerStore(directory: directory)
+    try store.write(
+      ClosedLidSessionMarker(
+        pid: 999_999, processStartMicros: 1_000, generation: UUID(),
+        enabledAt: Date(timeIntervalSince1970: 1)))
+    let controller = ClosedLidController.configured(
+      stateDirectory: directory,
+      power: SerialPowerDriver(runner: runner, readback: { await runner.readback() }),
+      launchWatchdog: { _ in }, scriptBeat: {})
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
+      closedLid: controller, closedLidPermission: readyPermissionModel(),
+      updater: AppUpdater(driver: nil, activity: { .idle }))
+    defer { model.shutdown() }
+    model.updater.updateWillRelaunch()
+    let quit = QuitHarness()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    #expect(!model.isStopped)
+    await waitUntil { await MainActor.run { quit.terminations == 1 || quit.stayed == 1 } }
+    #expect(quit.terminations == (restoreFails ? 0 : 1))
+    #expect(quit.stayed == (restoreFails ? 1 : 0))
+    #expect(store.exists == restoreFails)
+    #expect(model.isStopped == !restoreFails)
+    await runner.allow()
+  }
+
+  @Test func onlyAQuitAppleEventCountsAsASystemQuit() {
+    func event(_ id: AEEventID) -> NSAppleEventDescriptor {
+      NSAppleEventDescriptor(
+        eventClass: AEEventClass(kCoreEventClass), eventID: id, targetDescriptor: nil,
+        returnID: AEReturnID(kAutoGenerateReturnID),
+        transactionID: AETransactionID(kAnyTransactionID))
+    }
+    #expect(QuitController.isQuitEvent(event(kAEQuitApplication)))
+    #expect(!QuitController.isQuitEvent(event(kAEOpenApplication)))
+    #expect(!QuitController.isQuitEvent(nil))
+  }
+
+  @Test func theQuitCommandWorksUnderAModalAlert() throws {
+    _ = NSApplication.shared
+    let model = AppModel(
+      endpoint: .init(stateDirectory: folders.url("quit-menu-")), power: { .init() },
+      assertions: NoAssertions(), closedLid: inertClosedLid())
+    defer { model.shutdown() }
+    let menu = AwakeMenu.make(model: model, openSettings: {})
+    func worksWhenModal(_ title: String) throws -> Bool? {
+      let item = try #require(menu.items.first { $0.title == title })
+      return (item.target as? NSObject)?.value(forKey: "worksWhenModal") as? Bool
+    }
+    #expect(try worksWhenModal("Quit Dilated") == true)
+    #expect(try worksWhenModal("Settings…") == false)
+  }
+
+  @Test func theShortcutRecorderLeavesPlainCommandQAlone() {
+    #expect(ShortcutsSettings.isQuitKey(characters: "q", modifiers: .command))
+    #expect(ShortcutsSettings.isQuitKey(characters: "Q", modifiers: [.command, .capsLock]))
+    #expect(!ShortcutsSettings.isQuitKey(characters: "q", modifiers: [.command, .shift]))
+    #expect(!ShortcutsSettings.isQuitKey(characters: "q", modifiers: [.command, .control]))
+    #expect(!ShortcutsSettings.isQuitKey(characters: "w", modifiers: .command))
+  }
+}

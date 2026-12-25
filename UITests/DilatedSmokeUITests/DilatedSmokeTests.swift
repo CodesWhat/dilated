@@ -136,4 +136,53 @@ final class DilatedSmokeTests: XCTestCase {
     statusMenuItem("Quit Dilated").click()
     XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "Dilated didn't quit")
   }
+
+  /// A Mac where sleep was never disabled and closed-lid was never set up, with the closed-lid
+  /// service running over a runner that refuses like a missing sudo rule.
+  private func relaunchAsFreshMac() async throws {
+    app.terminate()
+    app.launchEnvironment["DILATED_UI_SMOKE_FRESH_MAC"] = "1"
+    app.launch()
+    XCTAssertTrue(statusItem.waitForExistence(timeout: 30), "The status item never appeared")
+    // Long enough for the service's first reading, which is what used to refuse the quit.
+    try await Task.sleep(for: .seconds(3))
+  }
+
+  private func openSettings() -> XCUIElement {
+    openMenu()
+    statusMenuItem("Settings…").click()
+    let window = app.windows["Dilated Settings"]
+    XCTAssertTrue(window.waitForExistence(timeout: 15), "The Settings window never appeared")
+    return window
+  }
+
+  private func assertQuitsPromptly() {
+    XCTAssertTrue(app.wait(for: .notRunning, timeout: 8), "Dilated didn't quit")
+  }
+
+  func testFreshMacQuitsFromTheMenu() async throws {
+    try await relaunchAsFreshMac()
+    openMenu()
+    statusMenuItem("Quit Dilated").click()
+    assertQuitsPromptly()
+  }
+
+  func testFreshMacQuitsWithCommandQ() async throws {
+    try await relaunchAsFreshMac()
+    _ = openSettings()
+    app.typeKey("q", modifierFlags: .command)
+    assertQuitsPromptly()
+  }
+
+  func testFreshMacQuitsWithCommandQWhileASheetIsOpen() async throws {
+    try await relaunchAsFreshMac()
+    let window = openSettings()
+    window.buttons["settings.Keyboard Shortcuts"].click()
+    let record = window.buttons["shortcut.toggle"]
+    XCTAssertTrue(record.waitForExistence(timeout: 5))
+    record.click()
+    XCTAssertTrue(window.sheets.firstMatch.waitForExistence(timeout: 5))
+    app.typeKey("q", modifierFlags: .command)
+    assertQuitsPromptly()
+  }
 }

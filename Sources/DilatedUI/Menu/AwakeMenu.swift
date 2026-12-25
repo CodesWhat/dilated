@@ -4,7 +4,12 @@ import DilatedCore
 
 @MainActor private final class MenuCommand: NSObject {
   let body: () -> Void
-  init(_ body: @escaping () -> Void) { self.body = body }
+  /// AppKit disables a menu command under an app-modal alert or panel unless its target says this.
+  @objc let worksWhenModal: Bool
+  init(worksWhenModal: Bool, _ body: @escaping () -> Void) {
+    self.worksWhenModal = worksWhenModal
+    self.body = body
+  }
   @objc func runCommand() { body() }
 }
 
@@ -26,9 +31,10 @@ func minutesTitle(_ minutes: Int) -> String {
   }
 
   static func action(
-    _ title: String, key: String = "", state: Bool = false, body: @escaping () -> Void
+    _ title: String, key: String = "", state: Bool = false, worksWhenModal: Bool = false,
+    body: @escaping () -> Void
   ) -> NSMenuItem {
-    let command = MenuCommand(body)
+    let command = MenuCommand(worksWhenModal: worksWhenModal, body)
     let item = NSMenuItem(
       title: title, action: #selector(MenuCommand.runCommand), keyEquivalent: key)
     item.target = command
@@ -192,7 +198,10 @@ func minutesTitle(_ minutes: Int) -> String {
     #if !MAS_CHANNEL
       menu.addItem(supportItem())
     #endif
-    menu.addItem(action(String(localized: "Quit Dilated"), key: "q") { NSApp.terminate(nil) })
+    menu.addItem(
+      action(String(localized: "Quit Dilated"), key: "q", worksWhenModal: true) {
+        ApplicationDelegate.requestQuit()
+      })
     return menu
   }
 
