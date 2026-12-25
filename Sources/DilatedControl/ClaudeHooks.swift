@@ -25,12 +25,20 @@ public struct AgentHookInstallation {
     self.tool = tool
   }
 
+  /// Grok Build refuses to run a command with a plain `$NAME` that isn't an environment variable.
+  /// It leaves a reference with a modifier for `sh -c` to expand.
+  private var pidArgument: String { tool == .grok ? "\"${PPID:-}\"" : "\"$PPID\"" }
+  /// Grok's earlier commands are still Dilated's, so repair and removal find them.
+  private var ownedPidArguments: [String] {
+    tool == .grok ? [pidArgument, "\"$PPID\""] : [pidArgument]
+  }
+
   private var command: String {
     let quoted = "'" + executable.path.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
     if usesNeutralWrapper {
-      return quoted + marker + "\"$PPID\"" + wrapperSuffix
+      return quoted + marker + pidArgument + wrapperSuffix
     }
-    return "exec " + quoted + marker + "\"$PPID\""
+    return "exec " + quoted + marker + pidArgument
   }
 
   private func read() throws -> (Data?, [String: Any]) {
@@ -67,10 +75,10 @@ public struct AgentHookInstallation {
     guard handler["type"] as? String == "command" || (tool == .cursor && handler["type"] == nil),
       let text = handler[tool.commandField] as? String
     else { return false }
-    if usesNeutralWrapper {
-      return text.hasPrefix("'") && text.hasSuffix(marker + "\"$PPID\"" + wrapperSuffix)
-    }
-    return text.hasPrefix("exec '") && text.hasSuffix(marker + "\"$PPID\"")
+    let prefix = usesNeutralWrapper ? "'" : "exec '"
+    let suffix = usesNeutralWrapper ? wrapperSuffix : ""
+    return text.hasPrefix(prefix)
+      && ownedPidArguments.contains { text.hasSuffix(marker + $0 + suffix) }
   }
 
   private func hooksDisabled(in root: [String: Any]) -> Bool {
@@ -238,9 +246,11 @@ public enum AgentHookInput {
     {
       throw invalid
     }
+    // A subagent's turn isn't the session's, and the parent's hold covers it.
+    if tool == .grok, (input["subagentType"] as? String)?.isEmpty == false { throw invalid }
     let event: String
     if tool == .grok {
-      // Grok Build doesn't document how it spells event names.
+      // Grok Build sends snake_case names such as user_prompt_submit. Any spelling is accepted.
       let folded = { (text: String) in text.lowercased().filter { $0 != "_" && $0 != "-" } }
       event = tool.events.first { folded($0) == folded(name) } ?? name
     } else {
@@ -274,12 +284,19 @@ public enum AgentHookInput {
       verb = .renew
       waiting = true
     case "Notification", "notification":
-      guard let kind = input["notification_type"] as? String else { throw invalid }
+      let key = tool == .grok ? "notificationType" : "notification_type"
+      guard let kind = input[key] as? String else { throw invalid }
+      // Grok Build sends this once a session settles, so it ends turns that report no other end.
+      if tool == .grok, kind == "idle_prompt" {
+        verb = .end
+        break
+      }
       let recognized =
         switch tool {
         case .claude: AgentHookTool.waitingNotifications.contains(kind)
         case .gemini: kind == "ToolPermission"
         case .copilot: AgentHookTool.copilotWaitingNotifications.contains(kind)
+        case .grok: AgentHookTool.grokWaitingNotifications.contains(kind)
         default: false
         }
       guard recognized else { throw invalid }
@@ -292,6 +309,11 @@ public enum AgentHookInput {
       verb: verb, agent: tool.rawValue, run: run, json: false,
       pid: verb == .end ? nil : pid, decidedByHook: true)
     command.waiting = waiting
+    // Opaque, and capped so a saved run record stays within its size limit.
+    if tool == .grok, let turn = input["promptId"] as? String, !turn.isEmpty, turn.utf8.count <= 128
+    {
+      command.turn = turn
+    }
     return command
   }
 }

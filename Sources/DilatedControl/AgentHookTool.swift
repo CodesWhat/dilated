@@ -34,6 +34,7 @@ public enum AgentHookTool: String, CaseIterable, Sendable {
     "elicitation_url_dialog",
   ]
   static let copilotWaitingNotifications = ["permission_prompt", "elicitation_dialog"]
+  static let grokWaitingNotifications = ["permission_prompt", "elicitation_dialog"]
   var events: [String] {
     switch self {
     case .claude:
@@ -54,11 +55,11 @@ public enum AgentHookTool: String, CaseIterable, Sendable {
     case .gemini: ["BeforeAgent", "AfterTool", "Notification", "AfterAgent", "SessionEnd"]
     case .copilot: ["UserPromptSubmit", "PostToolUse", "notification", "Stop", "SessionEnd"]
     case .cursor: ["beforeSubmitPrompt", "postToolUse", "stop", "sessionEnd"]
-    // No PreToolUse, which can block a tool, and no Notification, whose trigger isn't documented.
+    // No PreToolUse, which can block a tool. Grok Build before 1.0.4 skips events it doesn't know.
     case .grok:
       [
-        "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure",
-        "SessionEnd",
+        "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Notification", "Stop",
+        "StopFailure", "StopCancelled", "SessionEnd",
       ]
     }
   }
@@ -67,6 +68,8 @@ public enum AgentHookTool: String, CaseIterable, Sendable {
     case (.claude, "Notification"): Self.waitingNotifications.joined(separator: "|")
     case (.gemini, "Notification"): "ToolPermission"
     case (.copilot, "notification"): Self.copilotWaitingNotifications.joined(separator: "|")
+    case (.grok, "Notification"):
+      (Self.grokWaitingNotifications + ["idle_prompt"]).joined(separator: "|")
     default: nil
     }
   }

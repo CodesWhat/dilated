@@ -16,6 +16,8 @@ public struct AgentCommand: Equatable, Sendable {
   public var pid: Int32?
   public var decidedByHook: Bool
   public var waiting = false
+  /// The agent's own ID for the turn, when its hooks report one.
+  public var turn: String?
 
   public static func hookLabel(for agent: String) -> String {
     "Agent \(agent) · decided by: hook"
@@ -122,16 +124,19 @@ public struct AgentRunRecord: Codable, Equatable, Sendable {
   public var renewerPID: Int32?
   public var renewerStartMicros: Int64?
   public var hookRenewUntil: Date?
+  /// The turn that last began this run. An end that names another turn leaves the hold alone.
+  public var turn: String?
 
   public init(
     holdID: UUID, lastRenew: Date, renewerPID: Int32? = nil, renewerStartMicros: Int64? = nil,
-    hookRenewUntil: Date? = nil
+    hookRenewUntil: Date? = nil, turn: String? = nil
   ) {
     self.holdID = holdID
     self.lastRenew = lastRenew
     self.renewerPID = renewerPID
     self.renewerStartMicros = renewerStartMicros
     self.hookRenewUntil = hookRenewUntil
+    self.turn = turn
   }
 }
 
@@ -328,7 +333,12 @@ public struct AgentLifecycle {
       if command.verb == .begin { pruneStale(now: now, keeping: command) }
       switch command.verb {
       case .begin:
-        if let record = load(command) {
+        if var record = load(command) {
+          // Saved before asking the app: the turn has started even if the renew fails.
+          if record.turn != command.turn {
+            record.turn = command.turn
+            try save(record, for: command)
+          }
           let renewed = try await lease(command, id: record.holdID)
           if renewed.ok {
             var updated = record
@@ -350,7 +360,8 @@ public struct AgentLifecycle {
           AgentRunRecord(
             holdID: id, lastRenew: now,
             hookRenewUntil: command.decidedByHook
-              ? now.addingTimeInterval(Self.hookQuietSeconds) : nil),
+              ? now.addingTimeInterval(Self.hookQuietSeconds) : nil,
+            turn: command.turn),
           for: command)
         ensureRenewer(command)
         return ControlResponse(ok: true, id: id)
@@ -376,6 +387,11 @@ public struct AgentLifecycle {
         guard let record = load(command) else {
           // not localized: only dilated agent shows it
           return ControlResponse(ok: true, message: "No active hold for this run.")
+        }
+        // A cancelled turn's report can arrive after the next turn has begun.
+        if let turn = command.turn, let current = record.turn, turn != current {
+          // not localized: only dilated agent shows it
+          return ControlResponse(ok: true, message: "A newer turn holds this run.")
         }
         let released: ControlResponse
         do {

@@ -35,14 +35,18 @@ struct AdditionalAgentTests {
         == (tool == .gemini ? 3000 : tool == .copilot ? 1 : 10))
     if tool == .grok {
       let quoted = first.executable.path.replacingOccurrences(of: "'", with: "'\"'\"'")
-      #expect(command == "'\(quoted)' agent grok-hook --pid \"$PPID\" >/dev/null 2>&1 || :")
+      #expect(command == "'\(quoted)' agent grok-hook --pid \"${PPID:-}\" >/dev/null 2>&1 || :")
       #expect(root["version"] == nil)
       #expect(
         Set(hooks.keys) == [
-          "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure",
-          "SessionEnd",
+          "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Notification", "Stop",
+          "StopFailure", "StopCancelled", "SessionEnd",
         ])
-      #expect(hooks.values.joined().allSatisfy { $0["matcher"] == nil })
+      let matchers = hooks.mapValues { $0.compactMap { $0["matcher"] as? String } }
+      #expect(
+        matchers.filter { !$0.value.isEmpty } == [
+          "Notification": ["permission_prompt|elicitation_dialog|idle_prompt"]
+        ])
     }
     let shell = Process()
     shell.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -95,7 +99,8 @@ struct AdditionalAgentTests {
 
   @Test(arguments: [
     ("UserPromptSubmit", AgentCommand.Verb.begin), ("PostToolUse", .renew),
-    ("PostToolUseFailure", .renew), ("Stop", .end), ("StopFailure", .end), ("SessionEnd", .end),
+    ("PostToolUseFailure", .renew), ("Stop", .end), ("StopFailure", .end), ("StopCancelled", .end),
+    ("SessionEnd", .end),
   ])
   func grokEvents(_ event: String, _ verb: AgentCommand.Verb) throws {
     var snake = ""
