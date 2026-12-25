@@ -217,6 +217,17 @@ class CheckStringsTests(unittest.TestCase):
     def test_only_files_that_import_app_intents_are_read(self):
         self.assertEqual(checker.intent_strings('let phrases: [String] = words\nSummary(total)\n'), ([], [], []))
 
+    def test_app_intents_import_is_read_however_it_is_written(self):
+        body = 'struct Extend { static var s: some ParameterSummary { Summary("Extend") } }\n'
+        for line in ('import  AppIntents', '\timport\tAppIntents', '@preconcurrency import AppIntents',
+                     '@preconcurrency\nimport AppIntents', '@_spi(Private)  public   import AppIntents',
+                     'import struct AppIntents.IntentDescription'):
+            with self.subTest(line=line):
+                self.assertEqual(checker.intent_strings(f'{line}\n{body}')[0], ['Extend'])
+        for line in ('// @preconcurrency import AppIntents', 'import AppIntentsTesting'):
+            with self.subTest(line=line):
+                self.assertEqual(checker.intent_strings(f'{line}\n{body}')[0], [])
+
     def test_positional_leaves_names_alone(self):
         self.assertEqual(checker.positional(SUMMARY_KEY), SUMMARY_KEY)
 
@@ -292,6 +303,23 @@ class LanguageTests(unittest.TestCase):
                                             'other': unit('%lld Dateien', 'new')}}}
         self.assertEqual(self.check('%lld files', nested), 'is not translated')
         self.assertEqual(self.check('%lld files', {'variations': {}}), 'is not translated')
+
+    def test_an_empty_leaf_is_not_translated(self):
+        def device(leaf):
+            return {'variations': {'device': {'mac': leaf, 'other': unit('Beenden')}}}
+
+        for value in ('', ' \n\t'):
+            for localization in (unit(value), device(unit(value)), device(plural(one=value, other='Beenden')),
+                                 {'stringSet': {'state': 'translated', 'values': ['Beenden', value]}}):
+                with self.subTest(localization=localization):
+                    self.assertEqual(self.check('Quit', localization), 'is not translated')
+        for leaf in ({}, {'stringSet': {'state': 'translated', 'values': []}}):
+            with self.subTest(leaf=leaf):
+                self.assertEqual(self.check('Quit', device(leaf)), 'is not translated')
+        substituted = {**unit('%#@files@'),
+                       'substitutions': {'files': {'argNum': 1, 'formatSpecifier': 'lld',
+                                                   **plural(one=' ', other='%arg Dateien')}}}
+        self.assertEqual(self.check('%lld files', substituted), 'is not translated')
 
     def test_substitutions_stand_for_their_argument(self):
         def localization(one):
@@ -383,6 +411,20 @@ class UsageCatalogTests(unittest.TestCase):
         self.assertEqual(self.catalog()['strings'][PROMPT]['localizations'],
                          {'de': unit('Ortung.', 'needs_review'), 'en': unit('New text.')})
         self.assertEqual(self.problems(write=True), stale)
+
+    def test_new_english_marks_nested_translations_for_review(self):
+        def german(state):
+            cases = {'plural': {'one': unit('Ort.', state), 'other': unit('Orte.', state)}}
+            return {'variations': {'device': {'mac': {'variations': cases}, 'other': unit('Ortung.', state)}}}
+
+        self.problems(write=True)
+        catalog = self.catalog()
+        catalog['strings'][PROMPT]['localizations']['de'] = german('translated')
+        self.save(catalog)
+        self.assertEqual(self.problems(), [])
+        self.plists({PROMPT: 'New text.'})
+        self.assertEqual(self.problems(write=True), [f'{checker.USAGE}: de: {PROMPT!r} is not translated'])
+        self.assertEqual(self.catalog()['strings'][PROMPT]['localizations']['de'], german('needs_review'))
 
     def test_plists_must_agree(self):
         self.problems(write=True)

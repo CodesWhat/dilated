@@ -81,6 +81,10 @@ SPECIFIER = re.compile(r'%(%|(?:\d+\$)?(?:lld|llu|ld|lu|lf|d|u|f|@))')
 CONVERSION = re.compile(
     r'%(?:%|(?:(\d+)\$)?[-+#0]*\d*(?:\.\d+)?((?:hh|h|ll|l|q|L|z|t|j)?[@diouxXeEfFgGaAcCsSp]))')
 NAME = re.compile(r'\$\{(\w+)\}')
+# Matched against blanked source, so comments and strings don't count.
+APP_INTENTS = re.compile(r'^\s*(?:@\w+(?:\s*\([^)]*\))?\s*)*(?:(?:public|package|internal|fileprivate|private)\s+)?'
+                         r'import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?AppIntents\b',
+                         re.MULTILINE)
 SUMMARY = re.compile(r'(?<![.\w])Summary\s*\(\s*')
 PHRASES = re.compile(r'\bphrases\s*:\s*')
 # \(\.$name) and \(.applicationName), the interpolations the system has a ${...} name for.
@@ -297,7 +301,7 @@ def intent_strings(text):
     """(summary keys, phrase keys, lines that couldn't be converted) for one source file."""
     code, _, _ = scan(text)
     summaries, phrases, failed = [], [], []
-    if not re.search(r'^\s*import AppIntents\b', code, re.MULTILINE):
+    if not APP_INTENTS.search(code):
         return summaries, phrases, failed
 
     def line(index):
@@ -349,9 +353,20 @@ def units(node):
     if 'stringSet' in node:
         for value in node['stringSet'].get('values', []):
             yield node['stringSet'].get('state'), value
+    # A case that holds no text resolves to nothing.
+    if not (node.get('stringUnit') or node.get('stringSet', {}).get('values') or 'variations' in node):
+        yield None, ''
     for cases in node.get('variations', {}).values():
         for child in cases.values():
             yield from units(child)
+
+
+def needs_review(node):
+    """A copy of a localization with every string in it marked for review, variations included."""
+    if not isinstance(node, dict):
+        return node
+    return {key: {**value, 'state': 'needs_review'} if key in ('stringUnit', 'stringSet') else needs_review(value)
+            for key, value in node.items()}
 
 
 def translation_problem(key, localization):
@@ -361,6 +376,7 @@ def translation_problem(key, localization):
     found = list(units(localization))
     states = [state for state, _ in found]
     values = []
+    empty = any(not value.strip() for _, value in found)
     for _, value in found:
         # %#@name@ stands for the argument its substitution describes.
         for name, substitution in substitutions.items():
@@ -371,10 +387,11 @@ def translation_problem(key, localization):
         number, kind = substitution['argNum'], substitution['formatSpecifier']
         leaves = list(units(substitution))
         states += [state for state, _ in leaves] or [None]
+        empty = empty or any(not value.strip() for _, value in leaves)
         # Inside a substitution %arg is its own argument.
         values += [(value.replace('%arg', f'%{number}${kind}'), {(number, kind)}, set())
                    for _, value in leaves]
-    if not found or any(state != 'translated' for state in states):
+    if not found or empty or any(state != 'translated' for state in states):
         return 'is not translated'
     if any(specifiers(value) != wanted for value, wanted, _ in values):
         return "doesn't use the same format specifiers as the English"
@@ -565,8 +582,7 @@ def check_usage_catalog(root, write):
         before = localizations.get('en', english).get('stringUnit', {}).get('value')
         if before != value:
             # The key stays the same when the English changes, so the old translations need another look.
-            localizations = {language: {'stringUnit': {**unit['stringUnit'], 'state': 'needs_review'}}
-                             if 'stringUnit' in unit else unit for language, unit in localizations.items()}
+            localizations = {language: needs_review(node) for language, node in localizations.items()}
         localizations['en'] = english
         entry['localizations'] = dict(sorted(localizations.items()))
         strings[key] = entry
