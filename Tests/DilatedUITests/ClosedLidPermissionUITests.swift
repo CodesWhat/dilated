@@ -192,10 +192,7 @@ private func buttonTitles(_ view: some View) throws -> [String] {
 }
 
 @MainActor private func settle(_ condition: @MainActor () -> Bool) async {
-  for _ in 0..<200 {
-    if condition() { return }
-    try? await Task.sleep(for: .milliseconds(10))
-  }
+  _ = try? await stallTolerantWait(condition)
 }
 
 @MainActor struct ClosedLidPermissionUITests {
@@ -472,7 +469,7 @@ private func buttonTitles(_ view: some View) throws -> [String] {
     }
     let watchTimeout = Task { @MainActor in
       // Long on purpose: a rejected enable exits early above, and CI runners can stall for 20 s.
-      try? await Task.sleep(for: .seconds(60))
+      try? await Task.sleep(for: .seconds(300))
       await power.abandonWait()
     }
     defer {

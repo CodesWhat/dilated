@@ -248,7 +248,7 @@ import os
     rule.closedLid = true
     try model.saveTrigger(rule)
     try await model.armClosedLidTrigger(id: rule.id)
-    model.start(duration: 60)
+    model.start(duration: 3600)
     let manual = try #require(model.engine.holds.first)
     var input = TriggerInputs()
     input.processNames = ["make"]
@@ -318,7 +318,7 @@ import os
     let service = RecoveryService()
     service.status = .requiresApproval
     model.loginRecovery = LoginRecovery(service: service)
-    model.start(duration: 60)
+    model.start(duration: 3600)
     let hold = try #require(model.engine.holds.first)
     var displayedMessages: [String] = []
     model.onChange = { [weak model] in

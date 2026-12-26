@@ -1206,6 +1206,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   /// Why the last `prepareToQuit` couldn't restore sleep.
   private(set) var quitFailure: String?
+  /// Waits for a restore's deadline. A test replaces it to see the deadline that was set.
+  @ObservationIgnored var sleepUntilRestoreDeadline:
+    @MainActor (ContinuousClock.Instant) async throws -> Void = {
+      try await Task.sleep(until: $0, clock: .continuous)
+    }
   public func prepareToQuit(deadline: Duration = .seconds(5)) async -> Bool {
     guard !stopped else { return true }
     quitFailure = nil
@@ -1254,7 +1259,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       } catch { continuation.yield(.failure(error)) }
     }
     let timer = Task {
-      do { try await Task.sleep(until: end, clock: .continuous) } catch { return }
+      do { try await sleepUntilRestoreDeadline(end) } catch { return }
       continuation.yield(.failure(HelperClientError.timedOut))
     }
     defer { timer.cancel() }

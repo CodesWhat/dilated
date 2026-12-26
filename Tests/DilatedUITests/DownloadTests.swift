@@ -296,7 +296,7 @@ import Testing
     let endpoint = SocketEndpoint(stateDirectory: directory)
     let model = AppModel(endpoint: endpoint, power: { .init() })
     defer { model.shutdown() }
-    model.start(duration: 60)
+    model.start(duration: 3600)
     let manual = try #require(model.engine.holds.first)
     let fixture = DownloadFixture()
     let download = try model.startDownload(

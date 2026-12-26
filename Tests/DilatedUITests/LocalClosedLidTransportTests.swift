@@ -56,6 +56,7 @@ import Testing
     #expect(await fixture.runner.readback().confirmedEnabled)
     let attempts = await fixture.runner.disableAttempts
     await waitUntil { await fixture.runner.disableAttempts > attempts + 6 }
+    await waitUntil { sleeps.values.drop { $0 != .seconds(1) }.count >= 7 }
     #expect(await fixture.runner.readback().confirmedEnabled)
     let seconds = sleeps.values.map { Int($0.components.seconds) }
     let backoffSteps = Array(seconds.drop { $0 != 1 })
@@ -64,10 +65,7 @@ import Testing
     await fixture.runner.allow()
     await waitUntil { await fixture.runner.readback().confirmedDisabled }
     // Recovered with no lease, so the loop goes to sleep instead of ticking on.
-    try await Task.sleep(for: .milliseconds(100))
-    let settled = sleeps.values.count
-    try await Task.sleep(for: .milliseconds(150))
-    #expect(sleeps.values.count == settled)
+    await waitUntilQuiet { sleeps.values.count }
   }
 
   @Test func aLaunchWithNoPermissionNeverRunsTheCommand() async throws {
@@ -88,19 +86,12 @@ import Testing
     let fixture = await LocalFixture(sleeps: sleeps, reads: reads)
     let controller = fixture.controller()
     defer { controller.invalidate() }
-    try await Task.sleep(for: .milliseconds(100))
+    await waitUntilQuiet { reads.count + sleeps.values.count }
     let idleReads = reads.count
-    let idleSleeps = sleeps.values.count
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(reads.count == idleReads)
-    #expect(sleeps.values.count == idleSleeps)
     try await controller.enable(policy: .init())
     await waitUntil { reads.count > idleReads + 4 }
     try await controller.disable()
-    try await Task.sleep(for: .milliseconds(100))
-    let stopped = reads.count
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(reads.count == stopped)
+    await waitUntilQuiet { reads.count }
   }
 
   @Test func anExpiredLeaseIsRevertedByTheTickAndThenTheTickSleeps() async throws {
@@ -111,10 +102,7 @@ import Testing
     try await controller.enable(policy: .init())
     fixture.clock.advance(by: ClosedLidGovernor.leaseSeconds + 1)
     await waitUntil { await fixture.runner.readback().confirmedDisabled }
-    try await Task.sleep(for: .milliseconds(100))
-    let settled = reads.count
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(reads.count == settled)
+    await waitUntilQuiet { reads.count }
   }
 
   @Test func quitIsNotBlockedBySleepAnotherAppDisabled() async throws {
@@ -443,6 +431,18 @@ func waitUntil(_ condition: @escaping @Sendable () async -> Bool) async {
     try? await Task.sleep(for: .milliseconds(20))
   }
   Issue.record("condition not met in time")
+}
+
+/// Waits until a count holds still for a whole window: the loop being counted has gone to sleep. It
+/// runs on the main actor, so a stall delays the loop and this window alike.
+@MainActor func waitUntilQuiet(_ count: @MainActor () -> Int) async {
+  let deadline = ContinuousClock.now.advanced(by: .seconds(90))
+  while ContinuousClock.now < deadline {
+    let before = count()
+    try? await Task.sleep(for: .milliseconds(200))
+    if count() == before { return }
+  }
+  Issue.record("never went quiet")
 }
 
 final class SleepLog: @unchecked Sendable {

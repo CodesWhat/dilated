@@ -103,7 +103,8 @@ struct ClosedLidSessionTests {
     let launches = LaunchLog()
     let power = RecordingPower(store: store)
     let guardian = ClosedLidSessionGuard(
-      power: power, store: store, launchWatchdog: { launches.record($0) })
+      power: power, store: store, launchWatchdog: { launches.record($0) },
+      lockTimeout: .seconds(120))
     try await withThrowingTaskGroup(of: Void.self) { group in
       for _ in 0..<8 { group.addTask { _ = try await guardian.setSleepDisabled(true) } }
       try await group.waitForAll()
@@ -160,7 +161,8 @@ struct ClosedLidSessionTests {
     let store = makeStore(folders)
     let power = RecordingPower(store: store)
     let held = try await store.acquireLock()
-    let guardian = ClosedLidSessionGuard(power: power, store: store)
+    let guardian = ClosedLidSessionGuard(
+      power: power, store: store, lockTimeout: .seconds(120))
     let enabling = Task { try await guardian.setSleepDisabled(true) }
     try await Task.sleep(for: .milliseconds(200))
     #expect(store.read() == nil)

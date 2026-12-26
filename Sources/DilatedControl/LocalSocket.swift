@@ -267,9 +267,10 @@ public enum LocalSocketClient {
       || (request.action == .prepareUninstall && request.removeLidPermission)
   }
 
-  public static func send(_ request: ControlRequest, to endpoint: SocketEndpoint) throws
-    -> ControlResponse
-  {
+  /// `receiveSeconds` replaces the request's own wait for the reply. Only tests pass it.
+  public static func send(
+    _ request: ControlRequest, to endpoint: SocketEndpoint, receiveSeconds: Int? = nil
+  ) throws -> ControlResponse {
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     // not localized: the client side, which only the command line runs
     guard fd >= 0 else { throw socketError("Create control connection") }
@@ -280,9 +281,10 @@ public enum LocalSocketClient {
     let adminPrompt = Self.usesAdminPrompt(request)
     configure(
       fd,
-      receiveSeconds: adminPrompt
-        ? Self.adminPromptSeconds
-        : helperOperation ? 60 : request.closedLid ? 20 : powerOperation ? 10 : 3)
+      receiveSeconds: receiveSeconds
+        ?? (adminPrompt
+          ? Self.adminPromptSeconds
+          : helperOperation ? 60 : request.closedLid ? 20 : powerOperation ? 10 : 3))
     var facts = stat()
     guard lstat(endpoint.directory.path, &facts) == 0 else {
       // not localized: the client side, which only the command line runs

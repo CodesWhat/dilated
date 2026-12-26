@@ -136,7 +136,7 @@ private func script(_ name: String) -> EventAction {
     #expect(try String(contentsOf: output, encoding: .utf8) == "run\n--\n--help $(x)\n")
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test(.timeLimit(.minutes(5)))
   func theShortcutCommandSaysWhatWentWrong() async throws {
     let folder = try ScriptFolder()
     defer { folder.remove() }

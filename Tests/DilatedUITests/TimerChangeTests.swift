@@ -130,7 +130,7 @@ private actor RecordingLidPower: ClosedLidPowerControlling {
     #expect(changed.expiry == nil && changed.batteryOverride == true)
     #expect(changed.closedLid == true && model.closedLid.active)
 
-    model.replaceTimer(duration: 60)
+    model.replaceTimer(duration: 3600)
     try await model.synchronizeClosedLid()
     #expect(offers.count == 2 && model.engine.holds.first?.closedLid == true)
     #expect(await power.changes == enabled)

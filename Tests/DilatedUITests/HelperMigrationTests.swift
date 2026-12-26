@@ -467,7 +467,7 @@ private struct UnregisterFailure: LocalizedError {
     #expect(migration.record == nil)
   }
 
-  @Test func aFailedMigrationNeverBlocksLaunchAndShowsAMessage() async {
+  @Test func aFailedMigrationNeverBlocksLaunchAndShowsAMessage() async throws {
     let directory = scratch()
     defer { try? FileManager.default.removeItem(at: directory) }
     let world = MigrationWorld()
@@ -481,13 +481,9 @@ private struct UnregisterFailure: LocalizedError {
     defer { model.shutdown() }
     model.begin()
     // begin() returns before the migration finishes; the result arrives afterwards.
-    for _ in 0..<200 where model.helperMigration.record == nil {
-      try? await Task.sleep(for: .milliseconds(10))
-    }
+    _ = try await stallTolerantWait { model.helperMigration.record != nil }
     #expect(model.helperMigration.record?.outcome == .failed)
-    for _ in 0..<200 where model.message == nil {
-      try? await Task.sleep(for: .milliseconds(10))
-    }
+    _ = try await stallTolerantWait { model.message != nil }
     #expect(model.message?.contains("old background helper") == true)
     model.start(duration: 60)
     #expect(model.engine.holds.count == 1)
@@ -549,20 +545,19 @@ private struct UnregisterFailure: LocalizedError {
       .init(
         intent: .update, appPath: "/Applications/Dilated.app", preparedAt: Date(),
         helperWasApproved: true))
-    func launch() async -> String? {
+    func launch(waiting budget: Duration = .seconds(30)) async throws -> String? {
       let model = AppModel(
         endpoint: .init(stateDirectory: directory), power: { .init() },
         closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
         closedLidPermission: missingPermissionModel())
       defer { model.shutdown() }
       model.begin()
-      for _ in 0..<200 where model.message == nil {
-        try? await Task.sleep(for: .milliseconds(10))
-      }
+      _ = try await stallTolerantWait(budget: budget) { model.message != nil }
       return model.message
     }
-    #expect(await launch() == AppModel.helperApprovalNotice)
-    #expect(await launch() == nil)
+    #expect(try await launch() == AppModel.helperApprovalNotice)
+    // Nothing should arrive, so this one is only given a moment.
+    #expect(try await launch(waiting: .seconds(2)) == nil)
   }
 
   @Test func noNoticeWhenTheSudoRuleIsAlreadyUsable() async throws {
@@ -579,9 +574,7 @@ private struct UnregisterFailure: LocalizedError {
       closedLidPermission: permission)
     defer { model.shutdown() }
     model.begin()
-    for _ in 0..<200 where permission.state == nil {
-      try? await Task.sleep(for: .milliseconds(10))
-    }
+    _ = try await stallTolerantWait { permission.state != nil }
     #expect(permission.state == .ready)
     #expect(model.message == nil)
   }

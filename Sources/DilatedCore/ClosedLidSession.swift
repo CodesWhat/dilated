@@ -232,6 +232,7 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
   private var session: ClosedLidSessionMarker?
   private var settled = false
   private let heartbeatInterval: TimeInterval
+  private let lockTimeout: Duration
   private var beatCount: UInt64 = 0
   private var lastBeat: Date?
   private var recoveryError: (any Error)?
@@ -243,9 +244,11 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
     startMicros: @escaping @Sendable (Int32) -> Int64? = { ProcessStartTime.micros(pid: $0) },
     now: @escaping @Sendable () -> Date = { Date() },
     launchWatchdog: @escaping @Sendable (ClosedLidWatchdogLaunch) throws -> Void = { _ in },
-    heartbeatInterval: TimeInterval = ClosedLidSessionGuard.defaultHeartbeatInterval
+    heartbeatInterval: TimeInterval = ClosedLidSessionGuard.defaultHeartbeatInterval,
+    lockTimeout: Duration = .seconds(5)
   ) {
     self.heartbeatInterval = heartbeatInterval
+    self.lockTimeout = lockTimeout
     self.power = power
     self.store = store
     self.pid = pid
@@ -290,7 +293,7 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
   }
 
   private func enable() async throws -> ClosedLidReadback {
-    let lock = try await store.acquireLock()
+    let lock = try await store.acquireLock(timeout: lockTimeout)
     defer { lock.release() }
     var created: ClosedLidSessionMarker?
     if let session, store.read()?.generation != session.generation {
@@ -348,7 +351,7 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
   }
 
   private func disable() async throws -> ClosedLidReadback {
-    let lock = try await store.acquireLock()
+    let lock = try await store.acquireLock(timeout: lockTimeout)
     defer { lock.release() }
     if session == nil {
       if recovery == .activeElsewhere { return await power.readback() }
@@ -380,7 +383,7 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
   /// is back on; returns false (and changes nothing) when it isn't.
   public func acknowledgeManualRestore() async -> Bool {
     guard await power.readback().confirmedDisabled else { return false }
-    if let lock = try? await store.acquireLock() {
+    if let lock = try? await store.acquireLock(timeout: lockTimeout) {
       if let marker = store.read() {
         store.clear(generation: marker.generation)
       } else {
@@ -420,7 +423,7 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
       return
     }
     do {
-      let lock = try await store.acquireLock()
+      let lock = try await store.acquireLock(timeout: lockTimeout)
       defer { lock.release() }
       // The marker may have been replaced or cleared while waiting for the lock.
       guard store.exists, store.read()?.generation == marker?.generation else { return }
