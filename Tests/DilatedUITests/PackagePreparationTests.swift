@@ -171,7 +171,7 @@ import Testing
       #expect(model.message?.contains("Dilated Closed-Lid Setup") == true)
     #else
       #expect(model.message?.contains("dilated lid-permission remove") == true)
-      #expect(model.message?.contains("Settings") == true)
+      #expect(model.message?.contains("Closed lid page") == true)
     #endif
   }
 

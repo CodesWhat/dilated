@@ -9,7 +9,7 @@ test('the page pitches lid-closed, agents and triggers', () => {
     assert.match(html, new RegExp(`<h3>${heading}</h3>`), heading);
   }
   assert.match(html, /Control Center/);
-  assert.match(html, /Why Awake/);
+  assert.match(html, /the Awake page/);
   assert.match(html, /Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI/);
   assert.match(html, /href="\.\/closed-lid-setup"/);
   assert.match(html, /href="https:\/\/github\.com\/CodesWhat\/dilated\/blob\/main\/docs\/INSTALLATION\.md"/);
@@ -42,5 +42,5 @@ test('the companion page explains both editions before the download', async () =
   assert.ok(download > 0);
   const intro = page.slice(page.indexOf('<main'), download);
   assert.match(intro, /Mac App Store edition isn't available yet/);
-  assert.match(intro, /direct download[\s\S]*Settings → Closed Lid/);
+  assert.match(intro, /direct download[\s\S]*open <strong>Closed lid<\/strong>/);
 });

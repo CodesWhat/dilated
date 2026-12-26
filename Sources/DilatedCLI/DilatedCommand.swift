@@ -111,7 +111,7 @@ import Foundation
         print(String(decoding: try WireJSON.encode(response), as: UTF8.self))
       } else if response.ok {
         if request.action == .leaving {
-          print("\((request.leavingAction ?? .sleep).armedTitle).")
+          print("\(leavingLine(request.leavingAction ?? .sleep)).")
         } else if request.action == .cancelLeaving {
           print((response.leavingAction ?? .sleep).cancelledMessage)
         } else if request.action == .lidPermissionStatus, let word = response.lidPermission {
@@ -139,7 +139,7 @@ import Foundation
           }
           if response.helper?.enabled == true { print("Closed-lid armed.") }
           if response.leavingPending == true {
-            print("\((response.leavingAction ?? .sleep).armedTitle).")
+            print("\(leavingLine(response.leavingAction ?? .sleep)).")
           }
         }
       }
@@ -324,6 +324,16 @@ import Foundation
     // isRunning is already false, so the status is available; waitUntilExit can spin forever here.
     return process.terminationReason == .uncaughtSignal
       ? 128 + process.terminationStatus : process.terminationStatus
+  }
+
+  /// The command line's own wording, which scripts read; the menu has plainer words.
+  private static func leavingLine(_ action: LeavingAction) -> String {
+    switch action {
+    case .sleep: "Sleep when idle is armed"
+    case .lock: "Lock when idle is armed"
+    case .displayOff: "Display off when idle is armed"
+    case .screenSaver: "Screen saver when idle is armed"
+    }
   }
 
   private static func writeError(_ text: String) {

@@ -135,9 +135,12 @@ public enum AssertionInspector {
         let name = (assertion[kIOPMAssertionNameKey as String] as? String).flatMap {
           $0.isEmpty ? nil : $0
         }
+        // `proc_name` can't name another user's process, such as powerd. macOS's own answer is
+        // in the assertion, under a key the public headers don't declare.
+        let recorded = (assertion["Process Name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         entries.append(
           PowerAssertionEntry(
-            pid: pid, processName: holder, type: type, name: name,
+            pid: pid, processName: holder ?? recorded, type: type, name: name,
             ours: appPID.map { $0 == pid } ?? false))
       }
     }

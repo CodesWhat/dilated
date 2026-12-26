@@ -51,16 +51,16 @@ enum AboutInfo {
   @Bindable var model: AppModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
-      SettingsGroup(eyebrow: "DILATED") {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
+      SettingsGroup(eyebrow: "Dilated") {
         HStack(spacing: 16) {
           Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
             .accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: "Dilated").font(DesignFont.heading(26))
+            Text(verbatim: "Dilated").font(DesignFont.heading(SettingsFont.sheetTitle))
             Text(verbatim: AboutInfo.version()).textSelection(.enabled)
               .foregroundStyle(DesignPalette.ink2)
-            Text(verbatim: AboutInfo.copyright()).font(DesignFont.sans(11.5))
+            Text(verbatim: AboutInfo.copyright()).font(DesignFont.sans(SettingsFont.detail))
               .foregroundStyle(DesignPalette.ink2).fixedSize(horizontal: false, vertical: true)
           }
           Spacer(minLength: 0)
@@ -75,26 +75,30 @@ enum AboutInfo {
             NSPasteboard.general.setString(
               "Dilated \(AboutInfo.version()) · \(channel)", forType: .string)
           }
-        }.padding(12)
+        }
+        .settingAnchor(.version)
         #if !MAS_CHANNEL
-          SettingsRow(title: "App updates", verbatimDetail: model.updater.statusText) {
+          SettingsRow(.aboutUpdates, detail: model.updater.statusText) {
             Button("Check for Updates…") { model.updater.checkForUpdates() }
-              .disabled(!model.updater.canCheckForUpdates)
+              .disabled(!model.updater.canCheckForUpdates).designColumnControl()
           }
         #endif
       }
-      SettingsGroup(eyebrow: "LINKS") {
-        ForEach(AboutInfo.links, id: \.title) { link in
-          SettingsRow(verbatim: link.title, verbatimDetail: link.detail) {
+      SettingsGroup(eyebrow: "Links") {
+        ForEach(AboutInfo.links.indices, id: \.self) { index in
+          let link = AboutInfo.links[index]
+          SettingsRow(.link(index)) {
             Button("Open Link") { NSWorkspace.shared.open(link.url) }
-              .accessibilityLabel("Open \(link.title)")
+              .accessibilityLabel("Open \(link.title)").designColumnControl()
           }
         }
       }
       #if !MAS_CHANNEL
-        Text(SupportLinks.credits).font(DesignFont.sans(11.5)).foregroundStyle(DesignPalette.ink2)
-          .multilineTextAlignment(.center).frame(maxWidth: .infinity)
-          .fixedSize(horizontal: false, vertical: true)
+        Text(SupportLinks.credits).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(
+          DesignPalette.ink2
+        )
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+        .fixedSize(horizontal: false, vertical: true)
       #endif
     }
   }

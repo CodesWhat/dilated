@@ -1,4 +1,4 @@
-// Glass window and grouped settings shell adapted from CodesWhat/Mouthtype, Scott Benson, MIT.
+// Window and settings shell adapted from CodesWhat/Mouthtype, Scott Benson, MIT.
 import AppKit
 import DilatedControl
 import DilatedCore
@@ -8,15 +8,15 @@ import SwiftUI
   private let model: AppModel
   private let hosting: NSHostingView<SettingsContent>
   let navigation = SettingsNavigation()
-  private var glass: NSGlassEffectView?
-  private var solid: Bool?
-  private var accessibilityObserver: NSObjectProtocol?
   var onClose: (() -> Void)?
+  private var presented = false
 
-  init(model: AppModel) {
+  /// `prepare` lets a render replace what the content reads from this Mac before it is first drawn.
+  init(model: AppModel, prepare: (inout SettingsContent) -> Void = { _ in }) {
     self.model = model
-    hosting = NSHostingView(
-      rootView: SettingsContent(model: model, solid: false, navigation: navigation) {})
+    var content = SettingsContent(model: model, navigation: navigation)
+    prepare(&content)
+    hosting = NSHostingView(rootView: content)
     hosting.sizingOptions = []
     let window = SettingsNSWindow(
       contentRect: NSRect(origin: .zero, size: SettingsTheme.windowSize),
@@ -25,44 +25,25 @@ import SwiftUI
     window.title = String(localized: "Dilated Settings")
     window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden
-    window.contentMinSize = SettingsTheme.minimumSize
     window.isReleasedWhenClosed = false
+    window.backgroundColor = DesignPalette.NS.bg
     super.init(window: window)
     window.delegate = self
-    applyContent(solid: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
-    window.setContentSize(
-      model.isolatedForUISmoke ? SettingsTheme.minimumSize : SettingsTheme.windowSize)
-    window.center()
-    accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil,
-      queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated {
-        self?.applyContent(
-          solid: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
-      }
+    window.openSettings = { [weak self] in
+      guard let self, navigation.pane == nil else { return }
+      present(page: .general)
     }
+    window.contentView = hosting
+    let visible = (window.screen ?? NSScreen.main)?.visibleFrame.size
+    let minimum = SettingsTheme.fitted(SettingsTheme.minimumSize, visible: visible)
+    window.contentMinSize = minimum
+    window.setContentSize(
+      model.isolatedForUISmoke && !UISmokeIsolation.isFullSize()
+        ? minimum : SettingsTheme.fitted(SettingsTheme.windowSize, visible: visible))
+    window.center()
   }
   required init?(coder: NSCoder) { nil }
   var hostingViewForTesting: NSView { hosting }
-  func applyContent(solid: Bool) {
-    guard let window, solid != self.solid else { return }
-    self.solid = solid
-    hosting.rootView = SettingsContent(model: model, solid: solid, navigation: navigation) {
-      [weak self] in self?.close()
-    }
-    if solid {
-      glass?.contentView = nil
-      window.backgroundColor = .windowBackgroundColor
-      window.contentView = hosting
-    } else {
-      window.backgroundColor = .clear
-      let glass = self.glass ?? NSGlassEffectView()
-      self.glass = glass
-      window.contentView = glass
-      glass.contentView = hosting
-    }
-  }
   func dismissSheetForPackage(_ request: ControlRequest, response: ControlResponse) {
     guard response.ok, request.action == .prepareUpdate || request.action == .prepareUninstall,
       let window
@@ -91,30 +72,56 @@ import SwiftUI
   }
 
   func present() {
-    navigation.didPresent()
-    model.settingsWindowOpen = true
+    markPresented()
     showWindow(nil)
     NSApp.activate()
     window?.makeKeyAndOrderFront(nil)
   }
+  /// The state half of `present()`, without putting the window on screen.
+  func markPresented() {
+    navigation.didPresent()
+    presented = true
+    setVisible(true)
+  }
+  func windowDidMiniaturize(_ notification: Notification) { readVisibility() }
+  func windowDidDeminiaturize(_ notification: Notification) { readVisibility() }
+  func windowDidChangeOcclusionState(_ notification: Notification) { readVisibility() }
+  private func readVisibility() {
+    guard let window else { return }
+    visibilityChanged(miniaturized: window.isMiniaturized, occlusion: window.occlusionState)
+  }
+  /// A minimized or fully covered window stops updating, and catches up as soon as it shows again.
+  func visibilityChanged(miniaturized: Bool, occlusion: NSWindow.OcclusionState) {
+    guard presented else { return }
+    setVisible(!miniaturized && occlusion.contains(.visible))
+  }
+  private func setVisible(_ visible: Bool) {
+    let returned = visible && !navigation.windowVisible
+    navigation.windowVisible = visible
+    model.settingsWindowOpen = visible
+    if returned { model.tick() }
+  }
   func present(page: SettingsPage) {
-    navigation.show(page)
+    navigate(to: page)
     present()
   }
+  func navigate(to page: SettingsPage) {
+    // A pane would open underneath a sheet the page has up, where nobody can reach it.
+    if !page.isPane || navigation.pane != nil || window?.attachedSheet == nil {
+      navigation.show(page)
+    }
+  }
   func windowWillClose(_ notification: Notification) {
-    model.settingsWindowOpen = false
+    navigation.closePanel()
+    presented = false
+    setVisible(false)
     if !model.settings.onboardingComplete { model.settings.onboardingComplete = true }
     onClose?()
-  }
-  func stop() {
-    if let accessibilityObserver {
-      NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver)
-    }
-    accessibilityObserver = nil
   }
 }
 
 final class SettingsNSWindow: NSWindow {
+  var openSettings: (() -> Void)?
   /// Logout ends the app without going through the Quit command, and a sheet would veto it.
   override func beginSheet(
     _ sheetWindow: NSWindow,
@@ -131,115 +138,21 @@ final class SettingsNSWindow: NSWindow {
       performClose(nil)
       return true
     }
+    if event.type == .keyDown,
+      event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+      event.charactersIgnoringModifiers == ",", let openSettings
+    {
+      openSettings()
+      return true
+    }
     return super.performKeyEquivalent(with: event)
   }
 }
 
-enum SettingsPage: String, CaseIterable, Identifiable {
-  case overview = "Overview"
-  case inspector = "Why Awake"
-  case statistics = "History"
-  case general = "General"
-  case menuBar = "Menu Bar"
-  case keepAwake = "Keep Awake"
-  case safety = "Battery & Safety"
-  case closedLid = "Closed Lid"
-  case hotKeys = "Keyboard Shortcuts"
-  case notifications = "Notifications & Sounds"
-  case triggers = "Triggers"
-  case driveAlive = "Keep Drives Awake"
-  case automation = "Automation"
-  case advanced = "Advanced"
-  case about = "About"
-  var title: LocalizedStringResource {
-    switch self {
-    case .overview: "Overview"
-    case .inspector: "Why Awake"
-    case .statistics: "History"
-    case .general: "General"
-    case .menuBar: "Menu Bar"
-    case .keepAwake: "Keep Awake"
-    case .safety: "Battery & Safety"
-    case .closedLid: "Closed Lid"
-    case .hotKeys: "Keyboard Shortcuts"
-    case .notifications: "Notifications & Sounds"
-    case .triggers: "Triggers"
-    case .driveAlive: "Keep Drives Awake"
-    case .automation: "Automation"
-    case .advanced: "Advanced"
-    case .about: "About"
-    }
-  }
-  var section: String? {
-    switch self {
-    case .overview: String(localized: "Activity")
-    case .general: String(localized: "Preferences")
-    case .triggers: String(localized: "Automation")
-    case .advanced: String(localized: "Support")
-    default: nil
-    }
-  }
-  var sidebarTitle: String {
-    self == .notifications ? String(localized: "Notifications") : String(localized: title)
-  }
-  var id: String { rawValue }
-  var symbol: String {
-    switch self {
-    case .overview: "eye"
-    case .general: "gearshape"
-    case .menuBar: "menubar.rectangle"
-    case .keepAwake: "sun.max"
-    case .safety: "battery.50percent"
-    case .closedLid: "laptopcomputer"
-    case .hotKeys: "command"
-    case .triggers: "switch.2"
-    case .driveAlive: "externaldrive"
-    case .notifications: "bell"
-    case .inspector: "list.bullet.rectangle"
-    case .statistics: "chart.bar"
-    case .automation: "terminal"
-    case .advanced: "wrench.and.screwdriver"
-    case .about: "info.circle"
-    }
-  }
-  var detail: String {
-    switch self {
-    case .overview: String(localized: "What's keeping your Mac awake, and why.")
-    case .general: String(localized: "Make Dilated fit how you work.")
-    case .menuBar: String(localized: "A small sign that your Mac is staying awake.")
-    case .keepAwake: String(localized: "Choose what happens when you start keeping awake.")
-    case .safety: String(localized: "Set limits for battery use, heat and Low Power Mode.")
-    case .closedLid:
-      String(localized: "Keep work running with the lid shut, within your safety limits.")
-    case .hotKeys: String(localized: "Assign shortcuts to your awake controls.")
-    case .triggers: String(localized: "Keep awake while your conditions match.")
-    case .driveAlive: String(localized: "Keep selected drives active with small periodic writes.")
-    case .notifications: String(localized: "Choose when Dilated speaks up.")
-    case .inspector: String(localized: "See the processes asking macOS to stay awake.")
-    case .statistics: String(localized: "Recent awake reasons, end causes and local totals.")
-    case .automation: String(localized: "Keep work alive from scripts and agents.")
-    case .advanced: String(localized: "Inspect the current state and export diagnostics.")
-    case .about: String(localized: "Version, license and links.")
-    }
-  }
-}
-
-/// A page's SwiftUI identity. Bumping `epoch` rebuilds the page, which drops every sheet it presented.
-struct PageIdentity: Hashable {
-  let page: SettingsPage?
-  let epoch: Int
-}
-
-/// Carries a requested Settings page to the view, so callers can open a page while the window is already showing.
-@MainActor @Observable final class SettingsNavigation {
-  var requested: SettingsPage?
-  private(set) var sheetEpoch = 0
-  private(set) var presentationEpoch = 0
-  func didPresent() { presentationEpoch += 1 }
-  /// `NSWindow.endSheet` leaves the SwiftUI presentation state set, so SwiftUI puts the sheet back.
-  /// Rebuilding the page is what actually clears that state.
-  func dismissSheets() { sheetEpoch += 1 }
-  func show(_ page: SettingsPage) { requested = page }
+/// What the sidebar can hold keyboard focus on.
+private enum SidebarItem: Hashable {
+  case page(SettingsPage)
+  case settings
 }
 
 @MainActor struct SettingsContent: View {
@@ -247,11 +160,19 @@ struct PageIdentity: Hashable {
     var didAppear: ((Self) -> Void)?
   #endif
   @Bindable var model: AppModel
-  var solid = false
   var navigation = SettingsNavigation()
-  var close: () -> Void = {}
-  @State private var page: SettingsPage? = .overview
-  @FocusState private var focusedPage: SettingsPage?
+  var inspector: () -> AwakeInspectorModel = { AwakeInspectorModel() }
+  var drives: @Sendable () throws -> [MountedDrive] = { try NativeDriveAlive.mounted() }
+  #if !MAS_CHANNEL
+    var lockDelay: @MainActor () async -> ScreenLockDelay = { await ScreenLockDelay.read() }
+  #endif
+  /// Raised in renders so a pane's rows below the fold are drawn too.
+  var panelHeight = SettingsTheme.panelSize.height
+  /// Whose agent config files the Awake and Agents pages read.
+  var agentHome = FileManager.default.homeDirectoryForCurrentUser
+  /// Where the sidebar's version line comes from.
+  var bundleInfo = Bundle.main.infoDictionary
+  @FocusState private var focused: SidebarItem?
   @State private var presets = ""
   @State private var presetsLoaded = false
   @FocusState private var presetsFocused: Bool
@@ -261,63 +182,81 @@ struct PageIdentity: Hashable {
   @State private var confirmFullReset = false
   @State private var exportedReport: URL?
   @State private var advancedNote: String?
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private struct Place: Equatable {
+    let page: SettingsPage
+    let pane: SettingsPage?
+  }
+  private var page: SettingsPage { navigation.page }
 
   var body: some View {
-    HStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: 12) {
-        HStack(spacing: 10) {
-          if let eyes = Glyph.bugEyes.image(frame: Glyph.bugEyes.stillFrame) {
-            Image(nsImage: eyes).resizable().interpolation(.none)
-              .frame(width: 36, height: 34).accessibilityHidden(true)
+    let panelOpen = navigation.pane != nil
+    ZStack {
+      Group {
+        if welcoming {
+          FirstRunCard(model: model, navigation: navigation)
+        } else {
+          HStack(alignment: .top, spacing: 0) {
+            sidebar.frame(width: SettingsTheme.sidebarWidth)
+            pagePanel
+              .padding(.top, SettingsTheme.pageTopInset)
+              .padding([.trailing, .bottom], SettingsTheme.pageEdgeInset)
           }
-          Text(verbatim: "dilated").font(DesignFont.wordmark(38)).fixedSize()
         }
-        .foregroundStyle(DesignPalette.sideSelection)
-        .padding(.horizontal, 22).padding(.top, 8)
-        sidebar
-        Spacer(minLength: 0).frame(height: 14)
       }
-      .frame(width: SettingsTheme.sidebarWidth).background(DesignSidebarBackground(solid: solid))
-      Divider()
-      ScrollView {
-        VStack(alignment: .leading, spacing: 22) {
-          if !model.settings.onboardingComplete, model.settingsRecoveryIssue == nil,
-            (page ?? .overview) == .overview
-          {
-            welcome
+      // The title bar is transparent, so the strip above the page drags the window.
+      .overlay(alignment: .top) {
+        Color.clear.frame(height: SettingsTheme.pageTopInset).contentShape(Rectangle())
+          .gesture(WindowDragGesture()).allowsWindowActivationEvents(true)
+          .accessibilityHidden(true)
+      }
+      .environment(\.designBehindPanel, panelOpen)
+      .disabled(panelOpen)
+      .accessibilityHidden(panelOpen)
+      if let pane = navigation.pane {
+        DesignPalette.scrim.contentShape(Rectangle())
+          .onTapGesture { navigation.closePanel() }
+          .accessibilityHidden(true)
+        GeometryReader { space in
+          let frame = SettingsTheme.panelFrame(in: space.size, maxHeight: panelHeight)
+          SettingsPanel(model: model, navigation: navigation, pane: pane) {
+            banners
+            if model.settingsRecoveryIssue == nil { paneContent(pane) }
           }
-          Text(verbatim: String(localized: (page ?? .overview).title).uppercased()).font(
-            DesignFont.heading(34)
-          )
-          .accessibilityAddTraits(.isHeader).accessibilityIdentifier(
-            "pane." + (page ?? .overview).rawValue)
-          Text(verbatim: (page ?? .overview).detail).foregroundStyle(DesignPalette.ink2).padding(
-            .top, -14)
-          if model.settingsRecoveryIssue != nil {
-            settingsRecovery
-          } else {
-            if let recoveryNote {
-              Text(verbatim: recoveryNote).textSelection(.enabled).fixedSize(
-                horizontal: false, vertical: true)
-            }
-            if let attention = model.attention {
-              Text(verbatim: attention).fixedSize(horizontal: false, vertical: true).padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading).background(
-                  .quaternary, in: RoundedRectangle(cornerRadius: 10))
-            }
-            pageContent
-          }
+          .frame(width: frame.width, height: frame.height)
+          .position(x: frame.midX, y: frame.midY)
         }
-        .padding(.horizontal, 28).padding(.top, 12).padding(.bottom, 28)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }.background(DesignPalette.bg).id(PageIdentity(page: page, epoch: navigation.sheetEpoch))
+      }
     }
-    .font(DesignFont.sans(13)).foregroundStyle(DesignPalette.ink).tint(SettingsTheme.control)
-    .frame(minWidth: 860, minHeight: 600)
-    .onChange(of: navigation.requested) { _, _ in applyRequestedPage() }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(DesignPalette.bg)
+    // Here, not on the button: the page and the panel both draw the recovery block.
+    .alert("Reset unreadable settings?", isPresented: $confirmSettingsReset) {
+      Button("Reset settings", role: .destructive) {
+        do {
+          let backup = try model.resetUnreadableSettings()
+          recoveryError = nil
+          recoveryNote = String(
+            localized: "Settings reset. Automation is paused. Previous settings: \(backup.path)")
+        } catch { recoveryError = error.localizedDescription }
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text(
+        "Your previous file will be saved privately before defaults are written. Saved timers won't restart. Review Battery and safety before keeping your Mac awake again."
+      )
+    }
+    .environment(\.settingsWindowVisible, navigation.windowVisible)
+    .ignoresSafeArea()
+    .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink)
+    .tint(SettingsTheme.control)
+    .toggleStyle(DesignSwitchStyle())
+    .buttonStyle(.design)
+    .menuStyle(.button)
+    .frame(
+      minWidth: SettingsTheme.minimumSize.width, minHeight: SettingsTheme.minimumSize.height
+    )
     .onAppear {
-      applyRequestedPage()
       if !presetsLoaded {
         presets = AppModel.presetsText(model.settings.presets)
         presetsLoaded = true
@@ -326,88 +265,146 @@ struct PageIdentity: Hashable {
         didAppear?(self)
       #endif
     }
+    .onChange(of: Place(page: navigation.page, pane: navigation.pane)) { old, new in
+      // A field that leaves the screen doesn't report losing focus.
+      if old.pane == .keepAwake, new.pane != .keepAwake {
+        presetsFocused = false
+        leavePresets()
+      }
+      let returned: SidebarItem? =
+        old.page != new.page
+        ? .page(new.page) : old.pane != nil && new.pane == nil ? .settings : nil
+      if let returned {
+        // The page is enabled again only after this update.
+        Task { @MainActor in focused = returned }
+      }
+    }
     .onChange(of: model.settings.presets) { _, saved in
       if !presetsFocused { presets = AppModel.presetsText(saved) }
     }
     .onChange(of: presetsFocused) { _, focused in
-      guard !focused else { return }
-      if presets != AppModel.presetsText(model.settings.presets) {
-        commitPresets()
-      } else {
-        model.clearPresetsError()
-      }
+      if !focused { leavePresets() }
     }
   }
+
+  private var versionLine: String {
+    var info = bundleInfo
+    info?["CFBundleVersion"] = nil
+    let version = AboutInfo.version(info)
+    return version == AboutInfo.fallbackVersion ? version : String(localized: "Version \(version)")
+  }
+
   private var sidebar: some View {
-    ScrollViewReader { reader in
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 10) {
+        Image(nsImage: NSApplication.shared.applicationIconImage).resizable()
+          .frame(width: 36, height: 36).accessibilityHidden(true)
+        Text(verbatim: "dilated").font(DesignFont.wordmark(SettingsFont.wordmark))
+          .foregroundStyle(DesignPalette.red).fixedSize()
+      }
+      .padding(.horizontal, 8).padding(.bottom, 22)
+      VStack(spacing: 4) {
+        ForEach(SettingsPage.mainPages) { item in
+          sidebarRow(
+            .page(item), title: String(localized: item.title), symbol: item.symbol,
+            identifier: item.rawValue, selected: page == item
+          ) {
+            navigation.show(item)
+          }
+        }
+      }
+      Spacer(minLength: 8)
+      sidebarRow(
+        .settings, title: String(localized: "Settings"), symbol: "gearshape",
+        identifier: "Settings", selected: false
+      ) {
+        navigation.show(.general)
+      }
+      Text(verbatim: versionLine).font(DesignFont.sans(SettingsFont.version))
+        .foregroundStyle(DesignPalette.ink2).padding(.horizontal, 10).padding(.top, 10)
+    }
+    .padding(.horizontal, 12).padding(.top, SettingsTheme.pageTopInset + 8).padding(.bottom, 14)
+    .frame(maxHeight: .infinity, alignment: .top)
+    .onMoveCommand { direction in
+      guard direction == .up || direction == .down else { return }
+      let items = SettingsPage.mainPages.map { SidebarItem.page($0) } + [.settings]
+      let index = items.firstIndex(of: focused ?? .page(page)) ?? 0
+      let next = items[max(0, min(items.count - 1, index + (direction == .down ? 1 : -1)))]
+      if case .page(let destination) = next { navigation.show(destination) }
+      focused = next
+    }
+  }
+
+  private func sidebarRow(
+    _ item: SidebarItem, title: String, symbol: String, identifier: String, selected: Bool,
+    action: @escaping () -> Void
+  ) -> some View {
+    SettingsNavRow(
+      title: title, symbol: symbol, selected: selected, focused: focused == item
+    ) {
+      focused = item
+      action()
+    }
+    .focused($focused, equals: item)
+    .accessibilityIdentifier("settings." + identifier)
+  }
+
+  private var pagePanel: some View {
+    let awake = page == .overview
+    let shape = RoundedRectangle(cornerRadius: SettingsTheme.pageRadius)
+    return ScrollViewReader { reader in
       ScrollView {
-        VStack(spacing: 2) {
-          ForEach(SettingsPage.allCases) { item in
-            if let section = item.section {
-              Text(verbatim: section.uppercased()).font(SettingsFont.mono(10)).foregroundStyle(
-                .secondary
-              )
-              .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(
-                .top, 8
-              )
-              .accessibilityAddTraits(.isHeader)
-            }
-            Button {
-              page = item
-              focusedPage = item
-            } label: {
-              HStack(spacing: 10) {
-                Image(systemName: item.symbol).frame(width: 18).accessibilityHidden(true)
-                Text(verbatim: item.sidebarTitle).font(DesignFont.sans(13, .semibold))
-                Spacer(minLength: 0)
-              }
-              .padding(.horizontal, 10).padding(.vertical, 4)
-              .foregroundStyle(page == item ? Color.primary : DesignPalette.sideInk)
-              .background(
-                page == item ? Color.primary.opacity(0.10) : .clear,
-                in: RoundedRectangle(cornerRadius: 4)
-              )
-              .overlay {
-                RoundedRectangle(cornerRadius: 4)
-                  .strokeBorder(
-                    focusedPage == item
-                      ? Color.primary.opacity(0.75) : .clear, lineWidth: 1)
-              }
-              .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).focusable(true, interactions: [.activate, .edit])
-            .focusEffectDisabled()
-            .help(item.detail)
-            .focused($focusedPage, equals: item)
-            .accessibilityLabel(String(localized: item.title))
-            .accessibilityIdentifier("settings." + item.rawValue)
-            .id(item)
-            .accessibilityAddTraits(page == item ? .isSelected : [])
+        VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
+          if model.settingsRecoveryIssue != nil {
+            DesignPageHeader(
+              title: String(localized: page.title), identifier: "pane." + page.rawValue
+            ) {}
+            settingsRecovery
+          } else {
+            pageContent.environment(
+              \.pageNotices, PageNotices(note: recoveryNote, attention: model.attention))
           }
-        }.padding(.horizontal, 12)
-          .onMoveCommand { direction in
-            guard direction == .up || direction == .down else { return }
-            let pages = SettingsPage.allCases
-            let index = pages.firstIndex(of: focusedPage ?? page ?? .overview) ?? 0
-            let next = pages[
-              max(0, min(pages.count - 1, index + (direction == .down ? 1 : -1)))]
-            page = next
-            focusedPage = next
-          }
-      }.onChange(of: page, initial: true) { _, selected in
-        if let selected { reader.scrollTo(selected) }
+        }
+        .frame(
+          maxWidth: awake ? .infinity : SettingsTheme.contentMaxWidth, alignment: .leading
+        )
+        .padding(.horizontal, awake ? SettingsTheme.awakeMargin : SettingsTheme.pageMargin)
+        .padding(.top, SettingsTheme.pageTop).padding(.bottom, SettingsTheme.pageBottom)
+        .frame(maxWidth: .infinity)
+      }
+      .scrollsToSetting(navigation.pane == nil ? navigation.target : nil, model: model, reader)
+      .id(PageIdentity(page: page, epoch: navigation.sheetEpoch))
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(DesignPalette.panel)
+    .clipShape(shape)
+    .overlay(shape.strokeBorder(DesignPalette.hair2, lineWidth: 1))
+  }
+
+  /// Settings recovery, or the note and warning that sit above a page's rows.
+  @ViewBuilder private var banners: some View {
+    if model.settingsRecoveryIssue != nil {
+      settingsRecovery
+    } else {
+      if let recoveryNote {
+        Text(verbatim: recoveryNote).textSelection(.enabled).fixedSize(
+          horizontal: false, vertical: true)
+      }
+      if let notice = model.attention {
+        Label {
+          Text(verbatim: notice).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+          Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
+        }
+        .font(DesignFont.sans(SettingsFont.body, .medium))
+        .foregroundStyle(DesignPalette.danger)
       }
     }
   }
-  private func applyRequestedPage() {
-    guard let requested = navigation.requested else { return }
-    page = requested
-    focusedPage = requested
-    navigation.requested = nil
-  }
+
   private var settingsRecovery: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("Settings couldn't be read").font(DesignFont.heading(26))
+      Text("Settings couldn't be read").font(DesignFont.heading(SettingsFont.sheetTitle))
       Text(
         "No saved timers were restored. Holds and automation stay off until you recover settings, so unreadable battery and safety preferences can't be bypassed."
       ).fixedSize(horizontal: false, vertical: true)
@@ -423,48 +420,57 @@ struct PageIdentity: Hashable {
         Text(verbatim: recoveryError).fixedSize(horizontal: false, vertical: true)
       }
       Button("Reset unreadable settings…") { confirmSettingsReset = true }
-        .buttonStyle(.borderedProminent)
-        .alert("Reset unreadable settings?", isPresented: $confirmSettingsReset) {
-          Button("Reset settings", role: .destructive) {
-            do {
-              let backup = try model.resetUnreadableSettings()
-              recoveryError = nil
-              recoveryNote = String(
-                localized:
-                  "Settings reset. Automation is paused. Previous settings: \(backup.path)")
-            } catch { recoveryError = error.localizedDescription }
-          }
-          Button("Cancel", role: .cancel) {}
-        } message: {
-          Text(
-            "Your previous file will be saved privately before defaults are written. Saved timers won't restart. Review Battery & Safety before starting another hold."
-          )
-        }
-    }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
-      .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+        .buttonStyle(.designPrimary)
+    }.frame(maxWidth: .infinity, alignment: .leading)
   }
-  private var welcome: some View {
-    FirstRunCard(model: model, navigation: navigation, close: close)
+  private func agentsAreSetUp() -> Bool {
+    #if MAS_CHANNEL
+      false
+    #else
+      AgentSettings.anySetUp(home: agentHome)
+    #endif
+  }
+  /// The first launch screen stands in for the sidebar and Awake page until it is finished.
+  private var welcoming: Bool {
+    !model.settings.onboardingComplete && page == .overview && !navigation.askedWhyAwake
+      && model.settingsRecoveryIssue == nil
   }
   @ViewBuilder private var pageContent: some View {
-    switch page ?? .overview {
-    case .overview: OverviewSettings(model: model, navigation: navigation)
+    switch page {
+    case .overview:
+      OverviewSettings(model: model, navigation: navigation, agentsAreSetUp: agentsAreSetUp) {
+        AwakeInspectorView(
+          reasons: model.engine.holds.map(\.displayLabel), inspector: inspector()
+        )
+        .id(navigation.presentationEpoch)
+      }
+    case .triggers: TriggersSettings(model: model)
+    case .agents:
+      #if !MAS_CHANNEL
+        AgentSettings(model: model, home: agentHome)
+      #endif
+    case .closedLid:
+      #if MAS_CHANNEL
+        ClosedLidSettings(model: model)
+      #else
+        ClosedLidSettings(model: model, readLockDelay: lockDelay)
+      #endif
+    case .statistics: HistorySettings(model: model)
+    default: EmptyView()
+    }
+  }
+  @ViewBuilder private func paneContent(_ pane: SettingsPage) -> some View {
+    switch pane {
     case .general: GeneralSettings(model: model, navigation: navigation)
-    case .menuBar: MenuBarSettings(model: model)
     case .keepAwake: keepAwake
     case .safety: SafetySettings(model: model, navigation: navigation)
-    case .closedLid: ClosedLidSettings(model: model)
-    case .hotKeys: ShortcutsSettings(model: model) { focusedPage = .hotKeys }
-    case .triggers: TriggersSettings(model: model)
-    case .driveAlive: DriveAliveSettingsView(model: model)
+    case .menuBar: MenuBarSettings(model: model)
+    case .hotKeys: ShortcutsSettings(model: model)
     case .notifications: FeedbackSettingsView(model: model)
-    case .inspector:
-      AwakeInspectorView(reasons: model.engine.holds.map(\.displayLabel))
-        .id(navigation.presentationEpoch)
-    case .statistics: HistorySettings(model: model)
-    case .automation: AutomationSettings(model: model)
+    case .driveAlive: DriveAliveSettingsView(model: model, readDrives: drives)
     case .advanced: advanced
     case .about: AboutSettings(model: model)
+    default: EmptyView()
     }
   }
   /// The presets plus the current default when it isn't one of them (an imported or older
@@ -481,38 +487,31 @@ struct PageIdentity: Hashable {
     minutes == 1 ? minutesTitle(minutes) : String(localized: "\(minutes) minutes")
   }
   private var keepAwake: some View {
-    VStack(spacing: 18) {
-      SettingsGroup(eyebrow: "DEFAULTS") {
-        SettingsRow(title: "Keep awake for") {
-          Picker("Default duration", selection: $model.settings.defaultMinutes) {
-            Text("Indefinitely").tag(0)
-            ForEach(defaultDurationChoices, id: \.self) {
-              Text(Self.defaultDurationTitle($0)).tag($0)
-            }
-          }.labelsHidden().fixedSize()
+    VStack(spacing: SettingsTheme.groupSpacing) {
+      SettingsGroup(eyebrow: "Defaults") {
+        SettingsRow(.keepAwakeFor) {
+          DesignPopup(
+            title: SettingRow.keepAwakeFor.title, selection: $model.settings.defaultMinutes,
+            choices: [.init(String(localized: "Indefinitely"), 0)]
+              + defaultDurationChoices.map { .init(Self.defaultDurationTitle($0), $0) })
         }
-        SettingsRow(
-          title: "Duration presets",
-          detail: "Minutes, separated by commas. Saved when you press Return or leave the field."
-        ) {
-          TextField("15, 30, 60", text: $presets).frame(width: 180)
+        SettingsRow(.durationPresets, detail: presetsDetail) {
+          TextField("15, 30, 60", text: $presets).designField()
+            .frame(width: SettingsTheme.controlColumn)
             .focused($presetsFocused)
             .onSubmit(commitPresets)
+            .accessibilityLabel(SettingRow.durationPresets.title)
         }
-        if let values = AppModel.presetValues(presets) {
-          let titles = values.map(AwakeMenu.durationTitle).joined(separator: "  ·  ")
-          SettingsNote(verbatim: String(localized: "Menu · \(titles)"))
-        } else if presetsLoaded {
+        if presetsLoaded, AppModel.presetValues(presets) == nil {
           SettingsNote(verbatim: AppModel.presetsError, tone: DesignPalette.danger)
         }
       }
       #if !MAS_CHANNEL
-        SettingsGroup(eyebrow: "POINTER") {
+        SettingsGroup(eyebrow: "Pointer") {
           SettingsRow(
-            title: "Mouse jiggler",
+            .mouseJiggler,
             detail: model.engine.holds.isEmpty
-              ? "Start a hold first. Requires Accessibility access."
-              : "After a minute of inactivity, move the pointer one pixel and back. This can delay automatic lock. Turns off when the last hold ends."
+              ? String(localized: "Keep your Mac awake first. Needs Accessibility access.") : nil
           ) {
             Toggle(
               "Mouse jiggler",
@@ -523,47 +522,54 @@ struct PageIdentity: Hashable {
           }
         }
       #endif
-      SettingsGroup(eyebrow: "DISPLAY & SCREEN SAVER") {
-        SettingsRow(
-          title: "Allow display sleep", detail: "Your Mac keeps working while the screen sleeps."
-        ) {
-          Toggle("Allow display sleep", isOn: $model.settings.allowDisplaySleep).labelsHidden()
-            .accessibilityHint("Your Mac keeps working while the screen sleeps.")
+      SettingsGroup(eyebrow: "Display and screen saver") {
+        SettingsRow(.displaySleep) {
+          Toggle(SettingRow.displaySleep.title, isOn: $model.settings.allowDisplaySleep)
+            .labelsHidden().accessibilityHint(SettingRow.displaySleep.detail ?? "")
         }
-        SettingsRow(
-          title: "Start screen saver while keeping awake",
-          detail:
-            "Starts it once when you've been idle this long and a hold keeps the display awake."
-        ) {
+        SettingsRow(.screenSaverWhileAwake) {
           Toggle(
             "Start screen saver while keeping awake", isOn: $model.settings.screenSaverAfterIdle
           )
           .labelsHidden()
-          .accessibilityHint(
-            "Starts the screen saver once when you've been idle this long and a hold keeps the display awake."
-          )
+          .accessibilityHint(SettingRow.screenSaverWhileAwake.detail ?? "")
         }
-        SettingsRow(title: "Screen saver after") {
-          Picker("Screen saver after", selection: $model.settings.screenSaverIdleMinutes) {
-            ForEach(ScreenSaverIdle.choices, id: \.self) {
-              Text(
-                $0 == 60 ? "1 hour idle" : $0 == 1 ? "\($0) minute idle" : "\($0) minutes idle"
-              ).tag($0)
+        SettingsRow(.screenSaverAfter) {
+          DesignPopup(
+            title: String(localized: "Screen saver after"),
+            selection: $model.settings.screenSaverIdleMinutes,
+            choices: ScreenSaverIdle.choices.map {
+              .init(
+                $0 == 60
+                  ? String(localized: "1 hour idle")
+                  : $0 == 1
+                    ? String(localized: "\($0) minute idle")
+                    : String(localized: "\($0) minutes idle"), $0)
             }
-          }.labelsHidden().fixedSize().disabled(!model.settings.screenSaverAfterIdle)
+          ).disabled(!model.settings.screenSaverAfterIdle)
         }
-        SettingsRow(
-          title: "Lock when the screen saver starts",
-          detail:
-            "The Mac locks when the screen saver starts if \"Require password after screen saver begins or display is turned off\" is on and set to Immediately in System Settings > Lock Screen."
-        ) {
+        SettingsRow(.lockWithScreenSaver) {
           Button("Open Lock Screen settings") {
             if let url = URL(string: ScreenSaverController.lockScreenSettingsURL) {
               NSWorkspace.shared.open(url)
             }
-          }
+          }.designColumnControl()
         }
       }
+    }
+  }
+  private var presetsDetail: String? {
+    guard let values = AppModel.presetValues(presets) else {
+      return SettingRow.durationPresets.detail
+    }
+    let titles = values.map(AwakeMenu.durationTitle).joined(separator: "  ·  ")
+    return String(localized: "Minutes, separated by commas. Menu: \(titles)")
+  }
+  private func leavePresets() {
+    if presets != AppModel.presetsText(model.settings.presets) {
+      commitPresets()
+    } else {
+      model.clearPresetsError()
     }
   }
   private func commitPresets() {
@@ -572,32 +578,29 @@ struct PageIdentity: Hashable {
     }
   }
   private var advanced: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
+      AutomationSettings(model: model)
       diagnosticsGroup
       resetGroup
     }
   }
   private var diagnosticsGroup: some View {
-    SettingsGroup(eyebrow: "DIAGNOSTICS") {
-      SettingsRow(title: "Active power assertions") {
+    SettingsGroup(eyebrow: "Diagnostics") {
+      SettingsRow(.activeAssertions) {
         Text(verbatim: model.nativeAssertionTypes.sorted().joined(separator: ", ")).font(
-          DesignFont.mono(11)
+          DesignFont.mono(SettingsFont.detail)
         )
         .textSelection(.enabled)
       }
-      SettingsRow(title: "Power source") {
+      SettingsRow(.powerSource) {
         Text(model.engine.power.onBattery ? "Battery" : "Power adapter")
       }
-      SettingsRow(title: "Battery") {
+      SettingsRow(.battery) {
         Text(
           verbatim: model.engine.power.batteryPercent.map { "\($0)%" }
             ?? String(localized: "Not available"))
       }
-      SettingsRow(
-        title: "Export diagnostics",
-        detail:
-          "Saves one JSON file for a bug report: version, macOS, settings, trigger names and status, closed-lid state, recent history and this session's log. Home folders are shortened to ~, agent holds show only the agent name, and hook commands are never included. Hold labels and trigger names you typed are kept, so review the file before sharing."
-      ) {
+      SettingsRow(.exportDiagnostics) {
         if let exportedReport {
           Button("Show in Finder") {
             NSWorkspace.shared.activateFileViewerSelecting([exportedReport])
@@ -608,13 +611,10 @@ struct PageIdentity: Hashable {
     }
   }
   private var resetGroup: some View {
-    SettingsGroup(eyebrow: "RESET") {
-      SettingsRow(
-        title: "Reset preferences",
-        detail:
-          "Saves a private copy of your current settings, then restores defaults. Running holds, triggers and history are kept, and nothing new starts. If closed-lid mode is on, it's turned off first."
-      ) {
+    SettingsGroup(eyebrow: "Reset") {
+      SettingsRow(.resetPreferences) {
         Button("Reset preferences…") { confirmFullReset = true }
+          .designColumnControl()
           .alert("Reset preferences?", isPresented: $confirmFullReset) {
             Button("Reset settings", role: .destructive) {
               Task {
@@ -635,7 +635,7 @@ struct PageIdentity: Hashable {
               ) : ""
             let saved = String(
               localized:
-                "Your current settings are saved privately first. Running holds, triggers and history are kept. Review Battery & Safety afterwards."
+                "Your current settings are saved privately first. Running holds, triggers and history are kept. Review Battery and safety afterwards."
             )
             Text(verbatim: closedLid + saved)
           }
@@ -644,7 +644,6 @@ struct PageIdentity: Hashable {
         Text(verbatim: advancedNote).textSelection(.enabled).fixedSize(
           horizontal: false, vertical: true
         )
-        .padding(.horizontal, 14).padding(.bottom, 12)
       }
     }
   }

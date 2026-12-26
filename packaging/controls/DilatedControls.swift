@@ -22,7 +22,7 @@ struct AwakeControl: ControlWidget {
     }
     .displayName("Keep Awake")
     .description(
-      "Start a 15-minute hold. Turning off ends all holds and pauses automation. Resume automation in Dilated."
+      "Start a 15-minute hold. Turning off stops everything and pauses automation. Resume automation in Dilated."
     )
   }
 }

@@ -53,13 +53,13 @@ import ViewInspector
     private func mount(
       model: AppModel, navigation: SettingsNavigation = SettingsNavigation(),
       login: FirstRunLoginService = FirstRunLoginService(), home: URL? = nil,
-      executable: URL? = nil, close: @escaping () -> Void = {}
+      executable: URL? = nil
     ) throws -> Mounted {
       _ = NSApplication.shared
       FontRegistry.registerBundledFonts()
       var live: FirstRunCard?
       var card = FirstRunCard(
-        model: model, navigation: navigation, close: close, loginItem: LoginItem(service: login))
+        model: model, navigation: navigation, loginItem: LoginItem(service: login))
       #if !MAS_CHANNEL
         card.agentSetup = FirstRunAgentSetup(
           home: home ?? directory(),
@@ -80,9 +80,8 @@ import ViewInspector
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = freshModel(directory)
       defer { model.shutdown() }
-      var closed = false
       let navigation = SettingsNavigation()
-      let mounted = try mount(model: model, navigation: navigation, close: { closed = true })
+      let mounted = try mount(model: model, navigation: navigation)
       let inspected = try mounted.card.inspect()
 
       for glyph in Glyph.allCases {
@@ -102,11 +101,23 @@ import ViewInspector
 
       _ = try inspected.find(ViewType.Toggle.self)
       try inspected.find(button: "Set up closed-lid…").tap()
-      #expect(navigation.requested == .closedLid)
+      #expect(navigation.page == .closedLid)
 
-      #expect(!closed && !model.settings.onboardingComplete)
-      try inspected.find(button: "Done").tap()
-      #expect(closed && model.settings.onboardingComplete)
+      #expect(!model.settings.onboardingComplete)
+      try inspected.find(button: "Look around").tap()
+      #expect(model.settings.onboardingComplete && model.engine.holds.isEmpty)
+    }
+
+    @Test func tryingItStartsOneHourAndFinishesFirstLaunch() throws {
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      try mount(model: model).card.inspect().find(button: "Try it for 1 hour").tap()
+      #expect(model.settings.onboardingComplete)
+      let hold = try #require(model.engine.holds.first)
+      let length = try #require(hold.expiry).timeIntervalSince(hold.createdAt)
+      #expect(abs(length - 3600) < 1)
     }
 
     @Test func showingTheCardRequestsNoPermissionAndTouchesNothing() throws {
@@ -122,7 +133,7 @@ import ViewInspector
       let mounted = try mount(model: model, navigation: navigation, login: login, home: home)
       _ = try shownStrings(mounted.card)
       #expect(login.registers == 0 && login.unregisters == 0 && login.openedSettings == 0)
-      #expect(navigation.requested == nil)
+      #expect(navigation.page == .overview && navigation.pane == nil)
       #expect(!model.closedLidPermission.busy && !model.closedLid.busy)
       #expect(
         !FileManager.default.fileExists(
@@ -152,7 +163,7 @@ import ViewInspector
       try mounted.card.inspect().find(ViewType.Toggle.self).tap()
       #expect(login.registers == 1)
       #expect(try !mounted.card.inspect().find(ViewType.Toggle.self).isOn())
-      #expect(model.message?.hasPrefix("Couldn’t update launch at login") == true)
+      #expect(model.message?.hasPrefix("Couldn’t update Open at login") == true)
     }
 
     @Test(arguments: Glyph.allCases) func introClickInstructionsFollowTheClickPicker(glyph: Glyph)
@@ -283,13 +294,39 @@ import ViewInspector
       defer { model.shutdown() }
       #expect(!model.settings.onboardingComplete)
       let shown = try settingsStrings(on: .overview, model: model)
-      #expect(shown.contains("Meet your awake button"))
-      #expect(shown.contains("Done"))
-      let elsewhere = try settingsStrings(on: .general, model: model)
-      #expect(!elsewhere.contains("Meet your awake button"))
+      #expect(shown.contains("Keep your Mac awake while it works"))
+      #expect(shown.contains("Look around"))
+      let elsewhere = try settingsStrings(on: .statistics, model: model)
+      #expect(!elsewhere.contains("Keep your Mac awake while it works"))
       model.settings.onboardingComplete = true
       let done = try settingsStrings(on: .overview, model: model)
-      #expect(!done.contains("Meet your awake button"))
+      #expect(!done.contains("Keep your Mac awake while it works"))
+    }
+
+    @Test func askingWhyTheMacIsAwakeShowsTheAwakePageBeforeOnboardingIsDone() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      let answered = try settingsStrings(on: .inspector, model: model)
+      #expect(!answered.contains("Keep your Mac awake while it works"))
+      #expect(answered.contains("Your Mac sleeps as usual"))
+
+      let controller = SettingsWindow(model: model)
+      defer { controller.close() }
+      let navigation = controller.navigation
+      #expect(!navigation.askedWhyAwake)
+      controller.navigate(to: .inspector)
+      #expect(navigation.page == .overview && navigation.askedWhyAwake)
+      // A pane over the page doesn't bring the card up behind it.
+      controller.navigate(to: .general)
+      navigation.closePanel()
+      #expect(navigation.askedWhyAwake)
+      controller.navigate(to: .overview)
+      #expect(!navigation.askedWhyAwake)
+      #expect(!model.settings.onboardingComplete)
     }
 
     @Test func cardStaysHiddenWhileSettingsNeedRecovery() throws {
@@ -304,7 +341,7 @@ import ViewInspector
       try #require(model.settingsRecoveryIssue != nil)
       let strings = try settingsStrings(on: .overview, model: model)
       #expect(strings.contains("Settings couldn't be read"))
-      #expect(!strings.contains("Meet your awake button"))
+      #expect(!strings.contains("Keep your Mac awake while it works"))
     }
 
     @Test func closingTheWindowCompletesOnboardingSoTheCardNeverReturns() throws {
@@ -316,14 +353,13 @@ import ViewInspector
       defer { model.shutdown() }
       let controller = SettingsWindow(model: model)
       defer {
-        controller.stop()
         controller.close()
       }
       #expect(!model.settings.onboardingComplete)
       controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
       #expect(model.settings.onboardingComplete)
       let strings = try settingsStrings(on: .overview, model: model)
-      #expect(!strings.contains("Meet your awake button"))
+      #expect(!strings.contains("Keep your Mac awake while it works"))
     }
 
     private func settingsStrings(on page: SettingsPage, model: AppModel) throws -> [String] {
@@ -331,7 +367,7 @@ import ViewInspector
       navigation.show(page)
       var mounted: SettingsContent?
       defer { mounted = nil }
-      var content = SettingsContent(model: model, solid: true, navigation: navigation)
+      var content = SettingsContent(model: model, navigation: navigation)
       content.didAppear = { mounted = $0 }
       let host = NSHostingView(rootView: content)
       try render(host, size: SettingsTheme.minimumSize)

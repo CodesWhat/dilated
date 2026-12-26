@@ -17,7 +17,7 @@ import Testing
     _ = NSApp.sendAction(try #require(arm.action), to: arm.target, from: arm)
     #expect(model.engine.leavingPending)
     let pending = AwakeMenu.make(model: model, openSettings: {})
-    #expect(pending.items.contains { $0.title == "Sleep when idle is armed" })
+    #expect(pending.items.contains { $0.title == "Sleep when idle is set" })
     let cancel = try #require(pending.items.first { $0.title == "Cancel sleep when idle" })
     _ = NSApp.sendAction(try #require(cancel.action), to: cancel.target, from: cancel)
     #expect(!model.engine.leavingPending)

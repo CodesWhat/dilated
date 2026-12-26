@@ -5,47 +5,81 @@ import SwiftUI
 struct GlyphPicker: View {
   @Bindable var model: AppModel
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.settingsWindowVisible) private var windowVisible
+
+  private func art(_ glyph: Glyph) -> some View {
+    Group {
+      if !reduceMotion {
+        TimelineView(
+          PausableSchedule(
+            base: PeriodicTimelineSchedule(from: .now, by: 0.75), paused: !windowVisible)
+        ) { context in
+          let frame = glyph.previewFrame(
+            elapsed: context.date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion)
+          picture(glyph, frame: frame)
+        }
+      } else {
+        picture(glyph, frame: glyph.stillFrame)
+      }
+    }
+    .frame(maxWidth: .infinity, minHeight: 88)
+  }
+
+  @ViewBuilder private func picture(_ glyph: Glyph, frame: String) -> some View {
+    if let image = glyph.image(frame: frame) {
+      Image(nsImage: image).resizable().interpolation(.none).frame(width: 48, height: 45)
+    }
+  }
 
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(alignment: .top, spacing: 12) {
       ForEach(Glyph.allCases, id: \.rawValue) { glyph in
+        let selected = !model.settings.useCustomGlyph && model.settings.glyph == glyph
         Button {
           var settings = model.settings
           settings.glyph = glyph
           settings.useCustomGlyph = false
           model.settings = settings
         } label: {
-          VStack(spacing: 10) {
-            if !reduceMotion {
-              TimelineView(.periodic(from: .now, by: 0.75)) { context in
-                let frame = glyph.previewFrame(
-                  elapsed: context.date.timeIntervalSinceReferenceDate,
-                  reduceMotion: reduceMotion)
-                if let image = glyph.image(frame: frame) {
-                  Image(nsImage: image).resizable().interpolation(.none).frame(
-                    width: 32, height: 30)
-                }
-              }
-            } else if let image = glyph.image(frame: glyph.stillFrame) {
-              Image(nsImage: image).resizable().interpolation(.none).frame(
-                width: 32, height: 30)
-            }
-            Text(verbatim: glyph.label).font(DesignFont.sans(11))
-          }.padding(12).frame(maxWidth: .infinity)
-            .background(
-              !model.settings.useCustomGlyph && model.settings.glyph == glyph
-                ? Color.primary.opacity(0.08) : .clear,
-              in: RoundedRectangle(cornerRadius: 10)
-            )
-            .overlay(
-              RoundedRectangle(cornerRadius: 10).stroke(
-                !model.settings.useCustomGlyph && model.settings.glyph == glyph
-                  ? SettingsTheme.control : .clear))
+          VStack(spacing: 8) {
+            art(glyph).settingsSurface()
+              .overlay(
+                RoundedRectangle(cornerRadius: SettingsTheme.surfaceRadius + 3).strokeBorder(
+                  selected ? SettingsTheme.control : .clear, lineWidth: 2
+                ).padding(-4))
+            Text(verbatim: glyph.label).font(DesignFont.sans(SettingsFont.detail, .medium))
+              .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+          }
+          .frame(maxWidth: .infinity).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(glyph.label)
-          .accessibilityAddTraits(
-            !model.settings.useCustomGlyph && model.settings.glyph == glyph ? .isSelected : [])
+          .accessibilityAddTraits(selected ? .isSelected : [])
       }
     }
+    .padding(4)
+  }
+}
+
+/// The bug eyes drawn as squares, so they stay sharp at any size.
+private struct PixelEyes: Shape {
+  private static let eye = [
+    "..###..", ".#...#.", "#.....#", "#.....#", "#.##..#", "#.##..#", "#.....#", "#.....#",
+    ".#...#.", "..###..",
+  ]
+
+  func path(in rect: CGRect) -> Path {
+    let cell = min(rect.width / 16, rect.height / 10)
+    var path = Path()
+    for offset in [0, 9] {
+      for (y, line) in Self.eye.enumerated() {
+        for (x, mark) in line.enumerated() where mark == "#" {
+          path.addRect(
+            CGRect(
+              x: rect.midX + CGFloat(offset + x - 8) * cell, y: rect.midY + CGFloat(y - 5) * cell,
+              width: cell, height: cell))
+        }
+      }
+    }
+    return path
   }
 }
 
@@ -54,10 +88,12 @@ struct ClickBehaviorPicker: View {
   @Bindable var model: AppModel
 
   var body: some View {
-    Picker("Menu bar clicks", selection: $model.settings.swapClicks) {
-      Text("Left opens menu").tag(false)
-      Text("Right opens menu").tag(true)
-    }.labelsHidden().fixedSize()
+    DesignPopup(
+      title: SettingRow.menuClicks.title, selection: $model.settings.swapClicks,
+      choices: [
+        .init(String(localized: "Open the menu"), false),
+        .init(String(localized: "Start or stop"), true),
+      ])
   }
 }
 
@@ -125,15 +161,14 @@ struct ClickBehaviorPicker: View {
   }
 #endif
 
-/// The one first-run card on Overview. Every row is optional and does nothing until it is acted on, so
-/// showing the card never triggers a permission or admin prompt. "Get started" dismisses it for good.
+/// The first launch screen. Every setup choice is optional and does nothing until it is acted on, so showing
+/// it never triggers a permission or admin prompt. Either button finishes it for good.
 struct FirstRunCard: View {
   #if DEBUG
     var didAppear: ((Self) -> Void)?
   #endif
   @Bindable var model: AppModel
   var navigation: SettingsNavigation
-  var close: () -> Void = {}
   var loginItem = LoginItem()
   #if !MAS_CHANNEL
     var agentSetup = FirstRunAgentSetup()
@@ -145,50 +180,18 @@ struct FirstRunCard: View {
   /// register leaves `loginState` unchanged.
   @State private var loginFlips = 0
 
+  /// The drawn split: words on 46% of the width, the eyes on yellow beside them.
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text("Meet your awake button").font(DesignFont.heading(28))
-      Text(verbatim: introText).fixedSize(horizontal: false, vertical: true)
-      VStack(alignment: .leading, spacing: 8) {
-        Text("Menu bar icon").font(DesignFont.sans(13))
-        GlyphPicker(model: model)
-      }
-      SettingsRow(title: "Menu bar clicks") { ClickBehaviorPicker(model: model) }
-      SettingsRow(title: "Launch at login", verbatimDetail: loginDetail) {
-        Toggle(
-          "Launch at login",
-          isOn: Binding(
-            get: {
-              _ = loginFlips
-              return (loginState ?? loginItem.menuState) == .on
-            },
-            set: { _ in
-              loginItem.toggle()
-              if let error = loginItem.lastError { model.message = error }
-              loginState = loginItem.menuState
-              loginFlips += 1
-            })
-        ).labelsHidden()
-      }
-      DisclosureGroup("More setup options") {
-        #if !MAS_CHANNEL
-          SettingsRow(title: "Using coding agents?", verbatimDetail: agentDetail) {
-            Button("Install hooks") { installHooks() }.disabled((agents ?? []).isEmpty)
-          }
-        #endif
-        SettingsRow(
-          title: "Keep working with the lid closed", verbatimDetail: closedLidDetail
-        ) {
-          Button("Set up closed-lid…") { navigation.show(.closedLid) }
+    GeometryReader { space in
+      HStack(spacing: 0) {
+        ScrollView {
+          words.padding(.horizontal, 48).padding(.vertical, 56)
+            .frame(maxWidth: .infinity, minHeight: space.size.height, alignment: .leading)
         }
+        .frame(width: space.size.width * 0.46).background(DesignPalette.panel)
+        eyes.frame(maxWidth: .infinity, maxHeight: .infinity).background(DesignPalette.accent)
       }
-      Button("Done") {
-        model.settings.onboardingComplete = true
-        close()
-      }.buttonStyle(.borderedProminent)
     }
-    .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
     {
       _ in loginState = loginItem.menuState
@@ -204,18 +207,84 @@ struct FirstRunCard: View {
     }
   }
 
+  private var eyes: some View {
+    PixelEyes()
+      // Red on yellow in both appearances, so not the adaptive wordmark red.
+      .fill(Color(red: 0xB9 / 255, green: 0x1C / 255, blue: 0x27 / 255))
+      .aspectRatio(1.6, contentMode: .fit).frame(maxWidth: 340)
+      .padding(32).accessibilityHidden(true)
+  }
+
+  private var words: some View {
+    VStack(alignment: .leading, spacing: 18) {
+      Text("Keep your Mac awake while it works")
+        .font(DesignFont.heading(SettingsFont.welcome))
+        .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("pane.Welcome")
+      Text("Dilated lives in your menu bar. Pick a time and your Mac stays up until then.")
+        .font(DesignFont.sans(SettingsFont.headerDescription))
+        .foregroundStyle(DesignPalette.ink2).fixedSize(horizontal: false, vertical: true)
+      Text(verbatim: introText).secondaryText()
+      FlowLayout(spacing: 10) {
+        Button("Try it for 1 hour") {
+          model.start(duration: 3600)
+          model.settings.onboardingComplete = true
+        }.buttonStyle(.designPrimary)
+        Button("Look around") { model.settings.onboardingComplete = true }
+          .buttonStyle(.designQuiet)
+      }
+      .controlSize(.large)
+      .padding(.top, 14)
+      if let notice = model.attention {
+        Text(verbatim: notice).foregroundStyle(DesignPalette.danger)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      DisclosureGroup("Setup options") { choices.padding(.top, 8) }
+    }
+  }
+
+  private var choices: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      Text("Menu bar icon").font(DesignFont.sans(SettingsFont.body, .semibold))
+      GlyphPicker(model: model)
+      SettingsRow(data: SettingRow.menuClicks.title) { ClickBehaviorPicker(model: model) }
+      SettingsRow(data: SettingRow.launchAtLogin.title, detail: loginDetail) {
+        Toggle(
+          SettingRow.launchAtLogin.title,
+          isOn: Binding(
+            get: {
+              _ = loginFlips
+              return (loginState ?? loginItem.menuState) == .on
+            },
+            set: { _ in
+              loginItem.toggle()
+              if let error = loginItem.lastError { model.message = error }
+              loginState = loginItem.menuState
+              loginFlips += 1
+            })
+        ).labelsHidden()
+      }
+      #if !MAS_CHANNEL
+        SettingsRow(data: String(localized: "Using coding agents?"), detail: agentDetail) {
+          Button("Install hooks") { installHooks() }.disabled((agents ?? []).isEmpty)
+        }
+      #endif
+      SettingsRow(
+        data: String(localized: "Keep working with the lid closed"), detail: closedLidDetail
+      ) {
+        Button("Set up closed-lid…") { navigation.show(.closedLid) }
+      }
+    }
+  }
+
   private var introText: String {
-    let clicks =
-      model.settings.swapClicks
+    model.settings.swapClicks
       ? String(
         localized:
           "Click the Dilated icon in the menu bar to start or stop. Right-click to open Dilated.")
       : String(
         localized:
           "Click the Dilated icon in the menu bar to open Dilated. Right-click to start or stop.")
-    return String(
-      localized:
-        "\(clicks) Everything below is optional, and you can change it later in Settings.")
   }
 
   private var loginDetail: String {
@@ -240,12 +309,12 @@ struct FirstRunCard: View {
     #if MAS_CHANNEL
       String(
         localized:
-          "Closed-lid mode needs the Dilated Closed-Lid Setup companion, a separate download. Dilated doesn't install anything itself. Arm closed-lid for each run of the app."
+          "Closed-lid mode needs the Dilated Closed-Lid Setup companion, a separate download. Dilated doesn't install anything itself. Turn it on again each time Dilated restarts."
       )
     #else
       String(
         localized:
-          "Needs a one-time administrator password, and only when you choose to set it up. Arm closed-lid for each run of the app."
+          "Needs a one-time administrator password, and only when you choose to set it up. Turn it on again each time Dilated restarts."
       )
     #endif
   }
@@ -255,7 +324,7 @@ struct FirstRunCard: View {
       if let agentResult { return agentResult }
       let names = (agents ?? []).map(\.title)
       guard !names.isEmpty else {
-        return String(localized: "No coding agents found. You can add hooks later in Automation.")
+        return String(localized: "No coding agents found. You can add hooks later in Agents.")
       }
       let found = ListFormatter.localizedString(byJoining: names)
       return String(

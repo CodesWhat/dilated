@@ -165,7 +165,7 @@ import ViewInspector
     let editor = EventActionEditor(model: fixture.model)
     editor.reloadScripts()
     let view = EventActionGroup(editor: editor)
-    _ = try view.inspect().find(text: "WHEN SOMETHING HAPPENS")
+    _ = try view.inspect().find(text: "When something happens")
     _ = try view.inspect().find(text: "No actions yet. Add one to run a Shortcut or script.")
     try button(view, "Add event action").tap()
     let id = try #require(editor.rows.first?.id)

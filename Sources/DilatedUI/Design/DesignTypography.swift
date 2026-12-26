@@ -5,14 +5,6 @@ import SwiftUI
 /// Barlow Condensed headlines, Barlow text, and monospaced labels for the Gas Station identity.
 @MainActor
 enum DesignFont {
-  static let headline: CGFloat = 28
-  static let display: CGFloat = 22
-  static let body: CGFloat = 13
-  static let detail: CGFloat = 12
-  static let caption: CGFloat = 11.5
-  /// Smallest size anywhere. 9 is for chart axis labels only.
-  static let axis: CGFloat = 9
-
   enum Weight { case regular, medium, semibold }
 
   private static func installed(_ family: String) -> Bool {

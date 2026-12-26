@@ -21,7 +21,7 @@ import Testing
   @Test func belowTheBatteryFloorDefaultsToCancel() {
     let alert = ApplicationDelegate.belowBatteryFloorAlert("17")
     expect(
-      alert, message: "Start below your battery floor?", buttons: ["Cancel", "Start Anyway"],
+      alert, message: "Start below your battery limit?", buttons: ["Cancel", "Start Anyway"],
       safeKey: "\u{1B}")
     #expect(alert.informativeText.contains("Battery is at 17%."))
   }
@@ -127,7 +127,6 @@ import Testing
     defer { model.shutdown() }
     let controller = SettingsWindow(model: model)
     defer {
-      controller.stop()
       controller.close()
     }
     let window = try #require(controller.window)

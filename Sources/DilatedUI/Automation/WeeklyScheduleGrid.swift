@@ -61,12 +61,13 @@ struct WeeklyScheduleGrid: View {
         ForEach(1...7, id: \.self) { day in
           Text(verbatim: Calendar.current.shortWeekdaySymbols[day - 1]).frame(maxWidth: .infinity)
         }
-      }.font(.caption)
+      }.font(DesignFont.sans(SettingsFont.detail))
       HStack(spacing: 0) {
         VStack(spacing: 0) {
           ForEach(0..<24, id: \.self) { hour in
             Text(verbatim: hour.isMultiple(of: 3) ? String(format: "%02d", hour) : "")
-              .font(.caption2).frame(width: 32, height: rowHeight, alignment: .leading)
+              .font(DesignFont.sans(SettingsFont.chartAxis)).frame(
+                width: 32, height: rowHeight, alignment: .leading)
           }
         }.accessibilityHidden(true)
         GeometryReader { geometry in
@@ -124,14 +125,15 @@ struct WeeklyScheduleGrid: View {
         .accessibilityAction(named: "Next hour") { move(.down) }
       }.frame(height: rowHeight * 24)
       HStack {
-        Text(verbatim: focusDescription).font(.caption).foregroundStyle(.secondary)
+        Text(verbatim: focusDescription).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(
+          DesignPalette.ink2)
         Spacer()
         Button("Clear schedule") { schedule = ScheduleGridSelection.clearing(schedule) }
       }
       Text(
         "Drag a block to replace the days and hours. Use the fields below for precise or overnight times."
       )
-      .font(.caption).foregroundStyle(.secondary)
+      .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
     }
     #if DEBUG
       .onAppear { didAppear?(self) }

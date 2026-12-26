@@ -50,6 +50,15 @@ private final class Calls: @unchecked Sendable {
           environment: ["DILATED_UI_SMOKE": "1", "DILATED_STATE_DIR": "/tmp/x"]))
     }
 
+    @Test func fullSizeWindowCountsOnlyInsideASmokeRun() {
+      let smoke = ["DILATED_UI_SMOKE": "1", "DILATED_STATE_DIR": "/tmp/x"]
+      #expect(!UISmokeIsolation.isFullSize(environment: smoke))
+      #expect(!UISmokeIsolation.isFullSize(environment: ["DILATED_UI_SMOKE_FULL_SIZE": "1"]))
+      #expect(
+        UISmokeIsolation.isFullSize(
+          environment: smoke.merging(["DILATED_UI_SMOKE_FULL_SIZE": "1"]) { $1 }))
+    }
+
     @MainActor private final class Counter { var value = 0 }
 
     private func launch(isolated: Bool, directory: URL, counter: Counter) -> AppModel {

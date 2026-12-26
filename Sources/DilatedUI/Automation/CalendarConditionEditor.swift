@@ -22,7 +22,8 @@ import SwiftUI
       Toggle(
         "Include all-day events",
         isOn: Binding(get: { all }, set: { update(lead: lead, trail: trail, all: $0) }))
-      Text(verbatim: access.permission.message).font(.caption).foregroundStyle(.secondary)
+      Text(verbatim: access.permission.message).font(DesignFont.sans(SettingsFont.detail))
+        .foregroundStyle(DesignPalette.ink2)
       if access.permission == .notDetermined {
         Button("Allow Calendar access") { access.request() }
       } else if access.permission != .allowed {
@@ -36,7 +37,7 @@ import SwiftUI
       }
       Text(
         "Matches during events on this Mac's calendars. Dilated uses event times and skips events that are cancelled or that you declined."
-      ).font(.caption).foregroundStyle(.secondary)
+      ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
     }
     .onAppear { access.refresh() }
   }

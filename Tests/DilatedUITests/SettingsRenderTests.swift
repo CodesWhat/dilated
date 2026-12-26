@@ -22,7 +22,7 @@ import ViewInspector
     defer { model.shutdown() }
     let size = SettingsTheme.windowSize
     let view = NSHostingView(
-      rootView: SettingsContent(model: model, solid: true).frame(
+      rootView: SettingsContent(model: model).frame(
         width: size.width, height: size.height))
     view.setFrameSize(size)
     view.layoutSubtreeIfNeeded()
@@ -77,7 +77,7 @@ import ViewInspector
     // Tall enough to show the whole page, at the narrowest width the window allows.
     let size = NSSize(width: SettingsTheme.minimumSize.width, height: 1100)
     let view = NSHostingView(
-      rootView: SettingsContent(model: model, solid: true, navigation: navigation)
+      rootView: SettingsContent(model: model, navigation: navigation)
         .frame(width: size.width, height: size.height)
         .environment(\.colorScheme, dark ? .dark : .light))
     let window = NSWindow(
@@ -120,7 +120,7 @@ import ViewInspector
     navigation.show(page)
     let size = SettingsTheme.windowSize
     let view = NSHostingView(
-      rootView: SettingsContent(model: model, solid: true, navigation: navigation)
+      rootView: SettingsContent(model: model, navigation: navigation)
         .frame(width: size.width, height: size.height)
         .environment(\.colorScheme, .light).environment(\.controlActiveState, .key)
         .environment(\.appearsActive, true))
@@ -405,7 +405,7 @@ import ViewInspector
     for dark in [false, true] {
       let size = SettingsTheme.windowSize
       let view = NSHostingView(
-        rootView: SettingsContent(model: model, solid: true)
+        rootView: SettingsContent(model: model)
           .frame(width: size.width, height: size.height)
           .environment(\.colorScheme, dark ? .dark : .light))
       let window = NSWindow(

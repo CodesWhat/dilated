@@ -67,6 +67,16 @@ struct AssertionInspectorTests {
     #expect(json.contains("\"process\" : null"))
   }
 
+  @Test func theAssertionsOwnProcessNameFillsInWhenTheLookupFails() {
+    var named = Self.assertion("PreventUserIdleSystemSleep", "a")
+    named["Process Name"] = "powerd"
+    var blank = Self.assertion("PreventUserIdleSystemSleep", "b")
+    blank["Process Name"] = ""
+    let source = FakeSource(byProcess: [99: [named, blank], 200: [named]])
+    let report = AssertionInspector.report(appPID: nil, source: source) { Self.names[$0] }
+    #expect(report.assertions.map(\.processName) == ["powerd", nil, "caffeinate"])
+  }
+
   @Test func zeroAssertionsYieldEmptyReport() throws {
     let report = AssertionInspector.report(appPID: 100, source: FakeSource()) { _ in nil }
     #expect(report.assertions.isEmpty)

@@ -39,7 +39,7 @@ import ViewInspector
     model.open(reasons: [])
     let view = AwakeInspectorView(reasons: [], inspector: model)
     let text = try view.inspect().findAll(ViewType.Text.self).map { try $0.string() }
-    #expect(text.contains("No power assertions reported."))
+    #expect(text.contains("No other apps are asking macOS to stay awake."))
     #expect(text.contains { $0.contains("Closed-lid") })
   }
   @Test func inspectorRendersItsSnapshot() throws {
@@ -105,17 +105,15 @@ import ViewInspector
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
       defer { model.shutdown() }
-      let controller = SettingsWindow(model: model)
+      model.settings.onboardingComplete = true
+      // Set before the window exists: on a small screen, creating it already draws the content.
+      var mounted: SettingsContent?
+      defer { mounted = nil }
+      let controller = SettingsWindow(model: model) { $0.didAppear = { mounted = $0 } }
       defer {
-        controller.stop()
         controller.close()
       }
       let host = try #require(controller.hostingViewForTesting as? NSHostingView<SettingsContent>)
-      var mounted: SettingsContent?
-      defer { mounted = nil }
-      var content = host.rootView
-      content.didAppear = { mounted = $0 }
-      host.rootView = content
       let initial = controller.navigation.presentationEpoch
       for expected in 1...2 {
         controller.present(page: .inspector)
@@ -128,7 +126,7 @@ import ViewInspector
         let inspector = try live.inspect().find(AwakeInspectorView.self)
         #expect(
           try inspector.findAll(ViewType.Text.self).contains {
-            try $0.string() == "MACOS POWER ASSERTIONS"
+            try $0.string() == "Other apps keeping it awake"
           })
         controller.close()
       }

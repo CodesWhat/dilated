@@ -6,6 +6,27 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-26
+
+### Added
+
+- Settings is searchable. Type what you're looking for and open the page it's on.
+- The Awake page shows a large countdown, one-click durations, everything that's keeping your Mac awake, and today's totals.
+- History has a chart of the last seven days and lists sessions by day.
+
+### Changed
+
+- Dilated's window has a new look with larger text, fewer borders and five main pages: Awake, Triggers, Agents, Closed lid and History. Everything else is in Settings.
+- Settings are worded more plainly. "Override Low Power Mode" is now "Low Power Mode is on" under "Let the Mac sleep when", so its switch reads the other way round. Your choice is kept.
+- Deleting a trigger asks first.
+- Picking a duration on the Awake page replaces your current timer. Triggers, agents and other holds keep running.
+- `dilated run` checks in with the app less often, and the Settings window stops redrawing while it's minimized or covered. Opening an app runs one trigger check instead of several.
+
+### Fixed
+
+- The list of other apps keeping your Mac awake names system processes such as `powerd` instead of calling them unknown.
+- When Dilated can't open its control socket, the error gives the real reason.
+
 ## [2.4.2] - 2026-12-25
 
 ### Added
@@ -262,7 +283,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.4.2...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/CodesWhat/dilated/compare/v2.4.2...v2.5.0
 [2.4.2]: https://github.com/CodesWhat/dilated/compare/v2.4.1...v2.4.2
 [2.4.1]: https://github.com/CodesWhat/dilated/compare/v2.4.0...v2.4.1
 [2.4.0]: https://github.com/CodesWhat/dilated/compare/v2.3.2...v2.4.0

@@ -16,24 +16,21 @@ import ViewInspector
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
       defer { model.shutdown() }
-      let controller = SettingsWindow(model: model)
+      // Set before the window exists: on a small screen, creating it already draws the content.
+      var mounted: SettingsContent?
+      defer { mounted = nil }
+      let controller = SettingsWindow(model: model) { $0.didAppear = { mounted = $0 } }
       defer {
-        controller.stop()
         controller.close()
       }
       let window = try #require(controller.window)
       let host = try #require(controller.hostingViewForTesting as? NSHostingView<SettingsContent>)
-      var mounted: SettingsContent?
-      defer { mounted = nil }
-      var content = host.rootView
-      content.didAppear = { mounted = $0 }
-      host.rootView = content
       try render(host)
       let live = try #require(mounted)
-      for page in ["Battery & Safety", "Closed Lid", "Battery & Safety"] {
-        try live.inspect().find(ViewType.Button.self) {
-          (try? $0.accessibilityLabel().string()) == page
-        }.tap()
+      // The smallest size, so these pages are longer than the window.
+      window.setContentSize(SettingsTheme.minimumSize)
+      for page in [SettingsPage.closedLid, .statistics, .closedLid] {
+        live.navigation.show(page)
         try render(host)
         let scroll = try #require(
           descendants(of: host).compactMap { $0 as? NSScrollView }.max {

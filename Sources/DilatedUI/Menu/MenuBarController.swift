@@ -245,7 +245,7 @@ import AppKit
     }
     let description =
       String(localized: "Dilated: \(model.statusText)")
-      + (model.closedLid.active ? String(localized: ". Closed-lid armed.") : "")
+      + (model.closedLid.active ? String(localized: ". Closed lid is on.") : "")
       + (model.attention.map { ". \($0)" } ?? "")
     if description != lastDescription {
       statusItem.button?.toolTip = description
@@ -333,7 +333,7 @@ import AppKit
       }
     }
     guard let image = cache[key] else {
-      model.message = String(localized: "The selected menu bar glyph couldn't be loaded.")
+      model.message = String(localized: "The selected menu bar icon couldn't be loaded.")
       return
     }
     statusItem.button?.image = image

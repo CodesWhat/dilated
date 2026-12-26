@@ -23,9 +23,9 @@ That pause survives relaunch and reboot. A manual hold remains available while
 automation is paused.
 
 If saved settings can't be read, Dilated restores no timers and keeps automation
-paused. Open Settings and choose Reset unreadable settings to recover. Reset
+paused. Open Dilated and choose Reset unreadable settings to recover. Reset
 saves the original file privately under Application Support/Dilated/recovery,
-persists the pause, then writes defaults. Review Battery & Safety before starting
+persists the pause, then writes defaults. Review Settings → Battery and safety before starting
 another hold. Automation still requires an explicit Resume automation afterward.
 
 For closed-lid setup, use a signed, notarized candidate copied to
@@ -34,10 +34,10 @@ disk image.
 
 ## Command line tool
 
-Settings → Automation → Install command line tool creates
+Settings → Advanced → Command line tool → Install creates
 `~/.local/bin/dilated`, pointing at the CLI in the current app bundle. The
 installer refuses to replace another file or a link owned by another app.
-Once installed, the same button becomes Remove command line tool. Removal
+Once installed, the same button becomes Remove. Removal
 unlinks only the command pointing into this copy of the app, including a broken
 link to that exact path. It preserves the bundled CLI and unrelated commands.
 Keep `~/.local/bin` on PATH. The bundled CLI also works directly, for example
@@ -59,7 +59,7 @@ without a password: `/usr/bin/pmset -a disablesleep 0` and
 `/usr/bin/pmset -a disablesleep 1`. Nothing else. Any process running as an admin
 user can use it to toggle sleep, and you accept that when you install it.
 
-To set it up, open Settings → Closed Lid and choose Set Up in the Permission group, or run `dilated lid-permission install`. macOS asks for an
+To set it up, open Closed lid and choose Set Up in the Permission group, or run `dilated lid-permission install`. macOS asks for an
 administrator password once. Dilated writes the file, checks it with `visudo -c`
 and removes it again if the check fails. An installed rule isn't a lid session:
 closed-lid still has to be enabled explicitly for an awake hold.
@@ -102,19 +102,18 @@ restore normal sleep and checks both the current and saved settings before
 clearing the marker. It leaves live sessions alone.
 
 Keep Dilated enabled under **System Settings → General → Login Items & Extensions**
-for this check. **Launch at login** can stay off. If the background item is
+for this check. **Open at login** can stay off. If the background item is
 disabled or the rule is missing, open Dilated to check sleep and follow any
 restore instructions. To restore sleep manually, run `sudo pmset -a disablesleep 0`.
 
-Closed-lid defaults are a 20% battery floor and an eight-hour closed-lid battery
-limit. Battery, thermal, Low Power Mode and optional AC-only guards run inside
+Closed lid stops at 20% battery and after eight hours on battery by default. Battery, thermal, Low Power Mode and optional AC-only guards run inside
 the app.
 
 ### Upgrading from a helper build
 
 Earlier betas used a privileged helper approved in Login Items. The first launch
 after upgrading unregisters it, confirms its launchd job is gone and, if the
-helper left sleep disabled, restores it. Settings shows the result, and tells
+helper left sleep disabled, restores it. The Closed lid page shows the result, and tells
 you if anything needs attention. Set up the sudo rule afterward to use
 closed-lid again. If you'd rather clean up by hand, remove the Dilated entry
 under System Settings → General → Login Items & Extensions.
@@ -126,7 +125,7 @@ including the beta, carry the Sparkle feed at
 https://dilated.app/updates/appcast.xml with updates enabled. The feed
 and update archives are signed. Builds from 1.1.0 ask on the second
 launch whether to check for updates automatically (1.0.1 has automatic checks off
-and doesn't ask). The choice lives in Settings
+and doesn't ask). The choice lives in Settings → General
 under Check automatically. Updates wait until closed-lid mode is off.
 
 A planned in-app update restores only unexpired timed holds, preserving their
@@ -159,7 +158,7 @@ explicit preparation command instead of a generic Quit step:
 
 Versions 1.0.0-beta.1 and beta.2 can fail `dilated prepare-update` with
 "Operation not permitted" when macOS reports the old helper as not found. Update
-those installs with Check for Updates in Settings instead.
+those installs with Check for Updates in Settings → General instead.
 
 Preparation requires closed-lid to be off. A failure
 keeps the app open and blocks the package operation. Preparation expires after
@@ -182,8 +181,8 @@ installed and retry after restoring normal sleep.
 
 **Direct download.** Remove the permission while Dilated is still in Applications:
 
-1. In General settings, turn off Launch at login if enabled.
-2. In Closed Lid settings, choose Remove in the Permission group, or run
+1. In Settings → General, turn off Open at login if enabled.
+2. On the Closed lid page, choose Remove in the Permission group, or run
    `dilated lid-permission remove`. Either asks for your administrator password
    and deletes `/private/etc/sudoers.d/dilated`. Dilated confirms normal sleep
    first. If it can't, leave the app installed and use the reported error.

@@ -367,8 +367,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private(set) var timer: Timer?
   /// Seconds the current tick timer was scheduled for, or nil while none is scheduled.
   @ObservationIgnored private(set) var scheduledTickInterval: TimeInterval?
-  /// True while the Settings window is on screen. Its statistics and reasons list read `now` live,
-  /// so it needs the per-second tick a quiet indefinite hold otherwise skips.
+  /// True while the Settings window is open and can be seen, not minimized or covered. Its
+  /// statistics and reasons list read `now` live, so it needs the per-second tick a quiet
+  /// indefinite hold otherwise skips.
   @ObservationIgnored public var settingsWindowOpen = false {
     didSet {
       guard settingsWindowOpen != oldValue else { return }
@@ -466,7 +467,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return error
     }
     if permission.busy || closedLid.busy { return String(localized: "Updating closed-lid mode…") }
-    if closedLid.active { return String(localized: "Closed-lid mode is armed for this run.") }
+    if closedLid.active { return String(localized: "Closed lid is on for this run of Dilated.") }
     return permission.summary
   }
   public var statusText: String {
@@ -715,6 +716,26 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
   }
+  /// A duration pill picks one length, so its hold takes over from the ones a pill or the menu's
+  /// timer started. A failed start leaves those running.
+  public func replaceTimer(duration: TimeInterval? = nil, batteryOverride: Bool = false) {
+    guard allowNewWork() else { return }
+    let failure = mutate {
+      let earlier = $0.holds.filter {
+        $0.source == .manual && ["Keep awake", "Manual timer"].contains($0.label)
+          && $0.closedLid != true
+      }
+      // Started before the others stop, so there is no moment without a hold.
+      _ = try $0.start(
+        source: .manual,
+        label: duration == nil ? "Keep awake" : "Manual timer",  // not localized: saved hold label
+        duration: duration,
+        displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
+        batteryOverride: batteryOverride)
+      for hold in earlier { $0.stop(id: hold.id) }
+    }
+    if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
+  }
   /// A tap on the Control Center control or the desktop widget is a person starting by hand, so the
   /// hold is manual: it may start while automation is paused and doesn't resume it. Unlike `start`,
   /// failures go to the caller instead of offering the battery override.
@@ -851,6 +872,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     #endif
     switch transition {
     case .sleep:
+      // A change still being gathered is evaluated before the Mac sleeps.
+      triggerMonitor?.flushPendingChange()
       capturePowerHistory(.sleep)
       engine.cancelLeaving()
       guard settings.stopOnSystemSleep else {
@@ -1369,7 +1392,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   static let helperApprovalNotice =
     String(
       localized:
-        "Closed-lid mode now uses a one-time administrator approval instead of a helper. Set it up in Settings → Closed Lid."
+        "Closed-lid mode now uses a one-time administrator approval instead of a helper. Set it up on the Closed lid page."
     )
 
   /// Shown once, after an upgrade from a build whose helper the user had approved, when the sudo
@@ -1505,7 +1528,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
           : closedLidPermission.canRemove
             ? String(
               localized:
-                "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button in Settings."
+                "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button on the Closed lid page."
             )
             : String(
               localized:
@@ -1879,7 +1902,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public func openURL(_ url: URL) async {
     guard settings.urlAutomation else {
-      message = String(localized: "URL automation is turned off in Settings.")
+      message = String(
+        localized: "Allow automation links is off. Turn it on in Settings → Advanced.")
       onChange?()
       return
     }
@@ -1887,7 +1911,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       let request = try URLInput.parse(url)
       guard !request.closedLid || settings.closedLidURLAutomation else {
         throw HelperClientError.rejected(
-          String(localized: "Allow closed-lid automation links in Closed Lid settings first."))
+          String(localized: "Allow closed-lid automation links on the Closed lid page first."))
       }
       let response = await control(request, origin: .url)
       if !response.ok { message = response.message }
@@ -2588,7 +2612,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     else {
       throw InputError(
         String(
-          localized: "Finish the current closed-lid permission change before arming a trigger."))
+          localized:
+            "Finish the current closed-lid permission change before turning it on for a trigger."))
     }
     guard !engine.automationPaused else { throw WakeError.automationPaused }
     guard settings.triggersEnabled,
@@ -2612,7 +2637,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard closedLid.state?.ready == true else {
       throw InputError(
         String(
-          localized: "Closed-lid isn't ready. Check Closed Lid settings before arming a trigger."))
+          localized:
+            "Closed lid isn't ready. Check the Closed lid page before turning it on for a trigger.")
+      )
     }
     guard commit() else {
       throw InputError(message ?? String(localized: "Couldn't save awake state."))
@@ -2625,7 +2652,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     await triggerLidTask?.value
     guard armedClosedLidTriggers.contains(id) else {
       throw InputError(
-        message ?? String(localized: "Closed-lid disarmed. Arm this trigger again to continue."))
+        message
+          ?? String(
+            localized: "Closed lid turned off. Turn it on for this trigger again to continue."))
     }
   }
   private func requireCurrentTriggerArm(id: UUID, rule: TriggerRule, revision: UUID) throws {
@@ -2699,7 +2728,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
           self.resetTriggerLidArming()
           self.engine.clearClosedLidRequests()
           self.message = String(
-            localized: "Closed-lid triggers disarmed: \(error.localizedDescription)")
+            localized: "Closed lid turned off for triggers: \(error.localizedDescription)")
           self.commit()
           return
         }
@@ -2715,11 +2744,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
       let base = triggerEvaluator.statuses[rule.id] ?? String(localized: "Keeping awake")
       let lid =
         hold.closedLid == true
-        ? String(localized: "closed-lid armed")
+        ? String(localized: "closed lid on")
         : armedClosedLidTriggers.contains(rule.id)
-          ? String(localized: "closed-lid waiting") : String(localized: "arm closed-lid to use it")
+          ? String(localized: "closed-lid waiting")
+          : String(localized: "turn on closed lid to use it")
       triggerStatuses[rule.id] = "\(base); \(lid)"
     }
+  }
+  /// Whether this trigger is one of the things keeping the Mac awake now.
+  func isTriggerHolding(_ id: UUID) -> Bool {
+    guard let hold = triggerEvaluator.activeHoldIDs[id] else { return false }
+    return engine.holds.contains { $0.id == hold }
   }
   public func saveTrigger(_ rule: TriggerRule) throws {
     if let error = rule.validationMessage { throw TriggerConfigurationError(error) }

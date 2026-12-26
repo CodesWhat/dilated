@@ -12,7 +12,7 @@ public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
     switch self {
     case .stopped: String(localized: "Stopped")
     case .expired: String(localized: "Timer ended")
-    case .lowBattery: String(localized: "Battery guard")
+    case .lowBattery: String(localized: "Battery limit")
     case .lowPowerMode: String(localized: "Low Power Mode")
     case .tooHot: String(localized: "Mac too hot")
     case .conditionEnded: String(localized: "Conditions ended")
@@ -25,7 +25,7 @@ public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
     case .update: String(localized: "App update")
     case .packageRemoval: String(localized: "Prepared for removal")
     case .helperFailure: String(localized: "Closed-lid start failed")
-    case .interrupted: String(localized: "Interrupted, last checkpoint")
+    case .interrupted: String(localized: "Interrupted at the last save")
     case .recordingDisabled: String(localized: "History recording turned off")
     case .unrecognized: String(localized: "Ended")
     }

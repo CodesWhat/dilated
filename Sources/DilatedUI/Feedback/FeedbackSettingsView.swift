@@ -17,15 +17,13 @@ extension FeedbackCue {
   @State private var importing = false
   @State private var importIssue: String?
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       SettingsGroup(
-        eyebrow: "NOTIFICATIONS",
+        eyebrow: "Notifications",
         footer:
-          "Banners follow your macOS notification and Focus settings. Enabling notifications asks macOS for permission; starting a hold never prompts."
+          "Banners follow your macOS notification and Focus settings. Turning them on asks macOS for permission; keeping your Mac awake never asks."
       ) {
-        SettingsRow(
-          title: "Show notifications", verbatimDetail: model.feedback.permission.title
-        ) {
+        SettingsRow(.showNotifications, detail: model.feedback.permission.title) {
           Toggle(
             "Show notifications",
             isOn: Binding(
@@ -39,79 +37,66 @@ extension FeedbackCue {
               })
           ).labelsHidden().disabled(model.feedback.requestingPermission)
         }
-        HStack {
+        FlowLayout(spacing: 8) {
           Button("Refresh permission") { Task { await model.feedback.refreshPermission() } }
           Button("macOS notification settings") {
             NSWorkspace.shared.open(
               URL(fileURLWithPath: "/System/Applications/System Settings.app"))
           }.help("Open System Settings, then Notifications → Dilated.")
-          Spacer()
           Button("Test notification") { model.feedback.testNotification() }
             .disabled(
               !model.settings.feedback.notifications || model.feedback.permission != .allowed)
         }
       }
-      SettingsGroup(eyebrow: "BANNERS") {
-        SettingsRow(title: "Session starts") {
+      SettingsGroup(eyebrow: "Banners") {
+        SettingsRow(.sessionStarts) {
           Toggle("Session starts", isOn: $model.settings.feedback.sessionStarts).labelsHidden()
         }
-        SettingsRow(title: "Session ends") {
+        SettingsRow(.sessionEnds) {
           Toggle("Session ends", isOn: $model.settings.feedback.sessionEnds).labelsHidden()
         }
-        SettingsRow(title: "Trigger starts") {
+        SettingsRow(.triggerStarts) {
           Toggle("Trigger starts", isOn: $model.settings.feedback.triggerStarts).labelsHidden()
         }
-        SettingsRow(title: "Trigger ends") {
+        SettingsRow(.triggerEnds) {
           Toggle("Trigger ends", isOn: $model.settings.feedback.triggerEnds).labelsHidden()
         }
-        SettingsRow(
-          title: "Safety stops",
-          detail:
-            "Battery, heat, Low Power Mode and closed-lid safety stops can send banners even when session and trigger end alerts are off."
-        ) {
+        SettingsRow(.safetyStops) {
           Toggle("Safety stops", isOn: $model.settings.feedback.guardStops).labelsHidden()
         }
-        SettingsRow(
-          title: "Include agent and script activity",
-          detail: "Starts, ends and extension sounds. Lease renewals stay quiet."
-        ) {
+        SettingsRow(.includeAutomation) {
           Toggle(
             "Include agent and script activity", isOn: $model.settings.feedback.includeAutomation
           ).labelsHidden()
         }
-        SettingsRow(
-          title: "Remind me while awake", detail: "For any active hold. Off means no reminders."
-        ) {
+        SettingsRow(.reminder) {
           Stepper(value: $model.settings.feedback.reminderMinutes, in: 0...1440, step: 1) {
             Text(
               model.settings.feedback.reminderMinutes == 0
                 ? "Off" : "Every \(model.settings.feedback.reminderMinutes) min"
             )
             .monospacedDigit()
-          }.frame(width: 190)
+          }.frame(width: 190, alignment: .trailing)
         }
-        SettingsRow(
-          title: "Warn before a timed hold ends",
-          detail: "The banner lets you extend that hold by 15 minutes or 1 hour, or end it."
-        ) {
+        SettingsRow(.expiryWarnings) {
           Toggle("Warn before a timed hold ends", isOn: $model.settings.feedback.expiryWarnings)
             .labelsHidden()
         }
-        SettingsRow(title: "Warning lead time") {
+        SettingsRow(.warningLeadTime) {
           Stepper(
             value: $model.settings.feedback.expiryMinutes, in: FeedbackSettings.expiryMinuteRange
           ) {
             Text("\(model.settings.feedback.expiryMinutes) min").monospacedDigit()
           }
           .accessibilityLabel("Time before the hold ends")
-          .frame(width: 190)
+          .frame(width: 190, alignment: .trailing)
           .disabled(!model.settings.feedback.expiryWarnings)
         }
       }
       SettingsGroup(
-        eyebrow: "SOUNDS",
+        eyebrow: "Sounds",
         footer:
-          "Sounds are separate from notification banners and respect system volume. Custom audio is copied locally, up to 2 MB and 10 seconds. Preview plays only when you click it."
+          "Sounds play with or without banners, at your system volume. Your own files are copied to this Mac, up to 2 MB and 10 seconds."
       ) {
         ForEach(FeedbackCue.allCases) { cue in soundRow(cue) }
       }
@@ -126,37 +111,42 @@ extension FeedbackCue {
 
   private func soundRow(_ cue: FeedbackCue) -> some View {
     let name = String(localized: cue.title)
-    return SettingsRow(verbatim: name) {
-      HStack(spacing: 8) {
-        Toggle(
-          "Play on \(name)",
-          isOn: Binding(
-            get: { model.settings.feedback[keyPath: cue.enabled] },
-            set: { model.settings.feedback[keyPath: cue.enabled] = $0 })
-        ).labelsHidden()
-        Picker(
-          "\(name) sound",
-          selection: Binding(
-            get: { model.settings.feedback[keyPath: cue.choice] },
-            set: { choice in
-              do {
-                try model.setFeedbackSound(choice, for: cue)
-                importIssue = nil
-              } catch { importIssue = error.localizedDescription }
-            })
-        ) {
-          ForEach([FeedbackSound.awake, .rest, .extended], id: \.self) {
-            Text(verbatim: $0.title).tag($0)
-          }
-          let selected = model.settings.feedback[keyPath: cue.choice]
-          if selected.customID != nil { Text(verbatim: selected.title).tag(selected) }
-        }.labelsHidden().frame(width: 145)
-        Button("Import…") { chooseSound(for: cue) }.disabled(importing)
-          .accessibilityLabel("Import \(name) sound")
+    return SettingsRow(.sound(cue)) {
+      Menu {
         Button("Preview") { model.feedback.preview(model.settings.feedback[keyPath: cue.choice]) }
           .accessibilityLabel("Preview \(name) sound")
+        Button("Import…") { chooseSound(for: cue) }.disabled(importing)
+          .accessibilityLabel("Import \(name) sound")
+      } label: {
+        Image(systemName: "ellipsis")
       }
+      .menuStyle(.button).buttonStyle(.designQuiet).menuIndicator(.hidden).fixedSize()
+      .accessibilityLabel("More for the \(name) sound")
+      DesignPopup(
+        title: String(localized: "\(name) sound"),
+        selection: Binding(
+          get: {
+            model.settings.feedback[keyPath: cue.enabled]
+              ? model.settings.feedback[keyPath: cue.choice] : nil
+          },
+          set: { choice in
+            guard let choice else {
+              model.settings.feedback[keyPath: cue.enabled] = false
+              return
+            }
+            do {
+              try model.setFeedbackSound(choice, for: cue)
+              model.settings.feedback[keyPath: cue.enabled] = true
+              importIssue = nil
+            } catch { importIssue = error.localizedDescription }
+          }),
+        choices: [.init(String(localized: "Off"), FeedbackSound?.none)]
+          + sounds(for: cue).map { .init($0.title, Optional($0)) })
     }
+  }
+  private func sounds(for cue: FeedbackCue) -> [FeedbackSound] {
+    let selected = model.settings.feedback[keyPath: cue.choice]
+    return [.awake, .rest, .extended] + (selected.customID == nil ? [] : [selected])
   }
   private func chooseSound(for cue: FeedbackCue) {
     let panel = NSOpenPanel()
@@ -171,6 +161,7 @@ extension FeedbackCue {
         defer { importing = false }
         do {
           try await model.importFeedbackSound(from: file, for: cue)
+          model.settings.feedback[keyPath: cue.enabled] = true
           importIssue = nil
         } catch { importIssue = error.localizedDescription }
       }

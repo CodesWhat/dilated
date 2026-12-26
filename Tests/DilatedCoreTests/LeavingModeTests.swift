@@ -43,13 +43,13 @@ struct LeavingModeTests {
   }
 
   @Test func wordingNamesEachActionAndSleepKeepsItsOld() {
-    #expect(LeavingAction.sleep.armedTitle == "Sleep when idle is armed")
+    #expect(LeavingAction.sleep.armedTitle == "Sleep when idle is set")
     #expect(LeavingAction.sleep.cancelTitle == "Cancel sleep when idle")
     #expect(LeavingAction.sleep.cancelledMessage == "Sleep when idle cancelled.")
     #expect(LeavingAction.sleep.failure == "Couldn't sleep when idle")
-    #expect(LeavingAction.lock.armFailure == "Couldn't arm lock when idle.")
+    #expect(LeavingAction.lock.armFailure == "Couldn't set lock when idle.")
     #expect(LeavingAction.lock.failure == "Couldn't lock the screen when idle")
-    #expect(LeavingAction.displayOff.armedTitle == "Display off when idle is armed")
+    #expect(LeavingAction.displayOff.armedTitle == "Display off when idle is set")
     #expect(LeavingAction.displayOff.failure == "Couldn't turn off the display when idle")
     #expect(LeavingAction.screenSaver.cancelTitle == "Cancel screen saver when idle")
     #expect(LeavingAction.screenSaver.failure == "Couldn't start the screen saver when idle")
