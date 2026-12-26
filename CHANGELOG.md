@@ -6,6 +6,8 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-26
+
 ### Changed
 
 - Picking a duration on the Awake page changes the running timer instead of starting a new one. It keeps its start time, display setting and closed-lid mode, and stays one entry in History. The expiry warning moves to the new time.
@@ -301,7 +303,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.5.1...HEAD
+[2.5.1]: https://github.com/CodesWhat/dilated/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/CodesWhat/dilated/compare/v2.4.2...v2.5.0
 [2.4.2]: https://github.com/CodesWhat/dilated/compare/v2.4.1...v2.4.2
 [2.4.1]: https://github.com/CodesWhat/dilated/compare/v2.4.0...v2.4.1
