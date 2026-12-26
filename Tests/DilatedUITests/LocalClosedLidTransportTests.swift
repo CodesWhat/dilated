@@ -200,7 +200,7 @@ import Testing
     #expect(alerts.count == 1)
     #expect(fixture.controller.restorationPending)
     #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
-    #expect(await model.prepareToUpdate() == false)
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)) == false)
     // The failed state drops to .disabling while a retry is in flight and comes back when it
     // fails again, so this is "still recoverable", not true at one instant.
     await waitUntil { await MainActor.run { permission.canRestoreNormalSleep } }

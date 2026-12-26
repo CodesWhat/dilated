@@ -103,7 +103,7 @@ import AppKit
       pending = true
       preparingUpdate = true
       Task {
-        let safe = await model.prepareToUpdate()
+        let safe = await model.prepareToUpdate(deadline: deadline)
         pending = false
         preparingUpdate = false
         if !safe { stayedOpen() }
@@ -124,7 +124,7 @@ import AppKit
           pending = false
           preparingUpdate = false
         }
-        if await model.prepareToUpdate() { terminate() } else { stayedOpen() }
+        if await model.prepareToUpdate(deadline: deadline) { terminate() } else { stayedOpen() }
       }
       return .terminateCancel
     }

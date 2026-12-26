@@ -228,7 +228,7 @@ import Testing
     model.start(duration: 120)
     model.start()
     let timer = try #require(model.engine.holds.first { $0.expiry != nil })
-    #expect(await model.prepareToUpdate())
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)))
     model.shutdown()
     let restored = AppModel(endpoint: endpoint, power: { PowerState() })
     defer { restored.shutdown() }
