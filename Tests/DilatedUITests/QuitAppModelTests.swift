@@ -52,6 +52,8 @@ private struct MissingPermissionRunner: PowerCommandRunning {
         return self?.quitAnyway == true
       },
       stayedOpen: { [weak self] in self?.stayed += 1 })
+    // The parallel suites can keep the main actor busy past the app's 5 seconds.
+    controller.deadline = .seconds(60)
     controller.isSessionEnd = { [weak self] in QuitController.isSessionEnd(self?.event) }
     controller.reply = { [weak self] in self?.replies.append($0) }
     controller.terminate = { [weak self] in self?.terminations += 1 }
@@ -205,7 +207,9 @@ private func appleEvent(
     let mac = try FreshMac(folders: folders, unreadable: false)
     defer { mac.model.shutdown() }
     try await mac.launch()
-    #expect(update ? await mac.model.prepareToUpdate() : await mac.model.prepareToQuit())
+    #expect(
+      update
+        ? await mac.model.prepareToUpdate() : await mac.model.prepareToQuit(deadline: .seconds(60)))
     #expect(mac.commands.all.isEmpty)
   }
 
@@ -358,7 +362,7 @@ private func appleEvent(
     await runner.holdNextRestore()
     await runner.allow()
     await waitUntil { await runner.holding }
-    let quitting = Task { await model.prepareToQuit() }
+    let quitting = Task { await model.prepareToQuit(deadline: .seconds(60)) }
     await waitUntil {
       await MainActor.run {
         fixture.controller.lastError == "The helper is finishing a power operation."

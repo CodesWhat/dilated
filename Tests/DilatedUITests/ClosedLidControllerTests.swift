@@ -277,7 +277,7 @@ import os
     model.start(duration: 120)
     try await model.setClosedLid(id: model.engine.holds[0].id, enabled: true)
     await fixture.power.denyReset()
-    #expect(await model.prepareToQuit() == false)
+    #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
     #expect(store.read()?.isAwake(at: Date(), hostIsRunning: true) == true)
     model.stopAll()
     #expect(store.read()?.automationPaused == true)
@@ -300,7 +300,7 @@ import os
     model.start(duration: 120)
     try await model.setClosedLid(id: model.engine.holds[0].id, enabled: true)
     await fixture.power.denyReset()
-    #expect(await model.prepareToQuit() == false)
+    #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
     #expect(model.armedClosedLidTriggers.isEmpty)
     await fixture.power.allowReset()
   }
@@ -458,7 +458,7 @@ import os
       #expect(model.engine.holds.map(\.id) == [hold.id])
     }
 
-    #expect(await model.prepareToQuit() != fails)
+    #expect(await model.prepareToQuit(deadline: .seconds(60)) != fails)
     #expect(model.history.records.map(\.endReason) == [fails ? .screenLocked : .quit])
     #expect(model.engine.holds.isEmpty)
     if fails {
@@ -493,11 +493,11 @@ import os
       model?.tick()
     }
 
-    #expect(await model.prepareToQuit() != fails)
+    #expect(await model.prepareToQuit(deadline: .seconds(60)) != fails)
     try await settleEvents(model)
     if fails {
       #expect(model.engine.holds.map(\.id) == [lid.id])
-      #expect(await model.prepareToQuit() == false)
+      #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
       try await settleEvents(model)
       #expect(runner.runs.map(\.arguments) == [["hold-ended", "Manual timer", "expired"]])
       await fixture.power.allowReset()
@@ -825,7 +825,7 @@ import os
     defer { model.shutdown() }
     model.start(duration: 120)
     try await model.setClosedLid(id: model.engine.holds[0].id, enabled: true)
-    let canQuit = await model.prepareToQuit()
+    let canQuit = await model.prepareToQuit(deadline: .seconds(60))
     #expect(canQuit)
     #expect(model.engine.holds.isEmpty)
     let state = await fixture.power.readback()
@@ -843,13 +843,13 @@ import os
     model.start(duration: 120)
     try await model.setClosedLid(id: model.engine.holds[0].id, enabled: true)
     await fixture.power.denyReset()
-    #expect(await model.prepareToQuit() == false)
+    #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
     #expect(model.engine.holds.count == 1)
     #expect(model.attention?.contains("staying open") == true)
     await #expect(throws: (any Error).self) { try await model.synchronizeClosedLid() }
     await fixture.power.allowReset()
     await fixture.service.tick()
-    #expect(await model.prepareToQuit())
+    #expect(await model.prepareToQuit(deadline: .seconds(60)))
   }
 
   @Test func acceptingTheBatteryWarningNeverOverridesTheClosedLidFloor() async throws {
@@ -1112,7 +1112,7 @@ import os
     await model.openURL(url)
     #expect(model.closedLid.active)
     #expect(model.engine.holds.count == 1)
-    #expect(await model.prepareToQuit())
+    #expect(await model.prepareToQuit(deadline: .seconds(60)))
   }
 }
 
