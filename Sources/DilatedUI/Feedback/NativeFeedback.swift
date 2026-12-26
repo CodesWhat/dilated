@@ -82,17 +82,22 @@ import UserNotifications
     guard let center = current() else {
       throw InputError(String(localized: "Open the installed Dilated app to use notifications."))
     }
+    let request = UNNotificationRequest(
+      identifier: notice.id.uuidString, content: Self.content(notice, launchID: launchID),
+      trigger: nil)
+    try await center.add(request)
+  }
+  /// What the notification center is handed for a notice.
+  static func content(_ notice: FeedbackNotice, launchID: String) -> UNMutableNotificationContent {
     let content = UNMutableNotificationContent()
     content.title = notice.title
     content.body = notice.body
     content.threadIdentifier = "dilated." + notice.kind.thread
     if case .expiry = notice.kind {
-      content.categoryIdentifier = Self.expiryCategory
+      content.categoryIdentifier = expiryCategory
       content.userInfo["launch"] = launchID
     }
-    let request = UNNotificationRequest(
-      identifier: notice.id.uuidString, content: content, trigger: nil)
-    try await center.add(request)
+    return content
   }
   func cancel(_ ids: [UUID]) {
     guard let center, !ids.isEmpty else { return }

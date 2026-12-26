@@ -1,0 +1,1 @@
+[{"id":"7B1C3C0E-2F53-4B8D-9A57-0F6D3C2A9E11","name":"Smoke rule","enabled":false,"criteria":[{"power":{"onBattery":true}}],"displayAwake":false,"lowPowerOverride":false,"dwellSeconds":0,"graceSeconds":0}]
