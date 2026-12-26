@@ -2897,6 +2897,22 @@
         }
       }
     },
+    "Awake while it's needed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wach, solange nötig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake while it's needed"
+          }
+        }
+      }
+    },
     "Banners" : {
       "localizations" : {
         "de" : {
@@ -7505,18 +7521,18 @@
         }
       }
     },
-    "Dilated isn't keeping it awake" : {
+    "Dilated isn't keeping your Mac awake" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dilated hält ihn nicht wach"
+            "value" : "Dilated hält deinen Mac nicht wach"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dilated isn't keeping it awake"
+            "value" : "Dilated isn't keeping your Mac awake"
           }
         }
       }
@@ -10961,6 +10977,22 @@
         }
       }
     },
+    "Low Power Mode is on, so Dilated can't start or extend that. You can change this in Battery and safety." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Stromsparmodus ist an, deshalb kann Dilated das nicht starten oder verlängern. Das kannst du unter „Batterie und Schutz“ ändern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low Power Mode is on, so Dilated can't start or extend that. You can change this in Battery and safety."
+          }
+        }
+      }
+    },
     "MIT." : {
       "localizations" : {
         "de" : {
@@ -11309,22 +11341,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minutes to add"
-          }
-        }
-      }
-    },
-    "Minutes waiting before release" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Minuten Wartezeit bis zum Beenden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Minutes waiting before release"
           }
         }
       }
@@ -13709,6 +13725,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ready"
+          }
+        }
+      }
+    },
+    "Ready when you are" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit, wenn du es bist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready when you are"
           }
         }
       }
@@ -16801,18 +16833,18 @@
         }
       }
     },
-    "Stopped: Low Power Mode. Use an explicit override to continue." : {
+    "Stopped: Low Power Mode is on." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gestoppt: Stromsparmodus. Um fortzufahren, musst du ihn ausdrücklich ignorieren."
+            "value" : "Gestoppt: Der Stromsparmodus ist an."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stopped: Low Power Mode. Use an explicit override to continue."
+            "value" : "Stopped: Low Power Mode is on."
           }
         }
       }
@@ -16833,34 +16865,18 @@
         }
       }
     },
-    "Stopped: battery is below the battery limit." : {
+    "Stopped: your Mac is too hot. The heat limit is in Battery and safety." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gestoppt: Der Batteriestand liegt unter der Batteriegrenze."
+            "value" : "Gestoppt: Dein Mac ist zu heiß. Die Temperaturgrenze findest du unter „Batterie und Schutz“."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stopped: battery is below the battery limit."
-          }
-        }
-      }
-    },
-    "Stopped: the Mac is too hot. The heat limit is in Battery and safety." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gestoppt: Der Mac ist zu heiß. Die Temperaturgrenze findest du unter „Batterie und Schutz“."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stopped: the Mac is too hot. The heat limit is in Battery and safety."
+            "value" : "Stopped: your Mac is too hot. The heat limit is in Battery and safety."
           }
         }
       }
@@ -17197,6 +17213,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The battery gets low"
+          }
+        }
+      }
+    },
+    "The battery is below your limit, so Dilated can't start or extend that." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Batteriestand liegt unter deiner Grenze, deshalb kann Dilated das nicht starten oder verlängern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The battery is below your limit, so Dilated can't start or extend that."
           }
         }
       }
@@ -17949,6 +17981,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Time text size"
+          }
+        }
+      }
+    },
+    "Time waiting before release" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartezeit bis zum Beenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time waiting before release"
           }
         }
       }
@@ -20049,6 +20097,22 @@
         }
       }
     },
+    "Your Mac is too hot, so Dilated can't start or extend that. The heat limit is in Battery and safety." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Mac ist zu heiß, deshalb kann Dilated das nicht starten oder verlängern. Die Temperaturgrenze findest du unter „Batterie und Schutz“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac is too hot, so Dilated can't start or extend that. The heat limit is in Battery and safety."
+          }
+        }
+      }
+    },
     "Your Mac keeps working" : {
       "localizations" : {
         "de" : {
@@ -20077,22 +20141,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your Mac locks as soon as the screen saver starts."
-          }
-        }
-      }
-    },
-    "Your Mac sleeps as usual" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Mac schläft wie gewohnt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Mac sleeps as usual"
           }
         }
       }

@@ -26,24 +26,25 @@ import Testing
   }
 
   @Test(arguments: [(900, 3600), (3600, 900), (nil, 1800), (1800, nil)] as [(Double?, Double?)])
-  func aPillReplacesTheTimerBeforeIt(first: TimeInterval?, second: TimeInterval?) throws {
+  func aPillChangesTheTimerInPlace(first: TimeInterval?, second: TimeInterval?) throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
     defer { model.shutdown() }
     model.start(duration: first)
-    let old = try #require(model.engine.holds.first?.id)
+    let old = try #require(model.engine.holds.first)
     var published: [Int] = []
     model.onChange = { published.append(model.engine.holds.count) }
     model.replaceTimer(duration: second)
     #expect(published == [1])
     let hold = try #require(model.engine.holds.first)
-    #expect(model.engine.holds.count == 1 && hold.id != old)
+    #expect(model.engine.holds.count == 1 && hold.id == old.id && hold.createdAt == old.createdAt)
     #expect(hold.label == (second == nil ? "Keep awake" : "Manual timer"))
-    #expect(hold.expiry.map { $0.timeIntervalSince(hold.createdAt).rounded() } == second)
+    #expect(hold.expiry.map { $0.timeIntervalSince(hold.lengthStart).rounded() } == second)
   }
 
-  @Test func aPillThatCantStartLeavesTheTimerRunning() throws {
+  @Test(arguments: [600, nil] as [Double?])
+  func aShorterPillOnALowBatteryNeverAsks(first: TimeInterval?) throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     let model = AppModel(
@@ -51,14 +52,16 @@ import Testing
       power: { .init(onBattery: true, batteryPercent: 15) })
     defer { model.shutdown() }
     model.settings.batteryFloor = 30
-    model.start(duration: 600, batteryOverride: true)
-    let running = model.engine.holds
+    model.start(duration: first, batteryOverride: true)
+    let running = model.engine.holds.map(\.id)
     try #require(running.count == 1)
-    var offered: [TimeInterval?] = []
-    model.onBatteryOverrideNeeded = { offered.append($0) }
+    var offers = 0
+    model.onBatteryOverrideNeeded = { _ in offers += 1 }
     model.replaceTimer(duration: 60)
-    #expect(offered == [60])
-    #expect(model.engine.holds == running)
+    #expect(offers == 0 && model.message == nil)
+    #expect(model.engine.holds.map(\.id) == running)
+    #expect(model.engine.holds.first?.batteryOverride == true)
+    #expect(model.engine.holds.first?.expiry.map { $0.timeIntervalSinceNow <= 60 } == true)
   }
 
   @Test func aPillLeavesEveryOtherHoldRunning() async throws {
@@ -93,8 +96,11 @@ import Testing
     model.start(duration: 120)
     model.start()
     model.replaceTimer(duration: 1800)
-    #expect(model.engine.holds.dropLast().map(\.id) == kept)
-    #expect(model.engine.holds.last?.label == "Manual timer")
+    // The closed-lid timer takes the new length, the two extra timers stop and the rest stay.
+    #expect(model.engine.holds.map(\.id) == kept)
+    let changed = try #require(model.engine.holds.first { $0.id == lidHold })
+    #expect(changed.label == "Manual timer" && changed.closedLid == true)
+    #expect(changed.expiry.map { $0.timeIntervalSince(changed.lengthStart).rounded() } == 1800)
     #expect(model.engine.desiredState.closedLid)
   }
 
@@ -222,7 +228,7 @@ import Testing
     model.start(duration: 120)
     model.start()
     let timer = try #require(model.engine.holds.first { $0.expiry != nil })
-    #expect(await model.prepareToUpdate())
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)))
     model.shutdown()
     let restored = AppModel(endpoint: endpoint, power: { PowerState() })
     defer { restored.shutdown() }

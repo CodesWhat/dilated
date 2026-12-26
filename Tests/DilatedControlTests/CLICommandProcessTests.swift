@@ -601,6 +601,17 @@ struct CLIRunCommandProcessTests {
     #expect(result.errors == "dilated: Low Power Mode is on.\n")
   }
 
+  @Test func aLowPowerRefusalNamesTheOverrideFlag() async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    try #require(workspace.app).answer(
+      .start,
+      with: ControlResponse(ok: false, message: "Low Power Mode is on.", code: "lowPowerMode"))
+    let result = try await workspace.run(["on"])
+    #expect(result.status == 1)
+    #expect(result.errors == "dilated: Low Power Mode is on. Or pass --override-low-power.\n")
+  }
+
   @Test func runAbandonsAnUnknownCommandWithEnvsStatus() async throws {
     let workspace = try Self.workspace()
     defer { workspace.finish() }

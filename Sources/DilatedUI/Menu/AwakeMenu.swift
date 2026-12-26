@@ -107,11 +107,16 @@ func minutesTitle(_ minutes: Int) -> String {
       let reasons = NSMenu()
       reasons.autoenablesItems = false
       for hold in model.engine.holds.prefix(6) {
+        // A renewed deadline isn't time left, so it says how long it has run, as the page does.
         let remaining =
-          hold.expiry.map {
-            String(localized: "\(AppModel.remaining(until: $0, now: model.now)) left")
+          if hold.deadlineRenews {
+            String(
+              localized: "\(shortDuration(model.now.timeIntervalSince(hold.createdAt))) so far")
+          } else if let end = hold.expiry {
+            String(localized: "\(AppModel.remaining(until: end, now: model.now)) left")
+          } else {
+            String(localized: "Indefinite")
           }
-          ?? String(localized: "Indefinite")
         let name = hold.displayLabel
         reasons.addItem(
           action(String(localized: "End \(name) (\(remaining))")) { model.stop(id: hold.id) })

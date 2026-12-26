@@ -6,9 +6,23 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Picking a duration on the Awake page changes the running timer instead of starting a new one. It keeps its start time, display setting and closed-lid mode, and stays one entry in History. The expiry warning moves to the new time.
+- With one timer running nothing ends, so there's no end sound, banner or action, and an action set for when holds finish stays set. Other timers you started from the menu or the Awake page stop.
+- A longer pick is checked like a new timer, so on a low battery it asks again.
+- The wait choices for releasing an agent that's waiting for you show hours for whole hours.
+- The Awake page says "Ready when you are" when Dilated isn't keeping your Mac awake.
+
 ### Removed
 
 - The separate Dilated Closed-Lid Setup app is retired. Dilated sets up closed-lid mode itself. The [installation guide](docs/INSTALLATION.md#remove-the-old-closed-lid-setup-app) says how to remove it.
+
+### Fixed
+
+- The menu, the menu bar countdown and the desktop widget no longer show an agent's or `dilated run`'s next renewal as the time your Mac will stop staying awake.
+- When the Control Center control or the widget can't be updated, Dilated tries again a few times.
+- A start or longer pick that Low Power Mode, the battery limit or heat refuses no longer says "Stopped". That word is now only for holds Dilated actually ended.
 
 ## [2.5.0] - 2026-12-26
 

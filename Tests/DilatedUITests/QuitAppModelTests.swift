@@ -209,7 +209,8 @@ private func appleEvent(
     try await mac.launch()
     #expect(
       update
-        ? await mac.model.prepareToUpdate() : await mac.model.prepareToQuit(deadline: .seconds(60)))
+        ? await mac.model.prepareToUpdate(deadline: .seconds(60))
+        : await mac.model.prepareToQuit(deadline: .seconds(60)))
     #expect(mac.commands.all.isEmpty)
   }
 
@@ -291,7 +292,7 @@ private func appleEvent(
     #expect(quit.reasons.count == 1 && quit.terminations == 0)
     #expect(!model.isStopped && store.exists)
     #expect(model.updateActivity == .recovering)
-    #expect(await model.prepareToUpdate() == false)
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)) == false)
     #expect(await model.prepareForPackage(.uninstall) == false)
     // The quit alert said it, so the live-revert alert doesn't repeat it.
     try await Task.sleep(for: .milliseconds(100))

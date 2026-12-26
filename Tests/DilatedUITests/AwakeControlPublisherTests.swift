@@ -148,6 +148,89 @@ import Testing
     #expect(store.read() != nil)
   }
 
+  /// A directory where the state file goes makes every write fail until it's cleared.
+  private func block(_ directory: URL) throws {
+    let file = directory.appendingPathComponent("awake.json")
+    try? FileManager.default.removeItem(at: file)
+    try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+    try Data().write(to: file.appendingPathComponent("blocked"))
+  }
+
+  private func unblock(_ directory: URL) throws {
+    try FileManager.default.removeItem(at: directory.appendingPathComponent("awake.json"))
+  }
+
+  @Test func aFailedOffIsTriedAgainUntilItIsWritten() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = AwakeControlStateStore(directory: directory)
+    let scheduler = FakeScheduler()
+    var reloads = 0
+    let publisher = AwakeControlPublisher(
+      store: store, appPID: 42, schedule: scheduler.schedule, reload: { reloads += 1 })
+    var engine = WakeEngine()
+    _ = try engine.start(source: .manual, label: "Manual")
+    publisher.publish(engine.snapshot)
+    #expect(scheduler.delays.isEmpty)
+    try block(directory)
+    engine.stopAll()
+    publisher.publish(engine.snapshot)
+    #expect(reloads == 1 && scheduler.delays == [1])
+    scheduler.fire()
+    #expect(reloads == 1 && scheduler.delays == [1, 5])
+    try unblock(directory)
+    scheduler.fire()
+    #expect(reloads == 2 && scheduler.delays == [1, 5])
+    #expect(store.read()?.isAwake(at: Date(), hostIsRunning: true) == false)
+  }
+
+  @Test func retryingStopsAfterTheLastDelay() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try block(directory)
+    let scheduler = FakeScheduler()
+    let publisher = AwakeControlPublisher(
+      store: .init(directory: directory), appPID: 42, schedule: scheduler.schedule, reload: {})
+    publisher.publish(.init())
+    while scheduler.fire() {}
+    #expect(scheduler.delays == AwakeControlPublisher.retryDelays)
+  }
+
+  @Test(arguments: [false, true])
+  func aNewerPublishOrQuitCancelsTheRetry(quits: Bool) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = AwakeControlStateStore(directory: directory)
+    let scheduler = FakeScheduler()
+    let publisher = AwakeControlPublisher(
+      store: store, appPID: 42, schedule: scheduler.schedule, reload: {})
+    var engine = WakeEngine()
+    _ = try engine.start(source: .manual, label: "Manual")
+    publisher.publish(engine.snapshot)
+    let on = engine.snapshot
+    try block(directory)
+    engine.stopAll()
+    publisher.publish(engine.snapshot)
+    #expect(scheduler.waiting == 1)
+    if quits {
+      publisher.quit()
+    } else {
+      // The same state that was last written, so nothing is written for it.
+      publisher.publish(on)
+    }
+    #expect(scheduler.waiting == 0)
+    #expect(scheduler.delays == [1])
+  }
+
+  @Test func theLiveSchedulerRunsOnceAndCanBeCancelled() async throws {
+    var ran: [String] = []
+    let cancel = AwakeControlPublisher.sleep(0) { ran.append("cancelled") }
+    cancel()
+    _ = AwakeControlPublisher.sleep(0) { ran.append("kept") }
+    try await eventually { !ran.isEmpty }
+    #expect(ran == ["kept"])
+  }
+
   @Test func quittingClearsIndefiniteStateWithoutPausingAutomation() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -199,5 +282,28 @@ import Testing
     delegate.awakeControlPublisher?.publish(.init(automationPaused: true))
     delegate.applicationWillTerminate(.init(name: NSApplication.willTerminateNotification))
     #expect(store.read()?.automationPaused == false)
+  }
+}
+
+@MainActor private final class FakeScheduler {
+  private(set) var delays: [TimeInterval] = []
+  private var actions: [Int: @MainActor () -> Void] = [:]
+  var waiting: Int { actions.count }
+
+  var schedule: AwakeControlPublisher.Scheduler {
+    { delay, action in
+      let index = self.delays.count
+      self.delays.append(delay)
+      self.actions[index] = action
+      return { self.actions[index] = nil }
+    }
+  }
+
+  /// Runs what's waiting, as if its delay had passed. False when nothing is.
+  @discardableResult func fire() -> Bool {
+    guard let index = actions.keys.min(), let action = actions.removeValue(forKey: index)
+    else { return false }
+    action()
+    return true
   }
 }

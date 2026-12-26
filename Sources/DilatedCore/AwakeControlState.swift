@@ -7,6 +7,10 @@ public struct AwakeControlState: Codable, Equatable, Sendable {
   public let automationPaused: Bool
   public let hasIndefiniteHold: Bool
   public let latestExpiry: Date?
+  /// Set when there's no end to show: `latestExpiry` is a lease renewal, or an open-ended hold ends
+  /// by itself. `latestExpiry` stays, so a lease that lapses after a crash still reads as off. Older
+  /// files don't have the key and older widgets ignore it, so `schemaVersion` stays 1.
+  public let whileNeeded: Bool?
 
   public init(snapshot: EngineSnapshot, appPID: Int32) {
     schemaVersion = 1
@@ -14,6 +18,8 @@ public struct AwakeControlState: Codable, Equatable, Sendable {
     automationPaused = snapshot.automationPaused
     hasIndefiniteHold = snapshot.holds.contains { $0.expiry == nil }
     latestExpiry = hasIndefiniteHold ? nil : snapshot.holds.compactMap(\.expiry).max()
+    whileNeeded =
+      AwakeHeadline(holds: snapshot.holds) == .indefinite(untilStopped: false) ? true : nil
   }
 
   public func isAwake(at now: Date, hostIsRunning: Bool) -> Bool {

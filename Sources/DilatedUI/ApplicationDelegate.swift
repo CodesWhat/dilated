@@ -97,9 +97,9 @@ import os
           if response == .alertSecondButtonReturn { start() }
         }
       }
-    model.onBatteryOverrideNeeded = { [weak model] duration in
+    model.onBatteryOverrideNeeded = { [weak model] accept in
       guard let model else { return }
-      confirmBatteryOverride(model) { model.start(duration: duration, batteryOverride: true) }
+      confirmBatteryOverride(model, accept)
     }
     model.onAppRunBatteryOverrideNeeded = { [weak model] app in
       guard let model else { return }

@@ -142,14 +142,28 @@ import Foundation
         }
       }
       guard response.ok else {
-        if !input.json { writeError(response.message ?? "Dilated rejected the request.") }
+        if !input.json {
+          var message = response.message ?? "Dilated rejected the request."
+          if response.code == WakeError.lowPowerMode.rawValue,
+            [.start, .lease, .runner].contains(request.action)
+          {
+            message += " \(lowPowerHint)"
+          }
+          writeError(message)
+        }
         exit(response.code == "automationPaused" ? 4 : 1)
       }
+    } catch WakeError.lowPowerMode {
+      // Only `run` checks the power limits here, and it takes the override flag.
+      writeError("\(WakeError.lowPowerMode.localizedDescription) \(lowPowerHint)")
+      exit(1)
     } catch {
       writeError(error.localizedDescription)
       exit(1)
     }
   }
+
+  private static let lowPowerHint = "Or pass --override-low-power."
 
   /// Scripts read this tool's output, so it stays English. It ships inside Dilated.app, which makes
   /// Bundle.main the app and its catalog apply here too. Overriding the language in the volatile

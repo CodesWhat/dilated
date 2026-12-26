@@ -514,11 +514,11 @@ import os
     defer { model.shutdown() }
     model.start(duration: 120)
     try await model.setClosedLid(id: model.engine.holds[0].id, enabled: true)
-    #expect(await model.prepareToUpdate() == false)
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)) == false)
     #expect(model.closedLid.active)
     #expect(model.engine.holds.count == 1)
     try await model.setClosedLid(id: model.engine.holds[0].id, enabled: false)
-    #expect(await model.prepareToUpdate())
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)))
     let restored = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
     defer { restored.shutdown() }
     #expect(restored.engine.holds.count == 1)

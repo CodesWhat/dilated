@@ -20,7 +20,9 @@ polling timer.
 ## Desktop widget
 
 Add Dilated's **Keep Awake** widget from the widget gallery, in small or medium. It
-shows Awake with a countdown to the end time, Awake with Indefinitely or Off. Off
+shows Awake with a countdown to the end time, Awake with Indefinitely, Awake with
+While it's needed or Off. It says While it's needed when there's no end to count
+down to, as for an agent or `dilated run` that keeps renewing. Off
 reads **Automation paused** underneath while automation is paused. It shows Off when
 Dilated isn't running.
 
@@ -178,6 +180,10 @@ Expand the banner for **+15m**, **+1h** or **End**. The extra time starts at
 the original deadline. Each action affects only the hold named in the banner.
 If you extend a timer before its first warning, the warning follows the new
 deadline. Extending it after the warning clears the banner without another warning. **Remind me while awake** still controls recurring reminders separately.
+
+Picking a duration on the Awake page changes the running timer and moves the
+warning with it, even if that timer was already warned. The new length counts from
+when you picked it, and Until I stop it cancels the warning.
 
 For timers started by scripts or shortcuts, turn on **Include agent and script
 activity** too. Renewable leases and runner holds stay quiet.

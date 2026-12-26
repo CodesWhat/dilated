@@ -444,6 +444,79 @@ import Testing
     #expect(fixture.played == [.extended])
   }
 
+  @Test func aNewTimerLengthNeverSoundsOrReadsAsStartedOrEnded() async throws {
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.startSound = true
+    settings.endSound = true
+    settings.extendSound = true
+    var engine = WakeEngine()
+    let hold = try engine.start(source: .manual, label: "Manual timer", duration: 3600)
+    controller.update(
+      settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds, uptime: 0,
+      baseline: true)
+    // Shorter, longer, open-ended, then timed again. Only getting longer sounds.
+    for (duration, sounds) in [(900, 0), (7200, 1), (nil, 2), (900, 2)] as [(Double?, Int)] {
+      try engine.setDuration(id: hold.id, to: duration)
+      controller.update(
+        settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds, uptime: 1)
+      await fixture.drain()
+      #expect(fixture.played == Array(repeating: .extended, count: sounds))
+    }
+    #expect(fixture.notices.isEmpty)
+  }
+
+  @Test func theExpiryWarningFollowsANewTimerLength() async throws {
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.expiryWarnings = true
+    settings.expiryMinutes = 5
+    let start = Date()
+    var engine = WakeEngine(now: start)
+    let hold = try engine.start(
+      source: .manual, label: "Manual timer", duration: 3600, now: start)
+    func update(at uptime: TimeInterval) {
+      controller.update(
+        settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds,
+        uptime: uptime)
+    }
+    func warnings(at elapsed: TimeInterval) async -> [UUID] {
+      controller.tick(uptime: elapsed, now: start.addingTimeInterval(elapsed))
+      await fixture.drain()
+      return fixture.notices.filter { $0.kind == .expiry(hold.id) }.map(\.id)
+    }
+    controller.update(
+      settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds, uptime: 0,
+      baseline: true)
+    let first = await warnings(at: 3400)
+    try #require(first.count == 1)
+
+    // A warned timer given more time is warned again near its new end, not the old one.
+    try engine.setDuration(id: hold.id, to: 1200, now: start.addingTimeInterval(3400))
+    update(at: 3401)
+    #expect(fixture.cancelled.contains(first[0]))
+    #expect(controller.expiryTarget(first[0], now: start.addingTimeInterval(3401)) == nil)
+    #expect(await warnings(at: 3600).count == 1)
+    #expect(await warnings(at: 4400).count == 2)
+
+    // Open-ended has nothing to warn about, and the delivered banner is cleared.
+    try engine.setDuration(id: hold.id, to: nil, now: start.addingTimeInterval(4400))
+    update(at: 4401)
+    let second = await warnings(at: 20_000)
+    #expect(second.count == 2 && fixture.cancelled.contains(second[1]))
+
+    // A length shorter than the lead time skips the warning, however long the hold has run.
+    try engine.setDuration(id: hold.id, to: 240, now: start.addingTimeInterval(20_000))
+    update(at: 20_001)
+    #expect(await warnings(at: 20_100).count == 2)
+  }
+
   @Test func remindersUseMonotonicDeadlinesAndNeverCatchUpAfterAHang() async throws {
     let fixture = FeedbackFixture()
     let controller = fixture.controller()

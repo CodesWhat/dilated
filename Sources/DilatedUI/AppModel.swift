@@ -265,7 +265,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private(set) var messageOrigin: MessageOrigin?
   public private(set) var now = Date()
   @ObservationIgnored public var onChange: (() -> Void)?
-  @ObservationIgnored public var onBatteryOverrideNeeded: ((TimeInterval?) -> Void)?
+  /// Gets what to run if the person chooses to start below the battery limit.
+  @ObservationIgnored public var onBatteryOverrideNeeded:
+    ((@escaping @MainActor @Sendable () -> Void) -> Void)?
   @ObservationIgnored var onAppRunBatteryOverrideNeeded: ((RunningApp) -> Void)?
   /// Async so the alert can run from a run loop callback instead of inside the calling task.
   @ObservationIgnored public var onClosedLidBatteryWarning: (@MainActor () async -> Bool)?
@@ -445,14 +447,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     return permission.summary
   }
   public var statusText: String {
-    guard !engine.holds.isEmpty else { return String(localized: "Sleeping normally") }
-    if engine.holds.contains(where: { $0.expiry == nil }) {
-      return String(localized: "Awake indefinitely")
+    switch AwakeHeadline(holds: engine.holds) {
+    case .asleep: String(localized: "Sleeping normally")
+    case .indefinite(untilStopped: true): String(localized: "Awake indefinitely")
+    case .indefinite(untilStopped: false): String(localized: "Awake while it's needed")
+    case .until(let end):
+      String(localized: "Awake for \(Self.remaining(until: end, now: now)) more")
     }
-    guard let expiry = engine.holds.compactMap(\.expiry).max() else {
-      return String(localized: "Keeping awake")
-    }
-    return String(localized: "Awake for \(Self.remaining(until: expiry, now: now)) more")
   }
   public var nativeAssertionTypes: Set<String> { assertions.activeTypes }
 
@@ -664,33 +665,45 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard allowNewWork() else { return }
     let failure = mutate {
       _ = try $0.start(
-        source: .manual,
-        label: duration == nil ? "Keep awake" : "Manual timer",  // not localized: saved hold label
-        duration: duration,
+        source: .manual, label: Hold.timerLabel(timed: duration != nil), duration: duration,
         displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
         batteryOverride: batteryOverride)
     }
-    if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
+    if failure == .lowBattery && !batteryOverride {
+      onBatteryOverrideNeeded? { [weak self] in
+        self?.start(duration: duration, batteryOverride: true)
+      }
+    }
   }
-  /// A duration pill picks one length, so its hold takes over from the ones a pill or the menu's
-  /// timer started. A failed start leaves those running.
+  /// A duration pill picks one length, so it changes the timer a pill or the menu started, closed
+  /// lid before newest, and stops any others. The hold doesn't end, so nothing starts or stops with
+  /// it. With no timer running it starts one. That, or a longer pick, is checked like `start`.
   public func replaceTimer(duration: TimeInterval? = nil, batteryOverride: Bool = false) {
     guard allowNewWork() else { return }
     let failure = mutate {
-      let earlier = $0.holds.filter {
-        $0.source == .manual && ["Keep awake", "Manual timer"].contains($0.label)
-          && $0.closedLid != true
+      let now = Date()
+      $0.tick(now: now)
+      let timers = $0.holds.filter(\.isTimer)
+      let kept = timers.max {
+        ($0.closedLid == true ? 1 : 0, $0.createdAt) < ($1.closedLid == true ? 1 : 0, $1.createdAt)
       }
-      // Started before the others stop, so there is no moment without a hold.
-      _ = try $0.start(
-        source: .manual,
-        label: duration == nil ? "Keep awake" : "Manual timer",  // not localized: saved hold label
-        duration: duration,
-        displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
-        batteryOverride: batteryOverride)
-      for hold in earlier { $0.stop(id: hold.id) }
+      guard let kept else {
+        _ = try $0.start(
+          source: .manual, label: Hold.timerLabel(timed: duration != nil), duration: duration,
+          displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
+          batteryOverride: batteryOverride, now: now)
+        return
+      }
+      try $0.setDuration(
+        id: kept.id, to: duration, lowPowerOverride: settings.overrideLowPower,
+        batteryOverride: batteryOverride, now: now)
+      for hold in timers where hold.id != kept.id { $0.stop(id: hold.id, now: now) }
     }
-    if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
+    if failure == .lowBattery && !batteryOverride {
+      onBatteryOverrideNeeded? { [weak self] in
+        self?.replaceTimer(duration: duration, batteryOverride: true)
+      }
+    }
   }
   /// A tap on the Control Center control or the desktop widget is a person starting by hand, so the
   /// hold is manual: it may start while automation is paused and doesn't resume it. Unlike `start`,
@@ -1248,13 +1261,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     for await result in results { return try result.get() }
     throw CancellationError()
   }
-  public func prepareToUpdate() async -> Bool {
+  public func prepareToUpdate(deadline: Duration = .seconds(5)) async -> Bool {
     guard !stopped else { return true }
     guard beginUpdatePreparation() else { return false }
     var failureMessage: String?
     defer { finishShutdownPreparation(failureMessage: failureMessage) }
     do {
-      try await restoreForQuit(within: .seconds(5))
+      try await restoreForQuit(within: deadline)
       try shutDownForUpdate()
       return true
     } catch {
@@ -2018,7 +2031,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       case .started: fireEvent(.holdStarted, label: event.hold.label)
       case .ended:
         fireEvent(.holdEnded, label: event.hold.label, reason: event.endReason?.rawValue ?? "")
-      case .extended: break
+      case .extended, .retimed: break
       }
     }
     for event in events {

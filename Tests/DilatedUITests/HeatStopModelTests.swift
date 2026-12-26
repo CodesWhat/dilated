@@ -90,7 +90,8 @@ import Testing
     fixture.thermal(thermal)
     #expect(model.engine.holds.isEmpty && !model.engine.automationPaused)
     #expect(model.history.records.map(\.endReason) == [.tooHot, .tooHot])
-    #expect(model.attention == WakeError.tooHot.localizedDescription)
+    #expect(
+      model.attention == "Stopped: your Mac is too hot. The heat limit is in Battery and safety.")
     try await eventually { fixture.runner.runs.count == 4 }
     #expect(
       fixture.runner.runs.suffix(2).allSatisfy {

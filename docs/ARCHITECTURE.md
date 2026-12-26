@@ -132,7 +132,9 @@ AutomationService. On is an idempotent 15-minute manual hold, so it starts while
 automation is paused without resuming it; Off uses global Stop.
 The app publishes only PID, pause, indefinite state and latest expiry to its Mac
 Team-ID app group. Snapshots go in its `direct` folder. The existing
-model change callback writes and reloads only changed snapshots, with no new timer.
+model change callback writes and reloads only changed snapshots. A failed write has no
+later model change to rely on once the app is idle, so it's tried again after 1, 5 and
+30 seconds, until a newer publish or quit replaces it.
 The provider checks host identity/liveness and expiry before reporting On. Normal
 quit clears the holds and pause flag; after a crash the provider reports Off on its next reload.
 Publishing failures never prevent Stop. Packaging checks the exact extension ID,
@@ -140,6 +142,9 @@ version, arm64 executable, intent metadata, sandbox, group and matching signing 
 
 The same extension holds the Keep Awake desktop widget. `AwakeWidgetTimeline` in
 DilatedCore turns the published state into entries: now, plus the end of a timed hold.
+`AwakeHeadline` decides whether there's an end to show, for the Awake page, the menu,
+the menu bar countdown and the widget alike. A lease renewal isn't one, so the state
+marks it and keeps the deadline, which still turns the widget off if nothing renews it.
 While the state says awake or paused it asks for a reload within 15 minutes, so a
 crashed app can't leave either up. Its buttons use `SetAwakeWidgetIntent`, a plain
 foreground AppIntent in both targets, so it runs in the app. The publisher reloads the
@@ -335,9 +340,10 @@ physical unplug handling. Those acceptance checks remain separate.
 ## Notifications and sounds
 
 `FeedbackController` receives the same committed hold events as history before
-history's recording/availability gate. Typed start/extend/end events distinguish
+history's recording/availability gate. Typed start/extend/retime/end events distinguish
 an explicit extension from a lease renewal. Renewal doesn't emit feedback or
-create a new history segment. Baseline recovery is silent, and transient holds that fail before commit don't
+create a new history segment. A timer given a new length is the same hold: it
+counts as an extension when it now lasts longer and is otherwise silent. Baseline recovery is silent, and transient holds that fail before commit don't
 announce successful starts or ordinary ends. An explicit closed-lid failure can
 still report its guard reason. Event batches coalesce starts/ends; manual/trigger categories, automation
 inclusion and safety reports have independent preferences. Closed-lid guard ends
@@ -422,7 +428,7 @@ adds seconds to compact text; hiding them rounds remaining minutes up and
 formats clock text as hours:minutes. End-time text uses an autoupdating locale
 and calendar/time zone, with a date for deadlines on another day. It uses the
 existing awake refresh timer and the latest finite deadline. Any indefinite
-hold takes precedence as ∞; hidden and idle text remain empty. End-time hour
+hold takes precedence as ∞, as does a latest deadline that gets renewed; hidden and idle text remain empty. End-time hour
 cycle can inherit the Mac or force a 12/24-hour clock through Locale.Components,
 preserving localized digits, date and calendar/time zone. Small and standard text
 use 11 and 12 pt monospaced digits; the independent amber symbol stays 12 pt bold.
