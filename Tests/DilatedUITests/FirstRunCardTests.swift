@@ -303,6 +303,32 @@ import ViewInspector
       #expect(!done.contains("Keep your Mac awake while it works"))
     }
 
+    @Test func askingWhyTheMacIsAwakeShowsTheAwakePageBeforeOnboardingIsDone() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      let answered = try settingsStrings(on: .inspector, model: model)
+      #expect(!answered.contains("Keep your Mac awake while it works"))
+      #expect(answered.contains("Your Mac sleeps as usual"))
+
+      let controller = SettingsWindow(model: model)
+      defer { controller.close() }
+      let navigation = controller.navigation
+      #expect(!navigation.askedWhyAwake)
+      controller.navigate(to: .inspector)
+      #expect(navigation.page == .overview && navigation.askedWhyAwake)
+      // A pane over the page doesn't bring the card up behind it.
+      controller.navigate(to: .general)
+      navigation.closePanel()
+      #expect(navigation.askedWhyAwake)
+      controller.navigate(to: .overview)
+      #expect(!navigation.askedWhyAwake)
+      #expect(!model.settings.onboardingComplete)
+    }
+
     @Test func cardStaysHiddenWhileSettingsNeedRecovery() throws {
       _ = NSApplication.shared
       FontRegistry.registerBundledFonts()

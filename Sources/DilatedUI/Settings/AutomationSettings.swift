@@ -107,9 +107,8 @@ import SwiftUI
     }
 
     private var waitChoices: [DesignChoice<Int>] {
-      Set([0, 5, 10, 15, 30, 60, 120, 240, model.settings.agentWaitMinutes]).sorted().map {
-        .init($0 == 0 ? String(localized: "Off") : minutesTitle($0), $0)
-      }
+      Set([0, 2, 5, 10, 15, 30, 60, 120, 240, 480, 1440, model.settings.agentWaitMinutes]).sorted()
+        .map { .init($0 == 0 ? String(localized: "Off") : minutesTitle($0), $0) }
     }
 
     var body: some View {

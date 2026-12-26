@@ -66,7 +66,7 @@ final class DilatedGermanSmokeTests: DilatedSmokeTestCase {
         let statement = heading(page, in: window)
         XCTAssertTrue(statement.waitForExistence(timeout: 5), page)
         let shown = statement.label + " " + (statement.value as? String ?? "")
-        for key in ["Nothing is keeping it awake", "Your Mac can sleep"] {
+        for key in ["Dilated isn't keeping it awake", "Your Mac sleeps as usual"] {
           XCTAssertTrue(shown.contains(try german(key)), "The Awake page is missing \(key)")
         }
       } else {

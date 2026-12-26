@@ -754,7 +754,7 @@ For a banner when the state changes, enable **Show notifications** and
 Background renewals leave the state and waiting timer alone.
 
 **Release while waiting for input** on the Agents page defaults to
-**Off**. Choose 5 minutes to 4 hours to release just that run's hold after a
+**Off**. Choose 2 minutes to 24 hours to release just that run's hold after a
 continuous wait. Other holds keep running. Answering after release won't
 restore the hold. Start a new turn or use a manual timer to keep the Mac awake.
 OpenCode reports the reply. With the others, a command you approve counts as

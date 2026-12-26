@@ -205,6 +205,39 @@ import ViewInspector
       #expect(!model.engine.desiredState.closedLid)
     }
 
+    @Test func thePageAndThePanelShareOneRecoveryAlert() async throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      try Data("broken".utf8).write(to: directory.appendingPathComponent("settings.json"))
+      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      defer { model.shutdown() }
+      try #require(model.settingsRecoveryIssue != nil)
+      var mounted: SettingsContent?
+      defer { mounted = nil }
+      var content = SettingsContent(model: model)
+      content.didAppear = { mounted = $0 }
+      let host = NSHostingView(rootView: content)
+      host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
+      try render(host)
+      try #require(mounted).navigation.show(.general)
+      try render(host)
+      let buttons = try #require(mounted).inspect().findAll(ViewType.Button.self) {
+        try $0.labelView().text().string() == "Reset unreadable settings…"
+      }
+      try #require(buttons.count == 2)
+      for button in buttons { #expect(throws: (any Error).self) { try button.alert() } }
+      try buttons[1].tap()
+      try render(host)
+      let alert = try #require(mounted).inspect().find(ViewType.ZStack.self).alert()
+      try alert.actions().find(button: "Reset settings").tap()
+      try await settle { model.settingsRecoveryIssue == nil }
+      #expect(model.settingsRecoveryIssue == nil)
+    }
+
     @Test func overviewNamesHoldSourcesTheSameWayAsStatistics() throws {
       _ = NSApplication.shared
       FontRegistry.registerBundledFonts()

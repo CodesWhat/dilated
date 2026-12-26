@@ -113,6 +113,8 @@ struct PageIdentity: Hashable {
   var query = ""
   private(set) var sheetEpoch = 0
   private(set) var presentationEpoch = 0
+  /// The Awake page was asked for by way of `.inspector`, so the welcome screen must not cover it.
+  private(set) var askedWhyAwake = false
   /// False while the window is closed, minimized or covered, which pauses the pages' clocks.
   var windowVisible = true
   func didPresent() { presentationEpoch += 1 }
@@ -125,6 +127,7 @@ struct PageIdentity: Hashable {
     } else {
       pane = nil
       page = destination.screen
+      askedWhyAwake = destination == .inspector
     }
     target = row
     query = ""

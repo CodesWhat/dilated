@@ -59,6 +59,20 @@ import Testing
     #expect(AwakeHeadline(holds: [app]) == .indefinite(untilStopped: false))
   }
 
+  @Test func aLeaseThatOnlyGetsRenewedIsNotShownAsAnEnd() {
+    let run = hold(.runner, label: "make", seconds: 60)
+    let agent = hold(.lease, label: AgentCommand.hookLabel(for: "claude"), seconds: 90)
+    #expect(AwakeHeadline(holds: [run]) == .indefinite(untilStopped: false))
+    #expect(AwakeHeadline(holds: [agent]) == .indefinite(untilStopped: false))
+    #expect(AwakeHeadline(holds: [hold(), run, agent]) == .until(now.addingTimeInterval(3600)))
+    #expect(
+      AwakeHeadline(holds: [hold(seconds: 30), run]) == .indefinite(untilStopped: false))
+    // A lease with its own label was given its length by hand.
+    #expect(
+      AwakeHeadline(holds: [hold(.lease, label: "build", seconds: 600)])
+        == .until(now.addingTimeInterval(600)))
+  }
+
   @Test func aPresetIsHighlightedOnlyWhenItIsKnown() {
     let presets = [30, 60]
     #expect(RunningPreset(holds: [hold()], presets: presets) == .minutes(60))

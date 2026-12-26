@@ -230,6 +230,22 @@ private enum SidebarItem: Hashable {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(DesignPalette.bg)
+    // Here, not on the button: the page and the panel both draw the recovery block.
+    .alert("Reset unreadable settings?", isPresented: $confirmSettingsReset) {
+      Button("Reset settings", role: .destructive) {
+        do {
+          let backup = try model.resetUnreadableSettings()
+          recoveryError = nil
+          recoveryNote = String(
+            localized: "Settings reset. Automation is paused. Previous settings: \(backup.path)")
+        } catch { recoveryError = error.localizedDescription }
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text(
+        "Your previous file will be saved privately before defaults are written. Saved timers won't restart. Review Battery and safety before keeping your Mac awake again."
+      )
+    }
     .environment(\.settingsWindowVisible, navigation.windowVisible)
     .ignoresSafeArea()
     .font(DesignFont.sans(SettingsFont.body)).foregroundStyle(DesignPalette.ink)
@@ -405,22 +421,6 @@ private enum SidebarItem: Hashable {
       }
       Button("Reset unreadable settings…") { confirmSettingsReset = true }
         .buttonStyle(.designPrimary)
-        .alert("Reset unreadable settings?", isPresented: $confirmSettingsReset) {
-          Button("Reset settings", role: .destructive) {
-            do {
-              let backup = try model.resetUnreadableSettings()
-              recoveryError = nil
-              recoveryNote = String(
-                localized:
-                  "Settings reset. Automation is paused. Previous settings: \(backup.path)")
-            } catch { recoveryError = error.localizedDescription }
-          }
-          Button("Cancel", role: .cancel) {}
-        } message: {
-          Text(
-            "Your previous file will be saved privately before defaults are written. Saved timers won't restart. Review Battery and safety before keeping your Mac awake again."
-          )
-        }
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
   private func agentsAreSetUp() -> Bool {
@@ -432,7 +432,8 @@ private enum SidebarItem: Hashable {
   }
   /// The first launch screen stands in for the sidebar and Awake page until it is finished.
   private var welcoming: Bool {
-    !model.settings.onboardingComplete && page == .overview && model.settingsRecoveryIssue == nil
+    !model.settings.onboardingComplete && page == .overview && !navigation.askedWhyAwake
+      && model.settingsRecoveryIssue == nil
   }
   @ViewBuilder private var pageContent: some View {
     switch page {

@@ -25,6 +25,79 @@ import Testing
     #expect(model.engine.holds.count == 1)
   }
 
+  @Test(arguments: [(900, 3600), (3600, 900), (nil, 1800), (1800, nil)] as [(Double?, Double?)])
+  func aPillReplacesTheTimerBeforeIt(first: TimeInterval?, second: TimeInterval?) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    model.start(duration: first)
+    let old = try #require(model.engine.holds.first?.id)
+    var published: [Int] = []
+    model.onChange = { published.append(model.engine.holds.count) }
+    model.replaceTimer(duration: second)
+    #expect(published == [1])
+    let hold = try #require(model.engine.holds.first)
+    #expect(model.engine.holds.count == 1 && hold.id != old)
+    #expect(hold.label == (second == nil ? "Keep awake" : "Manual timer"))
+    #expect(hold.expiry.map { $0.timeIntervalSince(hold.createdAt).rounded() } == second)
+  }
+
+  @Test func aPillThatCantStartLeavesTheTimerRunning() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory),
+      power: { .init(onBattery: true, batteryPercent: 15) })
+    defer { model.shutdown() }
+    model.settings.batteryFloor = 30
+    model.start(duration: 600, batteryOverride: true)
+    let running = model.engine.holds
+    try #require(running.count == 1)
+    var offered: [TimeInterval?] = []
+    model.onBatteryOverrideNeeded = { offered.append($0) }
+    model.replaceTimer(duration: 60)
+    #expect(offered == [60])
+    #expect(model.engine.holds == running)
+  }
+
+  @Test func aPillLeavesEveryOtherHoldRunning() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let transport = LocalClosedLidTransport(
+      power: TimerLidPower(),
+      environment: {
+        .init(powerSource: .ac, batteryPercent: 100, thermal: .nominal, lidClosed: false)
+      },
+      tickInterval: .seconds(3600))
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      closedLid: ClosedLidController(transport: transport),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    model.runningApps = RunningAppSource(
+      list: { [] }, isRunning: { _ in true }, observeTermination: { _ in {} })
+    model.start(duration: 600)
+    let lidHold = try #require(model.engine.holds.first?.id)
+    try await model.setClosedLid(id: lidHold, enabled: true)
+    model.startAppRun(
+      .init(pid: 101, name: "Alpha", bundleID: "test.alpha", isRegular: true, isFrontmost: false))
+    try model.startTapHold(label: "Widget")
+    try model.startTapHold(label: "Control Center")
+    model.automaticStart(label: "At launch")
+    for action in [ControlAction.start, .lease, .runner] {
+      #expect(await model.control(.init(action: action, duration: 60)).ok)
+    }
+    let kept = model.engine.holds.map(\.id)
+    try #require(kept.count == 8)
+    model.start(duration: 120)
+    model.start()
+    model.replaceTimer(duration: 1800)
+    #expect(model.engine.holds.dropLast().map(\.id) == kept)
+    #expect(model.engine.holds.last?.label == "Manual timer")
+    #expect(model.engine.desiredState.closedLid)
+  }
+
   @Test func applyPresetsSortsAndDedupesValidText() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -582,6 +655,18 @@ import Testing
     #expect(backups.count == 1)
     #expect(try Data(contentsOf: #require(backups.first)) == original)
   }
+}
+
+private actor TimerLidPower: ClosedLidPowerControlling {
+  private var disabled = false
+  func setSleepDisabled(_ disabled: Bool) async throws -> ClosedLidReadback {
+    self.disabled = disabled
+    return await readback()
+  }
+  func readback() async -> ClosedLidReadback {
+    .init(effectiveDisabled: disabled, storedDisabled: disabled)
+  }
+  func sleep() async throws {}
 }
 
 @MainActor private final class RecoveryAssertions: AssertionControlling {

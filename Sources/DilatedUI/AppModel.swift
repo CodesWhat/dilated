@@ -716,6 +716,26 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
   }
+  /// A duration pill picks one length, so its hold takes over from the ones a pill or the menu's
+  /// timer started. A failed start leaves those running.
+  public func replaceTimer(duration: TimeInterval? = nil, batteryOverride: Bool = false) {
+    guard allowNewWork() else { return }
+    let failure = mutate {
+      let earlier = $0.holds.filter {
+        $0.source == .manual && ["Keep awake", "Manual timer"].contains($0.label)
+          && $0.closedLid != true
+      }
+      // Started before the others stop, so there is no moment without a hold.
+      _ = try $0.start(
+        source: .manual,
+        label: duration == nil ? "Keep awake" : "Manual timer",  // not localized: saved hold label
+        duration: duration,
+        displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
+        batteryOverride: batteryOverride)
+      for hold in earlier { $0.stop(id: hold.id) }
+    }
+    if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
+  }
   /// A tap on the Control Center control or the desktop widget is a person starting by hand, so the
   /// hold is manual: it may start while automation is paused and doesn't resume it. Unlike `start`,
   /// failures go to the caller instead of offering the battery override.

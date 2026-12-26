@@ -92,7 +92,11 @@ struct PillButtonStyle: ButtonStyle {
       .foregroundStyle(selected ? DesignPalette.onAccent : DesignPalette.ink)
       .padding(.horizontal, 18).frame(minWidth: 74, minHeight: 46)
       .background(selected ? DesignPalette.accent : DesignPalette.surface, in: shape)
-      .overlay { if !selected { shape.strokeBorder(DesignPalette.hair, lineWidth: 1) } }
+      // `mark` is ink in light, where yellow needs an edge. In dark the fill stands out by itself.
+      .overlay {
+        shape.strokeBorder(
+          selected ? DesignPalette.mark : DesignPalette.hair, lineWidth: selected ? 1.5 : 1)
+      }
       .overlay { if configuration.isPressed { shape.fill(DesignPalette.sel) } }
       .contentShape(shape)
   }

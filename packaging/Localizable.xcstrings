@@ -7633,6 +7633,22 @@
         }
       }
     },
+    "Dilated isn't keeping it awake" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated hält ihn nicht wach"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated isn't keeping it awake"
+          }
+        }
+      }
+    },
     "Dilated left it alone because it didn't start it." : {
       "localizations" : {
         "de" : {
@@ -12381,22 +12397,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not: %@"
-          }
-        }
-      }
-    },
-    "Nothing is keeping it awake" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nichts hält ihn wach"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing is keeping it awake"
           }
         }
       }
@@ -20369,22 +20369,6 @@
         }
       }
     },
-    "Your Mac can sleep" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Mac darf schlafen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Mac can sleep"
-          }
-        }
-      }
-    },
     "Your Mac doesn't ask for a password after the screen saver starts." : {
       "localizations" : {
         "de" : {
@@ -20461,6 +20445,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your Mac locks as soon as the screen saver starts."
+          }
+        }
+      }
+    },
+    "Your Mac sleeps as usual" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Mac schläft wie gewohnt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac sleeps as usual"
           }
         }
       }

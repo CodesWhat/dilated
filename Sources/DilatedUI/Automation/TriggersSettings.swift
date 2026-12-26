@@ -261,6 +261,7 @@ import UniformTypeIdentifiers
   var save: (TriggerRule) throws -> Void
   var remove: () -> Void
   @State private var error: String?
+  @State private var confirmingDelete = false
   @Environment(\.dismiss) private var dismiss
 
   init(
@@ -369,10 +370,16 @@ import UniformTypeIdentifiers
           horizontal: false, vertical: true)
       }
       HStack {
-        Button("Delete trigger", role: .destructive) {
-          remove()
-          dismiss()
-        }
+        Button("Delete trigger…", role: .destructive) { confirmingDelete = true }
+          .confirmationDialog("Delete this trigger?", isPresented: $confirmingDelete) {
+            Button("Delete trigger", role: .destructive) {
+              remove()
+              dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+          } message: {
+            Text(verbatim: rule.name)
+          }
         Spacer()
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
         Button("Save") {

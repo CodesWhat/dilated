@@ -52,8 +52,8 @@ import SwiftUI
         switch headline {
         case .asleep:
           statement(
-            status: String(localized: "Nothing is keeping it awake"),
-            big: String(localized: "Your Mac can sleep"), dot: false)
+            status: String(localized: "Dilated isn't keeping it awake"),
+            big: String(localized: "Your Mac sleeps as usual"), dot: false)
         case .indefinite(let untilStopped):
           statement(
             status: String(localized: "Your Mac is staying awake"),
@@ -68,11 +68,11 @@ import SwiftUI
         let running = RunningPreset(holds: model.engine.holds, presets: model.settings.presets)
         ForEach(model.settings.presets, id: \.self) { minutes in
           pill(AwakeMenu.durationTitle(minutes), selected: running == .minutes(minutes)) {
-            model.start(duration: Double(minutes * 60))
+            model.replaceTimer(duration: Double(minutes * 60))
           }
         }
         pill(String(localized: "Until I stop it"), selected: running == .indefinite) {
-          model.start()
+          model.replaceTimer()
         }
       }
     }
@@ -172,8 +172,6 @@ import SwiftUI
   private func holdRow(_ hold: Hold) -> some View {
     let tool = hold.source == .lease ? AgentHold.tool(label: hold.label) : nil
     let name = tool?.title ?? hold.displayLabel
-    // Agent and command deadlines are renewals, not the time the work ends.
-    let renews = hold.source == .runner || tool != nil
     return HStack(spacing: 16) {
       IconTile(symbol: hold.source.symbol)
       VStack(alignment: .leading, spacing: 2) {
@@ -183,7 +181,7 @@ import SwiftUI
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       TimelineView(schedule) { context in
-        Text(verbatim: time(hold, renews: renews, now: context.date))
+        Text(verbatim: time(hold, now: context.date))
           .font(DesignFont.sans(SettingsFont.control)).foregroundStyle(DesignPalette.ink2)
           .monospacedDigit().fixedSize()
       }
@@ -207,8 +205,8 @@ import SwiftUI
     }
   }
 
-  private func time(_ hold: Hold, renews: Bool, now: Date) -> String {
-    if let end = hold.expiry, !renews {
+  private func time(_ hold: Hold, now: Date) -> String {
+    if let end = hold.expiry, !hold.deadlineRenews {
       return String(localized: "\(AppModel.remaining(until: end, now: now)) left")
     }
     return String(localized: "\(shortDuration(now.timeIntervalSince(hold.createdAt))) so far")

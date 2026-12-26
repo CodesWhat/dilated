@@ -116,6 +116,25 @@ import Testing
     #expect(both == 2 && widgetOnly == 0)
   }
 
+  @Test func aHoldThatExpiresToNothingReloadsTheControl() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var both = 0
+    var widgetOnly = 0
+    let publisher = AwakeControlPublisher(
+      store: .init(directory: directory), appPID: 42, reloadWidget: { widgetOnly += 1 },
+      reload: { both += 1 })
+    let start = Date()
+    var engine = WakeEngine()
+    _ = try engine.start(source: .manual, label: "Manual timer", duration: 60, now: start)
+    publisher.publish(engine.snapshot, now: start)
+    #expect(both == 1 && widgetOnly == 0)
+    let later = start.addingTimeInterval(61)
+    engine.tick(now: later)
+    publisher.publish(engine.snapshot, now: later)
+    #expect(both == 2 && widgetOnly == 0)
+  }
+
   @Test func failedWriteCanRetryWithoutReloadingStaleState() throws {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: file) }
