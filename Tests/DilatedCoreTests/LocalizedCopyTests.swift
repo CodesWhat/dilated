@@ -86,12 +86,18 @@ struct LocalizedCopyTests {
       (.notRenewable, "notRenewable", "Only agent and command holds can be renewed."),
       (
         .lowPowerMode, "lowPowerMode",
-        "Stopped: Low Power Mode. Use an explicit override to continue."
+        "Low Power Mode is on, so Dilated can't start or extend that. You can change this in Battery and safety."
       ),
-      (.lowBattery, "lowBattery", "Stopped: battery is below the battery limit."),
+      (
+        .lowBattery, "lowBattery",
+        "The battery is below your limit, so Dilated can't start or extend that."
+      ),
       (.invalidDuration, "invalidDuration", "Duration must be a positive, finite amount of time."),
       (.notTimed, "notTimed", "An indefinite hold can't be extended."),
-      (.tooHot, "tooHot", "Stopped: the Mac is too hot. The heat limit is in Battery and safety."),
+      (
+        .tooHot, "tooHot",
+        "Your Mac is too hot, so Dilated can't start or extend that. The heat limit is in Battery and safety."
+      ),
     ]
     for (error, code, text) in errors {
       #expect(error.rawValue == code)
@@ -104,6 +110,27 @@ struct LocalizedCopyTests {
     try engine.start(source: .manual, label: "Manual")
     engine.updatePower(PowerState(onBattery: true, batteryPercent: 7))
     #expect(engine.attention == "Stopped: battery 7%.")
+  }
+
+  @Test func aPowerStopAndARefusalReadDifferently() throws {
+    let cases: [(PowerState, WakeError, String)] = [
+      (PowerState(lowPowerMode: true), .lowPowerMode, "Stopped: Low Power Mode is on."),
+      (
+        PowerState(thermal: .serious), .tooHot,
+        "Stopped: your Mac is too hot. The heat limit is in Battery and safety."
+      ),
+      (PowerState(onBattery: true, batteryPercent: 7), .lowBattery, "Stopped: battery 7%."),
+    ]
+    for (power, refusal, stop) in cases {
+      var engine = WakeEngine(batteryFloor: 50)
+      engine.heatStop = true
+      try engine.start(source: .manual, label: "Manual")
+      engine.updatePower(power)
+      #expect(engine.holds.isEmpty)
+      #expect(engine.attention == stop)
+      #expect(refusal.localizedDescription != stop)
+      #expect(throws: refusal) { try engine.start(source: .manual, label: "Manual") }
+    }
   }
 
   @Test func closedLidReasonsAndErrorsKeepTheirText() {

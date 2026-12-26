@@ -22,6 +22,7 @@ All notable changes to Dilated are documented here. The format follows
 
 - The menu, the menu bar countdown and the desktop widget no longer show an agent's or `dilated run`'s next renewal as the time your Mac will stop staying awake.
 - When the Control Center control or the widget can't be updated, Dilated tries again a few times.
+- A start or longer pick that Low Power Mode, the battery limit or heat refuses no longer says "Stopped". That word is now only for holds Dilated actually ended.
 
 ## [2.5.0] - 2026-12-26
 

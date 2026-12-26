@@ -95,12 +95,19 @@ public enum WakeError: String, Error, Codable, Sendable, LocalizedError {
     case .holdNotFound: String(localized: "That hold has ended or doesn't exist.")
     case .notRenewable: String(localized: "Only agent and command holds can be renewed.")
     case .lowPowerMode:
-      String(localized: "Stopped: Low Power Mode. Use an explicit override to continue.")
-    case .lowBattery: String(localized: "Stopped: battery is below the battery limit.")
+      String(
+        localized:
+          "Low Power Mode is on, so Dilated can't start or extend that. You can change this in Battery and safety."
+      )
+    case .lowBattery:
+      String(localized: "The battery is below your limit, so Dilated can't start or extend that.")
     case .invalidDuration: String(localized: "Duration must be a positive, finite amount of time.")
     case .notTimed: String(localized: "An indefinite hold can't be extended.")
     case .tooHot:
-      String(localized: "Stopped: the Mac is too hot. The heat limit is in Battery and safety.")
+      String(
+        localized:
+          "Your Mac is too hot, so Dilated can't start or extend that. The heat limit is in Battery and safety."
+      )
     }
   }
 }
@@ -428,10 +435,11 @@ public struct WakeEngine: Sendable {
     if holds.count != before {
       attention =
         tooHot
-        ? WakeError.tooHot.localizedDescription
+        ? String(
+          localized: "Stopped: your Mac is too hot. The heat limit is in Battery and safety.")
         : batteryBlocked
           ? String(localized: "Stopped: battery \(String(power.batteryPercent ?? 0))%.")
-          : WakeError.lowPowerMode.localizedDescription
+          : String(localized: "Stopped: Low Power Mode is on.")
     }
     return unsafe
   }

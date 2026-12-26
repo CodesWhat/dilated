@@ -10977,6 +10977,22 @@
         }
       }
     },
+    "Low Power Mode is on, so Dilated can't start or extend that. You can change this in Battery and safety." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Stromsparmodus ist an, deshalb kann Dilated das nicht starten oder verlängern. Das kannst du unter „Batterie und Schutz“ ändern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low Power Mode is on, so Dilated can't start or extend that. You can change this in Battery and safety."
+          }
+        }
+      }
+    },
     "MIT." : {
       "localizations" : {
         "de" : {
@@ -16817,18 +16833,18 @@
         }
       }
     },
-    "Stopped: Low Power Mode. Use an explicit override to continue." : {
+    "Stopped: Low Power Mode is on." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gestoppt: Stromsparmodus. Um fortzufahren, musst du ihn ausdrücklich ignorieren."
+            "value" : "Gestoppt: Der Stromsparmodus ist an."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stopped: Low Power Mode. Use an explicit override to continue."
+            "value" : "Stopped: Low Power Mode is on."
           }
         }
       }
@@ -16849,34 +16865,18 @@
         }
       }
     },
-    "Stopped: battery is below the battery limit." : {
+    "Stopped: your Mac is too hot. The heat limit is in Battery and safety." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gestoppt: Der Batteriestand liegt unter der Batteriegrenze."
+            "value" : "Gestoppt: Dein Mac ist zu heiß. Die Temperaturgrenze findest du unter „Batterie und Schutz“."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stopped: battery is below the battery limit."
-          }
-        }
-      }
-    },
-    "Stopped: the Mac is too hot. The heat limit is in Battery and safety." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gestoppt: Der Mac ist zu heiß. Die Temperaturgrenze findest du unter „Batterie und Schutz“."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stopped: the Mac is too hot. The heat limit is in Battery and safety."
+            "value" : "Stopped: your Mac is too hot. The heat limit is in Battery and safety."
           }
         }
       }
@@ -17213,6 +17213,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The battery gets low"
+          }
+        }
+      }
+    },
+    "The battery is below your limit, so Dilated can't start or extend that." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Batteriestand liegt unter deiner Grenze, deshalb kann Dilated das nicht starten oder verlängern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The battery is below your limit, so Dilated can't start or extend that."
           }
         }
       }
@@ -20077,6 +20093,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your Mac is staying awake for %1$@, until %2$@."
+          }
+        }
+      }
+    },
+    "Your Mac is too hot, so Dilated can't start or extend that. The heat limit is in Battery and safety." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Mac ist zu heiß, deshalb kann Dilated das nicht starten oder verlängern. Die Temperaturgrenze findest du unter „Batterie und Schutz“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac is too hot, so Dilated can't start or extend that. The heat limit is in Battery and safety."
           }
         }
       }
