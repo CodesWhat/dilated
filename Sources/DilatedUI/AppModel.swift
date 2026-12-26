@@ -677,7 +677,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   /// A duration pill picks one length, so it changes the timer a pill or the menu started, closed
   /// lid before newest, and stops any others. The hold doesn't end, so nothing starts or stops with
-  /// it. With no timer running it starts one. That, or a longer pick, is checked like `start`.
+  /// it. With no timer running it starts one. That, or a pick ending later than all of them, is
+  /// checked like `start`.
   public func replaceTimer(duration: TimeInterval? = nil, batteryOverride: Bool = false) {
     guard allowNewWork() else { return }
     let failure = mutate {
@@ -695,9 +696,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         return
       }
       try $0.setDuration(
-        id: kept.id, to: duration, lowPowerOverride: settings.overrideLowPower,
-        batteryOverride: batteryOverride, now: now)
-      for hold in timers where hold.id != kept.id { $0.stop(id: hold.id, now: now) }
+        id: kept.id, to: duration, replacing: Set(timers.map(\.id)),
+        lowPowerOverride: settings.overrideLowPower, batteryOverride: batteryOverride, now: now)
     }
     if failure == .lowBattery && !batteryOverride {
       onBatteryOverrideNeeded? { [weak self] in

@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- With several timers running, picking a duration that ends no later than the last of them is no longer refused or asked about for the battery limit or Low Power Mode.
+
 ## [2.5.1] - 2026-12-26
 
 ### Changed

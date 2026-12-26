@@ -612,6 +612,19 @@ struct CLIRunCommandProcessTests {
     #expect(result.errors == "dilated: Low Power Mode is on. Or pass --override-low-power.\n")
   }
 
+  @Test func aLowPowerRefusalFromTheAppDuringRunNamesTheOverrideFlagOnce() async throws {
+    // The setting lets the CLI's own check pass, so the refusal is the app's.
+    let workspace = try CLIWorkspace.make(settings: #"{"overrideLowPower":true}"#)
+    defer { workspace.finish() }
+    try #require(workspace.app).answer(
+      .runner,
+      with: ControlResponse(ok: false, message: "Low Power Mode is on.", code: "lowPowerMode"))
+    let result = try await workspace.run(["run", "--", "echo", "never"])
+    #expect(result.status == 1)
+    #expect(result.output.isEmpty)
+    #expect(result.errors == "dilated: Low Power Mode is on. Or pass --override-low-power.\n")
+  }
+
   @Test func runAbandonsAnUnknownCommandWithEnvsStatus() async throws {
     let workspace = try Self.workspace()
     defer { workspace.finish() }
