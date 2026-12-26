@@ -52,8 +52,8 @@ import SwiftUI
         switch headline {
         case .asleep:
           statement(
-            status: String(localized: "Dilated isn't keeping it awake"),
-            big: String(localized: "Your Mac sleeps as usual"), dot: false)
+            status: String(localized: "Dilated isn't keeping your Mac awake"),
+            big: String(localized: "Ready when you are"), dot: false)
         case .indefinite(let untilStopped):
           statement(
             status: String(localized: "Your Mac is staying awake"),
@@ -218,13 +218,11 @@ import SwiftUI
       VStack(alignment: .leading, spacing: 12) {
         heading("Let it stay awake by itself")
         VStack(spacing: 0) {
-          #if !MAS_CHANNEL
-            suggestion(
-              symbol: "terminal", title: String(localized: "While your coding agents work"),
-              detail: String(localized: "Claude Code, Codex, OpenCode and more"),
-              action: String(localized: "Set up agents")
-            ) { navigation.show(.agents) }
-          #endif
+          suggestion(
+            symbol: "terminal", title: String(localized: "While your coding agents work"),
+            detail: String(localized: "Claude Code, Codex, OpenCode and more"),
+            action: String(localized: "Set up agents")
+          ) { navigation.show(.agents) }
           suggestion(
             symbol: "bolt", title: String(localized: "While an app or a build is running"),
             detail: String(localized: "Or on a schedule, a network or a display"),
@@ -283,15 +281,10 @@ import SwiftUI
   }
 
   private func figures(now: Date) -> TodayFigures {
-    #if MAS_CHANNEL
-      let countsAgents = false
-    #else
-      let countsAgents = true
-    #endif
     return TodayFigures(
       history: model.history,
       saved: model.settings.historyEnabled && model.historyIssue == nil,
-      power: model.engine.power, now: now, countsAgents: countsAgents)
+      power: model.engine.power, now: now)
   }
 
   private func figure(_ value: String, _ label: String) -> some View {

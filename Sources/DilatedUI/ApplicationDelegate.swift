@@ -27,36 +27,26 @@ import os
       self.showSettings()
     })
 
-  /// The sandboxed Mac App Store build doesn't ship the CLI, and its automation goes through AppleEvents and
-  /// App Intents, so it never opens the control socket (the sandbox denies the `/tmp` directory it needs).
   static func makeControlServer(
     endpoint: SocketEndpoint,
     handler: @escaping @Sendable (ControlRequest) async -> ControlResponse
-  ) throws -> LocalSocketServer? {
-    #if MAS_CHANNEL
-      return nil
-    #else
-      return try LocalSocketServer(endpoint: endpoint, handler: handler)
-    #endif
+  ) throws -> LocalSocketServer {
+    try LocalSocketServer(endpoint: endpoint, handler: handler)
   }
 
-  #if !MAS_CHANNEL
-    static func makeLoginRecovery(
-      isolated: Bool, environment: [String: String] = ProcessInfo.processInfo.environment
-    ) -> LoginRecovery? {
-      guard !isolated, environment[DilatedStateDirectory.environmentKey] == nil else { return nil }
-      return LoginRecovery()
-    }
-  #endif
+  static func makeLoginRecovery(
+    isolated: Bool, environment: [String: String] = ProcessInfo.processInfo.environment
+  ) -> LoginRecovery? {
+    guard !isolated, environment[DilatedStateDirectory.environmentKey] == nil else { return nil }
+    return LoginRecovery()
+  }
 
   public func applicationDidFinishLaunching(_ notification: Notification) {
     installMainMenu()
     FontRegistry.registerBundledFonts()
     let isolated = UISmokeIsolation.isActive()
     let model = isolated ? UISmokeIsolation.makeModel() : AppModel()
-    #if !MAS_CHANNEL
-      model.loginRecovery = Self.makeLoginRecovery(isolated: isolated)
-    #endif
+    model.loginRecovery = Self.makeLoginRecovery(isolated: isolated)
     self.model = model
     do {
       server = try Self.makeControlServer(endpoint: model.endpoint) { [weak self] request in
@@ -107,9 +97,9 @@ import os
           if response == .alertSecondButtonReturn { start() }
         }
       }
-    model.onBatteryOverrideNeeded = { [weak model] duration in
+    model.onBatteryOverrideNeeded = { [weak model] accept in
       guard let model else { return }
-      confirmBatteryOverride(model) { model.start(duration: duration, batteryOverride: true) }
+      confirmBatteryOverride(model, accept)
     }
     model.onAppRunBatteryOverrideNeeded = { [weak model] app in
       guard let model else { return }
@@ -164,13 +154,11 @@ import os
     observe(.init("com.apple.screenIsLocked"), center: DistributedNotificationCenter.default()) {
       model.handleSystemTransition(.screenLock)
     }
-    #if !MAS_CHANNEL
-      observe(
-        NSWorkspace.screensDidSleepNotification, center: NSWorkspace.shared.notificationCenter
-      ) {
-        model.setMouseJiggler(false)
-      }
-    #endif
+    observe(
+      NSWorkspace.screensDidSleepNotification, center: NSWorkspace.shared.notificationCenter
+    ) {
+      model.setMouseJiggler(false)
+    }
     observe(NSWorkspace.didWakeNotification, center: NSWorkspace.shared.notificationCenter) {
       model.capturePowerHistory(.wake)
       model.resetScreenSaverForWake()
@@ -201,12 +189,10 @@ import os
       AwakeMenu.action(String(localized: "Settings…"), key: ",") { [weak self] in
         self?.showPreferences()
       })
-    #if !MAS_CHANNEL
-      appMenu.addItem(
-        AwakeMenu.action(String(localized: "Check for Updates…")) { [weak self] in
-          self?.model?.updater.checkForUpdates()
-        })
-    #endif
+    appMenu.addItem(
+      AwakeMenu.action(String(localized: "Check for Updates…")) { [weak self] in
+        self?.model?.updater.checkForUpdates()
+      })
     appMenu.addItem(
       AwakeMenu.action(String(localized: "Open Menu Bar Menu")) { [weak self] in
         self?.menu?.showMenu()

@@ -23,7 +23,6 @@ def load(name, filename):
 
 helper = load('unregister_app_helper', 'unregister-app.py')
 release = load('package_release_unregister', 'package-release.py')
-setup = load('package_setup_unregister', 'package-setup.py')
 stage = load('stage_release_unregister', 'stage-public-release.py')
 dmg = load('build_dmg_unregister', 'build-dmg.py')
 
@@ -186,48 +185,6 @@ class PackageReleaseTests(Temporary):
                 self.root = self.root.parents[1]
 
 
-class PackageSetupTests(Temporary):
-    def package(self, failing_label=None):
-        app = self.root / '1.2.3' / f'{setup.APP_NAME}.app'
-        extracted = []
-
-        def run(args, **_):
-            if args[:3] == ['ditto', '-c', '-k']:
-                pathlib.Path(args[-1]).write_bytes(b'zip')
-            if args[:3] == ['ditto', '-x', '-k']:
-                extracted.append(pathlib.Path(args[-1]) / f'{setup.APP_NAME}.app')
-            return 'arm64\n'
-
-        def verify(checked, output, label):
-            if label == failing_label:
-                raise RuntimeError('check failed')
-
-        metadata = PackageReleaseTests.METADATA
-        with mock.patch.multiple(
-                setup.release, notary_auth=mock.Mock(return_value=[]),
-                release_metadata=mock.Mock(return_value=metadata), verify_source=mock.Mock(return_value='a' * 40),
-                run=run, notarize=mock.Mock(return_value=('id', {'status': 'Accepted'})),
-                unregister_app=mock.DEFAULT) as mocks, \
-                mock.patch.multiple(
-                    setup, build_executable=mock.Mock(return_value=(None, None)),
-                    assemble_app=lambda path, *_: self.make_app(path), sign_app=mock.DEFAULT,
-                    verify_app=verify, check_packaged_app=mock.DEFAULT), \
-                mock.patch.object(setup.sys, 'argv', ['script', '--output-dir', str(self.root)]), \
-                contextlib.redirect_stdout(io.StringIO()):
-            try:
-                setup.main()
-            finally:
-                unregistered = [call.args[0] for call in mocks['unregister_app'].call_args_list]
-                self.assertEqual(unregistered, [*extracted, app])
-
-    def test_the_extracted_and_output_copies_are_unregistered(self):
-        self.package()
-
-    def test_copies_are_unregistered_after_a_failing_check(self):
-        with self.assertRaisesRegex(RuntimeError, 'failed'):
-            self.package('extracted')
-
-
 class StagePublicReleaseTests(Temporary):
     def run_stage(self, verify_failure=None):
         directory = self.root / 'release'
@@ -273,13 +230,6 @@ class StagePublicReleaseTests(Temporary):
     def test_the_extracted_public_copy_is_unregistered_after_a_failing_check(self):
         with self.assertRaisesRegex(RuntimeError, 'bad copy'):
             self.run_stage(RuntimeError('bad copy'))
-
-
-class MacAppStoreCheckTests(unittest.TestCase):
-    def test_the_crash_check_unregisters_its_temporary_app_before_removing_it(self):
-        script = (SCRIPTS / 'mas-crash-revert-check.sh').read_text()
-        unregister = script.index('python3 -I "$repo/scripts/unregister-app.py" "$app"')
-        self.assertLess(unregister, script.index('/bin/rm -rf "$build_dir"'))
 
 
 if __name__ == '__main__':

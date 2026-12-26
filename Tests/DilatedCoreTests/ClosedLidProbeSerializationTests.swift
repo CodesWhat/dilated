@@ -65,7 +65,8 @@ struct ClosedLidProbeSerializationTests {
   @Test func aRestoreRequestedMidProbeWaitsForTheProbeWrite() async throws {
     let store = makeStore()
     let hardware = FakeHardware()
-    let guardian = ClosedLidSessionGuard(power: HardwarePower(hardware: hardware), store: store)
+    let guardian = ClosedLidSessionGuard(
+      power: HardwarePower(hardware: hardware), store: store, lockTimeout: .seconds(120))
     _ = try await guardian.setSleepDisabled(true)
     #expect(hardware.value)
 

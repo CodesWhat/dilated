@@ -126,12 +126,7 @@ public enum ControlRouter {
         throw InputError(String(localized: "Closed-lid permission requires the Dilated app."))
       case .status: break
       case .leaving:
-        let action = request.leavingAction ?? .sleep
-        guard LeavingAction.offered.contains(action) else {
-          throw InputError(
-            String(localized: "\(action.title) isn't available in the App Store edition."))
-        }
-        engine.leaveWhenIdle(action)
+        engine.leaveWhenIdle(request.leavingAction ?? .sleep)
       case .cancelLeaving: engine.cancelLeaving()
       case .stopAll: engine.stopAll(now: now)
       case .release:
@@ -357,11 +352,9 @@ public struct CLIInput {
     var flags = arguments
     var chosen: LeavingAction?
     if let index = flags.firstIndex(of: "--action") {
-      let offered = LeavingAction.offered
-      guard index + 1 < flags.count, let value = LeavingAction(rawValue: flags[index + 1]),
-        offered.contains(value)
+      guard index + 1 < flags.count, let value = LeavingAction(rawValue: flags[index + 1])
       else {
-        let names = offered.map(\.rawValue)
+        let names = LeavingAction.allCases.map(\.rawValue)
         throw InputError.commandLine(
           "Choose --action \(names.dropLast().joined(separator: ", ")) or \(names.last!).")
       }
@@ -371,7 +364,7 @@ public struct CLIInput {
     guard Set(flags).count == flags.count,
       flags.allSatisfy({ ["--cancel", "--json"].contains($0) })
     else {
-      let names = LeavingAction.offered.map(\.rawValue).joined(separator: "|")
+      let names = LeavingAction.allCases.map(\.rawValue).joined(separator: "|")
       throw InputError.commandLine("Use dilated leaving [--action \(names)] [--cancel] [--json].")
     }
     let cancel = flags.contains("--cancel")

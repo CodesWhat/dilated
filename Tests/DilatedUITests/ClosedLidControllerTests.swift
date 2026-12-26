@@ -248,7 +248,7 @@ import os
     rule.closedLid = true
     try model.saveTrigger(rule)
     try await model.armClosedLidTrigger(id: rule.id)
-    model.start(duration: 60)
+    model.start(duration: 3600)
     let manual = try #require(model.engine.holds.first)
     var input = TriggerInputs()
     input.processNames = ["make"]
@@ -305,38 +305,36 @@ import os
     await fixture.power.allowReset()
   }
 
-  #if !MAS_CHANNEL
-    @Test func loginRecoveryWarningRefreshesTheMenuWithoutRevertingClosedLid() async throws {
-      let fixture = await ControllerFixture()
-      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-        UUID().uuidString)
-      defer { try? FileManager.default.removeItem(at: directory) }
-      let model = AppModel(
-        endpoint: .init(stateDirectory: directory), power: { .init() },
-        assertions: ControllerAssertions(), closedLid: fixture.controller(),
-        helperMigration: inertMigration(directory), closedLidPermission: readyPermissionModel())
-      defer { model.shutdown() }
-      let service = RecoveryService()
-      service.status = .requiresApproval
-      model.loginRecovery = LoginRecovery(service: service)
-      model.start(duration: 60)
-      let hold = try #require(model.engine.holds.first)
-      var displayedMessages: [String] = []
-      model.onChange = { [weak model] in
-        if let message = model?.message { displayedMessages.append(message) }
-      }
-
-      try await model.setClosedLid(id: hold.id, enabled: true)
-
-      let warning = try #require(model.message)
-      #expect(warning.contains("Login Items & Extensions"))
-      #expect(displayedMessages.contains(warning))
-      #expect(model.closedLid.active)
-      #expect(model.engine.desiredState.closedLid)
-      #expect(service.registrations == 0)
-      try await model.setClosedLid(id: hold.id, enabled: false)
+  @Test func loginRecoveryWarningRefreshesTheMenuWithoutRevertingClosedLid() async throws {
+    let fixture = await ControllerFixture()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      assertions: ControllerAssertions(), closedLid: fixture.controller(),
+      helperMigration: inertMigration(directory), closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    let service = RecoveryService()
+    service.status = .requiresApproval
+    model.loginRecovery = LoginRecovery(service: service)
+    model.start(duration: 3600)
+    let hold = try #require(model.engine.holds.first)
+    var displayedMessages: [String] = []
+    model.onChange = { [weak model] in
+      if let message = model?.message { displayedMessages.append(message) }
     }
-  #endif
+
+    try await model.setClosedLid(id: hold.id, enabled: true)
+
+    let warning = try #require(model.message)
+    #expect(warning.contains("Login Items & Extensions"))
+    #expect(displayedMessages.contains(warning))
+    #expect(model.closedLid.active)
+    #expect(model.engine.desiredState.closedLid)
+    #expect(service.registrations == 0)
+    try await model.setClosedLid(id: hold.id, enabled: false)
+  }
 
   @Test(arguments: [false, true])
   func disarmingOrEditingDuringTriggerEnableCannotRestoreItsPermission(edit: Bool) async throws {
@@ -516,11 +514,11 @@ import os
     defer { model.shutdown() }
     model.start(duration: 120)
     try await model.setClosedLid(id: model.engine.holds[0].id, enabled: true)
-    #expect(await model.prepareToUpdate() == false)
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)) == false)
     #expect(model.closedLid.active)
     #expect(model.engine.holds.count == 1)
     try await model.setClosedLid(id: model.engine.holds[0].id, enabled: false)
-    #expect(await model.prepareToUpdate())
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)))
     let restored = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
     defer { restored.shutdown() }
     #expect(restored.engine.holds.count == 1)

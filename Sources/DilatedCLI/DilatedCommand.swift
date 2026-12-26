@@ -7,15 +7,13 @@ import Foundation
 @main struct DilatedCommand {
   @MainActor static func main() async {
     keepEnglish()
-    #if !MAS_CHANNEL
-      if CommandLine.arguments.dropFirst().elementsEqual(["_recover-at-login"]) {
-        let result = await ClosedLidSessionGuard.recoverAtLogin(
-          power: SerialPowerDriver(runner: SudoPowerRunner()),
-          store: ClosedLidMarkerStore(directory: SocketEndpoint.current.stateDirectory))
-        if case .failed = result { exit(1) }
-        exit(0)
-      }
-    #endif
+    if CommandLine.arguments.dropFirst().elementsEqual(["_recover-at-login"]) {
+      let result = await ClosedLidSessionGuard.recoverAtLogin(
+        power: SerialPowerDriver(runner: SudoPowerRunner()),
+        store: ClosedLidMarkerStore(directory: SocketEndpoint.current.stateDirectory))
+      if case .failed = result { exit(1) }
+      exit(0)
+    }
     if let launch = ClosedLidWatchdogCommand.parse(Array(CommandLine.arguments.dropFirst())) {
       exit(await ClosedLidWatchdogCommand.run(launch))
     }
@@ -144,14 +142,28 @@ import Foundation
         }
       }
       guard response.ok else {
-        if !input.json { writeError(response.message ?? "Dilated rejected the request.") }
+        if !input.json {
+          var message = response.message ?? "Dilated rejected the request."
+          if response.code == WakeError.lowPowerMode.rawValue,
+            [.start, .lease, .runner].contains(request.action)
+          {
+            message += " \(lowPowerHint)"
+          }
+          writeError(message)
+        }
         exit(response.code == "automationPaused" ? 4 : 1)
       }
+    } catch WakeError.lowPowerMode {
+      // Only `run` checks the power limits here, and it takes the override flag.
+      writeError("\(WakeError.lowPowerMode.localizedDescription) \(lowPowerHint)")
+      exit(1)
     } catch {
       writeError(error.localizedDescription)
       exit(1)
     }
   }
+
+  private static let lowPowerHint = "Or pass --override-low-power."
 
   /// Scripts read this tool's output, so it stays English. It ships inside Dilated.app, which makes
   /// Bundle.main the app and its catalog apply here too. Overriding the language in the volatile
@@ -356,7 +368,6 @@ import Foundation
            dilated package-check
 
     leaving runs one action after the last hold ends: sleep unless --action says otherwise.
-    lock isn't available in the App Store edition.
     status --assertions lists every process's power assertions (read-only); Dilated's are starred.
     Starts allow display sleep unless --display-awake is supplied.
     --override-low-power explicitly allows a new hold in Low Power Mode.

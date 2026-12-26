@@ -4,15 +4,13 @@
 Usage: python3 -I scripts/check-strings.py [--write]
 
 Keys come from the compiler (-emit-localized-strings), so only what type checks as localizable counts.
-Both channels are compiled because each has text behind MAS_CHANNEL. The check fails on a key that
-isn't in the catalog, a catalog key no source uses, a string literal handed to a watched call that
+The check fails on a key that isn't in the catalog, a catalog key no source uses, a string literal handed to a watched call that
 takes a plain String, and a literal the compiler should have extracted but didn't.
 The compiler doesn't extract App Intents parameter summaries or App Shortcut phrases, so those come
 from the source: Summary("...") goes in Localizable.xcstrings and phrases: [...] in
 AppShortcuts.xcstrings, with \\(\\.$name) written ${name} and \\(.applicationName) ${applicationName}.
 The permission prompts are in InfoPlist.xcstrings, keyed by the Info.plist key: every
-*UsageDescription in packaging/Info.plist, with the same English, and the Mac App Store plist has to
-declare the same ones.
+*UsageDescription in packaging/Info.plist, with the same English.
 Every other language in a catalog has to cover every key, in state translated, with the English
 format specifiers and ${...} names, and all three catalogs need the same languages.
 `// not localized: reason` allows one line: its own, or the one under a comment that stands alone.
@@ -33,11 +31,9 @@ CATALOG = 'packaging/Localizable.xcstrings'
 SHORTCUTS = 'packaging/AppShortcuts.xcstrings'
 USAGE = 'packaging/InfoPlist.xcstrings'
 INFO_PLIST = 'packaging/Info.plist'
-MAS_INFO_PLIST = 'packaging/mas/Info-MAS.plist'
 SOURCE_ROOTS = ('Sources/DilatedCore', 'Sources/DilatedControl', 'Sources/DilatedUI', 'Sources/Dilated',
                 'packaging/controls')
 SPARKLE = '.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64'
-CHANNELS = {'direct': [], 'mas': ['-D', 'MAS_CHANNEL']}
 
 # Calls and properties that take a plain String and show it. The value expression that follows each
 # match must not hold a literal with words in it, unless it's wrapped in String(localized:).
@@ -467,7 +463,7 @@ def read_stringsdata(folder, root, keys):
 
 
 def extract(root):
-    """Return {source path: {(key, comment, line, column)}} for both channels."""
+    """Return {source path: {(key, comment, line, column)}}."""
     root = root.resolve()
     sparkle = root / SPARKLE
     if not sparkle.is_dir():
@@ -478,26 +474,24 @@ def extract(root):
 
     keys = {}
     with tempfile.TemporaryDirectory(prefix='dilated-strings-') as temporary:
-        for channel, defines in CHANNELS.items():
-            out = Path(temporary).resolve() / channel
-            out.mkdir()
-            flags = defines + ['-I', str(out)] + (['-F', str(sparkle)] if channel == 'direct' else [])
-            for name in ('DilatedCore', 'DilatedControl', 'DilatedUpdates'):
-                # DilatedUpdates holds no text of its own.
-                compile_module(name, swift(f'Sources/{name}'), flags + ['-parse-as-library'], out,
-                               name != 'DilatedUpdates')
-            # SwiftPM generates Bundle.module for a target with resources.
-            accessor = out / 'resource_bundle_accessor.swift'
-            accessor.write_text('import Foundation\nextension Foundation.Bundle { static let module = Bundle.main }\n')
-            compile_module('DilatedUI', swift('Sources/DilatedUI') + [accessor], flags + ['-parse-as-library'],
-                           out, True)
-            compile_module('Dilated', swift('Sources/Dilated'), flags, out, True)
-            compile_module('DilatedControls',
-                           swift('packaging/controls')
-                           + [root / f'Sources/Dilated/SetAwake{kind}Intent.swift' for kind in ('Control', 'Widget')],
-                           flags + ['-parse-as-library', '-application-extension', '-D', 'DILATED_CONTROL_EXTENSION'],
-                           out, True)
-            read_stringsdata(out, root, keys)
+        out = Path(temporary).resolve()
+        flags = ['-I', str(out), '-F', str(sparkle)]
+        for name in ('DilatedCore', 'DilatedControl', 'DilatedUpdates'):
+            # DilatedUpdates holds no text of its own.
+            compile_module(name, swift(f'Sources/{name}'), flags + ['-parse-as-library'], out,
+                           name != 'DilatedUpdates')
+        # SwiftPM generates Bundle.module for a target with resources.
+        accessor = out / 'resource_bundle_accessor.swift'
+        accessor.write_text('import Foundation\nextension Foundation.Bundle { static let module = Bundle.main }\n')
+        compile_module('DilatedUI', swift('Sources/DilatedUI') + [accessor], flags + ['-parse-as-library'],
+                       out, True)
+        compile_module('Dilated', swift('Sources/Dilated'), flags, out, True)
+        compile_module('DilatedControls',
+                       swift('packaging/controls')
+                       + [root / f'Sources/Dilated/SetAwake{kind}Intent.swift' for kind in ('Control', 'Widget')],
+                       flags + ['-parse-as-library', '-application-extension', '-D', 'DILATED_CONTROL_EXTENSION'],
+                       out, True)
+        read_stringsdata(out, root, keys)
     return keys
 
 
@@ -564,12 +558,9 @@ def usage_descriptions(path):
 
 
 def check_usage_catalog(root, write):
-    """Compare InfoPlist.xcstrings with the permission prompts in both Info.plists, or update it from
-    the direct build's. Returns (catalog, failures)."""
+    """Compare InfoPlist.xcstrings with the permission prompts in Info.plist, or update it from them.
+    Returns (catalog, failures)."""
     declared = usage_descriptions(root / INFO_PLIST)
-    store = usage_descriptions(root / MAS_INFO_PLIST)
-    problems = [f'{INFO_PLIST} and {MAS_INFO_PLIST} disagree on {key}'
-                for key in sorted(set(declared) | set(store)) if declared.get(key) != store.get(key)]
     path = root / USAGE
     text = path.read_text() if path.is_file() else ''
     existing = json.loads(text) if text else {'strings': {}}
@@ -592,7 +583,7 @@ def check_usage_catalog(root, write):
         # Without the plist there is nothing to write from, and translations would be thrown away.
         if (root / INFO_PLIST).is_file() and (declared or text):
             path.write_text(wanted)
-        return catalog, problems
+        return catalog, []
     missing = [f'{INFO_PLIST}: {key!r} is not in {USAGE}' for key in sorted(set(declared) - set(present))]
     extra = [f'{USAGE}: {INFO_PLIST} does not declare {key!r}' for key in sorted(set(present) - set(declared))]
     differing = [f'{USAGE}: the English for {key!r} differs from {INFO_PLIST}'
@@ -602,7 +593,7 @@ def check_usage_catalog(root, write):
     found = missing + extra + differing
     if not found and (declared or text) and text != wanted:
         found = [f'{USAGE}: content is out of date']
-    return existing, problems + found
+    return existing, found
 
 
 def run(root, extracted, write=False):

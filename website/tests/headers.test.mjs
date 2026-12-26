@@ -35,7 +35,7 @@ test('the header route applies to every path and falls through to the rest', () 
 test('every sitemap URL resolves to a file under the vercel.json routes', async () => {
   const sitemap = await read('dist/sitemap.xml');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => new URL(match[1]));
-  assert.ok(locs.length >= 3);
+  assert.ok(locs.length >= 2);
   for (const loc of locs) {
     assert.equal(loc.origin, 'https://dilated.app');
     const rewrite = config.routes.find(item => item.dest && new RegExp(item.src).test(loc.pathname));

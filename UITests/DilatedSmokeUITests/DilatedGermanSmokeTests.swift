@@ -2,19 +2,10 @@ import XCTest
 
 /// The same packaged app launched in German. Expected text is read by English key from the
 /// bundle's compiled German table, so rewording a translation doesn't break these tests.
-/// Nothing here starts a hold: each duration prompt is cancelled.
-/// CI-only, like `DilatedSmokeTests`.
+/// It has no tests itself. CI-only, like `DilatedSmokeTests`.
 @MainActor
-final class DilatedGermanSmokeTests: DilatedSmokeTestCase {
-  /// The English title of each page and pane whose identifier isn't already that title.
-  private static let titles = [
-    "Overview": "Awake", "Closed Lid": "Closed lid", "Keep Awake": "Keep awake",
-    "Battery & Safety": "Battery and safety", "Menu Bar": "Menu bar",
-    "Keyboard Shortcuts": "Shortcuts", "Notifications & Sounds": "Notifications",
-    "Keep Drives Awake": "Drives",
-  ]
-
-  private var strings: [String: String] = [:]
+class DilatedGermanTestCase: DilatedSmokeTestCase {
+  private(set) var strings: [String: String] = [:]
 
   override var languageArguments: [String] {
     ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
@@ -22,24 +13,42 @@ final class DilatedGermanSmokeTests: DilatedSmokeTestCase {
 
   override func setUp() async throws {
     try await super.setUp()
-    let table = Self.appURL().appending(path: "Contents/Resources/de.lproj/Localizable.strings")
-    strings = try XCTUnwrap(
-      NSDictionary(contentsOf: table) as? [String: String], "No German table at \(table.path)")
     keepAwakeTitle = try german("Keep Awake")
   }
 
-  private func german(_ key: String) throws -> String {
+  override func seedState() throws {
+    try super.seedState()
+    // Read before the launch, so a seeding subclass can use German text too.
+    let table = Self.appURL().appending(path: "Contents/Resources/de.lproj/Localizable.strings")
+    strings = try XCTUnwrap(
+      NSDictionary(contentsOf: table) as? [String: String], "No German table at \(table.path)")
+  }
+
+  func german(_ key: String) throws -> String {
     let value = try XCTUnwrap(strings[key], "No German for \(key)")
     XCTAssertNotEqual(value, key, "German for \(key) is still the English")
     return value
   }
 
-  private func attachScreenshot(of element: XCUIElement, named name: String) {
+  func attachScreenshot(of element: XCUIElement, named name: String) {
     let attachment = XCTAttachment(screenshot: element.screenshot())
     attachment.name = "de " + name
     attachment.lifetime = .keepAlways
     add(attachment)
   }
+}
+
+/// The menu, the pages and the duration prompts. Nothing here starts a hold: each prompt is
+/// cancelled.
+@MainActor
+final class DilatedGermanSmokeTests: DilatedGermanTestCase {
+  /// The English title of each page and pane whose identifier isn't already that title.
+  private static let titles = [
+    "Overview": "Awake", "Closed Lid": "Closed lid", "Keep Awake": "Keep awake",
+    "Battery & Safety": "Battery and safety", "Menu Bar": "Menu bar",
+    "Keyboard Shortcuts": "Shortcuts", "Notifications & Sounds": "Notifications",
+    "Keep Drives Awake": "Drives",
+  ]
 
   func testMenuShowsItsMainItemsInGerman() throws {
     openMenu()
@@ -66,7 +75,7 @@ final class DilatedGermanSmokeTests: DilatedSmokeTestCase {
         let statement = heading(page, in: window)
         XCTAssertTrue(statement.waitForExistence(timeout: 5), page)
         let shown = statement.label + " " + (statement.value as? String ?? "")
-        for key in ["Dilated isn't keeping it awake", "Your Mac sleeps as usual"] {
+        for key in ["Dilated isn't keeping your Mac awake", "Ready when you are"] {
           XCTAssertTrue(shown.contains(try german(key)), "The Awake page is missing \(key)")
         }
       } else {

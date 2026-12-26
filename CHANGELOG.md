@@ -6,6 +6,26 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-26
+
+### Changed
+
+- Picking a duration on the Awake page changes the running timer instead of starting a new one. It keeps its start time, display setting and closed-lid mode, and stays one entry in History. The expiry warning moves to the new time.
+- With one timer running nothing ends, so there's no end sound, banner or action, and an action set for when holds finish stays set. Other timers you started from the menu or the Awake page stop.
+- A longer pick is checked like a new timer, so it asks again if the battery is below the limit you set.
+- The wait choices for releasing an agent that's waiting for you show hours for whole hours.
+- The Awake page says "Ready when you are" when Dilated isn't keeping your Mac awake.
+
+### Removed
+
+- The separate Dilated Closed-Lid Setup app is retired. Dilated sets up closed-lid mode itself. The [installation guide](docs/INSTALLATION.md#remove-the-old-closed-lid-setup-app) says how to remove it.
+
+### Fixed
+
+- The menu, the menu bar countdown and the desktop widget no longer show an agent's or `dilated run`'s next renewal as the time your Mac will stop staying awake.
+- When the Control Center control or the widget can't be updated, Dilated tries again a few times.
+- A start or longer pick that Low Power Mode, the battery limit or heat refuses no longer says "Stopped". That word is now only for holds Dilated actually ended.
+
 ## [2.5.0] - 2026-12-26
 
 ### Added
@@ -283,7 +303,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.5.1...HEAD
+[2.5.1]: https://github.com/CodesWhat/dilated/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/CodesWhat/dilated/compare/v2.4.2...v2.5.0
 [2.4.2]: https://github.com/CodesWhat/dilated/compare/v2.4.1...v2.4.2
 [2.4.1]: https://github.com/CodesWhat/dilated/compare/v2.4.0...v2.4.1

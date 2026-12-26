@@ -50,18 +50,16 @@ func minutesTitle(_ minutes: Int) -> String {
     let menu = NSMenu()
     menu.autoenablesItems = false
     menu.addItem(.sectionHeader(title: model.statusText))
-    #if !MAS_CHANNEL
-      let agents = model.agentMenuTitles
-      if !agents.isEmpty {
-        let item = NSMenuItem(
-          title: String(localized: "Agent activity"), action: nil, keyEquivalent: "")
-        let activity = NSMenu()
-        activity.autoenablesItems = false
-        for title in agents { activity.addItem(information(title)) }
-        item.submenu = activity
-        menu.addItem(item)
-      }
-    #endif
+    let agents = model.agentMenuTitles
+    if !agents.isEmpty {
+      let item = NSMenuItem(
+        title: String(localized: "Agent activity"), action: nil, keyEquivalent: "")
+      let activity = NSMenu()
+      activity.autoenablesItems = false
+      for title in agents { activity.addItem(information(title)) }
+      item.submenu = activity
+      menu.addItem(item)
+    }
     if model.closedLid.active { menu.addItem(information(String(localized: "Closed lid is on"))) }
     if model.engine.automationPaused {
       menu.addItem(information(String(localized: "Automation paused")))
@@ -109,11 +107,16 @@ func minutesTitle(_ minutes: Int) -> String {
       let reasons = NSMenu()
       reasons.autoenablesItems = false
       for hold in model.engine.holds.prefix(6) {
+        // A renewed deadline isn't time left, so it says how long it has run, as the page does.
         let remaining =
-          hold.expiry.map {
-            String(localized: "\(AppModel.remaining(until: $0, now: model.now)) left")
+          if hold.deadlineRenews {
+            String(
+              localized: "\(shortDuration(model.now.timeIntervalSince(hold.createdAt))) so far")
+          } else if let end = hold.expiry {
+            String(localized: "\(AppModel.remaining(until: end, now: model.now)) left")
+          } else {
+            String(localized: "Indefinite")
           }
-          ?? String(localized: "Indefinite")
         let name = hold.displayLabel
         reasons.addItem(
           action(String(localized: "End \(name) (\(remaining))")) { model.stop(id: hold.id) })
@@ -185,19 +188,13 @@ func minutesTitle(_ minutes: Int) -> String {
     menu.addItem(.separator())
     menu.addItem(action(String(localized: "Why is my Mac awake?"), body: openInspector))
     let settings = action(String(localized: "Settings…"), key: ",", body: openSettings)
-    #if MAS_CHANNEL
-      menu.addItem(settings)
-    #else
-      let updates = model.updater.isAvailable ? updatesItem(model: model) : nil
-      // A found update sits above Settings so it isn't missed; otherwise the check stays below.
-      if model.updater.hasUpdate, let updates { menu.addItem(updates) }
-      menu.addItem(settings)
-      if !model.updater.hasUpdate, let updates { menu.addItem(updates) }
-    #endif
+    let updates = model.updater.isAvailable ? updatesItem(model: model) : nil
+    // A found update sits above Settings so it isn't missed; otherwise the check stays below.
+    if model.updater.hasUpdate, let updates { menu.addItem(updates) }
+    menu.addItem(settings)
+    if !model.updater.hasUpdate, let updates { menu.addItem(updates) }
     menu.addItem(action(String(localized: "About Dilated"), body: openAbout))
-    #if !MAS_CHANNEL
-      menu.addItem(supportItem())
-    #endif
+    menu.addItem(supportItem())
     menu.addItem(
       action(String(localized: "Quit Dilated"), key: "q", worksWhenModal: true) {
         ApplicationDelegate.requestQuit()
@@ -211,7 +208,7 @@ func minutesTitle(_ minutes: Int) -> String {
   private static func leavingItem(model: AppModel) -> NSMenuItem {
     let submenu = NSMenu()
     submenu.autoenablesItems = false
-    for choice in LeavingAction.offered {
+    for choice in LeavingAction.allCases {
       submenu.addItem(
         action(choice.title) {
           do { try model.leaveWhenIdle(choice) } catch {
@@ -316,43 +313,39 @@ func minutesTitle(_ minutes: Int) -> String {
       : date.formatted(date: .abbreviated, time: .shortened)
   }
 
-  #if !MAS_CHANNEL
-    static let updatesIdentifier = NSUserInterfaceItemIdentifier("dilated.updates")
+  static let updatesIdentifier = NSUserInterfaceItemIdentifier("dilated.updates")
 
-    private static func updatesItem(model: AppModel) -> NSMenuItem {
-      let item = action(updatesTitle(model)) { model.updater.checkForUpdates() }
-      item.identifier = updatesIdentifier
-      item.isEnabled = model.updater.canCheckForUpdates
-      return item
-    }
+  private static func updatesItem(model: AppModel) -> NSMenuItem {
+    let item = action(updatesTitle(model)) { model.updater.checkForUpdates() }
+    item.identifier = updatesIdentifier
+    item.isEnabled = model.updater.canCheckForUpdates
+    return item
+  }
 
-    private static func updatesTitle(_ model: AppModel) -> String {
-      model.updater.hasUpdate
-        ? String(localized: "Update Available…") : String(localized: "Check for Updates…")
-    }
+  private static func updatesTitle(_ model: AppModel) -> String {
+    model.updater.hasUpdate
+      ? String(localized: "Update Available…") : String(localized: "Check for Updates…")
+  }
 
-    private static func supportItem() -> NSMenuItem {
-      let submenu = NSMenu(title: SupportLinks.menuTitle)
-      submenu.autoenablesItems = false
-      for destination in SupportLinks.all {
-        submenu.addItem(action(destination.title) { NSWorkspace.shared.open(destination.url) })
-      }
-      let item = NSMenuItem(title: SupportLinks.menuTitle, action: nil, keyEquivalent: "")
-      item.submenu = submenu
-      return item
+  private static func supportItem() -> NSMenuItem {
+    let submenu = NSMenu(title: SupportLinks.menuTitle)
+    submenu.autoenablesItems = false
+    for destination in SupportLinks.all {
+      submenu.addItem(action(destination.title) { NSWorkspace.shared.open(destination.url) })
     }
-  #endif
+    let item = NSMenuItem(title: SupportLinks.menuTitle, action: nil, keyEquivalent: "")
+    item.submenu = submenu
+    return item
+  }
 
   static func refreshStatus(in menu: NSMenu, model: AppModel) {
     menu.items.first?.title = model.statusText
     menu.items.first { $0.keyEquivalent == "d" }?.title =
       model.engine.holds.isEmpty ? String(localized: "Keep Awake") : ShortcutAction.stop.label
-    #if !MAS_CHANNEL
-      if let updates = menu.items.first(where: { $0.identifier == updatesIdentifier }) {
-        updates.title = updatesTitle(model)
-        updates.isEnabled = model.updater.canCheckForUpdates
-      }
-    #endif
+    if let updates = menu.items.first(where: { $0.identifier == updatesIdentifier }) {
+      updates.title = updatesTitle(model)
+      updates.isEnabled = model.updater.canCheckForUpdates
+    }
   }
 
   private static func information(_ title: String) -> NSMenuItem {
@@ -397,7 +390,8 @@ func minutesTitle(_ minutes: Int) -> String {
         (5...3600).contains(seconds)
       else { throw DownloadInputError() }
       try model.startDownload(
-        DownloadTargetRecord(chosen: url, isFolder: folder), quietSeconds: Double(seconds))
+        DownloadTarget(url: URL(fileURLWithPath: url.path), mode: folder ? .folder : .file),
+        quietSeconds: Double(seconds))
     } catch { model.message = error.localizedDescription }
     model.onChange?()
   }

@@ -22,12 +22,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
 
   /// The sidebar, top to bottom.
   static var mainPages: [SettingsPage] {
-    #if MAS_CHANNEL
-      // The App Store build has no coding agent integrations.
-      [.overview, .triggers, .closedLid, .statistics]
-    #else
-      [.overview, .triggers, .agents, .closedLid, .statistics]
-    #endif
+    [.overview, .triggers, .agents, .closedLid, .statistics]
   }
   /// The Settings panel, top to bottom.
   static let panes: [SettingsPage] = [

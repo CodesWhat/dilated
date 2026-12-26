@@ -343,10 +343,8 @@ test.describe('pitch sections', () => {
     for (const name of ['Lid closed', 'Agents', 'Triggers']) {
       await expect(section.getByRole('heading', { name, level: 3 })).toBeVisible();
     }
-    await expect(section.getByText(/A Mac App Store version isn't available yet/)).toBeVisible();
-    const companion = section.getByRole('link', { name: 'Mac App Store companion' });
-    await expect(companion).toBeVisible();
-    await expect(companion).toHaveAttribute('href', './closed-lid-setup');
+    const guide = section.getByRole('link', { name: 'Installation guide' });
+    await expect(guide).toBeVisible();
   });
 
   test('the Homebrew command is on the page with a working copy button', async ({ page, open }) => {
@@ -573,7 +571,7 @@ test.describe('discoverability', () => {
 });
 
 test.describe('analytics', () => {
-  for (const path of ['/', '/privacy', '/closed-lid-setup']) {
+  for (const path of ['/', '/privacy']) {
     test(`${path} loads the analytics module under the CSP and sends nothing off localhost`, async ({ page, baseURL, failures }) => {
       const external = [];
       page.on('request', request => {

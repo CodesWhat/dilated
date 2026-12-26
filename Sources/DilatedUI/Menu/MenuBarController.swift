@@ -1,5 +1,6 @@
 // Status-item interaction and template image caching adapted from CodesWhat/Mouthtype, Scott Benson, MIT.
 import AppKit
+import DilatedCore
 
 @MainActor final class MenuBarController: NSObject, NSMenuDelegate {
   typealias TimerFactory =
@@ -202,18 +203,7 @@ import AppKit
       startAnimation()
     }
     updateImage()
-    let expiry = model.engine.holds.compactMap(\.expiry).max()
-    let countdown =
-      model.settings.countdown && awake
-      ? " "
-        + (model.engine.holds.contains { $0.expiry == nil }
-          ? "∞"
-          : expiry.map {
-            model.settings.countdownFormat.remaining(
-              until: $0, now: model.now, seconds: model.settings.countdownSeconds,
-              hourCycle: model.settings.countdownHourCycle)
-          } ?? "")
-      : ""
+    let countdown = model.settings.countdown && awake ? " " + countdownText : ""
     let attention = model.attention != nil
     let pointSize = model.settings.countdownTextSize.pointSize
     let titleKey = TitleKey(countdown: countdown, attention: attention, pointSize: pointSize)
@@ -251,6 +241,17 @@ import AppKit
       statusItem.button?.toolTip = description
       statusItem.button?.setAccessibilityLabel(description)
       lastDescription = description
+    }
+  }
+  /// ∞ when there's no end to count down to, including a deadline that gets renewed.
+  private var countdownText: String {
+    switch AwakeHeadline(holds: model.engine.holds) {
+    case .asleep: ""
+    case .indefinite: "∞"
+    case .until(let end):
+      model.settings.countdownFormat.remaining(
+        until: end, now: model.now, seconds: model.settings.countdownSeconds,
+        hourCycle: model.settings.countdownHourCycle)
     }
   }
   func menuWillOpen(_ menu: NSMenu) { openMenu = menu }

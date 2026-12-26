@@ -4,10 +4,8 @@ import SwiftUI
 
 @MainActor struct ClosedLidSettings: View {
   @Bindable var model: AppModel
-  #if !MAS_CHANNEL
-    var readLockDelay: @MainActor () async -> ScreenLockDelay = { await ScreenLockDelay.read() }
-    @State private var lockDelay: ScreenLockDelay?
-  #endif
+  var readLockDelay: @MainActor () async -> ScreenLockDelay = { await ScreenLockDelay.read() }
+  @State private var lockDelay: ScreenLockDelay?
   var body: some View {
     VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
       PageHeader(page: .closedLid)
@@ -78,9 +76,7 @@ import SwiftUI
           }
         }
       }
-      #if !MAS_CHANNEL
-        screenSaverGroup
-      #endif
+      screenSaverGroup
       SettingsGroup(eyebrow: "Automation") {
         SettingsRow(.lidLinks) {
           Toggle(SettingRow.lidLinks.title, isOn: $model.settings.closedLidURLAutomation)
@@ -93,47 +89,43 @@ import SwiftUI
   }
 
   private var permissionNeedsAttention: Bool {
-    #if !MAS_CHANNEL
-      if model.helperMigration.record?.needsAttention == true { return true }
-    #endif
+    if model.helperMigration.record?.needsAttention == true { return true }
     return model.closedLidPermission.recoveryTitle != nil
   }
 
   static func batteryLimitTitle(_ minutes: Int) -> String { AwakeMenu.durationTitle(minutes) }
 
-  #if !MAS_CHANNEL
-    private var screenSaverGroup: some View {
-      SettingsGroup(eyebrow: "When the lid closes") {
-        SettingsRow(.lidScreenSaver) {
-          Toggle(
-            SettingRow.lidScreenSaver.title,
-            isOn: $model.settings.closedLidScreenSaver
-          ).labelsHidden()
-        }
-        SettingsRow(
-          .lockDelay, detail: lockDelay?.detail ?? String(localized: "Checking the lock delay…")
-        ) {
-          Button("Open Lock Screen settings") {
-            if let url = URL(string: ScreenSaverController.lockScreenSettingsURL) {
-              NSWorkspace.shared.open(url)
-            }
+  private var screenSaverGroup: some View {
+    SettingsGroup(eyebrow: "When the lid closes") {
+      SettingsRow(.lidScreenSaver) {
+        Toggle(
+          SettingRow.lidScreenSaver.title,
+          isOn: $model.settings.closedLidScreenSaver
+        ).labelsHidden()
+      }
+      SettingsRow(
+        .lockDelay, detail: lockDelay?.detail ?? String(localized: "Checking the lock delay…")
+      ) {
+        Button("Open Lock Screen settings") {
+          if let url = URL(string: ScreenSaverController.lockScreenSettingsURL) {
+            NSWorkspace.shared.open(url)
           }
         }
-        if model.settings.closedLidScreenSaver && model.settings.stopOnScreenLock {
-          SettingsNote(
-            text:
-              "“The screen locks” is on under “Let the Mac sleep when” in Battery and safety, so locking ends your holds and your Mac can sleep. Turn it off to keep working."
-          )
-        }
       }
-      .task { lockDelay = await readLockDelay() }
-      .onReceive(
-        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
-      ) { _ in
-        Task { lockDelay = await readLockDelay() }
+      if model.settings.closedLidScreenSaver && model.settings.stopOnScreenLock {
+        SettingsNote(
+          text:
+            "“The screen locks” is on under “Let the Mac sleep when” in Battery and safety, so locking ends your holds and your Mac can sleep. Turn it off to keep working."
+        )
       }
     }
-  #endif
+    .task { lockDelay = await readLockDelay() }
+    .onReceive(
+      NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+    ) { _ in
+      Task { lockDelay = await readLockDelay() }
+    }
+  }
 
   @ViewBuilder private var permissionGroup: some View {
     let permission = model.closedLidPermission
@@ -172,25 +164,23 @@ import SwiftUI
           }
         }
       }
-      #if !MAS_CHANNEL
-        if let record = model.helperMigration.record {
-          SettingsRow(
-            .oldHelper,
-            title: record.needsAttention
-              ? String(localized: "Old helper needs attention")
-              : String(localized: "Old helper removed"),
-            detail: record.displayText
-          ) {
-            HStack {
-              if record.outcome == .needsRestore {
-                Button("Restore normal sleep") { Task { await model.restoreNormalSleep() } }
-                  .disabled(permission.busy || model.closedLid.busy)
-              }
-              Button("Dismiss") { model.helperMigration.dismiss() }
+      if let record = model.helperMigration.record {
+        SettingsRow(
+          .oldHelper,
+          title: record.needsAttention
+            ? String(localized: "Old helper needs attention")
+            : String(localized: "Old helper removed"),
+          detail: record.displayText
+        ) {
+          HStack {
+            if record.outcome == .needsRestore {
+              Button("Restore normal sleep") { Task { await model.restoreNormalSleep() } }
+                .disabled(permission.busy || model.closedLid.busy)
             }
+            Button("Dismiss") { model.helperMigration.dismiss() }
           }
         }
-      #endif
+      }
       if let state = model.closedLid.state {
         SettingsRow(.powerSetting, detail: state.stopReason?.localizedDescription) {
           Text(

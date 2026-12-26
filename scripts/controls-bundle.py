@@ -32,7 +32,7 @@ def validate(app, signed=False):
     try:
         host = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
         host_id = host['CFBundleIdentifier']
-        if host_id not in {'com.codeswhat.dilated', 'com.codeswhat.dilated.appstore'}:
+        if host_id != 'com.codeswhat.dilated':
             raise ValueError('Unexpected control host identity')
         plugins = app / 'Contents/PlugIns'
         extension = plugins / 'DilatedControls.appex'

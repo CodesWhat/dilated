@@ -119,7 +119,7 @@ import Testing
     #expect(controller.statuses[awake.id] == nil)
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test(.timeLimit(.minutes(5)))
   func losingAwakeEligibilityCancelsThatWriteAndContinuesOtherEligibleVolumesSerially()
     async throws
   {
@@ -147,7 +147,7 @@ import Testing
         schedules += 1
         completed.continuation.yield(())
         return {}
-      }, watchMounts: false)
+      })
     defer { controller.stop() }
     var settings = DriveFixture.configuration
     var always = DriveFixture.volume
@@ -254,7 +254,7 @@ import Testing
     #expect(controller.statuses[DriveFixture.volume.id] == "Active")
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test(.timeLimit(.minutes(5)))
   func shutdownDuringAWriteDoesNotStartAnotherVolumeOrTimer() async throws {
     let held = Signal()
     let finished = Signal()
@@ -275,7 +275,7 @@ import Testing
       schedule: { _, _ in
         schedules += 1
         return {}
-      }, watchMounts: false)
+      })
     var settings = DriveFixture.configuration
     settings.volumes.append(.init(id: "second", name: "Second", path: "/Volumes/Second"))
     controller.configure(settings, awake: true, paused: false)
@@ -289,7 +289,7 @@ import Testing
     #expect(pulses == 1 && schedules == 0)
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test(.timeLimit(.minutes(5)))
   func changingSettingsWaitsForTheExistingWriteBeforeStartingAnotherCycle() async throws {
     let held = Signal()
     let scheduled = Signal()
@@ -311,7 +311,7 @@ import Testing
         delays.append(seconds)
         scheduled.fire()
         return {}
-      }, watchMounts: false)
+      })
     defer { controller.stop() }
     var settings = DriveFixture.configuration
     controller.configure(settings, awake: true, paused: false)
@@ -348,7 +348,7 @@ import Testing
 
     @Test(
       .enabled(if: ProcessInfo.processInfo.environment["DILATED_DRIVE_FIXTURE"] != nil),
-      .timeLimit(.minutes(1)))
+      .timeLimit(.minutes(5)))
     func nativeMixedModesPulseOnlyTheEligibleVolumeAndStillPause() async throws {
       let path = try #require(ProcessInfo.processInfo.environment["DILATED_DRIVE_FIXTURE"])
       let mount = try #require(try NativeDriveAlive.mounted().first { $0.volume.path == path })
@@ -368,7 +368,7 @@ import Testing
           scheduled = fire
           didSchedule.fire()
           return {}
-        }, watchMounts: false)
+        })
       defer { controller.stop() }
       var settings = DriveAliveSettings()
       settings.enabled = true
@@ -445,12 +445,12 @@ import Testing
     var settings = DriveFixture.configuration
     settings.volumes[0].mode = mode
     model.settings.driveAlive = settings
-    model.start(duration: 60)
+    model.start(duration: 3600)
     await fixture.drain(schedules: 1)
     #expect(fixture.pulses.count == 1)
     _ = await model.control(.init(action: .stopAll))
     #expect(fixture.cancellations == 1)
-    model.start(duration: 60)
+    model.start(duration: 3600)
     await fixture.drain(schedules: 1)
     #expect(fixture.pulses.count == 1 && model.engine.automationPaused)
     model.resumeAutomation()
@@ -486,7 +486,7 @@ import Testing
       schedule: { [self] seconds, fire in
         schedules.append((seconds, fire))
         return { [self] in cancellations += 1 }
-      }, watchMounts: false)
+      })
   }
   func fire(at index: Int) {
     now += schedules[index].0

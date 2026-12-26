@@ -56,6 +56,7 @@ import Testing
     #expect(await fixture.runner.readback().confirmedEnabled)
     let attempts = await fixture.runner.disableAttempts
     await waitUntil { await fixture.runner.disableAttempts > attempts + 6 }
+    await waitUntil { sleeps.values.drop { $0 != .seconds(1) }.count >= 7 }
     #expect(await fixture.runner.readback().confirmedEnabled)
     let seconds = sleeps.values.map { Int($0.components.seconds) }
     let backoffSteps = Array(seconds.drop { $0 != 1 })
@@ -64,10 +65,7 @@ import Testing
     await fixture.runner.allow()
     await waitUntil { await fixture.runner.readback().confirmedDisabled }
     // Recovered with no lease, so the loop goes to sleep instead of ticking on.
-    try await Task.sleep(for: .milliseconds(100))
-    let settled = sleeps.values.count
-    try await Task.sleep(for: .milliseconds(150))
-    #expect(sleeps.values.count == settled)
+    await waitUntilQuiet { sleeps.values.count }
   }
 
   @Test func aLaunchWithNoPermissionNeverRunsTheCommand() async throws {
@@ -82,46 +80,18 @@ import Testing
     #expect(!fixture.controller.restorationPending)
   }
 
-  @Test func aLaunchWithTheScriptMissingNeverRunsIt() async throws {
-    let launcher = CountingLauncher()
-    let runner = UserScriptPowerRunner(launcher: launcher)
-    let readback = FakeSudoRunner()
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-      "lid-guard-\(UUID().uuidString)")
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let session = ClosedLidSessionGuard(
-      power: SerialPowerDriver(runner: runner, readback: { await readback.readback() }),
-      store: ClosedLidMarkerStore(directory: directory))
-    let transport = LocalClosedLidTransport(
-      sessionGuard: session, power: session, tickInterval: .milliseconds(5))
-    let controller = ClosedLidController(
-      transport: transport, expectedBuild: { LocalClosedLidTransport.buildIdentity })
-    defer { controller.invalidate() }
-    try await Task.sleep(for: .milliseconds(150))
-    try await controller.refresh()
-    try await Task.sleep(for: .milliseconds(100))
-    #expect(launcher.count == 0)
-  }
-
   @Test func theTickSleepsWithNoLeaseAndWakesOnRequests() async throws {
     let reads = EnvironmentReads()
     let sleeps = SleepLog()
     let fixture = await LocalFixture(sleeps: sleeps, reads: reads)
     let controller = fixture.controller()
     defer { controller.invalidate() }
-    try await Task.sleep(for: .milliseconds(100))
+    await waitUntilQuiet { reads.count + sleeps.values.count }
     let idleReads = reads.count
-    let idleSleeps = sleeps.values.count
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(reads.count == idleReads)
-    #expect(sleeps.values.count == idleSleeps)
     try await controller.enable(policy: .init())
     await waitUntil { reads.count > idleReads + 4 }
     try await controller.disable()
-    try await Task.sleep(for: .milliseconds(100))
-    let stopped = reads.count
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(reads.count == stopped)
+    await waitUntilQuiet { reads.count }
   }
 
   @Test func anExpiredLeaseIsRevertedByTheTickAndThenTheTickSleeps() async throws {
@@ -132,10 +102,7 @@ import Testing
     try await controller.enable(policy: .init())
     fixture.clock.advance(by: ClosedLidGovernor.leaseSeconds + 1)
     await waitUntil { await fixture.runner.readback().confirmedDisabled }
-    try await Task.sleep(for: .milliseconds(100))
-    let settled = reads.count
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(reads.count == settled)
+    await waitUntilQuiet { reads.count }
   }
 
   @Test func quitIsNotBlockedBySleepAnotherAppDisabled() async throws {
@@ -221,7 +188,7 @@ import Testing
     #expect(alerts.count == 1)
     #expect(fixture.controller.restorationPending)
     #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
-    #expect(await model.prepareToUpdate() == false)
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)) == false)
     // The failed state drops to .disabling while a retry is in flight and comes back when it
     // fails again, so this is "still recoverable", not true at one instant.
     await waitUntil { await MainActor.run { permission.canRestoreNormalSleep } }
@@ -247,41 +214,39 @@ import Testing
     #expect(await model.prepareToQuit(deadline: .seconds(60)))
   }
 
-  #if !MAS_CHANNEL
-    @Test func aSuccessfulRestoreClearsTheFailedStateAndUnblocksQuit() async throws {
-      let runner = FakeSudoRunner()
-      let fixture = GuardedFixture(
-        folders: folders, runner: runner, tickInterval: .milliseconds(5),
-        backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)))
-      let controller = fixture.controller
-      // The admin prompt's pmset works even though the sudo rule doesn't.
-      let prompt = RestoringPrompt(runner: runner)
-      let permission = ClosedLidPermissionModel(
-        permission: ClosedLidPermission(
-          seams: .init(
-            stat: { _ in ClosedLidFileInfo(isRegularFile: true, owner: 0, group: 0, mode: 0o440) },
-            readFile: { _ in ClosedLidPermission.ruleContent }, probe: { true }, isAdmin: { true }),
-          runner: prompt),
-        recovery: { await controller.localTransport?.recovery() ?? .notChecked },
-        acknowledgeRestore: { await controller.localTransport?.acknowledgeRestore() ?? false })
-      let model = AppModel(
-        endpoint: .init(stateDirectory: fixture.directory), power: { .init() },
-        closedLid: controller, closedLidPermission: permission)
-      defer { model.shutdown() }
-      try await controller.enable(policy: .init())
-      await runner.deny()
-      await #expect(throws: (any Error).self) { try await controller.disable() }
-      await waitUntil { await MainActor.run { permission.canRestoreNormalSleep } }
-      #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
-      await model.restoreNormalSleep()
-      #expect(prompt.runs == 1)
-      #expect(!permission.canRestoreNormalSleep && permission.liveRevertFailure == nil)
-      #expect(!model.sleepRestoreAlertRaised)
-      await waitUntil { await MainActor.run { !controller.restorationPending } }
-      #expect(!permission.canRestoreNormalSleep)
-      #expect(await model.prepareToQuit(deadline: .seconds(60)))
-    }
-  #endif
+  @Test func aSuccessfulRestoreClearsTheFailedStateAndUnblocksQuit() async throws {
+    let runner = FakeSudoRunner()
+    let fixture = GuardedFixture(
+      folders: folders, runner: runner, tickInterval: .milliseconds(5),
+      backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)))
+    let controller = fixture.controller
+    // The admin prompt's pmset works even though the sudo rule doesn't.
+    let prompt = RestoringPrompt(runner: runner)
+    let permission = ClosedLidPermissionModel(
+      permission: ClosedLidPermission(
+        seams: .init(
+          stat: { _ in ClosedLidFileInfo(isRegularFile: true, owner: 0, group: 0, mode: 0o440) },
+          readFile: { _ in ClosedLidPermission.ruleContent }, probe: { true }, isAdmin: { true }),
+        runner: prompt),
+      recovery: { await controller.localTransport?.recovery() ?? .notChecked },
+      acknowledgeRestore: { await controller.localTransport?.acknowledgeRestore() ?? false })
+    let model = AppModel(
+      endpoint: .init(stateDirectory: fixture.directory), power: { .init() },
+      closedLid: controller, closedLidPermission: permission)
+    defer { model.shutdown() }
+    try await controller.enable(policy: .init())
+    await runner.deny()
+    await #expect(throws: (any Error).self) { try await controller.disable() }
+    await waitUntil { await MainActor.run { permission.canRestoreNormalSleep } }
+    #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
+    await model.restoreNormalSleep()
+    #expect(prompt.runs == 1)
+    #expect(!permission.canRestoreNormalSleep && permission.liveRevertFailure == nil)
+    #expect(!model.sleepRestoreAlertRaised)
+    await waitUntil { await MainActor.run { !controller.restorationPending } }
+    #expect(!permission.canRestoreNormalSleep)
+    #expect(await model.prepareToQuit(deadline: .seconds(60)))
+  }
 
   @Test func aForeignDisableThatClearsAllowsAnEnableAfterAStatusRequest() async throws {
     let runner = FakeSudoRunner()
@@ -468,6 +433,18 @@ func waitUntil(_ condition: @escaping @Sendable () async -> Bool) async {
   Issue.record("condition not met in time")
 }
 
+/// Waits until a count holds still for a whole window: the loop being counted has gone to sleep. It
+/// runs on the main actor, so a stall delays the loop and this window alike.
+@MainActor func waitUntilQuiet(_ count: @MainActor () -> Int) async {
+  let deadline = ContinuousClock.now.advanced(by: .seconds(90))
+  while ContinuousClock.now < deadline {
+    let before = count()
+    try? await Task.sleep(for: .milliseconds(200))
+    if count() == before { return }
+  }
+  Issue.record("never went quiet")
+}
+
 final class SleepLog: @unchecked Sendable {
   private let lock = NSLock()
   private var log: [Duration] = []
@@ -509,16 +486,6 @@ final class EnvironmentReads: @unchecked Sendable {
   private var reads = 0
   var count: Int { lock.withLock { reads } }
   func bump() { lock.withLock { reads += 1 } }
-}
-
-private final class CountingLauncher: UserScriptLaunching, @unchecked Sendable {
-  private let lock = NSLock()
-  private var runs = 0
-  var count: Int { lock.withLock { runs } }
-  func run(arguments: [String]) async -> UserScriptRun {
-    lock.withLock { runs += 1 }
-    return .missing
-  }
 }
 
 /// The app's `ClosedLidController.configured` over a fake runner, with a marker in a temp directory.

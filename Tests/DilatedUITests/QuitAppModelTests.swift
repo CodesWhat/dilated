@@ -120,7 +120,7 @@ private func appleEvent(
               domain: domain as CFString, user: kCFPreferencesCurrentUser,
               host: kCFPreferencesAnyHost))
         }),
-      launchWatchdog: { _ in }, scriptBeat: {},
+      launchWatchdog: { _ in },
       environment: { .init(powerSource: .ac, thermal: .nominal, lidClosed: false) })
     final class Box { weak var owner: FreshMac? }
     let box = Box()
@@ -209,7 +209,8 @@ private func appleEvent(
     try await mac.launch()
     #expect(
       update
-        ? await mac.model.prepareToUpdate() : await mac.model.prepareToQuit(deadline: .seconds(60)))
+        ? await mac.model.prepareToUpdate(deadline: .seconds(60))
+        : await mac.model.prepareToQuit(deadline: .seconds(60)))
     #expect(mac.commands.all.isEmpty)
   }
 
@@ -291,7 +292,7 @@ private func appleEvent(
     #expect(quit.reasons.count == 1 && quit.terminations == 0)
     #expect(!model.isStopped && store.exists)
     #expect(model.updateActivity == .recovering)
-    #expect(await model.prepareToUpdate() == false)
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)) == false)
     #expect(await model.prepareForPackage(.uninstall) == false)
     // The quit alert said it, so the live-revert alert doesn't repeat it.
     try await Task.sleep(for: .milliseconds(100))
@@ -339,9 +340,16 @@ private func appleEvent(
     defer { model.shutdown() }
     try await fixture.controller.enable(policy: .init())
     await runner.holdNextRestore()
+    // The deadline the restore sets for itself. Elapsed time would also count a busy Mac's stalls.
+    var ends: [ContinuousClock.Instant] = []
+    model.sleepUntilRestoreDeadline = {
+      ends.append($0)
+      try await Task.sleep(until: $0, clock: .continuous)
+    }
     let began = ContinuousClock.now
     #expect(await model.prepareToQuit(deadline: .milliseconds(300)) == false)
-    #expect(began.duration(to: .now) < .seconds(4))
+    try #require(ends.count == 1)
+    #expect(began.duration(to: ends[0]) < .seconds(4))
     #expect(model.quitFailure == HelperClientError.timedOut.errorDescription)
     #expect(store.exists)
     // Not stuck preparing to quit.
@@ -406,7 +414,7 @@ private func appleEvent(
     let controller = ClosedLidController.configured(
       stateDirectory: directory,
       power: SerialPowerDriver(runner: runner, readback: { await runner.readback() }),
-      launchWatchdog: { _ in }, scriptBeat: {})
+      launchWatchdog: { _ in })
     let model = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
       closedLid: controller, closedLidPermission: readyPermissionModel())
@@ -487,7 +495,7 @@ private func appleEvent(
     let controller = ClosedLidController.configured(
       stateDirectory: directory,
       power: SerialPowerDriver(runner: runner, readback: { await runner.readback() }),
-      launchWatchdog: { _ in }, scriptBeat: {})
+      launchWatchdog: { _ in })
     let model = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
       closedLid: controller, closedLidPermission: readyPermissionModel(),
@@ -559,7 +567,7 @@ private func appleEvent(
     let controller = ClosedLidController.configured(
       stateDirectory: directory,
       power: SerialPowerDriver(runner: runner, readback: { await runner.readback() }),
-      launchWatchdog: { _ in }, scriptBeat: {})
+      launchWatchdog: { _ in })
     let model = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
       closedLid: controller, closedLidPermission: readyPermissionModel(),

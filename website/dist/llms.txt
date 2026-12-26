@@ -4,7 +4,7 @@
 
 It also has triggers that keep the Mac awake while their conditions match, hooks for coding agents, event actions that run a Shortcut or script, and a Keep Awake desktop widget. The app is available in English and German.
 
-Dilated is distributed as a notarized Developer ID build outside the Mac App Store. Install it from the website download or with Homebrew: `brew install --cask codeswhat/tap/dilated`.
+Dilated is distributed as a notarized Developer ID build. Install it from the website download or with Homebrew: `brew install --cask codeswhat/tap/dilated`.
 
 ## Get it
 

@@ -53,99 +53,87 @@ import ViewInspector
     #expect(criterion == .mirrored(false))
   }
 
-  #if MAS_CHANNEL
-    @Test func negatedProcessRulesNeverMatchInTheAppStoreEdition() {
-      let monitor = TriggerMonitor(readPower: { .init() }, changed: {})
-      defer { monitor.stop() }
-      let negated = rule(.not(.process(name: "not-a-real-process")))
-      monitor.configure(rules: [negated])
-      let input = monitor.read()
-      #expect(!input.processesAvailable)
-      #expect(!negated.matches(input, now: Date()))
+  private final class Gate: @unchecked Sendable {
+    private let semaphore = DispatchSemaphore(value: 0)
+    func release() { semaphore.signal() }
+    func scan() -> [NativeProcess] {
+      semaphore.wait()
+      return [
+        NativeProcess(
+          id: getpid(), name: "other", path: "/bin/other",
+          identity: ProcessIdentity(pid: 900_100, startedAtMicroseconds: 1))
+      ]
     }
-  #else
-    private final class Gate: @unchecked Sendable {
-      private let semaphore = DispatchSemaphore(value: 0)
-      func release() { semaphore.signal() }
-      func scan() -> [NativeProcess] {
-        semaphore.wait()
-        return [
+  }
+
+  @Test func aNegatedProcessRuleWaitsForACurrentScan() async throws {
+    let gate = Gate()
+    let workspace = NotificationCenter()
+    let monitor = TriggerMonitor(
+      readPower: { .init() }, readProcesses: { gate.scan() },
+      workspaceNotifications: workspace, changed: {})
+    // Enough permits that no scan stays blocked after the test.
+    defer {
+      monitor.stop()
+      for _ in 0..<50 { gate.release() }
+    }
+    let make = rule(.not(.process(name: "make")))
+    let ninja = rule(.not(.process(name: "ninja")))
+    func matches(_ rule: TriggerRule) -> Bool { rule.matches(monitor.read(), now: Date()) }
+    func scanApplied() async throws {
+      let before = monitor.scansApplied
+      _ = monitor.read()
+      gate.release()
+      #expect(try await stallTolerantWait { monitor.scansApplied > before })
+    }
+
+    monitor.configure(rules: [make])
+    #expect(!matches(make))
+    try await scanApplied()
+    #expect(matches(make))
+
+    // A newly watched process waits for a scan that starts after the change.
+    monitor.configure(rules: [make, ninja])
+    #expect(!matches(ninja))
+    // The first of these can be a scan that was already running.
+    try await scanApplied()
+    try await scanApplied()
+    #expect(matches(ninja))
+
+    workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+    #expect(try await stallTolerantWait { !matches(make) })
+    try await scanApplied()
+    try await scanApplied()
+    #expect(matches(make))
+
+    monitor.stop()
+    #expect(!matches(make))
+    monitor.configure(rules: [make])
+    #expect(!matches(make))
+  }
+
+  @Test func anUnreadableProcessKeepsItsNegationFromMatching() async throws {
+    let monitor = TriggerMonitor(
+      readPower: { .init() },
+      readProcesses: {
+        [
           NativeProcess(
             id: getpid(), name: "other", path: "/bin/other",
-            identity: ProcessIdentity(pid: 900_100, startedAtMicroseconds: 1))
+            identity: ProcessIdentity(pid: 900_101, startedAtMicroseconds: 1))
         ]
-      }
-    }
+      }, readUnreadableNames: { ["rootd"] }, workspaceNotifications: NotificationCenter(),
+      changed: {})
+    defer { monitor.stop() }
+    let hidden = rule(.not(.process(name: "rootd")))
+    let absent = rule(.not(.process(name: "make")))
+    monitor.configure(rules: [hidden, absent])
+    #expect(try await stallTolerantWait { absent.matches(monitor.read(), now: Date()) })
+    #expect(!hidden.matches(monitor.read(), now: Date()))
+  }
 
-    @Test func aNegatedProcessRuleWaitsForACurrentScan() async throws {
-      let gate = Gate()
-      let workspace = NotificationCenter()
-      let monitor = TriggerMonitor(
-        readPower: { .init() }, readProcesses: { gate.scan() },
-        workspaceNotifications: workspace, changed: {})
-      // Enough permits that no scan stays blocked after the test.
-      defer {
-        monitor.stop()
-        for _ in 0..<50 { gate.release() }
-      }
-      let make = rule(.not(.process(name: "make")))
-      let ninja = rule(.not(.process(name: "ninja")))
-      func matches(_ rule: TriggerRule) -> Bool { rule.matches(monitor.read(), now: Date()) }
-      func scanApplied() async throws {
-        let before = monitor.scansApplied
-        _ = monitor.read()
-        gate.release()
-        #expect(try await stallTolerantWait { monitor.scansApplied > before })
-      }
-
-      monitor.configure(rules: [make])
-      #expect(!matches(make))
-      try await scanApplied()
-      #expect(matches(make))
-
-      // A newly watched process waits for a scan that starts after the change.
-      monitor.configure(rules: [make, ninja])
-      #expect(!matches(ninja))
-      // The first of these can be a scan that was already running.
-      try await scanApplied()
-      try await scanApplied()
-      #expect(matches(ninja))
-
-      workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
-      #expect(try await stallTolerantWait { !matches(make) })
-      try await scanApplied()
-      try await scanApplied()
-      #expect(matches(make))
-
-      monitor.stop()
-      #expect(!matches(make))
-      monitor.configure(rules: [make])
-      #expect(!matches(make))
-    }
-
-    @Test func anUnreadableProcessKeepsItsNegationFromMatching() async throws {
-      let monitor = TriggerMonitor(
-        readPower: { .init() },
-        readProcesses: {
-          [
-            NativeProcess(
-              id: getpid(), name: "other", path: "/bin/other",
-              identity: ProcessIdentity(pid: 900_101, startedAtMicroseconds: 1))
-          ]
-        }, readUnreadableNames: { ["rootd"] }, workspaceNotifications: NotificationCenter(),
-        changed: {})
-      defer { monitor.stop() }
-      let hidden = rule(.not(.process(name: "rootd")))
-      let absent = rule(.not(.process(name: "make")))
-      monitor.configure(rules: [hidden, absent])
-      #expect(try await stallTolerantWait { absent.matches(monitor.read(), now: Date()) })
-      #expect(!hidden.matches(monitor.read(), now: Date()))
-    }
-
-    @Test func launchdIsListedAsUnreadable() {
-      #expect(ProcessCatalog.unreadableNames().contains("launchd") || getuid() == 0)
-    }
-  #endif
+  @Test func launchdIsListedAsUnreadable() {
+    #expect(ProcessCatalog.unreadableNames().contains("launchd") || getuid() == 0)
+  }
 
   #if DEBUG
     @Test func theEditorTogglesNegationAndKeepsItAcrossKindChanges() throws {

@@ -513,38 +513,6 @@
         }
       }
     },
-    "%@ isn't available in the App Store edition." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„%@“ ist in der App Store-Version nicht verfügbar."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ isn't available in the App Store edition."
-          }
-        }
-      }
-    },
-    "%@ isn't available in this edition." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„%@“ ist in dieser Version von Dilated nicht verfügbar."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ isn't available in this edition."
-          }
-        }
-      }
-    },
     "%@ left" : {
       "localizations" : {
         "de" : {
@@ -2929,6 +2897,22 @@
         }
       }
     },
+    "Awake while it's needed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wach, solange nötig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake while it's needed"
+          }
+        }
+      }
+    },
     "Banners" : {
       "localizations" : {
         "de" : {
@@ -4353,38 +4337,6 @@
         }
       }
     },
-    "Choose the root folder of %@ to let Dilated write to it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle den obersten Ordner von %@ aus, damit Dilated darauf schreiben kann."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose the root folder of %@ to let Dilated write to it."
-          }
-        }
-      }
-    },
-    "Choose the root folder of %@." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle den obersten Ordner von %@ aus."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose the root folder of %@."
-          }
-        }
-      }
-    },
     "Choose up to 20 distinct mounted volumes." : {
       "localizations" : {
         "de" : {
@@ -5089,38 +5041,6 @@
         }
       }
     },
-    "Closed-lid mode needs the Dilated Closed-Lid Setup companion, a separate download. Dilated doesn't install anything itself. Turn it on again each time Dilated restarts." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugeklappt-Modus benötigt die Begleit-App Dilated Closed-Lid Setup, einen separaten Download. Dilated selbst installiert nichts. Schalte ihn nach jedem Neustart von Dilated wieder ein."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid mode needs the Dilated Closed-Lid Setup companion, a separate download. Dilated doesn't install anything itself. Turn it on again each time Dilated restarts."
-          }
-        }
-      }
-    },
-    "Closed-lid mode needs the Dilated Closed-Lid Setup companion." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugeklappt-Modus benötigt das Begleitprogramm Dilated Closed-Lid Setup."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid mode needs the Dilated Closed-Lid Setup companion."
-          }
-        }
-      }
-    },
     "Closed-lid mode now uses a one-time administrator approval instead of a helper. Set it up on the Closed lid page." : {
       "localizations" : {
         "de" : {
@@ -5341,22 +5261,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed-lid permission isn't set up."
-          }
-        }
-      }
-    },
-    "Closed-lid permission isn't set up. Run Dilated Closed-Lid Setup again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Zugeklappt-Berechtigung ist nicht eingerichtet. Führe Dilated Closed-Lid Setup erneut aus."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid permission isn't set up. Run Dilated Closed-Lid Setup again."
           }
         }
       }
@@ -7297,22 +7201,6 @@
         }
       }
     },
-    "Dilated can turn sleep off for closed-lid holds. If Dilated quits or stops responding, a background agent turns it back on within a few minutes. Regular awake holds never need it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dilated kann den Ruhezustand für Sitzungen im Zugeklappt-Modus ausschalten. Wenn Dilated beendet wird oder nicht mehr reagiert, schaltet ein Hintergrunddienst ihn innerhalb weniger Minuten wieder ein. Normale Sitzungen brauchen das nie."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dilated can turn sleep off for closed-lid holds. If Dilated quits or stops responding, a background agent turns it back on within a few minutes. Regular awake holds never need it."
-          }
-        }
-      }
-    },
     "Dilated can turn sleep off for closed-lid holds. Regular awake holds never need it." : {
       "localizations" : {
         "de" : {
@@ -7633,18 +7521,18 @@
         }
       }
     },
-    "Dilated isn't keeping it awake" : {
+    "Dilated isn't keeping your Mac awake" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dilated hält ihn nicht wach"
+            "value" : "Dilated hält deinen Mac nicht wach"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dilated isn't keeping it awake"
+            "value" : "Dilated isn't keeping your Mac awake"
           }
         }
       }
@@ -7697,22 +7585,6 @@
         }
       }
     },
-    "Dilated no longer has access to the chosen file or folder. Choose it again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dilated hat keinen Zugriff mehr auf die gewählte Datei oder den gewählten Ordner. Triff die Auswahl erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dilated no longer has access to the chosen file or folder. Choose it again."
-          }
-        }
-      }
-    },
     "Dilated scripting commands must be delivered on the application thread." : {
       "localizations" : {
         "de" : {
@@ -7741,22 +7613,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dilated starts when you log in, so triggers and agent hooks work right away."
-          }
-        }
-      }
-    },
-    "Dilated starts when you log in, so triggers work right away." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dilated startet bei der Anmeldung, damit Auslöser sofort funktionieren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dilated starts when you log in, so triggers work right away."
           }
         }
       }
@@ -9261,70 +9117,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Grace before ending (seconds)"
-          }
-        }
-      }
-    },
-    "Grant access" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugriff erlauben"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grant access"
-          }
-        }
-      }
-    },
-    "Grant access to this volume to allow writes. Choose its root folder." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erlaube den Zugriff auf dieses Volume, damit darauf geschrieben werden kann. Wähle dazu den obersten Ordner aus."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grant access to this volume to allow writes. Choose its root folder."
-          }
-        }
-      }
-    },
-    "Grant access…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugriff erlauben …"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grant access…"
-          }
-        }
-      }
-    },
-    "Grant required. No writes." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugriff muss erlaubt werden. Es wird nichts geschrieben."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grant required. No writes."
           }
         }
       }
@@ -11185,6 +10977,22 @@
         }
       }
     },
+    "Low Power Mode is on, so Dilated can't start or extend that. You can change this in Battery and safety." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Stromsparmodus ist an, deshalb kann Dilated das nicht starten oder verlängern. Das kannst du unter „Batterie und Schutz“ ändern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low Power Mode is on, so Dilated can't start or extend that. You can change this in Battery and safety."
+          }
+        }
+      }
+    },
     "MIT." : {
       "localizations" : {
         "de" : {
@@ -11533,22 +11341,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minutes to add"
-          }
-        }
-      }
-    },
-    "Minutes waiting before release" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Minuten Wartezeit bis zum Beenden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Minutes waiting before release"
           }
         }
       }
@@ -13633,22 +13425,6 @@
         }
       }
     },
-    "Prepared for removal. Use Dilated Closed-Lid Setup to remove its closed-lid components. Shared permissions may remain." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Entfernen ist vorbereitet. Entferne die Komponenten für den Zugeklappt-Modus mit Dilated Closed-Lid Setup. Gemeinsam genutzte Berechtigungen bleiben möglicherweise bestehen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prepared for removal. Use Dilated Closed-Lid Setup to remove its closed-lid components. Shared permissions may remain."
-          }
-        }
-      }
-    },
     "Prepared for update. Unexpired timers will keep their original deadlines." : {
       "localizations" : {
         "de" : {
@@ -13809,22 +13585,6 @@
         }
       }
     },
-    "Process conditions aren't available in the Mac App Store version." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prozessbedingungen sind in der Version aus dem Mac App Store nicht verfügbar."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Process conditions aren't available in the Mac App Store version."
-          }
-        }
-      }
-    },
     "Provide an integer duration and its interval together." : {
       "localizations" : {
         "de" : {
@@ -13965,6 +13725,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ready"
+          }
+        }
+      }
+    },
+    "Ready when you are" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit, wenn du es bist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready when you are"
           }
         }
       }
@@ -17057,18 +16833,18 @@
         }
       }
     },
-    "Stopped: Low Power Mode. Use an explicit override to continue." : {
+    "Stopped: Low Power Mode is on." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gestoppt: Stromsparmodus. Um fortzufahren, musst du ihn ausdrücklich ignorieren."
+            "value" : "Gestoppt: Der Stromsparmodus ist an."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stopped: Low Power Mode. Use an explicit override to continue."
+            "value" : "Stopped: Low Power Mode is on."
           }
         }
       }
@@ -17089,34 +16865,18 @@
         }
       }
     },
-    "Stopped: battery is below the battery limit." : {
+    "Stopped: your Mac is too hot. The heat limit is in Battery and safety." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gestoppt: Der Batteriestand liegt unter der Batteriegrenze."
+            "value" : "Gestoppt: Dein Mac ist zu heiß. Die Temperaturgrenze findest du unter „Batterie und Schutz“."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stopped: battery is below the battery limit."
-          }
-        }
-      }
-    },
-    "Stopped: the Mac is too hot. The heat limit is in Battery and safety." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gestoppt: Der Mac ist zu heiß. Die Temperaturgrenze findest du unter „Batterie und Schutz“."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stopped: the Mac is too hot. The heat limit is in Battery and safety."
+            "value" : "Stopped: your Mac is too hot. The heat limit is in Battery and safety."
           }
         }
       }
@@ -17313,22 +17073,6 @@
         }
       }
     },
-    "That name can't be sent." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Name kann nicht gesendet werden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That name can't be sent."
-          }
-        }
-      }
-    },
     "That shortcut is already assigned to another Dilated action." : {
       "localizations" : {
         "de" : {
@@ -17425,22 +17169,6 @@
         }
       }
     },
-    "The app can't install the rule itself. Use Dilated Closed-Lid Setup." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die App kann die Regel nicht selbst installieren. Verwende Dilated Closed-Lid Setup."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The app can't install the rule itself. Use Dilated Closed-Lid Setup."
-          }
-        }
-      }
-    },
     "The awake hold ended." : {
       "localizations" : {
         "de" : {
@@ -17489,6 +17217,22 @@
         }
       }
     },
+    "The battery is below your limit, so Dilated can't start or extend that." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Batteriestand liegt unter deiner Grenze, deshalb kann Dilated das nicht starten oder verlängern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The battery is below your limit, so Dilated can't start or extend that."
+          }
+        }
+      }
+    },
     "The change took effect, but restarting Dilated may restore the previous timer. Check the hold in Dilated." : {
       "localizations" : {
         "de" : {
@@ -17501,38 +17245,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The change took effect, but restarting Dilated may restore the previous timer. Check the hold in Dilated."
-          }
-        }
-      }
-    },
-    "The chosen file or folder is gone. Choose it again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die gewählte Datei oder der gewählte Ordner ist nicht mehr vorhanden. Triff eine neue Auswahl."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The chosen file or folder is gone. Choose it again."
-          }
-        }
-      }
-    },
-    "The closed-lid repair agent isn't running. Run Dilated Closed-Lid Setup again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Reparaturdienst für den Zugeklappt-Modus läuft nicht. Führe Dilated Closed-Lid Setup erneut aus."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The closed-lid repair agent isn't running. Run Dilated Closed-Lid Setup again."
           }
         }
       }
@@ -18193,22 +17905,6 @@
         }
       }
     },
-    "This volume isn't mounted. Choose it again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Volume ist nicht aktiviert. Wähle es erneut aus."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This volume isn't mounted. Choose it again."
-          }
-        }
-      }
-    },
     "Time before the hold ends" : {
       "localizations" : {
         "de" : {
@@ -18285,6 +17981,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Time text size"
+          }
+        }
+      }
+    },
+    "Time waiting before release" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartezeit bis zum Beenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time waiting before release"
           }
         }
       }
@@ -18557,22 +18269,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Triggers on"
-          }
-        }
-      }
-    },
-    "Triggers only work while Dilated is running." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auslöser funktionieren nur, während Dilated läuft."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Triggers only work while Dilated is running."
           }
         }
       }
@@ -19133,22 +18829,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Updates aren't enabled in this test build."
-          }
-        }
-      }
-    },
-    "Updates come from the Mac App Store." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Updates kommen aus dem Mac App Store."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Updates come from the Mac App Store."
           }
         }
       }
@@ -20417,6 +20097,22 @@
         }
       }
     },
+    "Your Mac is too hot, so Dilated can't start or extend that. The heat limit is in Battery and safety." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Mac ist zu heiß, deshalb kann Dilated das nicht starten oder verlängern. Die Temperaturgrenze findest du unter „Batterie und Schutz“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac is too hot, so Dilated can't start or extend that. The heat limit is in Battery and safety."
+          }
+        }
+      }
+    },
     "Your Mac keeps working" : {
       "localizations" : {
         "de" : {
@@ -20445,22 +20141,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your Mac locks as soon as the screen saver starts."
-          }
-        }
-      }
-    },
-    "Your Mac sleeps as usual" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Mac schläft wie gewohnt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Mac sleeps as usual"
           }
         }
       }
@@ -21583,22 +21263,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS notification settings"
-          }
-        }
-      }
-    },
-    "macOS only lets Dilated write to a volume you grant. Turning a volume on asks you to choose its root folder." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS lässt Dilated nur auf Volumes schreiben, für die du den Zugriff erlaubst. Wenn du ein Volume einschaltest, wirst du nach seinem obersten Ordner gefragt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS only lets Dilated write to a volume you grant. Turning a volume on asks you to choose its root folder."
           }
         }
       }

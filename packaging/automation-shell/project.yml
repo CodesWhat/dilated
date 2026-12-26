@@ -64,7 +64,7 @@ targets:
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         ENABLE_DEBUG_DYLIB: NO
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DILATED_CONTROL_EXTENSION $(DILATED_CHANNEL_FLAGS)"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DILATED_CONTROL_EXTENSION"
     dependencies:
       - package: Dilated
         product: DilatedCore

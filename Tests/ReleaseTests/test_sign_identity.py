@@ -15,7 +15,6 @@ def load(name, filename):
 
 
 release = load('package_release', 'package-release.py')
-setup = load('package_setup', 'package-setup.py')
 dmg = load('build_dmg', 'build-dmg.py')
 
 OLD = 'EF0BB4EC54905E99B1311AFA5F9845E2F7D3E881'
@@ -51,9 +50,6 @@ class SignIdentityTests(unittest.TestCase):
 
     def test_release_default_identity_is_the_constant(self):
         self.assertEqual(parser_identity_default(release), release.DEVELOPER_ID)
-
-    def test_setup_default_identity_is_the_constant(self):
-        self.assertEqual(parser_identity_default(setup), release.DEVELOPER_ID)
 
     def test_default_identity_prefers_the_constant_when_both_exist(self):
         output = listing(f'  1) {OLD} "{NAME}"',
