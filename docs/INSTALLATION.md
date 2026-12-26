@@ -185,6 +185,9 @@ still in Applications:
    quits Dilated. A standalone `dilated run` continues until its command finishes.
 4. Move Dilated.app to Trash.
 
+If you installed the separate Dilated Closed-Lid Setup app from an older release,
+open it and choose **Remove** before you delete it. Dilated no longer needs it.
+
 If you already deleted the app, confirm normal sleep before manual cleanup.
 Run both checks in Terminal.
 
