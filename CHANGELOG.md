@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- The separate Dilated Closed-Lid Setup app is retired. Dilated sets up closed-lid mode itself. The [installation guide](docs/INSTALLATION.md#remove-the-old-closed-lid-setup-app) says how to remove it.
+
 ## [2.5.0] - 2026-12-26
 
 ### Added

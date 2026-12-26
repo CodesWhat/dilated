@@ -59,6 +59,9 @@ without a password: `/usr/bin/pmset -a disablesleep 0` and
 `/usr/bin/pmset -a disablesleep 1`. Nothing else. Any process running as an admin
 user can use it to toggle sleep, and you accept that when you install it.
 
+If you used the separate Closed-Lid Setup app, see
+[how to remove it](#remove-the-old-closed-lid-setup-app).
+
 To set it up, open Closed lid and choose Set Up in the Permission group, or run `dilated lid-permission install`. macOS asks for an
 administrator password once. Dilated writes the file, checks it with `visudo -c`
 and removes it again if the check fails. An installed rule isn't a lid session:
@@ -185,10 +188,20 @@ still in Applications:
    quits Dilated. A standalone `dilated run` continues until its command finishes.
 4. Move Dilated.app to Trash.
 
-If you installed the separate Dilated Closed-Lid Setup app from an older release,
-open it and choose **Remove** before you delete it. Dilated no longer needs it.
+### Remove the old Closed-Lid Setup app
 
-If you already deleted the app, confirm normal sleep before manual cleanup.
+Older releases offered a separate app called Dilated Closed-Lid Setup. Dilated
+doesn't need it. To remove it:
+
+1. End any closed-lid session in Dilated first. Otherwise your Mac could be left
+   unable to sleep.
+2. Open Dilated Closed-Lid Setup, choose **Remove**, then delete it.
+3. If you're keeping Dilated, open Closed lid. If it asks for permission, choose
+   **Set Up**. The setup app also removes the sudo rule if it installed it.
+
+### If you already deleted Dilated
+
+Confirm normal sleep before manual cleanup.
 Run both checks in Terminal.
 
 ```sh
