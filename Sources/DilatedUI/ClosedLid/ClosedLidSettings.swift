@@ -23,9 +23,9 @@ import SwiftUI
         )
         SettingsGroup(eyebrow: "AWAKE REASONS") {
           ForEach(model.engine.holds) { hold in
-            SettingsRow(verbatim: hold.label, detail: "Keep working with the lid closed") {
+            SettingsRow(verbatim: hold.displayLabel, detail: "Keep working with the lid closed") {
               Toggle(
-                "Work with lid closed for \(hold.label)",
+                "Work with lid closed for \(hold.displayLabel)",
                 isOn: Binding(
                   get: { hold.closedLid == true },
                   set: { enabled in
@@ -185,7 +185,7 @@ import SwiftUI
         if let record = model.helperMigration.record {
           SettingsRow(
             title: record.needsAttention ? "Old helper needs attention" : "Old helper removed",
-            verbatimDetail: record.message
+            verbatimDetail: record.displayText
           ) {
             HStack {
               if record.outcome == .needsRestore {

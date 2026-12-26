@@ -232,6 +232,9 @@ arguments, passed as they are with no shell in between:
 3. `$3`: why a hold ended (`stopped`, `expired`, `lowBattery` and so on), the
    closed-lid stop message, or empty
 
+The closed-lid stop message follows the app's language, so have a script check
+`$1` rather than that text.
+
 ```sh
 #!/bin/sh
 # Save as an executable file in the scripts folder.
@@ -735,12 +738,13 @@ if you installed an earlier version. Restart the agent and review any new
 Codex hooks before the next turn.
 
 A new turn shows **working**. Claude Code prompt notifications, Codex
-permission requests, Gemini CLI tool permission requests, Copilot CLI permission
-requests or questions and OpenCode questions or permission requests switch the
-run to **waiting for input**. Tool activity or an OpenCode reply can return it
-to **working**. OpenCode waits for the last open prompt to close. A stop or
-end hook releases the hold. The menu shows up to three **finished** runs for
-one minute. A late prompt notification can't restart a finished turn.
+permission requests, Gemini CLI tool permission requests, Copilot CLI and Grok
+Build CLI permission requests or questions and OpenCode questions or permission
+requests switch the run to **waiting for input**. Tool activity or an OpenCode
+reply can return it to **working**. OpenCode waits for the last open prompt to
+close. A stop or end hook releases the hold. The menu shows up to three
+**finished** runs for one minute. A late prompt notification can't restart a
+finished turn.
 
 For a banner when the state changes, enable **Show notifications** and
 **Include agent and script activity** in **Settings → Notifications**.
@@ -794,7 +798,7 @@ actual hook activity, followed by at most the remaining ten-minute lease.
 | [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `~/.gemini/settings.json` | BeforeAgent starts the hold. AfterTool renews it. AfterAgent or SessionEnd ends it. Gemini CLI skips all hooks, including your own, in folders you haven't trusted. |
 | [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference) | `~/.copilot/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse renews it. Stop or SessionEnd ends it. |
 | [Cursor desktop, now Grok Build](https://docs.grok.com/build/agents-window/hooks) | `~/.cursor/hooks.json` | beforeSubmitPrompt starts the hold for the conversation. postToolUse renews it. stop or sessionEnd ends it. Cursor hooks report no waiting state to Dilated. Dilated's Claude Code hooks ignore turns from Cursor and Grok Build, so install the hooks for those tools. |
-| [Grok Build CLI](https://docs.grok.com/build/features/hooks) | `~/.grok/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse or PostToolUseFailure renews it. Stop, StopFailure or SessionEnd ends it. Grok hooks report no waiting state to Dilated. Grok Build also runs Claude Code hooks, but Dilated's Claude Code hooks ignore its turns, so install these too. |
+| [Grok Build CLI](https://docs.grok.com/build/features/hooks) | `~/.grok/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse or PostToolUseFailure renews it. Stop, StopFailure, StopCancelled (Ctrl+C, a declined permission or the turn limit) or SessionEnd ends it, and so does the idle notification that follows about a minute after a session settles. Permission requests and questions report the run as waiting for input. A subagent's turn is covered by the main turn's hold. If you set `GROK_HOME`, copy this file into that folder's `hooks` directory yourself. Grok Build also runs Claude Code hooks, but Dilated's Claude Code hooks ignore its turns, so install these too. |
 
 Install/repair preserves existing hooks and private backups. Removal deletes only
 Dilated's entries or owned plugin. These controls target the default user paths;

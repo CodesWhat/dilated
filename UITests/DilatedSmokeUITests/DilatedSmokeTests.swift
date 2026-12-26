@@ -1,22 +1,33 @@
 import XCTest
 
+/// Shared launch, teardown and status menu lookups for the smoke classes. It has no tests itself.
+///
 /// Launches the built `build/Dilated.app` against a disposable state directory with onboarding
-/// marked complete, then checks the status item, its menu, the Settings window and Quit.
+/// marked complete. The subclasses check the status item, its menu, the Settings window and Quit.
 /// The bundle is a release-style build with updates disabled, and nothing here clicks an item
 /// that installs the closed-lid permission, registers a login item or starts a hold.
 /// CI-only: these tests drive the real menu bar, so run them by hand only on a machine you are not using.
 @MainActor
-final class DilatedSmokeTests: XCTestCase {
-  private static let menuItems = [
+class DilatedSmokeTestCase: XCTestCase {
+  static let menuItems = [
     "Keep Awake", "Keep awake for", "Why is my Mac awake?", "Settings…", "About Dilated",
     "Quit Dilated",
   ]
+  static let pages = [
+    "Overview", "Why Awake", "History", "General", "Menu Bar", "Keep Awake",
+    "Battery & Safety", "Closed Lid", "Keyboard Shortcuts", "Notifications & Sounds",
+    "Triggers", "Keep Drives Awake", "Automation", "Advanced", "About",
+  ]
 
-  private var app: XCUIApplication!
+  var app: XCUIApplication!
   private var stateDirectory: URL!
+  /// The "Keep Awake" item's title in the launched language, which is how the status menu is found.
+  var keepAwakeTitle = "Keep Awake"
+  /// Set on the command line, so the runner's own language doesn't decide what the app shows.
+  var languageArguments: [String] { ["-AppleLanguages", "(en)"] }
 
   /// `DILATED_APP_PATH` (passed as `TEST_RUNNER_DILATED_APP_PATH` to xcodebuild) overrides the default of `build/Dilated.app` at the repo root.
-  private static func appURL() -> URL {
+  static func appURL() -> URL {
     if let path = ProcessInfo.processInfo.environment["DILATED_APP_PATH"], !path.isEmpty {
       return URL(fileURLWithPath: path)
     }
@@ -36,6 +47,7 @@ final class DilatedSmokeTests: XCTestCase {
     XCTAssertTrue(
       FileManager.default.fileExists(atPath: url.path), "No built app at \(url.path)")
     app = XCUIApplication(url: url)
+    app.launchArguments = languageArguments
     app.launchEnvironment["DILATED_STATE_DIR"] = stateDirectory.path
     // Skips the helper migration and permission probe, and never opens the app group.
     app.launchEnvironment["DILATED_UI_SMOKE"] = "1"
@@ -49,7 +61,7 @@ final class DilatedSmokeTests: XCTestCase {
     }
   }
 
-  private var statusItem: XCUIElement {
+  var statusItem: XCUIElement {
     app.descendants(matching: .statusItem).firstMatch
   }
 
@@ -57,22 +69,32 @@ final class DilatedSmokeTests: XCTestCase {
   /// Quit Dilated, so a query over `app.menuItems` can land on the wrong copy. "Keep Awake" and
   /// "Why is my Mac awake?" exist only in the status menu, so the menu that contains "Keep Awake"
   /// is the status menu, and every lookup is scoped to it.
-  private var statusMenu: XCUIElement {
-    app.menus.containing(NSPredicate(format: "title == %@", "Keep Awake")).firstMatch
+  var statusMenu: XCUIElement {
+    app.menus.containing(NSPredicate(format: "title == %@", keepAwakeTitle)).firstMatch
+  }
+
+  /// German puts a non-breaking space before "…", and XCUITest reports it as a plain one.
+  static func spellings(of text: String) -> [String] {
+    [text, text.replacingOccurrences(of: "\u{00A0}", with: " ")]
   }
 
   /// A descendant of the status menu with this title. There's no fallback: if the status menu lost
   /// the item, the returned element doesn't exist and the assertion fails.
-  private func statusMenuItem(_ title: String) -> XCUIElement {
-    statusMenu.menuItems.matching(NSPredicate(format: "title == %@", title)).firstMatch
+  func statusMenuItem(_ title: String) -> XCUIElement {
+    statusMenu.menuItems.matching(NSPredicate(format: "title IN %@", Self.spellings(of: title)))
+      .firstMatch
   }
 
-  private func openMenu() {
+  func openMenu() {
     XCTAssertTrue(statusItem.waitForExistence(timeout: 30), "The status item never appeared")
     statusItem.click()
     XCTAssertTrue(
-      statusMenuItem("Keep Awake").waitForExistence(timeout: 10), "The status menu never opened")
+      statusMenuItem(keepAwakeTitle).waitForExistence(timeout: 10), "The status menu never opened")
   }
+}
+
+@MainActor
+final class DilatedSmokeTests: DilatedSmokeTestCase {
 
   func testStatusItemAppearsAndAppStaysRunning() {
     XCTAssertTrue(statusItem.waitForExistence(timeout: 30), "The status item never appeared")
@@ -100,11 +122,7 @@ final class DilatedSmokeTests: XCTestCase {
     let window = app.windows["Dilated Settings"]
     XCTAssertTrue(window.waitForExistence(timeout: 15))
     XCTAssertEqual(window.frame.width, 860, accuracy: 2)
-    let pages = [
-      "Overview", "Why Awake", "History", "General", "Menu Bar", "Keep Awake",
-      "Battery & Safety", "Closed Lid", "Keyboard Shortcuts", "Notifications & Sounds",
-      "Triggers", "Keep Drives Awake", "Automation", "Advanced", "About",
-    ]
+    let pages = Self.pages
     window.buttons["settings.Overview"].click()
     func checkPage(_ page: String) {
       let heading = window.staticTexts["pane." + page]
@@ -135,5 +153,54 @@ final class DilatedSmokeTests: XCTestCase {
     openMenu()
     statusMenuItem("Quit Dilated").click()
     XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "Dilated didn't quit")
+  }
+
+  /// A Mac where sleep was never disabled and closed-lid was never set up, with the closed-lid
+  /// service running over a runner that refuses like a missing sudo rule.
+  private func relaunchAsFreshMac() async throws {
+    app.terminate()
+    app.launchEnvironment["DILATED_UI_SMOKE_FRESH_MAC"] = "1"
+    app.launch()
+    XCTAssertTrue(statusItem.waitForExistence(timeout: 30), "The status item never appeared")
+    // Long enough for the service's first reading, which is what used to refuse the quit.
+    try await Task.sleep(for: .seconds(3))
+  }
+
+  private func openSettings() -> XCUIElement {
+    openMenu()
+    statusMenuItem("Settings…").click()
+    let window = app.windows["Dilated Settings"]
+    XCTAssertTrue(window.waitForExistence(timeout: 15), "The Settings window never appeared")
+    return window
+  }
+
+  private func assertQuitsPromptly() {
+    XCTAssertTrue(app.wait(for: .notRunning, timeout: 8), "Dilated didn't quit")
+  }
+
+  func testFreshMacQuitsFromTheMenu() async throws {
+    try await relaunchAsFreshMac()
+    openMenu()
+    statusMenuItem("Quit Dilated").click()
+    assertQuitsPromptly()
+  }
+
+  func testFreshMacQuitsWithCommandQ() async throws {
+    try await relaunchAsFreshMac()
+    _ = openSettings()
+    app.typeKey("q", modifierFlags: .command)
+    assertQuitsPromptly()
+  }
+
+  func testFreshMacQuitsWithCommandQWhileASheetIsOpen() async throws {
+    try await relaunchAsFreshMac()
+    let window = openSettings()
+    window.buttons["settings.Keyboard Shortcuts"].click()
+    let record = window.buttons["shortcut.toggle"]
+    XCTAssertTrue(record.waitForExistence(timeout: 5))
+    record.click()
+    XCTAssertTrue(window.sheets.firstMatch.waitForExistence(timeout: 5))
+    app.typeKey("q", modifierFlags: .command)
+    assertQuitsPromptly()
   }
 }

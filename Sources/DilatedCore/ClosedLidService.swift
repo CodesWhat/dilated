@@ -18,6 +18,8 @@ public actor ClosedLidService {
   private enum SleepIntent { case explicit, closedLidStop }
   private var sleepIntent: SleepIntent?
   private var foreignSleepDisabled = false
+  /// The driver's last answer about whether sleep is ours to restore.
+  private var sleepOwned = true
   private var revision: UInt64 = 0
   private var permissionFailure = false
   private var operation = UUID()
@@ -57,9 +59,11 @@ public actor ClosedLidService {
       let current = operation
       let currentPhase = phase
       let observed = await power.readback()
+      let owned = await power.ownsSleep()
       if operation == current, phase == currentPhase {
         readback = observed
-        settleForeignDisposition()
+        sleepOwned = owned
+        settleUnrestored()
       }
       return reply(true)
     case .enable:
@@ -122,19 +126,25 @@ public actor ClosedLidService {
   /// caller can slow its retries without giving up.
   public var isRetryingForPermission: Bool { phase == .failed && permissionFailure }
 
-  /// True while the tick has something to do: a lease to guard, or our own restoration of sleep
-  /// still unconfirmed. Sleep another app disabled is not ours to restore, so it doesn't count.
+  /// True while the tick has something to do: a lease to guard, our own restoration of sleep
+  /// still unconfirmed, or a disabled reading with no owner that hasn't been put down to another app
+  /// yet. Sleep that isn't ours and only reads as unknown doesn't count.
   public var needsTicks: Bool {
     if governor.lease != nil { return true }
     switch phase {
     case .starting, .enabling, .on, .disabling, .sleeping, .failed: return true
-    case .off: return !foreignSleepDisabled && !readback.confirmedDisabled
+    case .off: return !foreignSleepDisabled && needsReset(readback, owned: sleepOwned)
     }
+  }
+
+  private func needsReset(_ observed: ClosedLidReadback, owned: Bool) -> Bool {
+    !observed.confirmedDisabled
+      && (owned || observed.effectiveDisabled == true || observed.storedDisabled == true)
   }
 
   /// True while the service is retrying its own failed restoration or holding off on another
   /// app's sleep-disable, so a caller can push the changing state to its UI.
-  public var isRecovering: Bool { phase == .failed || foreignSleepDisabled }
+  public var isRecovering: Bool { (phase == .failed && sleepOwned) || foreignSleepDisabled }
 
   public var holdsLease: Bool { governor.lease != nil }
 
@@ -156,16 +166,18 @@ public actor ClosedLidService {
     }
     let current = operation
     let observed = await power.readback()
+    let owned = await power.ownsSleep()
     guard operation == current else { return }
     readback = observed
-    settleForeignDisposition()
+    sleepOwned = owned
+    settleUnrestored()
     if phase == .on, governor.lease != nil, !observed.confirmedEnabled {
       if let stopped = governor.reconcile(environment: environment(), now: clock()) {
         await stop(stopped)
       } else {
         _ = await enable()
       }
-    } else if phase == .off, !observed.confirmedDisabled || foreignSleepDisabled {
+    } else if phase == .off, foreignSleepDisabled || needsReset(observed, owned: owned) {
       await reset()
     }
   }
@@ -176,10 +188,10 @@ public actor ClosedLidService {
     }
   }
 
-  /// Another app's sleep-disable that has since cleared leaves nothing of ours to restore, so
-  /// the reset counts as confirmed without running any power command.
-  private func settleForeignDisposition() {
-    guard foreignSleepDisabled, phase == .off, readback.confirmedDisabled else { return }
+  /// A reset that left sleep alone, because another app disabled it or it couldn't be read with
+  /// nothing of ours to restore, counts as confirmed once it reads normal. No power command runs.
+  private func settleUnrestored() {
+    guard !resetConfirmed, phase == .off, readback.confirmedDisabled else { return }
     foreignSleepDisabled = false
     resetConfirmed = true
     message = nil
@@ -230,8 +242,16 @@ public actor ClosedLidService {
       let observed = try await power.setSleepDisabled(false)
       guard operation == current else { return }
       readback = observed
+      let owned = await power.ownsSleep()
+      guard operation == current else { return }
+      sleepOwned = owned
       guard observed.confirmedDisabled else {
-        guard await power.foreignSleepDisabled() else { throw ClosedLidPowerError.readbackMismatch }
+        guard await power.foreignSleepDisabled() else {
+          if owned || intent == .explicit { throw ClosedLidPowerError.readbackMismatch }
+          guard operation == current else { return }
+          settleUnowned()
+          return
+        }
         guard operation == current else { return }
         foreignSleepDisabled = true
         phase = .off
@@ -252,7 +272,15 @@ public actor ClosedLidService {
     } catch {
       guard operation == current else { return }
       readback = await power.readback()
+      let owned = await power.ownsSleep()
       guard operation == current else { return }
+      sleepOwned = owned
+      // A restore that fails with nothing of ours to restore isn't a failure. A failed sleep
+      // request after a confirmed restore still is, and so is one the user asked for.
+      guard owned || resetConfirmed || intent == .explicit else {
+        settleUnowned()
+        return
+      }
       phase = .failed
       message = error.localizedDescription
       if case ClosedLidPowerError.permissionUnavailable = error {
@@ -261,6 +289,14 @@ public actor ClosedLidService {
         permissionFailure = false
       }
     }
+  }
+
+  /// Sleep can't be confirmed normal and there's nothing of ours to restore: off, with no failure
+  /// and nothing to retry. Not ready to enable until a later read is normal.
+  private func settleUnowned() {
+    phase = .off
+    message = nil
+    permissionFailure = false
   }
 
   private func reply(_ ok: Bool, code: String? = nil, text: String? = nil) -> HelperReply {
@@ -281,7 +317,8 @@ public actor ClosedLidService {
       enabled: phase == .on && governor.lease != nil && readback.confirmedEnabled,
       leaseID: governor.lease?.id, leaseRemainingSeconds: remaining, readback: readback,
       environment: environment(), stopReason: governor.lastStop, message: message,
-      foreignSleepDisabled: foreignSleepDisabled, sequence: revision)
+      foreignSleepDisabled: foreignSleepDisabled,
+      sleepOwned: governor.lease != nil || phase == .enabling || sleepOwned, sequence: revision)
   }
 
   private func failure(_ error: any Error) -> HelperReply {

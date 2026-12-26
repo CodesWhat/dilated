@@ -146,8 +146,8 @@ import UniformTypeIdentifiers
     }
   }
   static func newRule(_ criterion: TriggerCriterion) -> TriggerRule {
-    // The default name is saved in the trigger file, so it isn't localized.
-    var rule = TriggerRule(name: "New trigger", criteria: [criterion])
+    // Only a starting name, which the user can edit.
+    var rule = TriggerRule(name: String(localized: "New trigger"), criteria: [criterion])
     if criterion.needsLoadDwell { rule.dwellSeconds = 30 }
     return rule
   }

@@ -4,7 +4,12 @@ import DilatedCore
 
 @MainActor private final class MenuCommand: NSObject {
   let body: () -> Void
-  init(_ body: @escaping () -> Void) { self.body = body }
+  /// AppKit disables a menu command under an app-modal alert or panel unless its target says this.
+  @objc let worksWhenModal: Bool
+  init(worksWhenModal: Bool, _ body: @escaping () -> Void) {
+    self.worksWhenModal = worksWhenModal
+    self.body = body
+  }
   @objc func runCommand() { body() }
 }
 
@@ -26,9 +31,10 @@ func minutesTitle(_ minutes: Int) -> String {
   }
 
   static func action(
-    _ title: String, key: String = "", state: Bool = false, body: @escaping () -> Void
+    _ title: String, key: String = "", state: Bool = false, worksWhenModal: Bool = false,
+    body: @escaping () -> Void
   ) -> NSMenuItem {
-    let command = MenuCommand(body)
+    let command = MenuCommand(worksWhenModal: worksWhenModal, body)
     let item = NSMenuItem(
       title: title, action: #selector(MenuCommand.runCommand), keyEquivalent: key)
     item.target = command
@@ -108,8 +114,9 @@ func minutesTitle(_ minutes: Int) -> String {
             String(localized: "\(AppModel.remaining(until: $0, now: model.now)) left")
           }
           ?? String(localized: "Indefinite")
+        let name = hold.displayLabel
         reasons.addItem(
-          action(String(localized: "End \(hold.label) (\(remaining))")) { model.stop(id: hold.id) })
+          action(String(localized: "End \(name) (\(remaining))")) { model.stop(id: hold.id) })
       }
       if model.engine.holds.count > 6 {
         reasons.addItem(
@@ -128,7 +135,7 @@ func minutesTitle(_ minutes: Int) -> String {
       extend.autoenablesItems = false
       for hold in timed {
         for seconds in [900.0, 3600.0] {
-          let label = timed.count == 1 ? "" : "\(hold.label): "
+          let label = timed.count == 1 ? "" : "\(hold.displayLabel): "
           let amount =
             seconds == 900 ? String(localized: "+15 minutes") : String(localized: "+1 hour")
           extend.addItem(
@@ -144,14 +151,15 @@ func minutesTitle(_ minutes: Int) -> String {
     if let hold = model.engine.holds.last(where: { $0.source == .manual })
       ?? model.engine.holds.last
     {
+      let name = hold.displayLabel
       menu.addItem(
         action(
-          String(localized: "Allow display sleep for \(hold.label)"), state: !hold.displayAwake
+          String(localized: "Allow display sleep for \(name)"), state: !hold.displayAwake
         ) {
           model.setDisplayAwake(id: hold.id, enabled: !hold.displayAwake)
         })
       let lid = action(
-        String(localized: "Work with lid closed for \(hold.label)"), state: hold.closedLid == true
+        String(localized: "Work with lid closed for \(name)"), state: hold.closedLid == true
       ) {
         Task {
           do { try await model.setClosedLid(id: hold.id, enabled: hold.closedLid != true) } catch {
@@ -190,7 +198,10 @@ func minutesTitle(_ minutes: Int) -> String {
     #if !MAS_CHANNEL
       menu.addItem(supportItem())
     #endif
-    menu.addItem(action(String(localized: "Quit Dilated"), key: "q") { NSApp.terminate(nil) })
+    menu.addItem(
+      action(String(localized: "Quit Dilated"), key: "q", worksWhenModal: true) {
+        ApplicationDelegate.requestQuit()
+      })
     return menu
   }
 

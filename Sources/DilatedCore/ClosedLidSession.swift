@@ -50,6 +50,13 @@ public struct ClosedLidMarkerStore: Sendable {
     try await ClosedLidFileLock.acquire(at: lockFile, timeout: timeout, retry: retry)
   }
 
+  /// True when a marker is on disk, whether or not it can be read. Only "no such file" counts as
+  /// gone.
+  public var exists: Bool {
+    var info = stat()
+    return lstat(file.path, &info) == 0 || (errno != ENOENT && errno != ENOTDIR)
+  }
+
   public func read() -> ClosedLidSessionMarker? {
     guard let data = try? Data(contentsOf: file) else { return nil }
     return try? Self.decoder.decode(ClosedLidSessionMarker.self, from: data)
@@ -83,6 +90,13 @@ public struct ClosedLidMarkerStore: Sendable {
   /// Removes the marker only when it still belongs to `generation`.
   public func clear(generation: UUID) {
     guard read()?.generation == generation else { return }
+    try? FileManager.default.removeItem(at: file)
+  }
+
+  /// Removes a marker nothing can decode. Only for a caller holding the lock that has confirmed
+  /// sleep is normal.
+  public func clearUnreadable() {
+    guard exists, read() == nil else { return }
     try? FileManager.default.removeItem(at: file)
   }
 
@@ -267,6 +281,9 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
   public func readback() async -> ClosedLidReadback { await power.readback() }
   public func sleep() async throws { try await power.sleep() }
 
+  /// A live session, including one whose enable is still in flight, or any marker on disk.
+  public func ownsSleep() async -> Bool { session != nil || store.exists }
+
   /// True while the last disable found sleep disabled with no session or marker of ours.
   public func foreignSleepDisabled() async -> Bool {
     recovery == .foreignSleepDisabled && session == nil
@@ -341,22 +358,26 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
     defer { lock.release() }
     if session == nil {
       if recovery == .activeElsewhere { return await power.readback() }
-      if store.read() == nil {
+      if !store.exists {
         let observed = await power.readback()
         if observed.effectiveDisabled == true || observed.storedDisabled == true {
           recovery = .foreignSleepDisabled
-          return observed
+        } else if recovery == .foreignSleepDisabled {
+          recovery = .clean
         }
-        if recovery == .foreignSleepDisabled { recovery = .clean }
-        // Nothing of ours to restore and sleep is already normal: don't run the power command.
-        if observed.confirmedDisabled { return observed }
+        // Nothing of ours to restore, so never run the power command.
+        return observed
       }
     }
     let observed = try await power.setSleepDisabled(false)
-    if observed.confirmedDisabled, let session {
-      store.clear(generation: session.generation)
-      store.clearHeartbeat()
-      self.session = nil
+    if observed.confirmedDisabled {
+      if let session {
+        store.clear(generation: session.generation)
+        store.clearHeartbeat()
+        self.session = nil
+      } else {
+        store.clearUnreadable()
+      }
     }
     return observed
   }
@@ -366,7 +387,11 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
   public func acknowledgeManualRestore() async -> Bool {
     guard await power.readback().confirmedDisabled else { return false }
     if let lock = try? await store.acquireLock() {
-      if let marker = store.read() { store.clear(generation: marker.generation) }
+      if let marker = store.read() {
+        store.clear(generation: marker.generation)
+      } else {
+        store.clearUnreadable()
+      }
       lock.release()
     }
     session = nil
@@ -391,12 +416,14 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
   private func recoverIfNeeded() async {
     guard !settled, session == nil else { return }
     recoveryError = nil
-    guard let marker = store.read() else {
+    guard store.exists else {
       recovery = .clean
       settled = true
       return
     }
-    if startMicros(marker.pid) == marker.processStartMicros {
+    // nil is a marker that can't be read. It's still a session to revert.
+    let marker = store.read()
+    if let marker, startMicros(marker.pid) == marker.processStartMicros {
       recovery = .activeElsewhere
       return
     }
@@ -404,10 +431,14 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
       let lock = try await store.acquireLock()
       defer { lock.release() }
       // The marker may have been replaced or cleared while waiting for the lock.
-      guard store.read()?.generation == marker.generation else { return }
+      guard store.exists, store.read()?.generation == marker?.generation else { return }
       let observed = try await power.setSleepDisabled(false)
       guard observed.confirmedDisabled else { throw ClosedLidPowerError.readbackMismatch }
-      store.clear(generation: marker.generation)
+      if let marker {
+        store.clear(generation: marker.generation)
+      } else {
+        store.clearUnreadable()
+      }
       store.clearHeartbeat()
       recovery = .reverted
       settled = true

@@ -81,7 +81,11 @@ Standard (non-admin) accounts can't use closed-lid mode. If sudo can't run the
 command when you enable closed-lid, Dilated refuses and tells you to set the
 permission up again. If it can't turn sleep back on, it keeps retrying, shows
 an alert with Restore normal sleep (which asks for your password), and blocks
-quit and update until sleep is confirmed normal.
+updates until sleep is confirmed normal. Quitting then asks whether to keep
+Dilated open or quit anyway. If you quit anyway, your Mac may stay awake with
+the lid closed until sleep is restored. Logging out, restarting or shutting down
+doesn't wait for that question, so your Mac may stay awake with the lid closed
+until sleep is restored, and Dilated tries again the next time it opens.
 
 ### If Dilated crashes
 

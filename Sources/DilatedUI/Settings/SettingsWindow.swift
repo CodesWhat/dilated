@@ -67,11 +67,19 @@ import SwiftUI
     guard response.ok, request.action == .prepareUpdate || request.action == .prepareUninstall,
       let window
     else { return }
+    dismissSheets(of: window)
+    if NSApp.modalWindow != nil { NSApp.abortModal() }
+  }
+  /// Unsaved sheet drafts are dropped. A quit must not be held up by one.
+  func dismissSheetsForQuit() {
+    guard let window, window.attachedSheet != nil else { return }
+    dismissSheets(of: window)
+  }
+  private func dismissSheets(of window: NSWindow) {
     navigation.dismissSheets()
     // Tearing a sheet down this way skips its onDisappear, which is what normally clears this.
     model.shortcutRecording = false
     Self.endSheets(of: window, depth: 0)
-    if NSApp.modalWindow != nil { NSApp.abortModal() }
   }
   /// Ends the deepest sheet first, then forces it off screen if AppKit still lists it. Bounded by
   /// depth and by one pass per sheet, so it can't loop.
@@ -107,6 +115,14 @@ import SwiftUI
 }
 
 final class SettingsNSWindow: NSWindow {
+  /// Logout ends the app without going through the Quit command, and a sheet would veto it.
+  override func beginSheet(
+    _ sheetWindow: NSWindow,
+    completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil
+  ) {
+    sheetWindow.preventsApplicationTerminationWhenModal = false
+    super.beginSheet(sheetWindow, completionHandler: handler)
+  }
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     if event.type == .keyDown,
       event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
@@ -443,7 +459,8 @@ struct PageIdentity: Hashable {
     case .driveAlive: DriveAliveSettingsView(model: model)
     case .notifications: FeedbackSettingsView(model: model)
     case .inspector:
-      AwakeInspectorView(reasons: model.engine.holds.map(\.label)).id(navigation.presentationEpoch)
+      AwakeInspectorView(reasons: model.engine.holds.map(\.displayLabel))
+        .id(navigation.presentationEpoch)
     case .statistics: HistorySettings(model: model)
     case .automation: AutomationSettings(model: model)
     case .advanced: advanced

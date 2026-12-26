@@ -1,0 +1,54 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSBluetoothAlwaysUsageDescription" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated verwendet Bluetooth, um die gekoppelten Geräte, die du für Auslöser auswählst, zu erkennen, solange sie verbunden sind. Dilated sucht nicht nach Geräten in der Nähe und ändert keine Verbindungen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated uses Bluetooth to match the paired devices you choose for triggers while they are connected. It doesn't scan for nearby devices or change their connections."
+          }
+        }
+      }
+    },
+    "NSCalendarsFullAccessUsageDescription" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated benötigt vollen Kalenderzugriff, um die von dir eingerichteten Kalenderauslöser abzugleichen, da macOS keine Option bietet, nur Zeiten zu lesen. Dilated verwendet die Zeiten von Ereignissen und überspringt Ereignisse, die abgesagt wurden oder die du abgelehnt hast."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated needs full Calendar access to match the calendar event triggers you set up, because macOS has no read-only times option. It uses event times and skips events that are cancelled or that you declined."
+          }
+        }
+      }
+    },
+    "NSLocationUsageDescription" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated benötigt Zugriff auf den Standort, um die WLAN-Namen zu erkennen, die du für Auslöser auswählst. Dein geografischer Standort wird weder abgefragt noch aufgezeichnet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated needs Location access to match the Wi-Fi network names you choose for triggers. It doesn't request or record your geographic location."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -240,7 +240,8 @@ struct FeedbackNotice: Sendable {
           kind: .expiry(hold.id), title: String(localized: "Awake hold ending soon"),
           body: String(
             localized:
-              "\(hold.label) ends at \(deadline.formatted(date: .omitted, time: .shortened)).")))
+              "\(hold.displayLabel) ends at \(deadline.formatted(date: .omitted, time: .shortened))."
+          )))
     }
   }
 
@@ -295,7 +296,7 @@ struct FeedbackNotice: Sendable {
   }
   private func description(_ events: [HoldHistoryEvent]) -> String {
     var lines = events.prefix(4).map { event in
-      event.hold.label + (event.endReason.map { ": " + $0.title } ?? "")
+      event.hold.displayLabel + (event.endReason.map { ": " + $0.title } ?? "")
     }
     if events.count > 4 { lines.append(String(localized: "And \(String(events.count - 4)) more.")) }
     return String(lines.joined(separator: "\n").prefix(1000))

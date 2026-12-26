@@ -6,6 +6,23 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-25
+
+### Added
+
+- Dilated is available in German, including its menu, Settings, notifications, widget, Shortcuts actions and permission prompts. It follows your Mac's language, or you can choose one for Dilated in System Settings → General → Language & Region. The command line tool stays in English.
+
+### Changed
+
+- The installer window is easier to read and shows what to do.
+
+### Fixed
+
+- When Dilated can't open its command-line connection at launch, it no longer risks removing the connection of another copy that is just starting.
+- Quit now works on Macs where the sleep setting was never changed. If an older version won't quit and you can't update, choose Restore Normal Sleep first.
+- Quit works while an alert or a sheet is open, and from the shortcut recorder. If Dilated can't restore sleep, it asks whether to stay open or quit anyway. That includes quitting from the Dock or a script.
+- Grok Build CLI refused to run Dilated's hooks, so its turns never kept your Mac awake. Open Settings → Automation, choose Repair hooks for Grok Build CLI, then restart Grok Build; cancelled turns then release their hold too.
+
 ## [2.4.1] - 2026-12-25
 
 ### Fixed
@@ -245,7 +262,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.4.1...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.4.2...HEAD
+[2.4.2]: https://github.com/CodesWhat/dilated/compare/v2.4.1...v2.4.2
 [2.4.1]: https://github.com/CodesWhat/dilated/compare/v2.4.0...v2.4.1
 [2.4.0]: https://github.com/CodesWhat/dilated/compare/v2.3.2...v2.4.0
 [2.3.2]: https://github.com/CodesWhat/dilated/compare/v2.3.1...v2.3.2

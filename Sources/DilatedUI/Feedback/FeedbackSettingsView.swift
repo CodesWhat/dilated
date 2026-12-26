@@ -126,11 +126,10 @@ extension FeedbackCue {
 
   private func soundRow(_ cue: FeedbackCue) -> some View {
     let name = String(localized: cue.title)
-    let lowercased = name.lowercased()
     return SettingsRow(verbatim: name) {
       HStack(spacing: 8) {
         Toggle(
-          "Play on \(lowercased)",
+          "Play on \(name)",
           isOn: Binding(
             get: { model.settings.feedback[keyPath: cue.enabled] },
             set: { model.settings.feedback[keyPath: cue.enabled] = $0 })
@@ -153,9 +152,9 @@ extension FeedbackCue {
           if selected.customID != nil { Text(verbatim: selected.title).tag(selected) }
         }.labelsHidden().frame(width: 145)
         Button("Import…") { chooseSound(for: cue) }.disabled(importing)
-          .accessibilityLabel("Import \(lowercased) sound")
+          .accessibilityLabel("Import \(name) sound")
         Button("Preview") { model.feedback.preview(model.settings.feedback[keyPath: cue.choice]) }
-          .accessibilityLabel("Preview \(lowercased) sound")
+          .accessibilityLabel("Preview \(name) sound")
       }
     }
   }

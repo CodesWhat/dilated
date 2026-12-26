@@ -34,6 +34,32 @@ class BuildRunTests(unittest.TestCase):
         return subprocess.run(['bash', str(self.root / 'scripts/build-app.sh'), *args],
                               env=dict(self.env, **env), capture_output=True, text=True, timeout=10)
 
+    def test_each_shortcut_phrase_file_gets_its_own_processor_run(self):
+        # The processor reads only the last --source-file, so a shared run would skip the rest.
+        self.stub('xcrun', 'if [[ "$1" == xcstringstool ]]; then\n'
+                  '  mkdir -p "$5/de.lproj" "$5/en.lproj"\n'
+                  '  touch "$5/de.lproj/AppShortcuts.strings" "$5/en.lproj/AppShortcuts.strings"\n'
+                  '  exit 0\n'
+                  'fi\n'
+                  'echo "$*" >> "$CALLS"\n'
+                  '[[ "$3" != *"${BROKEN:-none}"* ]]')
+
+        def add(**env):
+            self.calls.unlink(missing_ok=True)
+            script = 'set -euo pipefail; source scripts/build-lib.sh; dilated_add_shortcut_phrases app'
+            return subprocess.run(['bash', '-c', script], cwd=self.root, env=dict(self.env, **env),
+                                  capture_output=True, text=True, timeout=10)
+
+        self.assertEqual(add().returncode, 0)
+        calls = self.calls.read_text().splitlines()
+        self.assertEqual([call.split()[2] for call in calls],
+                         ['packaging/AppShortcuts.xcstrings', 'app/Contents/Resources/de.lproj/AppShortcuts.strings',
+                          'app/Contents/Resources/en.lproj/AppShortcuts.strings'])
+        self.assertTrue(all(call.count('--source-file') == 1 for call in calls), calls)
+        for broken in ('xcstrings', 'de.lproj', 'en.lproj'):
+            with self.subTest(broken=broken):
+                self.assertNotEqual(add(BROKEN=broken).returncode, 0)
+
     def test_unknown_options_fail_before_building(self):
         result = self.run_script('debug', '--unknown')
         self.assertNotEqual(result.returncode, 0)

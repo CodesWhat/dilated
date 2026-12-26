@@ -11,7 +11,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 </div>
 
 <p align="center">
-  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.4.1-2ea44f" alt="Version 2.4.1"></a>
+  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.4.2-2ea44f" alt="Version 2.4.2"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&amp;logoColor=white" alt="macOS 26 or later"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/Apple_Silicon-arm64-000000?logo=apple&amp;logoColor=white" alt="Apple Silicon"></a>
   <a href="https://github.com/CodesWhat/dilated/releases"><img src="https://img.shields.io/github/v/release/CodesWhat/dilated?include_prereleases" alt="Latest release"></a>
@@ -54,7 +54,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 
 <h2 align="center" id="quick-start">Quick Start</h2>
 
-Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.4.1.
+Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.4.2.
 
 1. Download the signed, notarized DMG from [dilated.app](https://dilated.app/download/file).
 2. Open the DMG, drag Dilated to Applications and open it.
@@ -122,6 +122,7 @@ In **Battery & Safety**, choose whether to stop when the Mac sleeps, the screen 
 | **Keep Drives Awake** | Opt-in. Writes a small hidden file to selected volumes at an interval you choose (30 to 3600 seconds) so they don't idle. It doesn't wake a sleeping Mac. |
 | **Closed-lid mode** | Keeps the Mac running with the lid closed, through a sudo rule that lets Dilated run only `pmset -a disablesleep 0` and `1`. Admin accounts only. The direct download checks for interrupted sessions at login. A closed-lid trigger has to be armed each app run. The direct download can also start the screen saver when the lid closes. |
 | **Feedback** | Optional banners and sounds are off by default. [Expiry warnings](docs/AUTOMATION.md#expiry-warnings) let you add 15 minutes or an hour, or end the timer. Local history and statistics. Turn on **Record sleep and wake** in History to see what Dilated was keeping awake and why macOS slept or woke. |
+| **Languages** | English and German. Dilated follows your Mac's language, or pick one for it in **System Settings → General → Language & Region**. The CLI and AppleScript descriptions are English only. |
 
 The [automation reference](docs/AUTOMATION.md) has every command, trigger condition and safety rule.
 

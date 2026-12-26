@@ -155,6 +155,31 @@ struct SocketTests {
     #expect(response.message == "recovered")
   }
 
+  @Test func aFailedStartReleasesTheLockForTheNextOne() async throws {
+    let state = scratch()
+    let runtime = scratch()
+    defer {
+      try? FileManager.default.removeItem(at: state)
+      try? FileManager.default.removeItem(at: runtime)
+    }
+    let endpoint = SocketEndpoint(stateDirectory: state, runtimeDirectory: runtime)
+    // A folder where the socket goes can't be unlinked, so the bind fails with the lock already held.
+    try FileManager.default.createDirectory(
+      atPath: endpoint.path, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    chmod(endpoint.directory.path, 0o700)
+    let failure = #expect(throws: NSError.self) {
+      try LocalSocketServer(endpoint: endpoint) { _ in ControlResponse(ok: true) }
+    }
+    #expect(failure?.domain == NSPOSIXErrorDomain)
+    #expect(failure?.code == Int(EADDRINUSE))
+    try FileManager.default.removeItem(atPath: endpoint.path)
+    let server = try LocalSocketServer(endpoint: endpoint) { _ in ControlResponse(ok: true) }
+    defer { server.stop() }
+    let response = try await send(ControlRequest(action: .status), to: endpoint)
+    #expect(response.ok)
+  }
+
   @Test func stoppingTheServerRemovesItsEndpointAndAllowsARestart() async throws {
     let state = scratch()
     defer { try? FileManager.default.removeItem(at: state) }

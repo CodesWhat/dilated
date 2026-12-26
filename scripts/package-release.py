@@ -22,6 +22,10 @@ _spec = importlib.util.spec_from_file_location('unregister_app', Path(__file__).
 _launch_services = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_launch_services)
 unregister_app = _launch_services.unregister_app
+_spec = importlib.util.spec_from_file_location('bundle_metadata', Path(__file__).with_name('bundle-metadata.py'))
+_bundle_metadata = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_bundle_metadata)
+string_tables = _bundle_metadata.string_tables
 
 
 def run(args, *, cwd=None, timeout=60, log=None):
@@ -138,16 +142,56 @@ def validate_automation_bundle(app):
 
 
 def validate_string_catalog(app):
-    """The compiled catalog has to be in the main bundle, where Text and String(localized:) look."""
+    """The compiled catalog has to be in the main bundle, where Text and String(localized:) look, for every
+    language the app declares. So does an InfoPlist table with each permission prompt the Info.plist declares."""
     try:
         with (app / 'Contents/Info.plist').open('rb') as file:
             info = plistlib.load(file)
-        with (app / 'Contents/Resources/en.lproj/Localizable.strings').open('rb') as file:
-            strings = plistlib.load(file)
+        string_tables(app)
+        prompts = sorted(key for key in info if key.endswith('UsageDescription'))
+        if prompts:
+            for language, strings in string_tables(app, 'InfoPlist').items():
+                missing = [key for key in prompts if key not in strings]
+                if missing:
+                    raise ValueError(f'the {language} InfoPlist table has no {", ".join(missing)}')
     except (OSError, plistlib.InvalidFileException, ValueError) as error:
         raise RuntimeError(f'The app is missing its compiled string catalog: {error}') from error
-    if not strings or 'en' not in info.get('CFBundleLocalizations', []):
+    if 'en' not in info.get('CFBundleLocalizations', []):
         raise RuntimeError('The app needs a non-empty string catalog and en in CFBundleLocalizations')
+
+
+def summary_keys(value):
+    """The key of every parameter summary in App Intents metadata, however deeply it's nested."""
+    if isinstance(value, dict):
+        if 'summaryString' in value:
+            yield value['summaryString']['formatString']
+        for child in value.values():
+            yield from summary_keys(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from summary_keys(child)
+
+
+def validate_intent_strings(app):
+    """The compiler extracts neither parameter summaries nor shortcut phrases, so the catalogs get them from the
+    source. The bundle's own metadata says which keys the system looks up."""
+    missing = []
+    try:
+        metadata = json.loads((app / 'Contents/Resources/Metadata.appintents/extract.actionsdata').read_bytes())
+        wanted = {'Localizable': set(summary_keys(metadata['actions'])),
+                  'AppShortcuts': {phrase['key'] for shortcut in metadata.get('autoShortcuts', [])
+                                   for phrase in shortcut['phraseTemplates']}}
+        for table, keys in wanted.items():
+            if not keys:
+                continue
+            for language, strings in string_tables(app, table).items():
+                # xcstringstool numbers the values of a string set.
+                missing += [f'{key!r} is not in the {language} {table} table' for key in sorted(keys)
+                            if key not in strings and f'#!SET#!_{key}[0]' not in strings]
+    except (OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException) as error:
+        raise RuntimeError(f'The app intents text could not be checked: {error}') from error
+    if missing:
+        raise RuntimeError('App Intents text without a catalog entry: ' + '; '.join(missing))
 
 
 def validate_privacy_manifest(app):
@@ -172,6 +216,7 @@ def verify_app(app, output, label):
     validate_retired_helper_bundle(app)
     validate_automation_bundle(app)
     validate_string_catalog(app)
+    validate_intent_strings(app)
     validate_privacy_manifest(app)
     run([sys.executable, str(Path(__file__).with_name('controls-bundle.py')), str(app), '--signed'])
     run(['codesign', '--verify', '--deep', '--strict', str(app)])
@@ -309,6 +354,7 @@ def main():
     if args.check_automation:
         validate_automation_bundle(args.check_automation)
         validate_string_catalog(args.check_automation)
+        validate_intent_strings(args.check_automation)
         return
     if args.output_dir is None:
         parser.error('--output-dir is required when building a release')

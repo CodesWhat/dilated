@@ -45,6 +45,10 @@ public struct HelperState: Codable, Equatable, Sendable {
   /// Sleep is disabled by something other than Dilated, which left it alone. Not an unresolved
   /// restoration of ours.
   public var foreignSleepDisabled = false
+  /// False when there's no session or marker of ours, so a reading that isn't normal isn't
+  /// Dilated's to restore. Optional so a state written without it still decodes.
+  public var sleepOwned: Bool?
+  public var ownsSleep: Bool { sleepOwned ?? true }
   /// Rises with every state the service builds, so a receiver can drop one older than what it
   /// already applied, whichever path (reply or push) it came by.
   public var sequence: UInt64 = 0

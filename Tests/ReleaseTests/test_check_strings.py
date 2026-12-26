@@ -32,6 +32,33 @@ def entry(key, line=1, column=18, comment=''):
     return (key, comment, line, column)
 
 
+INTENTS = 'Sources/Dilated/Intents.swift'
+INTENT_TEXT = (
+    'import AppIntents\n'
+    'struct Extend {\n'
+    '  static var parameterSummary: some ParameterSummary { Summary("Extend \\(\\.$hold) by \\(\\.$minutes) min") }\n'
+    '  static var startSummary: some ParameterSummary {\n'
+    '    Summary("Keep the Mac awake") { \\.$minutes }\n'
+    '  }\n'
+    '}\n'
+    'let shortcut = AppShortcut(\n'
+    '  intent: Extend(), phrases: [\n'
+    '    "Extend with \\(.applicationName)",  // a comment\n'
+    '    "Get my \\(.applicationName) status",\n'
+    '  ])\n'
+)
+SUMMARY_KEY = 'Extend ${hold} by ${minutes} min'
+PHRASE_KEY = 'Extend with ${applicationName}'
+
+
+def unit(value, state='translated'):
+    return {'stringUnit': {'state': state, 'value': value}}
+
+
+def plural(**cases):
+    return {'variations': {'plural': {name: unit(value) for name, value in cases.items()}}}
+
+
 class CheckStringsTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -134,6 +161,270 @@ class CheckStringsTests(unittest.TestCase):
         catalog = json.loads((ROOT / checker.CATALOG).read_text())
         for key, value in catalog['strings'].items():
             self.assertEqual(value['localizations']['en']['stringUnit']['value'], checker.positional(key))
+
+    def shortcuts(self):
+        return json.loads((self.root / checker.SHORTCUTS).read_text())
+
+    def save(self, name, catalog):
+        (self.root / name).write_text(checker.serialize(catalog))
+
+    def test_write_adds_summaries_and_phrases_to_their_catalogs(self):
+        self.write(INTENT_TEXT, INTENTS)
+        status, output = self.run_check('--write')
+        self.assertEqual(status, 0, output)
+        self.assertEqual(sorted(self.catalog()['strings']), [SUMMARY_KEY, 'Keep awake', 'Keep the Mac awake'])
+        self.assertEqual(sorted(self.shortcuts()['strings']),
+                         [PHRASE_KEY, 'Get my ${applicationName} status'])
+        self.assertEqual(self.shortcuts()['strings'][PHRASE_KEY]['localizations']['en'], unit(PHRASE_KEY))
+        status, output = self.run_check()
+        self.assertEqual(status, 0, output)
+
+    def test_missing_summary_fails(self):
+        self.run_check('--write')
+        self.write(INTENT_TEXT, INTENTS)
+        status, output = self.run_check()
+        self.assertEqual(status, 1)
+        self.assertIn(f"{INTENTS}: {SUMMARY_KEY!r} is not in {checker.CATALOG}", output)
+        self.assertIn(f"{INTENTS}: {PHRASE_KEY!r} is not in {checker.SHORTCUTS}", output)
+
+    def test_stale_phrase_fails_and_write_removes_it(self):
+        self.write(INTENT_TEXT, INTENTS)
+        self.run_check('--write')
+        self.write(INTENT_TEXT.replace('"Extend with \\(.applicationName)",', ''), INTENTS)
+        status, output = self.run_check()
+        self.assertEqual(status, 1)
+        self.assertIn(f'{checker.SHORTCUTS}: no source uses {PHRASE_KEY!r}', output)
+        self.assertEqual(self.run_check('--write')[0], 0)
+        self.assertNotIn(PHRASE_KEY, self.shortcuts()['strings'])
+
+    def test_unconvertible_text_is_an_error_and_write_leaves_the_catalogs(self):
+        self.write(INTENT_TEXT, INTENTS)
+        self.run_check('--write')
+        before = (self.root / checker.SHORTCUTS).read_text()
+        for old, new in [('\\(.applicationName)",  //', '\\(name)",  //'),
+                         ('Summary("Keep the Mac awake")', 'Summary("Keep \\(mac) awake")'),
+                         ('Summary("Keep the Mac awake")', 'Summary(title)'),
+                         ('Summary("Keep the Mac awake")', 'Summary("Keep", table: "Other")'),
+                         ('"Get my \\(.applicationName) status",', 'otherPhrase,')]:
+            with self.subTest(new=new):
+                self.assertIn(old, INTENT_TEXT)
+                self.write(INTENT_TEXT.replace(old, new), INTENTS)
+                status, output = self.run_check('--write')
+                self.assertEqual(status, 1)
+                self.assertRegex(output, f'{INTENTS}:\\d+: can\'t turn this summary or phrase')
+                self.assertEqual((self.root / checker.SHORTCUTS).read_text(), before)
+
+    def test_only_files_that_import_app_intents_are_read(self):
+        self.assertEqual(checker.intent_strings('let phrases: [String] = words\nSummary(total)\n'), ([], [], []))
+
+    def test_positional_leaves_names_alone(self):
+        self.assertEqual(checker.positional(SUMMARY_KEY), SUMMARY_KEY)
+
+    def test_the_repository_intents_are_in_the_catalogs(self):
+        summaries, phrases, failed = checker.intent_strings(
+            (ROOT / 'Sources/Dilated/AwakeIntents.swift').read_text())
+        self.assertEqual(failed, [])
+        self.assertEqual(len(summaries), 3)
+        self.assertEqual(len(phrases), 5)
+        for name, keys in ((checker.CATALOG, summaries), (checker.SHORTCUTS, phrases)):
+            strings = json.loads((ROOT / name).read_text())['strings']
+            for key in keys:
+                self.assertEqual(strings[key]['localizations']['en']['stringUnit']['value'], key)
+
+
+class LanguageTests(unittest.TestCase):
+    def check(self, key, localization):
+        return checker.translation_problem(key, localization)
+
+    def catalogs(self, strings, shortcuts=None):
+        def catalog(entries):
+            return {'strings': {key: {'localizations': {'en': unit(key), **languages}}
+                                for key, languages in entries.items()}}
+        return {checker.CATALOG: catalog(strings), checker.SHORTCUTS: catalog(shortcuts or {})}
+
+    def test_complete_language_passes_and_english_alone_needs_nothing(self):
+        self.assertEqual(checker.language_problems(self.catalogs({'Quit': {}}, {PHRASE_KEY: {}})), [])
+        self.assertEqual(checker.language_problems(self.catalogs(
+            {'Quit': {'de': unit('Beenden')}},
+            {PHRASE_KEY: {'de': unit('Verlängern mit ${applicationName}')}})), [])
+
+    def test_incomplete_language_is_reported_per_key(self):
+        problems = checker.language_problems(self.catalogs(
+            {'Quit': {'de': unit('Beenden')}, 'Stop': {}, 'Start': {'de': unit('Start', 'needs_review')}},
+            {PHRASE_KEY: {}}))
+        self.assertIn(f"{checker.CATALOG}: de: 'Stop' is not translated", problems)
+        self.assertIn(f"{checker.CATALOG}: de: 'Start' is not translated", problems)
+        self.assertIn(f'{checker.SHORTCUTS}: de: {PHRASE_KEY!r} is not translated', problems)
+        self.assertIn(f'{checker.SHORTCUTS}: de: another catalog has this language and this one does not',
+                      problems)
+        self.assertEqual(len(problems), 4, problems)
+
+    def test_catalogs_need_the_same_languages(self):
+        problems = checker.language_problems(self.catalogs(
+            {'Quit': {'de': unit('Beenden')}},
+            {PHRASE_KEY: {'fr': unit(PHRASE_KEY)}}))
+        self.assertIn(f'{checker.CATALOG}: fr: another catalog has this language and this one does not', problems)
+        self.assertIn(f'{checker.SHORTCUTS}: de: another catalog has this language and this one does not', problems)
+
+    def test_wrong_specifier_fails(self):
+        for key, value in [('%@ left', '%lld übrig'), ('%@ left', 'übrig'), ('Quit', 'Beenden %@'),
+                           ('%@ of %lld', '%lld von %@'), ('%@ of %lld', '%1$@ von %1$@')]:
+            with self.subTest(key=key, value=value):
+                self.assertIn('format specifiers', self.check(key, unit(value)))
+
+    def test_swapped_positional_arguments_and_literal_percents_pass(self):
+        for key, value in [('%@ of %lld', '%2$lld von %1$@'), ('%@ left', '%1$@ übrig'),
+                           ('%lld%% left', '%lld %% übrig'), ('At least 10%, always.', 'Mindestens 10 % immer.')]:
+            with self.subTest(key=key, value=value):
+                self.assertIsNone(self.check(key, unit(value)))
+
+    def test_missing_application_name_fails(self):
+        for value in ['Verlängern', 'Verlängern mit ${applicationname}', 'Mit ${applicationName} ${hold}']:
+            with self.subTest(value=value):
+                self.assertIn('${...} names', self.check(PHRASE_KEY, unit(value)))
+        values = {'stringSet': {'state': 'translated', 'values': ['A ${applicationName}', 'B']}}
+        self.assertIn('${...} names', self.check(PHRASE_KEY, values))
+
+    def test_every_plural_and_device_leaf_is_checked(self):
+        self.assertIsNone(self.check('%lld files', plural(one='%lld Datei', other='%lld Dateien')))
+        self.assertIn('format specifiers', self.check('%lld files', plural(one='Datei', other='%lld Dateien')))
+        nested = {'variations': {'device': {'mac': plural(one='%lld Datei', other='%lld Dateien'),
+                                            'other': unit('%lld Dateien', 'new')}}}
+        self.assertEqual(self.check('%lld files', nested), 'is not translated')
+        self.assertEqual(self.check('%lld files', {'variations': {}}), 'is not translated')
+
+    def test_substitutions_stand_for_their_argument(self):
+        def localization(one):
+            return {**unit('%1$@ hat %#@files@'),
+                    'substitutions': {'files': {'argNum': 2, 'formatSpecifier': 'lld',
+                                                **plural(one=one, other='%arg Dateien')}}}
+
+        self.assertIsNone(self.check('%@ has %lld files', localization('%arg Datei')))
+        self.assertIn('format specifiers', self.check('%@ has %lld files', localization('eine Datei')))
+
+    def test_the_check_reports_an_incomplete_language(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / 'packaging/controls').mkdir(parents=True)
+            catalog = self.catalogs({'Keep awake': {}, 'Quit': {'de': unit('Beenden')}})[checker.CATALOG]
+            (root / checker.CATALOG).write_text(json.dumps(catalog))
+            keys = {SOURCE: {entry('Keep awake'), entry('Quit', line=2)}}
+            for write in (False, True):
+                problems = checker.run(root, keys, write=write)
+                self.assertIn(f"{checker.CATALOG}: de: 'Keep awake' is not translated", problems)
+
+
+PROMPT = 'NSLocationUsageDescription'
+PROMPT_TEXT = 'Dilated needs Location access.'
+
+
+class UsageCatalogTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        (self.root / 'packaging/mas').mkdir(parents=True)
+        self.plists({PROMPT: PROMPT_TEXT})
+
+    def plists(self, direct, store=None):
+        for name, prompts in ((checker.INFO_PLIST, direct),
+                              (checker.MAS_INFO_PLIST, direct if store is None else store)):
+            (self.root / name).write_bytes(plistlib.dumps({'CFBundleName': 'Dilated', **prompts}))
+
+    def problems(self, write=False):
+        return checker.run(self.root, {}, write=write)
+
+    def catalog(self):
+        return json.loads((self.root / checker.USAGE).read_text())
+
+    def save(self, catalog):
+        (self.root / checker.USAGE).write_text(checker.serialize(catalog))
+
+    def translate(self, language, value, state='translated'):
+        catalog = self.catalog()
+        localizations = catalog['strings'][PROMPT]['localizations']
+        localizations[language] = unit(value, state)
+        # The check wants languages in the order --write leaves them.
+        catalog['strings'][PROMPT]['localizations'] = dict(sorted(localizations.items()))
+        self.save(catalog)
+
+    def test_write_takes_the_prompts_from_the_plist(self):
+        self.assertEqual(self.problems(write=True), [])
+        self.assertEqual(self.catalog()['strings'], {PROMPT: {'localizations': {'en': unit(PROMPT_TEXT)}}})
+        self.assertEqual(self.catalog()['sourceLanguage'], 'en')
+        self.assertEqual(self.problems(), [])
+
+    def test_missing_catalog_or_key_fails(self):
+        self.assertIn(f'{checker.INFO_PLIST}: {PROMPT!r} is not in {checker.USAGE}', self.problems())
+        self.problems(write=True)
+        self.plists({PROMPT: PROMPT_TEXT, 'NSCameraUsageDescription': 'Camera.'})
+        self.assertEqual(self.problems(),
+                         [f"{checker.INFO_PLIST}: 'NSCameraUsageDescription' is not in {checker.USAGE}"])
+
+    def test_extra_key_fails_and_write_removes_it(self):
+        self.problems(write=True)
+        catalog = self.catalog()
+        catalog['strings']['NSCameraUsageDescription'] = {'localizations': {'en': unit('Camera.')}}
+        self.save(catalog)
+        self.assertEqual(self.problems(),
+                         [f"{checker.USAGE}: {checker.INFO_PLIST} does not declare 'NSCameraUsageDescription'"])
+        self.problems(write=True)
+        self.assertEqual(list(self.catalog()['strings']), [PROMPT])
+
+    def test_drift_between_plist_and_catalog_fails_until_written(self):
+        self.problems(write=True)
+        self.translate('de', 'Ortung.')
+        self.plists({PROMPT: 'New text.'})
+        self.assertIn(f'{checker.USAGE}: the English for {PROMPT!r} differs from {checker.INFO_PLIST}',
+                      self.problems())
+        # A translation of the old English needs another look.
+        stale = [f'{checker.USAGE}: de: {PROMPT!r} is not translated']
+        self.assertEqual(self.problems(write=True), stale)
+        self.assertEqual(self.catalog()['strings'][PROMPT]['localizations'],
+                         {'de': unit('Ortung.', 'needs_review'), 'en': unit('New text.')})
+        self.assertEqual(self.problems(write=True), stale)
+
+    def test_plists_must_agree(self):
+        self.problems(write=True)
+        wanted = f'{checker.INFO_PLIST} and {checker.MAS_INFO_PLIST} disagree on {PROMPT}'
+        for store in ({PROMPT: 'Other text.'}, {}):
+            with self.subTest(store=store):
+                self.plists({PROMPT: PROMPT_TEXT}, store)
+                self.assertEqual(self.problems(), [wanted])
+                self.assertEqual(self.problems(write=True), [wanted])
+
+    def test_hand_edited_english_state_is_out_of_date(self):
+        self.problems(write=True)
+        self.translate('en', PROMPT_TEXT, 'needs_review')
+        self.assertEqual(self.problems(), [f'{checker.USAGE}: content is out of date'])
+
+    def test_a_language_is_compared_with_the_english_value(self):
+        self.problems(write=True)
+        self.translate('de', 'Ortung.')
+        self.assertEqual(self.problems(), [])
+        self.translate('de', 'Ortung %@.')
+        self.assertEqual(self.problems(),
+                         [f"{checker.USAGE}: de: {PROMPT!r} doesn't use the same format specifiers as the English"])
+
+    def test_an_incomplete_language_fails(self):
+        self.problems(write=True)
+        self.translate('de', 'Ortung.', 'needs_review')
+        self.assertEqual(self.problems(), [f'{checker.USAGE}: de: {PROMPT!r} is not translated'])
+
+    def test_all_three_catalogs_need_the_same_languages(self):
+        self.problems(write=True)
+        catalogs = {checker.CATALOG: {'strings': {'Quit': {'localizations': {'de': unit('Beenden')}}}},
+                    checker.SHORTCUTS: {'strings': {PHRASE_KEY: {'localizations': {'de': unit(PHRASE_KEY)}}}},
+                    checker.USAGE: self.catalog()}
+        self.assertEqual(checker.language_problems(catalogs), [
+            f'{checker.USAGE}: de: another catalog has this language and this one does not',
+            f'{checker.USAGE}: de: {PROMPT!r} is not translated'])
+
+    def test_the_repository_prompts_are_in_the_catalog(self):
+        prompts = checker.usage_descriptions(ROOT / checker.INFO_PLIST)
+        self.assertEqual(sorted(prompts), ['NSBluetoothAlwaysUsageDescription',
+                                           'NSCalendarsFullAccessUsageDescription', PROMPT])
+        self.assertEqual(checker.check_usage_catalog(ROOT, write=False)[1], [])
 
 
 class BypassTests(unittest.TestCase):
@@ -278,11 +569,25 @@ class ToolchainTests(unittest.TestCase):
         (app / 'Contents/Info.plist').write_bytes(plistlib.dumps(info))
         with self.assertRaisesRegex(RuntimeError, 'string catalog'):
             release.validate_string_catalog(app)
-        subprocess.run(['bash', '-c', 'source scripts/build-lib.sh; dilated_add_string_catalog "$1"', 'bash',
-                        str(app)], cwd=ROOT, check=True, capture_output=True, timeout=120)
+        def build(step):
+            subprocess.run(['bash', '-c', f'source scripts/build-lib.sh; {step} "$1"', 'bash', str(app)], cwd=ROOT,
+                           check=True, capture_output=True, timeout=120)
+
+        build('dilated_add_string_catalog')
+        with self.assertRaisesRegex(RuntimeError, 'no InfoPlist table for de'):
+            release.validate_string_catalog(app)
+        build('dilated_add_usage_descriptions')
         release.validate_string_catalog(app)
+        prompts = plistlib.loads((app / 'Contents/Resources/en.lproj/InfoPlist.strings').read_bytes())
+        self.assertEqual(prompts, checker.usage_descriptions(ROOT / checker.INFO_PLIST))
         table = plistlib.loads((app / 'Contents/Resources/en.lproj/Localizable.strings').read_bytes())
         self.assertEqual(len(table), len(json.loads((ROOT / checker.CATALOG).read_text())['strings']))
+        # The build declares the catalog's languages and changes nothing else.
+        self.assertEqual(plistlib.loads((app / 'Contents/Info.plist').read_bytes()),
+                         {**info, 'CFBundleLocalizations': ['en', 'de']})
+        german = plistlib.loads((app / 'Contents/Resources/de.lproj/Localizable.strings').read_bytes())
+        self.assertEqual(set(german), set(table))
+        self.assertEqual(german['Quit Dilated'], 'Dilated beenden')
 
 
 class BundleCatalogTests(unittest.TestCase):
@@ -308,6 +613,73 @@ class BundleCatalogTests(unittest.TestCase):
             mutate()
             with self.assertRaisesRegex(RuntimeError, 'string catalog'):
                 release.validate_string_catalog(self.app)
+
+    def test_every_declared_language_needs_its_table(self):
+        self.info({'CFBundleLocalizations': ['en', 'de']})
+        with self.assertRaisesRegex(RuntimeError, 'no Localizable table for de'):
+            release.validate_string_catalog(self.app)
+        folder = self.app / 'Contents/Resources/de.lproj'
+        folder.mkdir()
+        (folder / 'Localizable.stringsdict').write_bytes(plistlib.dumps({'%lld files': {}}))
+        release.validate_string_catalog(self.app)
+
+    def test_every_declared_prompt_needs_an_entry_in_every_language(self):
+        self.info({'CFBundleLocalizations': ['en', 'de'], PROMPT: PROMPT_TEXT,
+                   'NSCameraUsageDescription': 'Camera.'})
+        self.table('Localizable', {'Plain': 'Schlicht'}, 'de')
+        with self.assertRaisesRegex(RuntimeError, 'no InfoPlist table for de'):
+            release.validate_string_catalog(self.app)
+        complete = {PROMPT: 'x', 'NSCameraUsageDescription': 'x'}
+        self.table('InfoPlist', complete, 'de')
+        with self.assertRaisesRegex(RuntimeError, 'no InfoPlist table for en'):
+            release.validate_string_catalog(self.app)
+        self.table('InfoPlist', complete)
+        release.validate_string_catalog(self.app)
+        self.table('InfoPlist', {PROMPT: 'x'}, 'de')
+        with self.assertRaisesRegex(RuntimeError, 'the de InfoPlist table has no NSCameraUsageDescription'):
+            release.validate_string_catalog(self.app)
+
+    def intent_metadata(self):
+        folder = self.app / 'Contents/Resources/Metadata.appintents'
+        folder.mkdir()
+        summary = {'wrapper': {'summaryString': {'formatString': SUMMARY_KEY}}}
+        (folder / 'extract.actionsdata').write_text(json.dumps({
+            'actions': {'Extend': {'actionConfiguration': {'actionSummary': summary}}},
+            'autoShortcuts': [{'phraseTemplates': [{'key': PHRASE_KEY}]}]}))
+
+    def table(self, name, value, language='en'):
+        folder = self.app / f'Contents/Resources/{language}.lproj'
+        folder.mkdir(exist_ok=True)
+        (folder / f'{name}.strings').write_bytes(plistlib.dumps(value))
+
+    def test_metadata_text_must_be_in_the_tables(self):
+        self.intent_metadata()
+        with self.assertRaisesRegex(RuntimeError, 'no AppShortcuts table for en'):
+            release.validate_intent_strings(self.app)
+        self.table('AppShortcuts', {'Another ${applicationName}': 'x'})
+        with self.assertRaisesRegex(RuntimeError, 'without a catalog entry') as raised:
+            release.validate_intent_strings(self.app)
+        self.assertIn(f'{SUMMARY_KEY!r} is not in the en Localizable table', str(raised.exception))
+        self.assertIn(f'{PHRASE_KEY!r} is not in the en AppShortcuts table', str(raised.exception))
+        self.table('Localizable', {SUMMARY_KEY: SUMMARY_KEY})
+        self.table('AppShortcuts', {PHRASE_KEY: PHRASE_KEY})
+        release.validate_intent_strings(self.app)
+
+    def test_metadata_text_is_needed_in_every_language(self):
+        self.intent_metadata()
+        self.table('Localizable', {SUMMARY_KEY: SUMMARY_KEY})
+        self.table('AppShortcuts', {PHRASE_KEY: PHRASE_KEY})
+        self.info({'CFBundleLocalizations': ['en', 'de']})
+        self.table('Localizable', {SUMMARY_KEY: 'x'}, 'de')
+        with self.assertRaisesRegex(RuntimeError, 'no AppShortcuts table for de'):
+            release.validate_intent_strings(self.app)
+        # A translated string set compiles to numbered keys.
+        self.table('AppShortcuts', {f'#!SET#!_{PHRASE_KEY}[0]': 'x ${applicationName}'}, 'de')
+        release.validate_intent_strings(self.app)
+
+    def test_missing_metadata_fails(self):
+        with self.assertRaisesRegex(RuntimeError, 'could not be checked'):
+            release.validate_intent_strings(self.app)
 
     def test_check_automation_runs_the_catalog_check(self):
         self.strings.unlink()
