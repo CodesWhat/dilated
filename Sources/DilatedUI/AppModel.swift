@@ -852,6 +852,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     #endif
     switch transition {
     case .sleep:
+      // A change still being gathered is evaluated before the Mac sleeps.
+      triggerMonitor?.flushPendingChange()
       capturePowerHistory(.sleep)
       engine.cancelLeaving()
       guard settings.stopOnSystemSleep else {

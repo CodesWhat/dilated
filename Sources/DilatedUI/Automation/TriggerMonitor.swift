@@ -139,8 +139,22 @@ func observeWorkspaceRunningApplications(
   return { observation.invalidate() }
 }
 
+/// Runs `work` on the main actor after `delay` seconds.
+typealias ChangeScheduler = (_ delay: TimeInterval, _ work: @escaping @MainActor () -> Void) -> Void
+
+func scheduleOnMainRunLoop(_ delay: TimeInterval, _ work: @escaping @MainActor () -> Void) {
+  let timer = Timer(timeInterval: delay, repeats: false) { _ in
+    MainActor.assumeIsolated { work() }
+  }
+  RunLoop.main.add(timer, forMode: .common)
+}
+
 @MainActor final class TriggerMonitor {
+  /// How long system notifications are gathered before one evaluation.
+  static let coalescingDelay: TimeInterval = 0.1
   private let changed: () -> Void
+  private let scheduleChange: ChangeScheduler
+  private var changePending = false
   private let observeRunningApplications: RunningApplicationsObserver
   private var stopObservingRunningApplications: (() -> Void)?
   private let readPower: () -> PowerState
@@ -223,9 +237,11 @@ func observeWorkspaceRunningApplications(
       observeWorkspaceRunningApplications,
     installPollTimer: @escaping (Timer) -> Void = { RunLoop.main.add($0, forMode: .common) },
     installNetworkCallback: (SCDynamicStore) -> Void = dispatchNetworkCallbackOnMain,
+    scheduleChange: @escaping ChangeScheduler = scheduleOnMainRunLoop,
     changed: @escaping () -> Void
   ) {
     self.changed = changed
+    self.scheduleChange = scheduleChange
     self.installPollTimer = installPollTimer
     self.observeRunningApplications = observeRunningApplications
     self.readPower = readPower
@@ -263,7 +279,7 @@ func observeWorkspaceRunningApplications(
       { _, _, info in
         guard let info else { return }
         MainActor.assumeIsolated {
-          Unmanaged<TriggerMonitor>.fromOpaque(info).takeUnretainedValue().changed()
+          Unmanaged<TriggerMonitor>.fromOpaque(info).takeUnretainedValue().changeSoon()
         }
       }, &context)
     if let network {
@@ -300,7 +316,7 @@ func observeWorkspaceRunningApplications(
     if needs.applications {
       if stopObservingRunningApplications == nil {
         stopObservingRunningApplications = observeRunningApplications { [weak self] in
-          self?.changed()
+          self?.changeSoon()
         }
       }
     } else {
@@ -546,7 +562,23 @@ func observeWorkspaceRunningApplications(
     boundaryTimer = timer
   }
 
+  /// Notifications that arrive together share one `changed` call.
+  private func changeSoon() {
+    guard !changePending else { return }
+    changePending = true
+    scheduleChange(Self.coalescingDelay) { [weak self] in self?.flushPendingChange() }
+  }
+
+  /// Runs a gathered change now. The flag clears first, so a notification that arrives during the
+  /// evaluation gets its own.
+  func flushPendingChange() {
+    guard changePending else { return }
+    changePending = false
+    changed()
+  }
+
   func stop() {
+    changePending = false
     audioOutput.stop()
     usb.stop()
     wifi.stop()
@@ -600,7 +632,7 @@ func observeWorkspaceRunningApplications(
             .contains(name) {
               self?.calendarEvents.expire()
             }
-            self?.changed()
+            self?.changeSoon()
           }
         }
       ))
