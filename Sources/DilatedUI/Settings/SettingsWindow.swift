@@ -11,9 +11,12 @@ import SwiftUI
   var onClose: (() -> Void)?
   private var presented = false
 
-  init(model: AppModel) {
+  /// `prepare` lets a render replace what the content reads from this Mac before it is first drawn.
+  init(model: AppModel, prepare: (inout SettingsContent) -> Void = { _ in }) {
     self.model = model
-    hosting = NSHostingView(rootView: SettingsContent(model: model, navigation: navigation))
+    var content = SettingsContent(model: model, navigation: navigation)
+    prepare(&content)
+    hosting = NSHostingView(rootView: content)
     hosting.sizingOptions = []
     let window = SettingsNSWindow(
       contentRect: NSRect(origin: .zero, size: SettingsTheme.windowSize),
@@ -167,6 +170,8 @@ private enum SidebarItem: Hashable {
   var panelHeight = SettingsTheme.panelSize.height
   /// Whose agent config files the Awake and Agents pages read.
   var agentHome = FileManager.default.homeDirectoryForCurrentUser
+  /// Where the sidebar's version line comes from.
+  var bundleInfo = Bundle.main.infoDictionary
   @FocusState private var focused: SidebarItem?
   @State private var presets = ""
   @State private var presetsLoaded = false
@@ -267,7 +272,7 @@ private enum SidebarItem: Hashable {
   }
 
   private var versionLine: String {
-    var info = Bundle.main.infoDictionary
+    var info = bundleInfo
     info?["CFBundleVersion"] = nil
     let version = AboutInfo.version(info)
     return version == AboutInfo.fallbackVersion ? version : String(localized: "Version \(version)")

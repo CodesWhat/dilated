@@ -43,19 +43,26 @@ import SwiftUI
   private(set) var rows: [Row] = []
   private(set) var reasons: [Reason] = []
   private let read: () -> PowerAssertionReport
+  private let executablePath: (pid_t) -> String?
 
   init(
     read: @escaping () -> PowerAssertionReport = {
       AssertionInspector.report(appPID: ProcessInfo.processInfo.processIdentifier)
+    },
+    executablePath: @escaping (pid_t) -> String? = {
+      NSRunningApplication(processIdentifier: $0)?.executableURL?.path
     }
-  ) { self.read = read }
+  ) {
+    self.read = read
+    self.executablePath = executablePath
+  }
 
   func open(reasons: [String]) {
     self.reasons = reasons.map { Reason(label: $0) }
     let entries = read().assertions
     checkedAt = Date()
     let snapshot = entries.map { entry in
-      let path = NSRunningApplication(processIdentifier: entry.pid)?.executableURL?.path ?? ""
+      let path = executablePath(entry.pid) ?? ""
       let system =
         entry.pid == 0 || path.hasPrefix("/System/Library/") || path.hasPrefix("/usr/libexec/")
       let owner: Owner

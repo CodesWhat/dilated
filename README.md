@@ -82,22 +82,30 @@ A [standalone `dilated run`](docs/AUTOMATION.md#standalone-runs) can keep your M
 
 In **Settings → Battery and safety**, choose whether to stop when the Mac sleeps, the screen locks, you switch users or you unplug the Mac. On the **Awake** page, choose **Refresh** to update the list of other apps asking macOS to stay awake, or open **History** to see why a hold ended.
 
-![Overview shows Dilated is idle with automation paused.](docs/screenshots/overview.png)
+![The Awake page during a two hour timer, with 1h 59m left, the duration buttons and the timer listed under what's keeping the Mac awake.](docs/screenshots/awake.png)
 
 <details>
-<summary>See Keep awake, Triggers and Battery and safety</summary>
-
-**Settings → Keep awake** sets the default duration and whether the display can sleep during a hold.
-
-![Keep Awake settings with a 15-minute default and display sleep enabled.](docs/screenshots/keep-awake.jpg)
+<summary>See Triggers, Agents, History, Battery and safety and Keep awake</summary>
 
 The **Triggers** page lets you add rules that keep the Mac awake while their conditions match.
 
-![Triggers settings with controls to enable rules, resume automation and add a trigger.](docs/screenshots/triggers.jpg)
+![The Triggers page with four example rules for a video export, studio hours, presenting and a nightly backup that's turned off.](docs/screenshots/triggers.png)
+
+The **Agents** page sets up coding agents so the Mac stays awake while they work.
+
+![The Agents page with Claude Code and Codex set up and the other agents showing Set up buttons.](docs/screenshots/agents.png)
+
+**History** shows how long your Mac was kept awake and why each session ended.
+
+![The History page with totals for the last 7 days, a bar for each day and today's sessions.](docs/screenshots/history.png)
 
 **Settings → Battery and safety** sets when to let the Mac sleep: a low battery, the optional heat stop, Low Power Mode and the stop conditions. The **Low Power Mode is on** switch reads as the reverse of an override: on means the Mac may sleep.
 
-![Battery and safety limits with the four stop conditions.](docs/screenshots/safety.jpg)
+![The Battery and safety settings, with a battery level menu and switches for heat, Low Power Mode, sleep, switching users, screen lock and unplugging.](docs/screenshots/battery-and-safety.png)
+
+**Settings → Keep awake** sets the default duration and whether the display can sleep during a hold.
+
+![The Keep awake settings, with the default duration, duration presets, mouse jiggler, display sleep and screen saver options.](docs/screenshots/keep-awake.png)
 
 </details>
 
