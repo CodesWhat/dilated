@@ -36,7 +36,7 @@ import Testing
     #expect(try decoded.encoded() == report.encoded())
     #expect(decoded.schemaVersion == 1)
     #expect(decoded.app.version == "2.0.1" && decoded.app.build == "42")
-    #expect(["direct", "mas"].contains(decoded.app.channel))
+    #expect(decoded.app.channel == "direct")
     #expect(decoded.app.macOS.split(separator: ".").count == 3)
     #expect(decoded.snapshot.holds.count == 1)
     #expect(decoded.settings == SettingsProfile(settings: model.settings))

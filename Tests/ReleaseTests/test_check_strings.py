@@ -351,13 +351,11 @@ class UsageCatalogTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
-        (self.root / 'packaging/mas').mkdir(parents=True)
+        (self.root / 'packaging').mkdir()
         self.plists({PROMPT: PROMPT_TEXT})
 
-    def plists(self, direct, store=None):
-        for name, prompts in ((checker.INFO_PLIST, direct),
-                              (checker.MAS_INFO_PLIST, direct if store is None else store)):
-            (self.root / name).write_bytes(plistlib.dumps({'CFBundleName': 'Dilated', **prompts}))
+    def plists(self, prompts):
+        (self.root / checker.INFO_PLIST).write_bytes(plistlib.dumps({'CFBundleName': 'Dilated', **prompts}))
 
     def problems(self, write=False):
         return checker.run(self.root, {}, write=write)
@@ -425,15 +423,6 @@ class UsageCatalogTests(unittest.TestCase):
         self.plists({PROMPT: 'New text.'})
         self.assertEqual(self.problems(write=True), [f'{checker.USAGE}: de: {PROMPT!r} is not translated'])
         self.assertEqual(self.catalog()['strings'][PROMPT]['localizations']['de'], german('needs_review'))
-
-    def test_plists_must_agree(self):
-        self.problems(write=True)
-        wanted = f'{checker.INFO_PLIST} and {checker.MAS_INFO_PLIST} disagree on {PROMPT}'
-        for store in ({PROMPT: 'Other text.'}, {}):
-            with self.subTest(store=store):
-                self.plists({PROMPT: PROMPT_TEXT}, store)
-                self.assertEqual(self.problems(), [wanted])
-                self.assertEqual(self.problems(write=True), [wanted])
 
     def test_hand_edited_english_state_is_out_of_date(self):
         self.problems(write=True)
@@ -730,9 +719,9 @@ class BundleCatalogTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'string catalog'):
                 release.main()
 
-    def test_both_shipping_plists_declare_english(self):
-        for name in ['packaging/Info.plist', 'packaging/mas/Info-MAS.plist']:
-            self.assertEqual(plistlib.loads((ROOT / name).read_bytes())['CFBundleLocalizations'], ['en'])
+    def test_the_shipping_plist_declares_english(self):
+        info = plistlib.loads((ROOT / 'packaging/Info.plist').read_bytes())
+        self.assertEqual(info['CFBundleLocalizations'], ['en'])
 
 
 if __name__ == '__main__':

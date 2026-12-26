@@ -18,11 +18,7 @@ import Foundation
 }
 
 public enum UpdateDriverFactory {
-  @MainActor public static func makeDriver() -> (any UpdateDriving)? {
-    #if MAS_CHANNEL
-      return nil
-    #else
-      return SparkleDriver()
-    #endif
+  @MainActor public static func makeDriver() -> any UpdateDriving {
+    SparkleDriver()
   }
 }

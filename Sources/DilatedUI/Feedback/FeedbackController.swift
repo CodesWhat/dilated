@@ -256,16 +256,14 @@ struct FeedbackNotice: Sendable {
       : String(localized: "\(count) active reasons. Open Dilated to review or stop them.")
     post(.init(kind: .reminder, title: String(localized: "Still keeping awake"), body: body))
   }
-  #if !MAS_CHANNEL
-    func agentChanged(_ run: AgentActivity.Run) {
-      guard settings.includeAutomation else { return }
-      let body =
-        run.phase == .finished
-        ? String(localized: "The awake hold ended.")
-        : String(localized: "Dilated is keeping your Mac awake.")
-      post(.init(kind: .agent(run.id), title: run.title, body: body))
-    }
-  #endif
+  func agentChanged(_ run: AgentActivity.Run) {
+    guard settings.includeAutomation else { return }
+    let body =
+      run.phase == .finished
+      ? String(localized: "The awake hold ended.")
+      : String(localized: "Dilated is keeping your Mac awake.")
+    post(.init(kind: .agent(run.id), title: run.title, body: body))
+  }
 
   func closedLidEnded(_ reason: String, playSound: Bool = true) {
     guard !stopped, settings.guardStops else { return }

@@ -49,25 +49,23 @@ import SwiftUI
         }
       }
       SettingsTransferSection(model: model)
-      #if !MAS_CHANNEL
-        SettingsGroup(eyebrow: "Updates") {
-          SettingsRow(.appUpdates, detail: model.updater.statusText) {
-            Button("Check for Updates…") { model.updater.checkForUpdates() }
-              .disabled(!model.updater.canCheckForUpdates).designColumnControl()
-          }
-          if model.updater.isAvailable {
-            SettingsRow(.checkAutomatically) {
-              Toggle(
-                "Check automatically",
-                isOn: Binding(
-                  get: { model.updater.automaticallyChecksForUpdates },
-                  set: { model.updater.setAutomaticChecks($0) }
-                )
-              ).labelsHidden()
-            }
+      SettingsGroup(eyebrow: "Updates") {
+        SettingsRow(.appUpdates, detail: model.updater.statusText) {
+          Button("Check for Updates…") { model.updater.checkForUpdates() }
+            .disabled(!model.updater.canCheckForUpdates).designColumnControl()
+        }
+        if model.updater.isAvailable {
+          SettingsRow(.checkAutomatically) {
+            Toggle(
+              "Check automatically",
+              isOn: Binding(
+                get: { model.updater.automaticallyChecksForUpdates },
+                set: { model.updater.setAutomaticChecks($0) }
+              )
+            ).labelsHidden()
           }
         }
-      #endif
+      }
     }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
     {

@@ -43,33 +43,29 @@ enum SettingRow: Hashable, Sendable {
   case saveHistory, recordPower, retention
 
   static var all: [SettingRow] {
-    var general: [SettingRow] = [
+    let general: [SettingRow] = [
       .launchAtLogin, .keepAwakeAtLaunch, .keepAwakeAfterWake, .showInDock, .menuClicks,
-      .globalShortcut, .movePreferences, .importPreferences,
+      .globalShortcut, .movePreferences, .importPreferences, .appUpdates, .checkAutomatically,
     ]
-    var keepAwake: [SettingRow] = [
-      .keepAwakeFor, .durationPresets, .displaySleep, .screenSaverWhileAwake, .screenSaverAfter,
+    let keepAwake: [SettingRow] = [
+      .keepAwakeFor, .durationPresets, .mouseJiggler, .displaySleep, .screenSaverWhileAwake,
+      .screenSaverAfter,
       .lockWithScreenSaver,
     ]
-    var advanced: [SettingRow] = [
+    let advanced: [SettingRow] = [
       .automationLinks, .automationPaused, .eventActions, .activeAssertions, .powerSource,
-      .battery, .exportDiagnostics, .resetPreferences,
+      .battery, .exportDiagnostics, .resetPreferences, .commandLineTool, .commandLineExamples,
     ]
-    var about: [SettingRow] = [.version]
-    about += AboutInfo.links.indices.map { .link($0) }
-    var closedLid: [SettingRow] = [
+    let about: [SettingRow] =
+      [.version] + AboutInfo.links.indices.map { .link($0) } + [.aboutUpdates]
+    let closedLid: [SettingRow] = [
       .closedLidPermission, .checkPermission, .sleepRecovery, .powerSetting, .lid,
-      .closedLidFloor, .closedLidMinutes, .closedLidACOnly, .closedLidSound, .lidLinks,
+      .closedLidFloor, .closedLidMinutes, .closedLidACOnly, .closedLidSound, .lidLinks, .oldHelper,
+      .lidScreenSaver,
+      .lockDelay,
     ]
-    var agents: [SettingRow] = []
-    #if !MAS_CHANNEL
-      general += [.appUpdates, .checkAutomatically]
-      keepAwake.insert(.mouseJiggler, at: 2)
-      advanced += [.commandLineTool, .commandLineExamples]
-      about.append(.aboutUpdates)
-      closedLid += [.oldHelper, .lidScreenSaver, .lockDelay]
-      agents = [.releaseWhileWaiting] + AgentHookTool.allCases.map { .agent($0) }
-    #endif
+    let agents: [SettingRow] =
+      [.releaseWhileWaiting] + AgentHookTool.allCases.map { .agent($0) }
     let safety: [SettingRow] = [
       .batteryFloor, .ignoreFloorOnAC, .heatStop, .overrideLowPower, .stopOnSleep,
       .stopOnUserSwitch, .resumeOnReturn, .stopOnScreenLock, .stopOnBattery,
@@ -351,11 +347,7 @@ enum SettingsSearch {
     case .sleepRecovery: return model.closedLidPermission.recoveryTitle != nil
     case .powerSetting, .lid: return model.closedLid.state != nil
     case .oldHelper:
-      #if MAS_CHANNEL
-        return false
-      #else
-        return model.helperMigration.record != nil
-      #endif
+      return model.helperMigration.record != nil
     default: return true
     }
   }

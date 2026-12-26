@@ -82,27 +82,6 @@ import Testing
     #expect(!fixture.controller.restorationPending)
   }
 
-  @Test func aLaunchWithTheScriptMissingNeverRunsIt() async throws {
-    let launcher = CountingLauncher()
-    let runner = UserScriptPowerRunner(launcher: launcher)
-    let readback = FakeSudoRunner()
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-      "lid-guard-\(UUID().uuidString)")
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let session = ClosedLidSessionGuard(
-      power: SerialPowerDriver(runner: runner, readback: { await readback.readback() }),
-      store: ClosedLidMarkerStore(directory: directory))
-    let transport = LocalClosedLidTransport(
-      sessionGuard: session, power: session, tickInterval: .milliseconds(5))
-    let controller = ClosedLidController(
-      transport: transport, expectedBuild: { LocalClosedLidTransport.buildIdentity })
-    defer { controller.invalidate() }
-    try await Task.sleep(for: .milliseconds(150))
-    try await controller.refresh()
-    try await Task.sleep(for: .milliseconds(100))
-    #expect(launcher.count == 0)
-  }
-
   @Test func theTickSleepsWithNoLeaseAndWakesOnRequests() async throws {
     let reads = EnvironmentReads()
     let sleeps = SleepLog()
@@ -247,41 +226,39 @@ import Testing
     #expect(await model.prepareToQuit(deadline: .seconds(60)))
   }
 
-  #if !MAS_CHANNEL
-    @Test func aSuccessfulRestoreClearsTheFailedStateAndUnblocksQuit() async throws {
-      let runner = FakeSudoRunner()
-      let fixture = GuardedFixture(
-        folders: folders, runner: runner, tickInterval: .milliseconds(5),
-        backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)))
-      let controller = fixture.controller
-      // The admin prompt's pmset works even though the sudo rule doesn't.
-      let prompt = RestoringPrompt(runner: runner)
-      let permission = ClosedLidPermissionModel(
-        permission: ClosedLidPermission(
-          seams: .init(
-            stat: { _ in ClosedLidFileInfo(isRegularFile: true, owner: 0, group: 0, mode: 0o440) },
-            readFile: { _ in ClosedLidPermission.ruleContent }, probe: { true }, isAdmin: { true }),
-          runner: prompt),
-        recovery: { await controller.localTransport?.recovery() ?? .notChecked },
-        acknowledgeRestore: { await controller.localTransport?.acknowledgeRestore() ?? false })
-      let model = AppModel(
-        endpoint: .init(stateDirectory: fixture.directory), power: { .init() },
-        closedLid: controller, closedLidPermission: permission)
-      defer { model.shutdown() }
-      try await controller.enable(policy: .init())
-      await runner.deny()
-      await #expect(throws: (any Error).self) { try await controller.disable() }
-      await waitUntil { await MainActor.run { permission.canRestoreNormalSleep } }
-      #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
-      await model.restoreNormalSleep()
-      #expect(prompt.runs == 1)
-      #expect(!permission.canRestoreNormalSleep && permission.liveRevertFailure == nil)
-      #expect(!model.sleepRestoreAlertRaised)
-      await waitUntil { await MainActor.run { !controller.restorationPending } }
-      #expect(!permission.canRestoreNormalSleep)
-      #expect(await model.prepareToQuit(deadline: .seconds(60)))
-    }
-  #endif
+  @Test func aSuccessfulRestoreClearsTheFailedStateAndUnblocksQuit() async throws {
+    let runner = FakeSudoRunner()
+    let fixture = GuardedFixture(
+      folders: folders, runner: runner, tickInterval: .milliseconds(5),
+      backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)))
+    let controller = fixture.controller
+    // The admin prompt's pmset works even though the sudo rule doesn't.
+    let prompt = RestoringPrompt(runner: runner)
+    let permission = ClosedLidPermissionModel(
+      permission: ClosedLidPermission(
+        seams: .init(
+          stat: { _ in ClosedLidFileInfo(isRegularFile: true, owner: 0, group: 0, mode: 0o440) },
+          readFile: { _ in ClosedLidPermission.ruleContent }, probe: { true }, isAdmin: { true }),
+        runner: prompt),
+      recovery: { await controller.localTransport?.recovery() ?? .notChecked },
+      acknowledgeRestore: { await controller.localTransport?.acknowledgeRestore() ?? false })
+    let model = AppModel(
+      endpoint: .init(stateDirectory: fixture.directory), power: { .init() },
+      closedLid: controller, closedLidPermission: permission)
+    defer { model.shutdown() }
+    try await controller.enable(policy: .init())
+    await runner.deny()
+    await #expect(throws: (any Error).self) { try await controller.disable() }
+    await waitUntil { await MainActor.run { permission.canRestoreNormalSleep } }
+    #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
+    await model.restoreNormalSleep()
+    #expect(prompt.runs == 1)
+    #expect(!permission.canRestoreNormalSleep && permission.liveRevertFailure == nil)
+    #expect(!model.sleepRestoreAlertRaised)
+    await waitUntil { await MainActor.run { !controller.restorationPending } }
+    #expect(!permission.canRestoreNormalSleep)
+    #expect(await model.prepareToQuit(deadline: .seconds(60)))
+  }
 
   @Test func aForeignDisableThatClearsAllowsAnEnableAfterAStatusRequest() async throws {
     let runner = FakeSudoRunner()
@@ -509,16 +486,6 @@ final class EnvironmentReads: @unchecked Sendable {
   private var reads = 0
   var count: Int { lock.withLock { reads } }
   func bump() { lock.withLock { reads += 1 } }
-}
-
-private final class CountingLauncher: UserScriptLaunching, @unchecked Sendable {
-  private let lock = NSLock()
-  private var runs = 0
-  var count: Int { lock.withLock { runs } }
-  func run(arguments: [String]) async -> UserScriptRun {
-    lock.withLock { runs += 1 }
-    return .missing
-  }
 }
 
 /// The app's `ClosedLidController.configured` over a fake runner, with a marker in a temp directory.

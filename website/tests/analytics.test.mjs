@@ -52,17 +52,15 @@ const leaky = {
   email: 'a@b.c',
 };
 
-test('canonical paths cover the three pages, aliases and the /_other bucket', () => {
+test('canonical paths cover the two pages, aliases and the /_other bucket', () => {
   const path = raw => canonicalizeAnalyticsRoute(raw).path;
   assert.equal(path('/'), '/');
   assert.equal(path('/privacy'), '/privacy');
-  assert.equal(path('/closed-lid-setup'), '/closed-lid-setup');
   assert.equal(path('/privacy/'), '/privacy');
   assert.equal(path('/privacy?utm_source=x#top'), '/privacy');
   assert.equal(path('/#availability'), '/');
   assert.equal(path('/index.html'), '/');
   assert.equal(path('/privacy.html'), '/privacy');
-  assert.equal(path('/closed-lid-setup.html'), '/closed-lid-setup');
   assert.equal(path('/releases/latest.json'), '/_other');
   assert.equal(path('/privacy/secret'), '/_other');
   assert.equal(path('privacy'), '/');
@@ -91,7 +89,6 @@ test('the CTA allowlist accepts the real combinations and rejects everything els
     ['release_history', 'availability'],
     ['sponsor', 'availability'],
     ['donate', 'availability'],
-    ['closed_lid_setup_download', 'page'],
     ['github_repository', 'header'],
   ];
   for (const [id, placement] of accepted) {
@@ -331,7 +328,7 @@ test('vercel.json allows e.codeswhat.com in script-src and connect-src and nothi
 });
 
 test('every page wires the client module and its data-cta attributes are allowlisted', async () => {
-  const pages = { 'index.html': ['./analytics/client.mjs', 4], 'privacy.html': ['/analytics/client.mjs', 1], 'closed-lid-setup.html': ['/analytics/client.mjs', 2] };
+  const pages = { 'index.html': ['./analytics/client.mjs', 4], 'privacy.html': ['/analytics/client.mjs', 1] };
   for (const [name, [src, count]] of Object.entries(pages)) {
     const html = await readFile(new URL(`../dist/${name}`, import.meta.url), 'utf8');
     assert.ok(html.includes(`<script type="module" src="${src}"></script>`), `${name} loads the client`);

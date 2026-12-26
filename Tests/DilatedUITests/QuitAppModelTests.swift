@@ -120,7 +120,7 @@ private func appleEvent(
               domain: domain as CFString, user: kCFPreferencesCurrentUser,
               host: kCFPreferencesAnyHost))
         }),
-      launchWatchdog: { _ in }, scriptBeat: {},
+      launchWatchdog: { _ in },
       environment: { .init(powerSource: .ac, thermal: .nominal, lidClosed: false) })
     final class Box { weak var owner: FreshMac? }
     let box = Box()
@@ -406,7 +406,7 @@ private func appleEvent(
     let controller = ClosedLidController.configured(
       stateDirectory: directory,
       power: SerialPowerDriver(runner: runner, readback: { await runner.readback() }),
-      launchWatchdog: { _ in }, scriptBeat: {})
+      launchWatchdog: { _ in })
     let model = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
       closedLid: controller, closedLidPermission: readyPermissionModel())
@@ -487,7 +487,7 @@ private func appleEvent(
     let controller = ClosedLidController.configured(
       stateDirectory: directory,
       power: SerialPowerDriver(runner: runner, readback: { await runner.readback() }),
-      launchWatchdog: { _ in }, scriptBeat: {})
+      launchWatchdog: { _ in })
     let model = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
       closedLid: controller, closedLidPermission: readyPermissionModel(),
@@ -559,7 +559,7 @@ private func appleEvent(
     let controller = ClosedLidController.configured(
       stateDirectory: directory,
       power: SerialPowerDriver(runner: runner, readback: { await runner.readback() }),
-      launchWatchdog: { _ in }, scriptBeat: {})
+      launchWatchdog: { _ in })
     let model = AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() }, assertions: NoAssertions(),
       closedLid: controller, closedLidPermission: readyPermissionModel(),

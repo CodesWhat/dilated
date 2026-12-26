@@ -35,8 +35,7 @@ import os
       AwakeControlPublisher.reloadSurfaces(control: { _ in })
     }
   ) -> AwakeControlPublisher? {
-    guard bundleID == "com.codeswhat.dilated" || bundleID == "com.codeswhat.dilated.appstore",
-      let store = makeStore()
+    guard bundleID == "com.codeswhat.dilated", let store = makeStore()
     else { return nil }
     return Self(
       store: store, appPID: ProcessInfo.processInfo.processIdentifier, reloadWidget: reloadWidget,

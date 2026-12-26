@@ -218,13 +218,11 @@ import SwiftUI
       VStack(alignment: .leading, spacing: 12) {
         heading("Let it stay awake by itself")
         VStack(spacing: 0) {
-          #if !MAS_CHANNEL
-            suggestion(
-              symbol: "terminal", title: String(localized: "While your coding agents work"),
-              detail: String(localized: "Claude Code, Codex, OpenCode and more"),
-              action: String(localized: "Set up agents")
-            ) { navigation.show(.agents) }
-          #endif
+          suggestion(
+            symbol: "terminal", title: String(localized: "While your coding agents work"),
+            detail: String(localized: "Claude Code, Codex, OpenCode and more"),
+            action: String(localized: "Set up agents")
+          ) { navigation.show(.agents) }
           suggestion(
             symbol: "bolt", title: String(localized: "While an app or a build is running"),
             detail: String(localized: "Or on a schedule, a network or a display"),
@@ -283,15 +281,10 @@ import SwiftUI
   }
 
   private func figures(now: Date) -> TodayFigures {
-    #if MAS_CHANNEL
-      let countsAgents = false
-    #else
-      let countsAgents = true
-    #endif
     return TodayFigures(
       history: model.history,
       saved: model.settings.historyEnabled && model.historyIssue == nil,
-      power: model.engine.power, now: now, countsAgents: countsAgents)
+      power: model.engine.power, now: now)
   }
 
   private func figure(_ value: String, _ label: String) -> some View {

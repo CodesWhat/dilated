@@ -79,7 +79,7 @@ import ViewInspector
     #expect(window.firstResponder === editor)
   }
 
-  #if DEBUG && !MAS_CHANNEL
+  #if DEBUG
     @Test func specificProcessPickerLoadsWithoutPressingRefresh() throws {
       _ = NSApplication.shared
       FontRegistry.registerBundledFonts()

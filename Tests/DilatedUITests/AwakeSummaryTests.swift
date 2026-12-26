@@ -106,12 +106,11 @@ import Testing
     let later = now.addingTimeInterval(120)
     let all = TodayFigures(
       history: history(), saved: true, power: .init(onBattery: false, batteryPercent: 84),
-      now: later, countsAgents: true)
+      now: later)
     #expect(all.awakeSeconds == 60 && all.agentRuns == 1)
     #expect(all.batteryPercent == 84 && all.onBattery == false)
     let off = TodayFigures(
-      history: history(), saved: false, power: .init(sourceUnavailable: true), now: later,
-      countsAgents: true)
+      history: history(), saved: false, power: .init(sourceUnavailable: true), now: later)
     #expect(off.awakeSeconds == nil && off.agentRuns == nil && off.batteryPercent == nil)
     #expect(off.onBattery == nil && off.isEmpty)
   }

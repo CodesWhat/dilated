@@ -61,8 +61,8 @@ import AppKit
 
   func shouldTerminate(_ model: AppModel) -> NSApplication.TerminateReply {
     guard !model.isStopped else { return .terminateNow }
-    // A second quit doesn't wait for the first one's restore. The marker stays for the watchdog,
-    // the repair agent or the next launch. Only a session end skips an update being prepared.
+    // A second quit doesn't wait for the first one's restore. The marker stays for the watchdog
+    // or the next launch. Only a session end skips an update being prepared.
     if pending { return preparingUpdate && !isSessionEnd() ? .terminateCancel : .terminateNow }
     if model.updater.blocksNewWork { return quitForUpdate(model) }
     guard model.quitNeedsRestore else {

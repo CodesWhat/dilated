@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import Observation
 
@@ -19,10 +18,6 @@ import Observation
   @ObservationIgnored private var scheduleID = UUID()
   @ObservationIgnored private var cancelTimer: (@MainActor () -> Void)?
   @ObservationIgnored private var runningTask: Task<Void, Never>?
-  @ObservationIgnored private var mountObserver: (any NSObjectProtocol)?
-  @ObservationIgnored private var mountCenter: NotificationCenter?
-  /// Called with a volume id and fresh grant data when the stored bookmark went stale.
-  @ObservationIgnored var grantRefreshed: (@MainActor (String, Data) -> Void)?
 
   init(
     clock: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
@@ -34,35 +29,11 @@ import Observation
       timer.tolerance = min(5, seconds / 10)
       RunLoop.main.add(timer, forMode: .common)
       return { timer.invalidate() }
-    },
-    mountEvents: NotificationCenter = NSWorkspace.shared.notificationCenter,
-    watchMounts: Bool = DownloadTargetRecord.isSandboxed
+    }
   ) {
     self.clock = clock
     self.schedule = schedule
-    self.pulse =
-      pulse ?? { [weak self] volume in
-        try await NativeDriveAlive.pulse(volume) { data in
-          Task { @MainActor in self?.grantRefreshed?(volume.id, data) }
-        }
-      }
-    if watchMounts {
-      mountCenter = mountEvents
-      mountObserver = mountEvents.addObserver(
-        forName: NSWorkspace.didMountNotification, object: nil, queue: .main
-      ) { [weak self] _ in
-        MainActor.assumeIsolated { self?.volumeMounted() }
-      }
-    }
-  }
-
-  /// A volume appeared. Writes to every eligible volume right away, so a remounted drive is
-  /// resolved through its grant without waiting out the interval.
-  func volumeMounted() {
-    guard !stopped, !eligibleVolumes.isEmpty else { return }
-    let now = clock()
-    for volume in eligibleVolumes { due[volume.id] = min(due[volume.id] ?? now, now) }
-    if runningTask == nil { startNext() }
+    self.pulse = pulse ?? { volume in try await NativeDriveAlive.pulse(volume) }
   }
 
   func configure(_ settings: DriveAliveSettings, awake: Bool, paused: Bool) {
@@ -139,8 +110,6 @@ import Observation
 
   func stop() {
     stopped = true
-    if let mountObserver { mountCenter?.removeObserver(mountObserver) }
-    mountObserver = nil
     eligibleVolumes.removeAll()
     due.removeAll()
     generation += 1

@@ -7,15 +7,13 @@ import Foundation
 @main struct DilatedCommand {
   @MainActor static func main() async {
     keepEnglish()
-    #if !MAS_CHANNEL
-      if CommandLine.arguments.dropFirst().elementsEqual(["_recover-at-login"]) {
-        let result = await ClosedLidSessionGuard.recoverAtLogin(
-          power: SerialPowerDriver(runner: SudoPowerRunner()),
-          store: ClosedLidMarkerStore(directory: SocketEndpoint.current.stateDirectory))
-        if case .failed = result { exit(1) }
-        exit(0)
-      }
-    #endif
+    if CommandLine.arguments.dropFirst().elementsEqual(["_recover-at-login"]) {
+      let result = await ClosedLidSessionGuard.recoverAtLogin(
+        power: SerialPowerDriver(runner: SudoPowerRunner()),
+        store: ClosedLidMarkerStore(directory: SocketEndpoint.current.stateDirectory))
+      if case .failed = result { exit(1) }
+      exit(0)
+    }
     if let launch = ClosedLidWatchdogCommand.parse(Array(CommandLine.arguments.dropFirst())) {
       exit(await ClosedLidWatchdogCommand.run(launch))
     }
@@ -356,7 +354,6 @@ import Foundation
            dilated package-check
 
     leaving runs one action after the last hold ends: sleep unless --action says otherwise.
-    lock isn't available in the App Store edition.
     status --assertions lists every process's power assertions (read-only); Dilated's are starred.
     Starts allow display sleep unless --display-awake is supplied.
     --override-low-power explicitly allows a new hold in Low Power Mode.

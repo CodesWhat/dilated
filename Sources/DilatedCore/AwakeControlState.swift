@@ -23,11 +23,7 @@ public struct AwakeControlState: Codable, Equatable, Sendable {
 
 public struct AwakeControlStateStore: Sendable {
   public static let appGroup = "3524374A2S.com.codeswhat.dilated.controls"
-  #if MAS_CHANNEL
-    public static let hostBundleID = "com.codeswhat.dilated.appstore"
-  #else
-    public static let hostBundleID = "com.codeswhat.dilated"
-  #endif
+  public static let hostBundleID = "com.codeswhat.dilated"
   public static let controlKind = hostBundleID + ".awake-control"
   public static let widgetKind = hostBundleID + ".awake-widget"
   private let directory: URL
@@ -42,12 +38,7 @@ public struct AwakeControlStateStore: Sendable {
   ) -> Self? {
     guard let container = containerURL(appGroup)
     else { return nil }
-    #if MAS_CHANNEL
-      let channel = "mas"
-    #else
-      let channel = "direct"
-    #endif
-    return Self(directory: container.appendingPathComponent(channel, isDirectory: true))
+    return Self(directory: container.appendingPathComponent("direct", isDirectory: true))
   }
 
   public func read() -> AwakeControlState? {

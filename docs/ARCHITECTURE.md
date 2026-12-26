@@ -43,9 +43,8 @@ reader that doesn't know either one refuses the file and keeps it.
 `WakeEngine` holds the one armed "When holds finish" action (`LeavingAction`)
 and hands it over once, five seconds after the last hold ends. The model sends
 sleep to `requestSleep` and the rest to an injected `LeavingRequest`. Turning off
-the display sets `IORequestIdle` on `IODisplayWrangler`, which the App Sandbox
-allows. Lock looks up `SACLockScreenImmediate` at run time and is compiled out of
-the App Store build.
+the display sets `IORequestIdle` on `IODisplayWrangler`. Lock looks up
+`SACLockScreenImmediate` at run time.
 
 Event actions live in settings as `EventAction` values: an event, a kind and a
 name, never a path. The model raises hold events from the same engine events
@@ -53,8 +52,7 @@ history records, and only between launch and quit, update or removal.
 `EventActionDispatcher` queues each action separately with a five-minute limit,
 and `EventActionRunner` is the only part that reaches the system: `NSUserUnixTask`
 from the Application Scripts folder with arguments as argv, and Shortcuts through
-`/usr/bin/shortcuts` or, in the App Store build, a `shortcuts://` link. Tests and
-the UI smoke run inject stand-ins.
+`/usr/bin/shortcuts`. Tests and the UI smoke run inject stand-ins.
 
 There is no privileged helper. Closed-lid power changes run inside the app
 through `sudo -n /usr/bin/pmset -a disablesleep 0|1`, allowed by a fixed sudoers
@@ -91,7 +89,7 @@ runs, even while the setting can't be read, and nothing blocks quit or update. T
 restore, wakes on a request, and backs off while a restore keeps failing. A Sleep
 request or a closed-lid stop sleeps only inside the reset it started, and a
 stop sleeps only if the lid is still closed then. The setting persists across a
-reboot, so the direct download also registers a login agent once closed-lid is
+reboot, so Dilated also registers a login agent once closed-lid is
 enabled. At your next login it checks for a leftover session without opening
 Dilated, uses the sudo rule to restore normal sleep and leaves live sessions
 alone. If its background item is disabled or the rule is missing, open Dilated to
@@ -133,7 +131,7 @@ Its foreground SetValueIntent belongs to both targets and dispatches to the host
 AutomationService. On is an idempotent 15-minute manual hold, so it starts while
 automation is paused without resuming it; Off uses global Stop.
 The app publishes only PID, pause, indefinite state and latest expiry to its Mac
-Team-ID app group. Direct and MAS snapshots use separate directories. The existing
+Team-ID app group. Snapshots go in its `direct` folder. The existing
 model change callback writes and reloads only changed snapshots, with no new timer.
 The provider checks host identity/liveness and expiry before reporting On. Normal
 quit clears the holds and pause flag; after a crash the provider reports Off on its next reload.
@@ -244,7 +242,7 @@ reuse a cached connection. Generation checks fence queued callbacks after stop
 or restart, partial setup is cleaned up, and the last consumer releases the
 authorization manager. No scanning, connection, pairing or polling is started.
 The app carries NSBluetoothAlwaysUsageDescription; no new entitlement or helper
-permission is needed outside the sandbox.
+permission is needed.
 
 The engine emits bounded start/end events carrying the actual hold and end cause.
 `SessionHistory` tracks app-managed reasons and calculates their interval union in
@@ -457,148 +455,41 @@ remain separate from injected tests and offscreen rendering.
 
 ## Privacy manifest
 
-`packaging/PrivacyInfo.xcprivacy` goes unchanged into `Contents/Resources` of both editions (the shared step in
+`packaging/PrivacyInfo.xcprivacy` goes unchanged into `Contents/Resources` of the app (a step in
 `scripts/build-lib.sh`). Apple's required-reason rule names iOS, iPadOS, tvOS, visionOS and watchOS, not macOS, so the
-file is voluntary. `package-release.py` and `check-mas-bundle.py` fail a bundle whose manifest is missing, unreadable,
+file is voluntary. `package-release.py` fails a bundle whose manifest is missing, unreadable,
 claims tracking or differs from the source.
 
-It declares no tracking, no tracking domains and no collected data. The only network client in either app is Sparkle in
-the direct build, which fetches the update feed and downloads from dilated.app with no system profile.
+It declares no tracking, no tracking domains and no collected data. The app's only network client is Sparkle, which
+fetches the update feed and downloads from dilated.app with no system profile.
 
 - **File timestamp, C617.1 and 3B52.1.** C617.1 covers Dilated's own files: trigger backups, session history, agent run
-  records and the control socket folder. In the direct build and the CLI these sit in Application Support and the
-  per-user temporary folder, since neither has a container. 3B52.1 covers what the user picked in an open panel:
+  records and the control socket folder. These sit in Application Support and the
+  per-user temporary folder, since neither the app nor the CLI has a container. 3B52.1 covers what the user picked in an open panel:
   download watches and imported glyphs and sounds.
 - **System boot time, 35F9.1.** `systemUptime` times triggers, leaving requests, reminders and Keep Drives Awake
   schedules. It stays on the Mac.
 
 Some metadata reads fit neither file timestamp reason, so the manifest doesn't claim to explain them:
 
-- Both editions read the mode bits of event action scripts in the Application Scripts folder.
-- The direct build reads the owner, mode and size of its sudoers rule.
-- The direct build sorts its own hook backups by modification date in the coding agent's settings folder.
+- The app reads the mode bits of event action scripts in the Application Scripts folder.
+- It reads the owner, mode and size of its sudoers rule.
+- It sorts its own hook backups by modification date in the coding agent's settings folder.
 
-UserDefaults isn't declared. Settings live in `settings.json`, the App Store executable doesn't reference UserDefaults,
-and the direct build only reaches its defaults through Sparkle's automatic-check preference.
+UserDefaults isn't declared. Settings live in `settings.json`, and the app only
+reaches its defaults through Sparkle's automatic-check preference.
 
 Keep Drives Awake identifies volumes with `getfsstat` and `fstatfs`. Apple has no disk space reason for that, so none is
 declared.
 
 `DilatedControls.appex` has no manifest. Its code reads the awake state JSON with `Data(contentsOf:)` and calls no listed
 API. Its binary still references `lstat`, `fstat` and the modification date key from parts of `DilatedCore` that it links
-and never calls. Sparkle 2.11.0's framework ships no manifest of its own. The SwiftPM resource bundle has no executable,
-and Dilated Closed-Lid Setup is a separate app without one.
-
-## Mac App Store build
-
-`DILATED_CHANNEL=mas` defines `MAS_CHANNEL` and drops Sparkle (see `Distribution.current`). These surfaces are
-compiled out with `#if MAS_CHANNEL`, not hidden:
-
-- Donate and sponsor links: `SupportLinks`, the "Support Dilated" menu item and the About credits line.
-- Command line install: the Automation row, the `CommandLineInstallation` type and its package-removal call.
-- Process triggers: both process kinds in the trigger editor, `ProcessCatalog`, and process evaluation in
-  `TriggerMonitor`. Saved process rules stay in the data, show a note in the editor and never match.
-- Helper migration: `HelperMigration` and its launch, package and Closed lid page call sites.
-- Update controls: the General updates group, the About update row and both "Check for Updates…" menu items.
-  `AppUpdater.statusText` reads "Updates come from the Mac App Store."
-
-Closed-lid mode in this channel can't spawn `sudo` from the sandbox. `LocalClosedLidTransport` uses
-`SerialPowerDriver(runner: UserScriptPowerRunner())`, which runs `~/Library/Application Scripts/<bundle id>/dilated-power`
-through `NSUserUnixTask` (`LiveUserScriptLauncher`, 3 second bound; a task can't be killed, so a timeout drops the result).
-The script runs unsandboxed as the user and the sudoers rule does the elevation. A separate companion, Dilated
-Closed-Lid Setup, installs the script and the rule; the app never installs either. The source is
-`packaging/mas/dilated-power`.
-
-The companion is the `DilatedSetup` target (SwiftUI window; logic in `DilatedSetupCore`, every side effect behind a protocol). It
-runs unsandboxed. Install order: the sudoers rule (skipped with no prompt when `ClosedLidPermission` already reads `ready` or
-`allowedByOtherRule`, otherwise `ClosedLidPermission.install`, one admin prompt), then `dilated-power` into
-`~/Library/Application Scripts/com.codeswhat.dilated.appstore/` (0755, temp file and rename, SHA-256 checked against
-`ClosedLidSetupAssets.expectedScriptSHA256` before anything is written; a test fails if the script changes without it), then
-the rendered LaunchAgent plist and `launchctl bootstrap gui/<uid>` after a `bootout`, so reinstall is idempotent. Remove order:
-`dilated-power begin-removal` (replacing an outdated installed script first; a missing script is first restored from the bundled copy when a session or the restore-pending latch exists and the bundle's SHA-256 checks out, and nothing is deleted if that check or the write fails), then, only if the script answered `ok` (a session file or the latch was ours), a readback that must say sleep is normal
-or the agent and script are kept, then `finish-removal` (deletes the session and latch), boot out the agent and delete the plist, delete the script and its empty folder, then the
-rule only if the companion created it. The removal marker stays after a successful Remove; install clears it only after `launchctl` shows the agent loaded, and
-reports failure if it doesn't. That fact is a 0600 record under `~/Library/Application Support/Dilated
-Closed-Lid Setup/`, set only when the rule file was absent at install. The rule is the direct build's (same path and content),
-so the two builds share it: the direct build's "remove" also removes the rule the Mac App Store build relies on, and the
-companion never removes a rule it didn't create (Amphetamine's, or one the direct build installed first). Hidden headless mode
-for `scripts/closed-lid-setup-check.sh`: `DilatedSetup --install --yes`, `--remove --yes`, `--status --json`; it never shows an
-admin prompt.
-
-The script takes one verb: `on <pid>` (exactly one argument, all digits, at most 10), or `beat`, `off`, `check`, `repair`,
-`probe`, `begin-removal`, `finish-removal` with no argument. Both removal verbs are the companion's. `begin-removal`, under
-the lock, writes the removal marker `~/Library/Application Support/dilated-power/removal`, waits (lock still held, up to 12s, `failed` after that) for any `dilated-power on` already running from the script's own path to exit, and, only when a `session` file
-exists (a tombstone or a plain marker never means ours), writes the restore-pending latch `restore-pending` next to it, runs
-`pmset -a disablesleep 0` and prints `ok`; with no session and no latch it prints `none` and leaves sleep alone. The session
-stays, so a retry still answers `ok`. The latch is separate from the marker and survives `off` and `repair`, which can delete
-the session before the readback passed: with only the latch left, `begin-removal` still answers `ok` (without running pmset
-again) so the companion keeps owing the readback. `finish-removal` deletes the session, tombstone and latch once the
-readback confirmed normal sleep. While the marker exists `on` and `probe` answer `noagent`; `off` and `repair` still
-work. The wait covers an `on` from an older script (build 18's never reads the marker), which a replaced script file doesn't stop and which gives up after about 5s of lock retries; while the lock is held it can't enable. `on` and `probe` also require `launchctl print gui/<uid>/com.codeswhat.dilated.closed-lid-repair` to succeed (bounded to
-1s). `on` checks the marker before the lock, waits at most 1.5s for it, and checks that wall-clock cap again after a successful acquisition, releasing the lock when it has passed (`busy`, exit 1; build 18 refuses any word but `ok`),
-and re-checks the marker and the agent under it before `pmset 1`. Anything else prints `usage` to stderr and exits 64. It uses absolute paths, runs
-`/usr/bin/env -i /usr/bin/sudo -n`, and reads only `HOME`. `probe` reads the current `SleepDisabled` and runs `sudo -n -k pmset -a disablesleep <current>`, a no-op that only a NOPASSWD rule lets through, rather than `sudo -l`, which also succeeds for a password-required rule.
-It prints one word, then exits:
-
-| Word | Exit | Meaning |
-| --- | --- | --- |
-| `ok` | 0 | The command ran, or sudo allows both commands. |
-| `reverted` | 4 | `on` from a pid the repair agent already reverted. |
-| `norule` | 3 | sudo needs a password, doesn't allow the command, or the user may not run sudo. |
-| `noagent` | 3 | `on` or `probe` while the repair agent isn't loaded or removal is under way. |
-| `failed` | the failing status, or 1 | Anything else. |
-| `none` | 0 | `beat` or `check` with no session. |
-| `live`, `dead`, `stale`, `reverted` | 0 | `check` only. It reads and changes nothing. |
-
-`noagent` shares `norule`'s exit status on purpose. A build that predates the word (build 18) reads an unknown first word as
-`.commandFailed` for `on`, so a newer script still makes it refuse the enable, and as `.ruleMissing` for `probe`. The new app
-maps `noagent` to `permissionUnavailable` for `on` and `ClosedLidScriptState.agentMissing` for `probe`.
-
-The script test hooks (`DILATED_POWER_TEST_SUDO`, `DILATED_POWER_TEST_WAKE`, `DILATED_POWER_TEST_LAUNCHCTL`) are honored only when the script runs from
-`<repo>/packaging/mas` next to `Package.swift`. The installed copy ignores them, so the environment of a `NSUserUnixTask`
-or a local shell can't redirect sudo.
-
-The sandbox gives the app no crash watchdog, so the script owns the revert. `on <pid>` writes
-`~/Library/Application Support/dilated-power/session` (`<pid> <ps lstart>`, mode 0600 in a 0700 directory, written by temp
-file and `mv`) before it disables sleep. Its mtime is the heartbeat. The record lives outside the container because other
-processes can't read the container under TCC. The app passes `getpid()` to `on` and the session guard calls `beat` every 20
-seconds (`ClosedLidSessionGuard.scriptHeartbeatInterval`, wired only under `MAS_CHANNEL`).
-
-The companion installs the user LaunchAgent `com.codeswhat.dilated.closed-lid-repair`
-(`packaging/mas/com.codeswhat.dilated.closed-lid-repair.plist`, `StartInterval` 30, `RunAtLoad`; the file carries a
-`__HOME__` placeholder because launchd doesn't expand `~`). It runs `dilated-power repair`, which does nothing with no
-session. Otherwise it reverts (`pmset -a disablesleep 0`, delete the session, write the tombstone `reverted <pid>`) when the
-recorded pid is gone, its start time differs, or the heartbeat is older than 120 seconds while `kern.waketime` is also older
-than 120 seconds (a hung app, not a sleeping Mac). `check` prints which of `live`, `dead`, `stale`, `reverted`, `none`
-applies. A later `on` from the tombstoned pid prints `reverted` once and exits 4, and the app maps it to
-`ClosedLidSessionError.revertedWhileUnresponsive`. That covers a crash, `kill -9` or force quit within 30 seconds, a hang
-within 150, and a forced logout or reboot at the next login. `scripts/mas-repair-agent-check.sh` proves this on a real Mac.
-
-The app reads the first stdout word, not the exit status, because `NSUserUnixTask` only reports an `Error`. `norule` and a
-missing script become `ClosedLidPowerError.permissionUnavailable`, a timeout becomes `.commandTimedOut`, and the rest
-`.commandFailed`. `ClosedLidScriptState` (`scriptMissing`, `ruleMissing`, `agentMissing`, `ready`) comes from `probe`; a timeout or failure
-reads as `ruleMissing`. `ClosedLidPermissionModel` shows plain copy for each state and no install or remove button.
-
-Download targets in this channel are `DownloadTargetRecord`s (path, folder flag, optional `bookmark`; old records decode with no bookmark). `SecurityScopedBookmarks` creates `.withSecurityScope` data from an open-panel URL, re-creates stale data, throws `missingTarget` for a deleted target, and hands `AppModel.startDownload` a `BookmarkAccess` that the monitor holds until it's released. Every download target comes from an open panel, so `~/Downloads` is bookmarked like any other folder and the build carries no `files.downloads.read-only` entitlement. The direct build keeps plain paths.
-
-Keep Drives Awake needs write access, so `files.user-selected.read-write` is in the entitlements and each volume carries its own
-read-write bookmark (`DriveAliveVolume.grant`, `SecurityScopedBookmarks.liveReadWrite`). Turning a volume on opens a panel at
-its mount point, and the picked folder must be the volume root (`DriveAliveGrants`). Every pulse resolves the bookmark,
-holds scoped access for the write, and refuses a bookmark that resolves to a different path; a volume with no grant reports
-"Grant access". A mount notification makes every eligible volume due at once, so a remounted drive writes without waiting out
-the interval. `DriveAliveWriter` keeps its `O_NOFOLLOW` and `fstatfs` checks. The custom glyph and feedback sound pickers
-already copy the picked file into the state directory (the container here), so settings hold an id and a name, never a path.
-The trigger app picker stores the bundle ID only.
-
-There is no watchdog process in this channel (`ClosedLidWatchdogSpawner` is compiled out); the repair agent above replaces
-it. The in-app lease and the relaunch revert still run.
-
-`scripts/check-mas-build.sh` builds this channel in `.build-mas`; CI also runs the `MASChannel` tests there.
+and never calls. Sparkle 2.11.0's framework ships no manifest of its own. The SwiftPM resource bundle has no executable.
 
 ## Localization
 
 The app ships in English and German. UI text lives in `packaging/Localizable.xcstrings`, whose keys are the English text
-(`%@`, `%lld` and the like for interpolations). `build-app.sh` and `build-mas.sh` compile it into the main bundle's
+(`%@`, `%lld` and the like for interpolations). `build-app.sh` compiles it into the main bundle's
 `Contents/Resources/<language>.lproj`, so `Text("…")`, `Button("…")` and `String(localized:)` find it with no `bundle:`
 argument. Unit tests run without it and get the key back. App Shortcut phrases have their own catalog,
 `packaging/AppShortcuts.xcstrings`, the table name the system reads. The macOS permission prompts have a third,
@@ -621,8 +512,7 @@ To add a string, write it as a literal where a localized type is expected, then 
   socket codes. An enum whose raw value is also shown gets a separate `title`.
 - Errors only the command line can show are built with `InputError.commandLine` or carry a `// not localized:` comment.
 
-`scripts/check-strings.py` runs from `verify.sh`. It asks the compiler for the keys (`-emit-localized-strings`, both
-channels) and fails on a key missing from a catalog, a catalog key no source uses, or a literal passed to one of the
+`scripts/check-strings.py` runs from `verify.sh`. It asks the compiler for the keys (`-emit-localized-strings`) and fails on a key missing from a catalog, a catalog key no source uses, or a literal passed to one of the
 plain-`String` calls listed in its `WATCHED` table. `// not localized: reason` allows one line, its own or the one
 under a comment that stands alone. Swift 6.4 extracts only the first branch of a ternary that fills an optional
 `LocalizedStringResource`, so the check also fails on a literal whose neighbouring branch was extracted and it wasn't,
@@ -634,14 +524,12 @@ source. `Summary("…")` goes in `Localizable.xcstrings` and each string in `phr
 Both take a plain literal with only those interpolations. The packaged app checks compare the compiled tables with the
 keys in the bundle's own `Metadata.appintents`, and the build runs `appshortcutstringsprocessor` over the phrases.
 
-`InfoPlist.xcstrings` holds every `*UsageDescription` in `packaging/Info.plist` with the same English, and
-`packaging/mas/Info-MAS.plist` has to declare the same ones. To change a prompt, edit both plists and run the check with
-`--write`, which marks that prompt's translations `needs_review`. The packaged app checks require each declared language's `InfoPlist` table to hold every prompt the bundle's
+`InfoPlist.xcstrings` holds every `*UsageDescription` in `packaging/Info.plist` with the same English. To
+change a prompt, edit that plist and run the check with `--write`, which marks that prompt's translations `needs_review`. The packaged app checks require each declared language's `InfoPlist` table to hold every prompt the bundle's
 `Info.plist` declares.
 
 Text the app shows from `DilatedCore` and `DilatedControl` is in the catalog too, and resolves against the main bundle of
-whatever links them: the app or the control extension. `DilatedSetup` has no catalog, so it gets the key, which is the
-English. The check doesn't read `DilatedCLI`, `DilatedSetup` or `DilatedSetupCore`.
+whatever links them: the app or the control extension. The check doesn't read `DilatedCLI`.
 
 The CLI ships inside `Dilated.app`, so its `Bundle.main` is the app and would pick up the app's translations of the text
 the two share. It runs in English: `dilated` sets `AppleLanguages` to `en` in its own volatile argument domain before it
@@ -652,7 +540,7 @@ App messages are localized even when they reach the control socket or an AppleSc
 settings or trigger files and the result of the Get awake status action stay English. The helper migration record saves
 an English `message` for older builds, and the app builds what it shows from the record's other fields.
 
-`DilatedControls.appex` has its own main bundle, so both build scripts compile `Localizable.xcstrings` into it too and
+`DilatedControls.appex` has its own main bundle, so the build script compiles `Localizable.xcstrings` into it too and
 `controls-bundle.py` checks it.
 
 To add a language:
@@ -664,5 +552,4 @@ To add a language:
 3. Run `python3 -I scripts/check-strings.py --write`. It tidies the catalogs and lists anything missing or mismatched.
 
 No Swift, plist or script changes are needed. The build compiles each language into the bundles and sets
-`CFBundleLocalizations` from `Localizable.xcstrings`. The descriptions in `Dilated.sdef`, the CLI and `DilatedSetup`
-aren't in any catalog, so they stay English.
+`CFBundleLocalizations` from `Localizable.xcstrings`. The descriptions in `Dilated.sdef` and the CLI aren't in any catalog, so they stay English.

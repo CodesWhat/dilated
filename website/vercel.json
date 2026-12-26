@@ -91,8 +91,11 @@
       "dest": "/privacy.html"
     },
     {
-      "src": "^/closed-lid-setup/?$",
-      "dest": "/closed-lid-setup.html"
+      "src": "^/closed-lid-setup(?:\\.html|/)?$",
+      "headers": {
+        "Location": "https://github.com/CodesWhat/dilated/blob/main/docs/INSTALLATION.md#closed-lid-permission"
+      },
+      "status": 308
     },
     {
       "src": "/download/file",

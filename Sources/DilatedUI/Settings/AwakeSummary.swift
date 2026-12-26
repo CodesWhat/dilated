@@ -138,17 +138,15 @@ struct TodayFigures: Equatable {
 
   init(
     history: SessionHistory, saved: Bool, power: PowerState, now: Date,
-    calendar: Calendar = .current, countsAgents: Bool
+    calendar: Calendar = .current
   ) {
     if saved {
       let start = calendar.startOfDay(for: now)
       let day = DateInterval(start: start, end: max(start, now))
       awakeSeconds = history.awakeSeconds(in: day, now: now)
-      if countsAgents {
-        agentRuns =
-          history.records(overlapping: day, now: now, source: .lease)
-          .filter { AgentHold.tool(label: $0.label) != nil }.count
-      }
+      agentRuns =
+        history.records(overlapping: day, now: now, source: .lease)
+        .filter { AgentHold.tool(label: $0.label) != nil }.count
     }
     batteryPercent = power.batteryPercent
     onBattery = power.sourceUnavailable == true ? nil : power.onBattery
