@@ -265,7 +265,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private(set) var messageOrigin: MessageOrigin?
   public private(set) var now = Date()
   @ObservationIgnored public var onChange: (() -> Void)?
-  @ObservationIgnored public var onBatteryOverrideNeeded: ((TimeInterval?) -> Void)?
+  /// Gets what to run if the person chooses to start below the battery limit.
+  @ObservationIgnored public var onBatteryOverrideNeeded:
+    ((@escaping @MainActor @Sendable () -> Void) -> Void)?
   @ObservationIgnored var onAppRunBatteryOverrideNeeded: ((RunningApp) -> Void)?
   /// Async so the alert can run from a run loop callback instead of inside the calling task.
   @ObservationIgnored public var onClosedLidBatteryWarning: (@MainActor () async -> Bool)?
@@ -667,12 +669,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
         displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
         batteryOverride: batteryOverride)
     }
-    if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
+    if failure == .lowBattery && !batteryOverride {
+      onBatteryOverrideNeeded? { [weak self] in
+        self?.start(duration: duration, batteryOverride: true)
+      }
+    }
   }
   /// A duration pill picks one length, so it changes the timer a pill or the menu started, closed
   /// lid before newest, and stops any others. The hold doesn't end, so nothing starts or stops with
-  /// it. With no timer running it starts one, and only that needs the low battery check.
-  public func replaceTimer(duration: TimeInterval? = nil) {
+  /// it. With no timer running it starts one. That, or a longer pick, is checked like `start`.
+  public func replaceTimer(duration: TimeInterval? = nil, batteryOverride: Bool = false) {
     guard allowNewWork() else { return }
     let failure = mutate {
       let now = Date()
@@ -685,13 +691,19 @@ public struct AppSettings: Codable, Equatable, Sendable {
         _ = try $0.start(
           source: .manual, label: Hold.timerLabel(timed: duration != nil), duration: duration,
           displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
-          now: now)
+          batteryOverride: batteryOverride, now: now)
         return
       }
-      try $0.setDuration(id: kept.id, to: duration, now: now)
+      try $0.setDuration(
+        id: kept.id, to: duration, lowPowerOverride: settings.overrideLowPower,
+        batteryOverride: batteryOverride, now: now)
       for hold in timers where hold.id != kept.id { $0.stop(id: hold.id, now: now) }
     }
-    if failure == .lowBattery { onBatteryOverrideNeeded?(duration) }
+    if failure == .lowBattery && !batteryOverride {
+      onBatteryOverrideNeeded? { [weak self] in
+        self?.replaceTimer(duration: duration, batteryOverride: true)
+      }
+    }
   }
   /// A tap on the Control Center control or the desktop widget is a person starting by hand, so the
   /// hold is manual: it may start while automation is paused and doesn't resume it. Unlike `start`,

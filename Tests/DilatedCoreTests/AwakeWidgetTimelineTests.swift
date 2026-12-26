@@ -115,6 +115,30 @@ struct AwakeWhileNeededTests {
         == [.init(date: now, status: .awakeWhileNeeded)])
   }
 
+  private func lease(_ label: String, source: HoldSource = .lease) -> Hold {
+    Hold(
+      id: UUID(), source: source, label: label, createdAt: now, expiry: now, displayAwake: false,
+      lowPowerOverride: false)
+  }
+
+  @Test(arguments: [
+    Hold.agentLabel("claude"), Hold.agentHookLabel("claude"), Hold.agentLabel("My_agent-2"),
+    Hold.agentHookLabel(String(repeating: "a", count: 32)),
+  ])
+  func bothAgentLabelsAreRenewals(label: String) {
+    #expect(lease(label).deadlineRenews)
+    #expect(!lease(label, source: .cli).deadlineRenews)
+  }
+
+  @Test(arguments: [
+    "Agent run overnight", "Agent ", "Agent claude ", "Agent café", "agent claude", "Agentclaude",
+    Hold.agentLabel(String(repeating: "a", count: 33)), Hold.agentHookLabel("two words"),
+    Hold.agentHookLabel(""), "build",
+  ])
+  func aPersonsLeaseLabelIsNotARenewal(label: String) {
+    #expect(!lease(label).deadlineRenews)
+  }
+
   /// The state as released widgets decode it.
   private struct ReleasedState: Codable {
     let schemaVersion: Int

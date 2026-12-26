@@ -298,7 +298,7 @@ import ViewInspector
       defer { model.shutdown() }
       let answered = try settingsStrings(on: .inspector, model: model)
       #expect(!answered.contains("Keep your Mac awake while it works"))
-      #expect(answered.contains("Dilated isn't keeping it awake"))
+      #expect(answered.contains("Dilated isn't keeping your Mac awake"))
       #expect(answered.contains("Ready when you are"))
 
       let controller = SettingsWindow(model: model)

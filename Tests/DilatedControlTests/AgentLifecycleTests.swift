@@ -52,6 +52,14 @@ struct AgentLifecycleTests {
     #expect(rig.app.engine.holds.first?.expiry == rig.app.clock.addingTimeInterval(600))
   }
 
+  @Test func aBegunRunsDeadlineReadsAsARenewal() async throws {
+    let rig = Rig()
+    #expect(try await rig.run(.begin, run: "r1").ok)
+    let hold = try #require(rig.app.engine.holds.first)
+    #expect(hold.label == "Agent claude")
+    #expect(hold.deadlineRenews)
+  }
+
   @Test func renewKeepsTheHoldAndMovesTheDeadline() async throws {
     let rig = Rig()
     let started = try await rig.run(.begin, run: "r1")

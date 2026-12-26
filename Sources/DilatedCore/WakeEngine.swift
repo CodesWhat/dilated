@@ -457,10 +457,13 @@ public struct WakeEngine: Sendable {
     recordHistory(hold: holds[index], at: now, kind: .extended)
   }
   /// Sets a timer's length from now, or leaves it open-ended. It stays the same hold, with its start
-  /// time, display, closed-lid and override choices. As with `extend` there's no power check: the
-  /// hold is already allowed to run.
-  public mutating func setDuration(id: UUID, to duration: TimeInterval?, now: Date = Date()) throws
-  {
+  /// time, display and closed-lid choices. A later end, or a timed timer becoming open-ended, is a
+  /// fresh choice: it's checked like `start` and takes the passed overrides. Anything else is never
+  /// refused, and keeps an override only while its limit is blocking.
+  public mutating func setDuration(
+    id: UUID, to duration: TimeInterval?, lowPowerOverride: Bool = false,
+    batteryOverride: Bool = false, now: Date = Date()
+  ) throws {
     tick(now: now)
     if let duration { try Self.validate(duration) }
     guard let index = holds.firstIndex(where: { $0.id == id && $0.isTimer }) else {
@@ -468,6 +471,14 @@ public struct WakeEngine: Sendable {
     }
     let expiry = duration.map { now.addingTimeInterval($0) }
     let longer = holds[index].expiry.map { old in expiry.map { $0 > old } ?? true } ?? false
+    if longer {
+      try checkSafety(lowPowerOverride: lowPowerOverride, batteryOverride: batteryOverride)
+      holds[index].lowPowerOverride = lowPowerOverride
+      holds[index].batteryOverride = batteryOverride ? true : nil
+    } else {
+      if !power.lowPowerMode { holds[index].lowPowerOverride = lowPowerOverride }
+      if !batteryBlocked { holds[index].batteryOverride = nil }
+    }
     holds[index].expiry = expiry
     holds[index].timedFrom = now
     holds[index].label = Hold.timerLabel(timed: duration != nil)

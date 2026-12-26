@@ -44,7 +44,7 @@ private actor RecordingLidPower: ClosedLidPowerControlling {
         == (second.map { .minutes(Int($0 / 60)) } ?? .indefinite))
   }
 
-  @Test func theDisplayAndOverrideChoicesAndTheStartTimeAreKept() throws {
+  @Test func theLowPowerModeSettingAppliesUnlessTheModeIsBlocking() throws {
     let directory = stateDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     var power = PowerState()
@@ -54,15 +54,150 @@ private actor RecordingLidPower: ClosedLidPowerControlling {
     model.start(duration: 3600)
     let old = try #require(model.engine.holds.first)
     model.setDisplayAwake(id: old.id, enabled: !old.displayAwake)
-    // New timers would now be made differently and couldn't start at all.
+    // With the mode off, the hold takes the setting as it now is, in either direction.
+    model.settings.overrideLowPower = false
+    model.replaceTimer(duration: 900)
+    #expect(model.engine.holds.first?.lowPowerOverride == false)
+    model.settings.overrideLowPower = true
+    model.replaceTimer(duration: 600)
+    #expect(model.engine.holds.first?.lowPowerOverride == true)
+    // With the mode on, a shorter pick keeps the override the hold is running on.
     model.settings.overrideLowPower = false
     power = .init(lowPowerMode: true)
-    model.replaceTimer(duration: 900)
+    model.replaceTimer(duration: 300)
+    #expect(model.message == nil && model.engine.holds.first?.lowPowerOverride == true)
+    // A longer one is refused like a new timer, and the running one is left alone.
+    let running = model.engine.holds
+    model.replaceTimer(duration: 3600)
+    let refused = model.message
+    #expect(refused == WakeError.lowPowerMode.localizedDescription)
+    #expect(model.engine.holds == running)
+    model.message = nil
+    model.start(duration: 3600)
+    #expect(model.message == refused && model.engine.holds == running)
+    model.settings.overrideLowPower = true
+    model.replaceTimer(duration: 3600)
     let changed = try #require(model.engine.holds.first)
     #expect(model.engine.holds.count == 1 && model.message == nil)
     #expect(changed.id == old.id && changed.createdAt == old.createdAt)
     #expect(changed.displayAwake == !old.displayAwake && changed.lowPowerOverride)
-    #expect(changed.expiry.map { $0.timeIntervalSinceNow <= 900 } == true)
+    #expect(changed.expiry.map { $0.timeIntervalSinceNow > 3500 } == true)
+  }
+
+  @Test func startAnywayForATimedPickDoesNotCoverALaterOpenEndedOne() async throws {
+    let directory = stateDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let power = RecordingLidPower()
+    let transport = LocalClosedLidTransport(
+      power: power,
+      environment: {
+        .init(powerSource: .ac, batteryPercent: 100, thermal: .nominal, lidClosed: false)
+      },
+      tickInterval: .seconds(3600))
+    var onBattery = true
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory),
+      power: { .init(onBattery: onBattery, batteryPercent: 15) },
+      closedLid: ClosedLidController(transport: transport),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    model.settings.batteryFloor = 30
+    var offers: [@MainActor @Sendable () -> Void] = []
+    model.onBatteryOverrideNeeded = { offers.append($0) }
+    model.replaceTimer(duration: 900)
+    try #require(offers.count == 1 && model.engine.holds.isEmpty)
+    offers[0]()
+    let started = try #require(model.engine.holds.first)
+    // Closed lid is turned on from AC, then the Mac is unplugged again.
+    onBattery = false
+    model.refreshPower()
+    try await model.setClosedLid(id: started.id, enabled: true)
+    let enabled = await power.changes
+    try #require(enabled.last == true)
+    onBattery = true
+    model.refreshPower()
+    let running = model.engine.holds
+
+    model.replaceTimer()
+    try #require(offers.count == 2)
+    #expect(model.engine.holds == running)
+    #expect(model.message == WakeError.lowBattery.localizedDescription)
+
+    offers[1]()
+    try await model.synchronizeClosedLid()
+    let changed = try #require(model.engine.holds.first)
+    #expect(model.engine.holds.count == 1 && changed.id == started.id)
+    #expect(changed.expiry == nil && changed.batteryOverride == true)
+    #expect(changed.closedLid == true && model.closedLid.active)
+
+    model.replaceTimer(duration: 60)
+    try await model.synchronizeClosedLid()
+    #expect(offers.count == 2 && model.engine.holds.first?.closedLid == true)
+    #expect(await power.changes == enabled)
+  }
+
+  @Test func theBatteryOverrideIsDroppedOnceTheBatteryHasCharged() throws {
+    let directory = stateDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var percent = 15
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory),
+      power: { .init(onBattery: true, batteryPercent: percent) })
+    defer { model.shutdown() }
+    model.settings.batteryFloor = 30
+    model.onBatteryOverrideNeeded = { _ in Issue.record("asked about the battery") }
+    model.start(duration: 3600, batteryOverride: true)
+    percent = 80
+    model.replaceTimer(duration: 900)
+    #expect(model.engine.holds.count == 1)
+    #expect(model.engine.holds.first?.batteryOverride == nil)
+    percent = 15
+    model.refreshPower()
+    #expect(model.engine.holds.isEmpty)
+    #expect(model.history.records.map(\.endReason) == [.lowBattery])
+  }
+
+  @Test(arguments: [false, true])
+  func acceptingAfterTheTimerIsGoneStartsANewOne(expired: Bool) async throws {
+    let directory = stateDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory),
+      power: { .init(onBattery: true, batteryPercent: 15) })
+    defer { model.shutdown() }
+    model.settings.batteryFloor = 30
+    var offer: (@MainActor @Sendable () -> Void)?
+    model.onBatteryOverrideNeeded = { offer = $0 }
+    model.start(duration: expired ? 0.5 : 900, batteryOverride: true)
+    let old = try #require(model.engine.holds.first)
+    model.replaceTimer(duration: 1800)
+    let accept = try #require(offer)
+    if expired {
+      try await Task.sleep(for: .milliseconds(700))
+      model.tick()
+    } else {
+      model.stop(id: old.id)
+    }
+    try #require(model.engine.holds.isEmpty)
+    accept()
+    let new = try #require(model.engine.holds.first)
+    #expect(model.engine.holds.count == 1 && new.id != old.id)
+    #expect(new.label == "Manual timer" && new.batteryOverride == true)
+    #expect(new.expiry.map { $0.timeIntervalSince(new.createdAt).rounded() } == 1800)
+  }
+
+  @Test(arguments: [900, 7200, nil] as [Double?])
+  func anActionForWhenHoldsFinishStaysSet(duration: TimeInterval?) throws {
+    let directory = stateDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    model.start(duration: 3600)
+    model.start(duration: 3600)
+    try model.leaveWhenIdle(.lock)
+    model.replaceTimer(duration: duration)
+    #expect(model.engine.holds.count == 1)
+    #expect(model.engine.leavingAction == .lock)
   }
 
   @Test func theClosedLidTimerIsChangedOverANewerOneAndTheOthersStop() async throws {
@@ -132,21 +267,22 @@ private actor RecordingLidPower: ClosedLidPowerControlling {
       power: { .init(onBattery: true, batteryPercent: 15) })
     defer { model.shutdown() }
     model.settings.batteryFloor = 30
-    var offers = 0
-    model.onBatteryOverrideNeeded = { [weak model] duration in
-      offers += 1
-      model?.start(duration: duration, batteryOverride: true)
-    }
+    var offers: [@MainActor @Sendable () -> Void] = []
+    model.onBatteryOverrideNeeded = { offers.append($0) }
     model.replaceTimer(duration: 900)
-    #expect(offers == 1)
+    try #require(offers.count == 1 && model.engine.holds.isEmpty)
+    offers[0]()
     let started = try #require(model.engine.holds.first)
     #expect(model.engine.holds.count == 1 && started.batteryOverride == true)
     #expect(started.label == "Manual timer")
-    // The override is on the running hold, so changing it doesn't ask again.
+    // A longer pick asks again, and accepting changes that timer instead of adding one.
     model.replaceTimer()
-    #expect(offers == 1)
+    try #require(offers.count == 2)
+    #expect(model.engine.holds == [started])
+    offers[1]()
     #expect(model.engine.holds.map(\.id) == [started.id])
     #expect(model.engine.holds.first?.expiry == nil)
+    #expect(model.engine.holds.first?.batteryOverride == true)
   }
 
   @Test func aRenewedDeadlineReadsAsNeededInTheMenuAndTheCountdown() async throws {

@@ -27,6 +27,9 @@ struct TimerDurationTests {
     let later = now.addingTimeInterval(60)
     try engine.setDuration(id: old.id, to: second, now: later)
     var expected = old
+    // Nothing is blocking, so neither override outlives the pick.
+    expected.lowPowerOverride = false
+    expected.batteryOverride = nil
     expected.expiry = second.map { later.addingTimeInterval($0) }
     expected.timedFrom = later
     expected.label = second == nil ? "Keep awake" : "Manual timer"
@@ -35,6 +38,92 @@ struct TimerDurationTests {
     #expect(events.map(\.kind) == [kind])
     #expect(events.first?.hold == expected && events.first?.endReason == nil)
     #expect(expected.createdAt == now && expected.lengthStart == later)
+  }
+
+  private let low = PowerState(onBattery: true, batteryPercent: 15)
+
+  /// A closed-lid timer started with Start Anyway on a low battery.
+  private func startedLow(_ duration: TimeInterval?) throws -> (WakeEngine, Hold) {
+    var engine = WakeEngine(now: now, power: low, batteryFloor: 30)
+    let hold = try engine.start(
+      source: .manual, label: Hold.timerLabel(timed: duration != nil), duration: duration,
+      batteryOverride: true, closedLid: true, now: now)
+    _ = engine.takeHistoryEvents()
+    return (engine, hold)
+  }
+
+  @Test(arguments: [(900, 3600), (900, nil), (900, 901)] as [(Double, Double?)])
+  func aLongerPickOnALowBatteryNeedsTheOverrideAgain(
+    first: TimeInterval, second: TimeInterval?
+  ) throws {
+    var (engine, old) = try startedLow(first)
+    #expect(throws: WakeError.lowBattery) {
+      try engine.setDuration(id: old.id, to: second, now: now)
+    }
+    #expect(engine.holds == [old])
+    #expect(engine.takeHistoryEvents().isEmpty)
+    try engine.setDuration(id: old.id, to: second, batteryOverride: true, now: now)
+    let changed = try #require(engine.holds.first)
+    #expect(engine.holds.count == 1 && changed.id == old.id)
+    #expect(changed.expiry == second.map { now.addingTimeInterval($0) })
+    #expect(changed.batteryOverride == true && changed.closedLid == true)
+  }
+
+  @Test(
+    arguments: [(3600, 900), (900, 900), (nil, 900), (nil, nil)] as [(Double?, Double?)])
+  func aPickThatIsNoLongerIsNeverRefused(first: TimeInterval?, second: TimeInterval?) throws {
+    var (engine, old) = try startedLow(first)
+    try engine.setDuration(id: old.id, to: second, now: now)
+    let changed = try #require(engine.holds.first)
+    #expect(changed.id == old.id && changed.expiry == second.map { now.addingTimeInterval($0) })
+    #expect(changed.batteryOverride == true && changed.closedLid == true)
+  }
+
+  @Test(arguments: [(900, false), (7200, false), (900, true)] as [(Double, Bool)])
+  func theBatteryOverrideIsDroppedOnceTheLimitStopsBlocking(
+    duration: TimeInterval, onAC: Bool
+  ) throws {
+    var (engine, old) = try startedLow(3600)
+    engine.updatePower(
+      .init(onBattery: !onAC, batteryPercent: onAC ? 15 : 80), now: now)
+    try engine.setDuration(id: old.id, to: duration, now: now)
+    #expect(engine.holds.first?.batteryOverride == nil)
+    #expect(engine.holds.first?.closedLid == true)
+    #expect(engine.updatePower(low, now: now) == [old.id])
+  }
+
+  @Test(arguments: [
+    (false, true, false), (false, false, true), (true, true, false), (true, true, true),
+  ])
+  func theLowPowerModeSettingAppliesUnlessTheModeIsBlocking(
+    modeOn: Bool, had: Bool, setting: Bool
+  ) throws {
+    for (duration, longer) in [(900, false), (7200, true)] as [(Double, Bool)] {
+      var engine = WakeEngine(now: now)
+      let old = try engine.start(
+        source: .manual, label: "Manual timer", duration: 3600, lowPowerOverride: had,
+        closedLid: true, now: now)
+      engine.updatePower(.init(lowPowerMode: modeOn), now: now)
+      if longer && modeOn && !setting {
+        #expect(throws: WakeError.lowPowerMode) {
+          try engine.setDuration(
+            id: old.id, to: duration, lowPowerOverride: setting, now: now)
+        }
+        #expect(engine.holds == [old])
+      } else {
+        try engine.setDuration(id: old.id, to: duration, lowPowerOverride: setting, now: now)
+        #expect(engine.holds.first?.lowPowerOverride == (modeOn && !longer ? had : setting))
+        #expect(engine.holds.first?.closedLid == true)
+      }
+    }
+  }
+
+  @Test(arguments: [900, 7200, nil] as [Double?])
+  func anActionForWhenHoldsFinishStaysSet(duration: TimeInterval?) throws {
+    var (engine, old) = try started(3600)
+    engine.leaveWhenIdle(.lock)
+    try engine.setDuration(id: old.id, to: duration, now: now)
+    #expect(engine.leavingAction == .lock)
   }
 
   @Test(arguments: [0, -1, .infinity, .nan, 315_576_001] as [TimeInterval])
