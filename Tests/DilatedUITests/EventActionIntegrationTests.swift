@@ -109,10 +109,10 @@ import Testing
       model?.stop(id: hold.id)
       model?.fireEvent(.agentFinished, label: "Claude Code")
     }
-    #expect(await fixture.model.prepareToUpdate() == false)
+    #expect(await fixture.model.prepareToUpdate(deadline: .seconds(60)) == false)
     #expect(duringPowerRead == nil && fixture.model.engine.holds.isEmpty)
     try await settleEvents(fixture.model)
-    #expect(await fixture.model.prepareToUpdate() == false)
+    #expect(await fixture.model.prepareToUpdate(deadline: .seconds(60)) == false)
     try await settleEvents(fixture.model)
     var expected = [
       started("Manual timer"),
@@ -216,7 +216,9 @@ import Testing
       model?.fireEvent(.agentFinished, label: "Claude Code")
     }
     let ready =
-      update ? await fixture.model.prepareToUpdate() : await fixture.model.prepareToQuit()
+      update
+      ? await fixture.model.prepareToUpdate(deadline: .seconds(60))
+      : await fixture.model.prepareToQuit(deadline: .seconds(60))
     #expect(ready && duringPreparation == nil)
     try await settleEvents(fixture.model)
     #expect(fixture.runner.runs.count == 2)

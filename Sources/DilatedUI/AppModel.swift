@@ -1261,13 +1261,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     for await result in results { return try result.get() }
     throw CancellationError()
   }
-  public func prepareToUpdate() async -> Bool {
+  public func prepareToUpdate(deadline: Duration = .seconds(5)) async -> Bool {
     guard !stopped else { return true }
     guard beginUpdatePreparation() else { return false }
     var failureMessage: String?
     defer { finishShutdownPreparation(failureMessage: failureMessage) }
     do {
-      try await restoreForQuit(within: .seconds(5))
+      try await restoreForQuit(within: deadline)
       try shutDownForUpdate()
       return true
     } catch {

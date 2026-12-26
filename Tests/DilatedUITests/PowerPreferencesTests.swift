@@ -107,7 +107,7 @@ import Testing
         await model.prepareForPackage(
           .update, app: URL(fileURLWithPath: "/Applications/Dilated.app"))
       } else {
-        await model.prepareToUpdate()
+        await model.prepareToUpdate(deadline: .seconds(60))
       }
     #expect(prepared)
     #expect(try StateStore(directory: directory).load().holds.isEmpty)

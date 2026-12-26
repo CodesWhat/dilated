@@ -340,7 +340,7 @@ import Testing
       #expect(model.engine.holds.map(\.id) == [hold.id])
     }
 
-    #expect(await model.prepareToUpdate() != fails)
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)) != fails)
     #expect(model.history.records.map(\.endReason) == [fails ? .onBattery : .update])
     #expect(model.engine.holds.isEmpty)
     if fails {
