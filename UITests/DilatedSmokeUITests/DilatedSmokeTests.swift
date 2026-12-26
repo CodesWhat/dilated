@@ -4,8 +4,9 @@ import XCTest
 ///
 /// Launches the built `build/Dilated.app` against a disposable state directory with onboarding
 /// marked complete. The subclasses check the status item, its menu, the Settings window and Quit.
-/// The bundle is a release-style build with updates disabled, and nothing here clicks an item
-/// that installs the closed-lid permission, registers a login item or starts a hold.
+/// The bundle is a release-style build with updates disabled, and nothing clicks an item that
+/// installs the closed-lid permission or registers a login item. Only `DilatedReadmePictureTests`
+/// starts a hold, a timer that it stops again.
 /// CI-only: these tests drive the real menu bar, so run them by hand only on a machine you are not using.
 @MainActor
 class DilatedSmokeTestCase: XCTestCase {
@@ -13,14 +14,16 @@ class DilatedSmokeTestCase: XCTestCase {
     "Keep Awake", "Keep awake for", "Why is my Mac awake?", "Settings…", "About Dilated",
     "Quit Dilated",
   ]
-  static let pages = [
-    "Overview", "Why Awake", "History", "General", "Menu Bar", "Keep Awake",
-    "Battery & Safety", "Closed Lid", "Keyboard Shortcuts", "Notifications & Sounds",
-    "Triggers", "Keep Drives Awake", "Automation", "Advanced", "About",
+  /// The sidebar's pages, top to bottom, by the names in their identifiers.
+  static let mainPages = ["Overview", "Triggers", "Agents", "Closed Lid", "History"]
+  /// The Settings panel's panes, top to bottom, by the names in their identifiers.
+  static let panes = [
+    "General", "Keep Awake", "Battery & Safety", "Menu Bar", "Keyboard Shortcuts",
+    "Notifications & Sounds", "Keep Drives Awake", "Advanced", "About",
   ]
 
   var app: XCUIApplication!
-  private var stateDirectory: URL!
+  private(set) var stateDirectory: URL!
   /// The "Keep Awake" item's title in the launched language, which is how the status menu is found.
   var keepAwakeTitle = "Keep Awake"
   /// Set on the command line, so the runner's own language doesn't decide what the app shows.
@@ -41,8 +44,7 @@ class DilatedSmokeTestCase: XCTestCase {
     stateDirectory = FileManager.default.temporaryDirectory
       .appending(path: "dilated-ui-smoke-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
-    try Data(#"{"onboardingComplete":true}"#.utf8)
-      .write(to: stateDirectory.appending(path: "settings.json"))
+    try seedState()
     let url = Self.appURL()
     XCTAssertTrue(
       FileManager.default.fileExists(atPath: url.path), "No built app at \(url.path)")
@@ -51,14 +53,33 @@ class DilatedSmokeTestCase: XCTestCase {
     app.launchEnvironment["DILATED_STATE_DIR"] = stateDirectory.path
     // Skips the helper migration and permission probe, and never opens the app group.
     app.launchEnvironment["DILATED_UI_SMOKE"] = "1"
+    configure(app)
     app.launch()
   }
+
+  /// Writes the files the app finds when it launches.
+  func seedState() throws {
+    try writeState(#"{"onboardingComplete":true}"#, to: "settings.json")
+  }
+
+  func writeState(_ contents: String, to file: String) throws {
+    try Data(contents.utf8).write(to: stateDirectory.appending(path: file))
+  }
+
+  /// Last changes to the launch environment before the app starts.
+  func configure(_ app: XCUIApplication) {}
 
   override func tearDown() async throws {
     if app?.state != .notRunning { app?.terminate() }
     if let stateDirectory {
       try? FileManager.default.removeItem(at: stateDirectory)
     }
+  }
+
+  /// A page or pane heading. The Awake page's is a combined statement rather than one text, so
+  /// this doesn't ask for a static text.
+  func heading(_ page: String, in window: XCUIElement) -> XCUIElement {
+    window.descendants(matching: .any).matching(identifier: "pane." + page).firstMatch
   }
 
   var statusItem: XCUIElement {
@@ -121,32 +142,63 @@ final class DilatedSmokeTests: DilatedSmokeTestCase {
     statusMenuItem("Settings…").click()
     let window = app.windows["Dilated Settings"]
     XCTAssertTrue(window.waitForExistence(timeout: 15))
-    XCTAssertEqual(window.frame.width, 860, accuracy: 2)
-    let pages = Self.pages
-    window.buttons["settings.Overview"].click()
+    XCTAssertEqual(window.frame.width, 900, accuracy: 2)
     func checkPage(_ page: String) {
-      let heading = window.staticTexts["pane." + page]
-      XCTAssertTrue(heading.waitForExistence(timeout: 5), page)
+      XCTAssertTrue(heading(page, in: window).waitForExistence(timeout: 5), page)
       let row = window.buttons["settings." + page]
       XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 5), page)
       XCTAssertTrue(row.isSelected, page)
     }
-    checkPage("Overview")
-    for page in pages.dropFirst() {
-      app.typeKey(.downArrow, modifierFlags: [])
-      checkPage(page)
-      if page == "Keyboard Shortcuts" {
-        window.buttons["shortcut.toggle"].click()
-        let sheet = window.sheets.firstMatch
-        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-        app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+    func walk(_ pages: [String], each: (String) -> Void = { _ in }) {
+      checkPage(pages[0])
+      for page in pages.dropFirst() {
+        app.typeKey(.downArrow, modifierFlags: [])
+        checkPage(page)
+        each(page)
+      }
+      for page in pages.dropLast().reversed() {
+        app.typeKey(.upArrow, modifierFlags: [])
+        checkPage(page)
       }
     }
-    for page in pages.dropLast().reversed() {
-      app.typeKey(.upArrow, modifierFlags: [])
-      checkPage(page)
+    // "Settings…" opens the panel over the Awake page.
+    XCTAssertTrue(window.staticTexts["pane.General"].waitForExistence(timeout: 5))
+    app.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(window.staticTexts["pane.General"].waitForNonExistence(timeout: 5))
+    window.buttons["settings.Overview"].click()
+    walk(Self.mainPages)
+
+    window.buttons["settings.Settings"].click()
+    window.buttons["settings.General"].click()
+    walk(Self.panes) { page in
+      guard page == "Keyboard Shortcuts" else { return }
+      window.buttons["shortcut.toggle"].click()
+      let sheet = window.sheets.firstMatch
+      XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+      app.typeKey(.escape, modifierFlags: [])
+      XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+      window.buttons["settings.Keyboard Shortcuts"].click()
     }
+    window.buttons["settings.close"].click()
+    XCTAssertTrue(window.staticTexts["pane.General"].waitForNonExistence(timeout: 5))
+    app.typeKey(",", modifierFlags: .command)
+    XCTAssertTrue(window.staticTexts["pane.General"].waitForExistence(timeout: 5))
+  }
+
+  /// A Mac that hasn't finished first launch opens the welcome on its own.
+  func testFirstLaunchLookAroundReachesTheAwakePage() throws {
+    app.terminate()
+    try writeState(#"{"onboardingComplete":false}"#, to: "settings.json")
+    app.launch()
+    let window = app.windows["Dilated Settings"]
+    XCTAssertTrue(window.waitForExistence(timeout: 30), "The welcome never appeared")
+    let title = heading("Welcome", in: window)
+    XCTAssertTrue(title.waitForExistence(timeout: 5), "The welcome heading is missing")
+    XCTAssertFalse(window.buttons["settings.Overview"].exists, "The welcome shows the sidebar")
+    window.buttons["Look around"].click()
+    XCTAssertTrue(title.waitForNonExistence(timeout: 5), "The welcome didn't close")
+    XCTAssertTrue(heading("Overview", in: window).waitForExistence(timeout: 5))
+    XCTAssertTrue(window.buttons["settings.Overview"].isSelected)
   }
 
   func testQuitFromTheMenuEndsTheApp() {

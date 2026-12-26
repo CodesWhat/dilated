@@ -1,6 +1,6 @@
 # Third party notices
 
-Dilated's menu/status-image patterns, design palette and typography, glass
+Dilated's menu/status-image patterns, design palette and typography,
 Settings shell, Dock behavior, login item, hotkeys, font registration and local
 build/test/release/DMG scripts and update lifecycle patterns are copied or adapted from CodesWhat/Mouthtype, authored by
 Scott Benson and relicensed by him for Dilated under the repository's MIT

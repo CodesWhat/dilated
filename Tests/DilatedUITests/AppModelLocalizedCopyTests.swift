@@ -155,7 +155,7 @@ import Testing
     let titles = reasons.items.map(\.title)
     #expect(titles.contains { $0.hasPrefix("End ") && $0.hasSuffix("(Indefinite)") })
     #expect(titles.contains { $0.hasPrefix("End ") && $0.hasSuffix(" left)") })
-    #expect(titles.last == "1 more in Settings…")
+    #expect(titles.last == "1 more in Dilated…")
   }
 
   @Test func shortcutDurationProblemsAreExplained() async {
@@ -170,7 +170,7 @@ import Testing
 
   @Test(arguments: [
     (HelperClientError.disconnected, "Closed-lid stopped. Enable closed-lid again to continue."),
-    (.timedOut, "Closed-lid didn't respond in time. Its safety lease will expire."),
+    (.timedOut, "Closed lid didn't respond in time. It will time out on its own."),
     (.invalidReply, "Closed-lid returned an invalid reply."),
     (.helperUpdate, "Closed-lid needs an update. Restart Dilated."),
     (.rejected("Refused."), "Refused."),

@@ -95,6 +95,28 @@ import ViewInspector
       #expect(!window.isVisible)
     }
 
+    @Test func deletingFromTheEditorAsksFirst() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let rule = TriggerRule(name: "Builds", criteria: [.power(onBattery: false)])
+      var removed = 0
+      var mounted: TriggerRuleEditor?
+      defer { mounted = nil }
+      var editor = TriggerRuleEditor(rule: rule, save: { _ in }, remove: { removed += 1 })
+      editor.didAppear = { mounted = $0 }
+      let host = NSHostingView(rootView: editor)
+      try render(host)
+      let delete = try #require(mounted).inspect().find(button: "Delete trigger…")
+      try delete.tap()
+      try render(host)
+      #expect(removed == 0)
+      let dialog = try #require(mounted).inspect().find(button: "Delete trigger…")
+        .confirmationDialog()
+      #expect(try dialog.title().string() == "Delete this trigger?")
+      try dialog.actions().find(button: "Delete trigger").tap()
+      #expect(removed == 1)
+    }
+
     private func descendants(of root: NSView) -> [NSView] {
       [root] + root.subviews.flatMap { descendants(of: $0) }
     }

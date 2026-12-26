@@ -24,12 +24,31 @@ import Testing
     for name in [NSAppearance.Name.aqua, .darkAqua] {
       let appearance = try #require(NSAppearance(named: name))
       appearance.performAsCurrentDrawingAppearance {
-        #expect(contrast(DesignPalette.NS.ink, DesignPalette.NS.bg) >= 4.5)
-        #expect(contrast(DesignPalette.NS.ink2, DesignPalette.NS.surface) >= 4.5)
+        for ground in [DesignPalette.NS.bg, DesignPalette.NS.panel] {
+          #expect(contrast(DesignPalette.NS.ink, ground) >= 4.5)
+          #expect(contrast(DesignPalette.NS.ink2, ground) >= 4.5)
+          #expect(contrast(DesignPalette.NS.danger, ground) >= 4.5)
+        }
         #expect(contrast(SettingsTheme.controlNS, DesignPalette.NS.surface) >= 3)
         #expect(contrast(DesignPalette.NS.onAccent, DesignPalette.NS.accent) >= 4.5)
       }
     }
+  }
+
+  @Test func offCheckboxesKeepAVisibleEdgeInBothAppearances() throws {
+    for name in [NSAppearance.Name.aqua, .darkAqua] {
+      let appearance = try #require(NSAppearance(named: name))
+      appearance.performAsCurrentDrawingAppearance {
+        for ground in [DesignPalette.NS.bg, DesignPalette.NS.panel] {
+          #expect(contrast(DesignPalette.NS.switchOff, ground) >= 3)
+        }
+      }
+    }
+  }
+
+  @Test func nothingReadAsTextIsSmallerThanTheMinimum() {
+    #expect(SettingsFont.all.allSatisfy { $0 >= SettingsFont.minimum })
+    #expect(SettingsFont.chartAxis >= 10)
   }
 
   private func contrast(_ a: NSColor, _ b: NSColor) -> Double {

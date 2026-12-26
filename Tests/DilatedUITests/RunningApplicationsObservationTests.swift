@@ -30,7 +30,8 @@ import Testing
     var changes = 0
     let monitor = TriggerMonitor(
       readPower: { .init() }, workspaceNotifications: NotificationCenter(),
-      observeRunningApplications: observation.observer, changed: { changes += 1 })
+      observeRunningApplications: observation.observer, scheduleChange: { _, work in work() },
+      changed: { changes += 1 })
     defer { monitor.stop() }
     monitor.configure(rules: [Self.appRule])
     #expect(monitor.pollingInterval == nil)

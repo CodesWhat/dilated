@@ -141,29 +141,29 @@ struct SettingsProfile: Codable, Equatable, Sendable {
         ? String(localized: "Never") : String(localized: "While a window is open")
     return [
       (
-        String(localized: "Default duration"),
+        SettingRow.keepAwakeFor.title,
         defaultMinutes == 0
           ? String(localized: "Indefinite") : minutesTitle(defaultMinutes)
       ),
       (
-        String(localized: "Duration presets"),
+        SettingRow.durationPresets.title,
         presets.sorted().map { String(localized: "\(String($0)) min") }.joined(separator: ", ")
       ),
-      (String(localized: "Allow display sleep"), allowDisplaySleep ? on : off),
-      (String(localized: "Start screen saver while awake"), screenSaverDescription),
-      (String(localized: "Menu bar icon"), icon),
-      (String(localized: "Icon motion"), String(localized: motion.title)),
-      (String(localized: "Show countdown"), countdown ? on : off),
-      (String(localized: "Countdown format"), countdownFormat.label),
-      (String(localized: "Countdown seconds"), countdownSeconds.label),
-      (String(localized: "Clock format"), countdownHourCycle.label),
-      (String(localized: "Countdown text size"), countdownTextSize.label),
+      (SettingRow.displaySleep.title, allowDisplaySleep ? on : off),
+      (SettingRow.screenSaverWhileAwake.title, screenSaverDescription),
+      (SettingRow.menuBarIcon.title, icon),
+      (SettingRow.animation.title, String(localized: motion.title)),
+      (SettingRow.sessionTime.title, countdown ? on : off),
+      (SettingRow.timeFormat.title, countdownFormat.label),
+      (SettingRow.seconds.title, countdownSeconds.label),
+      (SettingRow.endTimeClock.title, countdownHourCycle.label),
+      (SettingRow.timeTextSize.title, countdownTextSize.label),
       (
-        String(localized: "Menu opens with"),
-        swapClicks ? String(localized: "Right click") : String(localized: "Left click")
+        SettingRow.menuClicks.title,
+        swapClicks ? String(localized: "Start or stop") : String(localized: "Open the menu")
       ),
-      (String(localized: "Dim idle icon"), lowOpacityIdle ? on : off),
-      (String(localized: "Show in Dock"), dock),
+      (SettingRow.dimIdle.title, lowOpacityIdle ? on : off),
+      (SettingRow.showInDock.title, dock),
     ]
   }
 }

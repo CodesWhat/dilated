@@ -313,7 +313,7 @@ test.describe('page controls', () => {
     const guide = page.locator('details.command-guide');
     const setup = page.locator('#command-line .work-copy > p');
     await expect(setup).toBeVisible();
-    await expect(setup).toContainText('Settings → Automation → Install command line tool');
+    await expect(setup).toContainText('Settings → Advanced and choose Install next to Command line tool');
     await expect(setup).toContainText('~/.local/bin is on your PATH');
     const note = guide.getByText('dilated on --for 90m');
     await expect(note).toBeHidden();

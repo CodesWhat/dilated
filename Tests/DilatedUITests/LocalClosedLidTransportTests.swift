@@ -154,7 +154,7 @@ import Testing
     await waitUntil {
       await MainActor.run { fixture.controller.state?.foreignSleepDisabled == true }
     }
-    #expect(await model.prepareToQuit())
+    #expect(await model.prepareToQuit(deadline: .seconds(60)))
     #expect(await runner.calls.isEmpty)
     #expect(await runner.readback().confirmedEnabled)
   }
@@ -188,11 +188,11 @@ import Testing
     await #expect(throws: (any Error).self) { try await fixture.controller.disable() }
     #expect(fixture.controller.restorationPending)
     #expect(model.updateActivity == .recovering)
-    #expect(await model.prepareToQuit() == false)
+    #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
     await runner.allow()
     await waitUntil { await MainActor.run { !fixture.controller.restorationPending } }
     #expect(model.updateActivity == .idle)
-    #expect(await model.prepareToQuit())
+    #expect(await model.prepareToQuit(deadline: .seconds(60)))
   }
 
   @Test func aFailedLiveRevertOffersRestoreRaisesTheAlertAndBlocksQuitAndUpdate() async throws {
@@ -220,7 +220,7 @@ import Testing
     try? await Task.sleep(for: .milliseconds(100))
     #expect(alerts.count == 1)
     #expect(fixture.controller.restorationPending)
-    #expect(await model.prepareToQuit() == false)
+    #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
     #expect(await model.prepareToUpdate() == false)
     // The failed state drops to .disabling while a retry is in flight and comes back when it
     // fails again, so this is "still recoverable", not true at one instant.
@@ -244,7 +244,7 @@ import Testing
     await runner.allow()
     await waitUntil { await MainActor.run { !permission.canRestoreNormalSleep } }
     #expect(!model.sleepRestoreAlertRaised)
-    #expect(await model.prepareToQuit())
+    #expect(await model.prepareToQuit(deadline: .seconds(60)))
   }
 
   #if !MAS_CHANNEL
@@ -272,14 +272,14 @@ import Testing
       await runner.deny()
       await #expect(throws: (any Error).self) { try await controller.disable() }
       await waitUntil { await MainActor.run { permission.canRestoreNormalSleep } }
-      #expect(await model.prepareToQuit() == false)
+      #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
       await model.restoreNormalSleep()
       #expect(prompt.runs == 1)
       #expect(!permission.canRestoreNormalSleep && permission.liveRevertFailure == nil)
       #expect(!model.sleepRestoreAlertRaised)
       await waitUntil { await MainActor.run { !controller.restorationPending } }
       #expect(!permission.canRestoreNormalSleep)
-      #expect(await model.prepareToQuit())
+      #expect(await model.prepareToQuit(deadline: .seconds(60)))
     }
   #endif
 
@@ -385,7 +385,7 @@ import Testing
     #expect(!applied)
     #expect(fixture.controller.restorationPending)
     #expect(model.updateActivity == .recovering)
-    #expect(await model.prepareToQuit() == false)
+    #expect(await model.prepareToQuit(deadline: .seconds(60)) == false)
   }
 
   @Test func backoffDoublesToTheCapAndResetsOnRequest() {

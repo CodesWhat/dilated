@@ -10,15 +10,13 @@ import UniformTypeIdentifiers
     let profile: SettingsProfile
   }
   var body: some View {
-    SettingsGroup(eyebrow: "PREFERENCES FILE") {
-      SettingsRow(
-        title: "Move preferences to another Mac",
-        detail:
-          "Transfer timer and appearance preferences with built-in icons. Custom PNGs stay local."
-      ) {
-        Button("Export…", action: export)
+    SettingsGroup(eyebrow: "Preferences file") {
+      SettingsRow(.movePreferences) {
+        Button("Export…", action: export).designColumnControl()
+      }
+      SettingsRow(.importPreferences) {
         Button("Import…", action: read)
-          .disabled(model.settingsRecoveryIssue != nil)
+          .disabled(model.settingsRecoveryIssue != nil).designColumnControl()
       }
     }
     .sheet(item: $pending) { pending in
@@ -71,20 +69,21 @@ import UniformTypeIdentifiers
   var body: some View {
     let changes = profile.changes(from: model.settings)
     VStack(alignment: .leading, spacing: 16) {
-      Text("Import preferences").font(.title2.bold())
+      Text("Import preferences").font(DesignFont.heading(SettingsFont.sheetTitle))
       Text("Review changes before applying.")
       Text("Safety settings, automation, shortcuts and local files stay unchanged.")
-        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2).fixedSize(
+          horizontal: false, vertical: true)
       if changes.isEmpty {
-        Text("These preferences already match this Mac.").foregroundStyle(.secondary)
+        Text("These preferences already match this Mac.").foregroundStyle(DesignPalette.ink2)
       } else {
         ScrollView {
           VStack(alignment: .leading, spacing: 14) {
             ForEach(changes) { change in
               VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: change.label).font(.headline)
+                Text(verbatim: change.label).font(DesignFont.sans(SettingsFont.body, .semibold))
                 HStack(alignment: .top) {
-                  Text(verbatim: change.before).foregroundStyle(.secondary)
+                  Text(verbatim: change.before).foregroundStyle(DesignPalette.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                   Text("→").accessibilityHidden(true)
                   Text(verbatim: change.after).frame(maxWidth: .infinity, alignment: .leading)
@@ -95,7 +94,8 @@ import UniformTypeIdentifiers
         }.frame(maxHeight: 300)
       }
       if let issue {
-        Text(verbatim: issue).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: issue).foregroundStyle(DesignPalette.danger).fixedSize(
+          horizontal: false, vertical: true)
       }
       HStack {
         Spacer()
@@ -106,11 +106,11 @@ import UniformTypeIdentifiers
             close()
           } catch { issue = error.localizedDescription }
         }
-        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        .buttonStyle(.designPrimary).keyboardShortcut(.defaultAction)
         .disabled(changes.isEmpty)
       }
     }
-    .padding(24).frame(width: 550).background(.background)
+    .designSheet().frame(width: 560)
     .onAppear {
       #if DEBUG
         didAppear?(self)

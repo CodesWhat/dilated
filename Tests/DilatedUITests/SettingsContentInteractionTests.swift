@@ -10,7 +10,7 @@ import ViewInspector
 #if DEBUG
   @MainActor struct SettingsContentInteractionTests {
     @Test(arguments: ["30, ", ""])
-    func changingGlassPreservesTheSelectedPageAndUnsavedPresets(draft: String) throws {
+    func closingThePanelCommitsTheDurationPresetsLikeLeavingTheField(draft: String) throws {
       _ = NSApplication.shared
       FontRegistry.registerBundledFonts()
       let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -20,23 +20,10 @@ import ViewInspector
       defer { model.shutdown() }
       let originalPresets = model.settings.presets
       let controller = SettingsWindow(model: model)
-      defer {
-        controller.stop()
-        controller.close()
-      }
+      defer { controller.close() }
       let window = try #require(controller.window)
       let host = try #require(controller.hostingViewForTesting as? NSHostingView<SettingsContent>)
-      var mounted: SettingsContent?
-      defer { mounted = nil }
-      var content = host.rootView
-      content.didAppear = { mounted = $0 }
-      host.rootView = content
-      try render(host)
-      let live = try #require(mounted)
-      let page = try live.inspect().find(ViewType.Button.self) {
-        try $0.accessibilityLabel().string() == "Keep Awake"
-      }
-      try page.tap()
+      controller.navigation.show(.keepAwake)
       try render(host)
       let field = try #require(
         descendants(of: host).compactMap { $0 as? NSTextField }.first {
@@ -48,18 +35,41 @@ import ViewInspector
         draft, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
       try render(host)
       try #require(field.stringValue == draft)
-      for solid in [true, false, true] {
-        controller.applyContent(solid: solid)
-        try render(host)
-        let retained = try #require(
-          descendants(of: host).compactMap { $0 as? NSTextField }.first {
-            $0.placeholderString == "15, 30, 60"
-          })
-        #expect(retained.stringValue == draft)
-        #expect(model.settings.presets == originalPresets)
-        #expect(controller.hostingViewForTesting === host)
-        #expect(!window.isVisible)
-      }
+      #expect(model.settings.presets == originalPresets)
+      controller.navigation.closePanel()
+      RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+      try render(host)
+      #expect(model.settings.presets == originalPresets)
+      #expect(!window.isVisible)
+    }
+
+    @Test func closingThePanelSavesAValidDurationPresetsDraft() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      defer { model.shutdown() }
+      let controller = SettingsWindow(model: model)
+      defer { controller.close() }
+      let window = try #require(controller.window)
+      let host = try #require(controller.hostingViewForTesting as? NSHostingView<SettingsContent>)
+      controller.navigation.show(.keepAwake)
+      try render(host)
+      let field = try #require(
+        descendants(of: host).compactMap { $0 as? NSTextField }.first {
+          $0.placeholderString == "15, 30, 60"
+        })
+      try #require(window.makeFirstResponder(field))
+      let editor = try #require(field.currentEditor() as? NSTextView)
+      editor.insertText(
+        "5, 45", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+      try render(host)
+      controller.navigation.closePanel()
+      RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+      try render(host)
+      #expect(model.settings.presets == [5, 45])
     }
 
     @Test func sidebarSymbolsStayHiddenFromAccessibility() throws {
@@ -70,6 +80,7 @@ import ViewInspector
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
       defer { model.shutdown() }
+      model.settings.onboardingComplete = true
       var mounted: SettingsContent?
       defer { mounted = nil }
       var content = SettingsContent(model: model)
@@ -78,9 +89,9 @@ import ViewInspector
       host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
       try render(host)
       let live = try #require(mounted)
-      for page in SettingsPage.allCases {
+      for page in SettingsPage.mainPages {
         let button = try live.inspect().find(ViewType.Button.self) {
-          try $0.accessibilityLabel().string() == page.rawValue
+          try $0.accessibilityLabel().string() == String(localized: page.title)
         }
         #expect(try button.labelView().find(ViewType.Image.self).accessibilityHidden())
       }
@@ -104,12 +115,10 @@ import ViewInspector
       host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
       try render(host)
       let live = try #require(mounted)
-      try live.inspect().find(ViewType.Button.self) {
-        try $0.accessibilityLabel().string() == "Keep Awake"
-      }.tap()
+      live.navigation.show(.keepAwake)
       try render(host)
       let picker = try #require(mounted).inspect().find(ViewType.Picker.self) {
-        try $0.labelView().text().string() == "Default duration"
+        try $0.labelView().text().string() == "Keep awake for"
       }
       #expect(try picker.selectedValue(Int.self) == 45)
       let option = try picker.find(text: "45 minutes")
@@ -133,9 +142,7 @@ import ViewInspector
       let host = NSHostingView(rootView: content)
       host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
       try render(host)
-      try #require(mounted).inspect().find(ViewType.Button.self) {
-        try $0.accessibilityLabel().string() == "Advanced"
-      }.tap()
+      try #require(mounted).navigation.show(.advanced)
       try render(host)
       _ = try #require(mounted).inspect().find(text: "Export diagnostics")
       let reset = try #require(mounted).inspect().find(button: "Reset preferences…")
@@ -178,7 +185,7 @@ import ViewInspector
       let holdID = try #require(model.engine.holds.first?.id)
       try await model.setClosedLid(id: holdID, enabled: true)
       #expect(model.resetEndsClosedLid)
-      #expect(model.closedLidOverview == "Closed-lid mode is armed for this run.")
+      #expect(model.closedLidOverview == "Closed lid is on for this run of Dilated.")
       var mounted: SettingsContent?
       defer { mounted = nil }
       var content = SettingsContent(model: model)
@@ -186,9 +193,7 @@ import ViewInspector
       let host = NSHostingView(rootView: content)
       host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
       try render(host)
-      try #require(mounted).inspect().find(ViewType.Button.self) {
-        try $0.accessibilityLabel().string() == "Advanced"
-      }.tap()
+      try #require(mounted).navigation.show(.advanced)
       try render(host)
       try #require(mounted).inspect().find(button: "Reset preferences…").tap()
       try render(host)
@@ -200,6 +205,39 @@ import ViewInspector
       #expect(!model.engine.desiredState.closedLid)
     }
 
+    @Test func thePageAndThePanelShareOneRecoveryAlert() async throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      try Data("broken".utf8).write(to: directory.appendingPathComponent("settings.json"))
+      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      defer { model.shutdown() }
+      try #require(model.settingsRecoveryIssue != nil)
+      var mounted: SettingsContent?
+      defer { mounted = nil }
+      var content = SettingsContent(model: model)
+      content.didAppear = { mounted = $0 }
+      let host = NSHostingView(rootView: content)
+      host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
+      try render(host)
+      try #require(mounted).navigation.show(.general)
+      try render(host)
+      let buttons = try #require(mounted).inspect().findAll(ViewType.Button.self) {
+        try $0.labelView().text().string() == "Reset unreadable settings…"
+      }
+      try #require(buttons.count == 2)
+      for button in buttons { #expect(throws: (any Error).self) { try button.alert() } }
+      try buttons[1].tap()
+      try render(host)
+      let alert = try #require(mounted).inspect().find(ViewType.ZStack.self).alert()
+      try alert.actions().find(button: "Reset settings").tap()
+      try await settle { model.settingsRecoveryIssue == nil }
+      #expect(model.settingsRecoveryIssue == nil)
+    }
+
     @Test func overviewNamesHoldSourcesTheSameWayAsStatistics() throws {
       _ = NSApplication.shared
       FontRegistry.registerBundledFonts()
@@ -208,6 +246,7 @@ import ViewInspector
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
       defer { model.shutdown() }
+      model.settings.onboardingComplete = true
       model.settings.defaultMinutes = 0
       model.automaticStart(label: "After wake")
       try #require(model.engine.holds.count == 1)
@@ -220,7 +259,7 @@ import ViewInspector
       try render(host)
       let live = try #require(mounted)
       let texts = try live.inspect().findAll(ViewType.Text.self).compactMap { try? $0.string() }
-      #expect(texts.contains("Command line · Indefinite"))
+      #expect(texts.contains { $0.hasPrefix("Command line, since ") })
       #expect(!texts.contains { $0.hasPrefix("cli") })
     }
 
@@ -231,7 +270,7 @@ import ViewInspector
       let names = sources.map(\.displayName)
       #expect(
         names == [
-          "Manual", "Command line", "Agent lease", "Command", "Automation link", "Trigger",
+          "Manual", "Command line", "Agent session", "Command", "Automation link", "Trigger",
           "Shortcut", "AppleScript",
         ])
       #expect(zip(sources, names).allSatisfy { $0.rawValue != $1 })

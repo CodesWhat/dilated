@@ -33,10 +33,85 @@ extension Motion {
     return settings.glyph.image(frame: idle ? "off" : settings.glyph.stillFrame)
   }
   var body: some View {
-    VStack(spacing: 18) {
-      SettingsGroup(eyebrow: "MENU BAR") {
-        SettingsRow(title: "Menu bar clicks") { ClickBehaviorPicker(model: model) }
-        SettingsRow(title: "Preview") {
+    VStack(spacing: SettingsTheme.groupSpacing) {
+      SettingsGroup(eyebrow: "Icon") {
+        GlyphPicker(model: model).settingAnchor(.menuBarIcon)
+        if model.settings.customGlyph == nil && model.settings.customIdleGlyph == nil
+          && !model.settings.useCustomGlyph
+        {
+          DisclosureGroup("Use custom PNGs") { CustomGlyphSettingsView(model: model) }
+            .settingAnchor(.customPNGs)
+        }
+      }
+      if model.settings.customGlyph != nil || model.settings.customIdleGlyph != nil
+        || model.settings.useCustomGlyph
+      {
+        CustomGlyphSettingsView(model: model)
+      }
+      if let issue = model.customGlyphCleanupIssue {
+        SettingsNote(verbatim: issue, tone: DesignPalette.danger)
+      }
+      SettingsGroup(eyebrow: "Look") {
+        SettingsRow(.animation) {
+          DesignPopup(
+            title: String(localized: "Animation"), selection: $model.settings.motion,
+            choices: Motion.allCases.map { .init(String(localized: $0.title), $0) }
+          )
+          .disabled(
+            model.settings.useCustomGlyph || model.settings.glyph == .catCans)
+        }
+        SettingsRow(.sessionTime) {
+          Toggle(SettingRow.sessionTime.title, isOn: $model.settings.countdown).labelsHidden()
+        }
+        if model.settings.countdown {
+          SettingsRow(.timeFormat) {
+            DesignPopup(
+              title: String(localized: "Time format"), selection: $model.settings.countdownFormat,
+              choices: CountdownFormat.allCases.map {
+                .init($0.label(seconds: model.settings.countdownSeconds), $0)
+              })
+          }
+          SettingsRow(.seconds) {
+            DesignPopup(
+              title: String(localized: "Seconds"), selection: $model.settings.countdownSeconds,
+              choices: CountdownSeconds.allCases.map { .init($0.label, $0) })
+          }
+          if model.settings.countdownFormat == .endTime {
+            SettingsRow(.endTimeClock) {
+              DesignPopup(
+                title: String(localized: "End-time clock"),
+                selection: $model.settings.countdownHourCycle,
+                choices: CountdownHourCycle.allCases.map { .init($0.label, $0) })
+            }
+          }
+          SettingsRow(.timeTextSize) {
+            DesignPopup(
+              title: String(localized: "Time text size"),
+              selection: $model.settings.countdownTextSize,
+              choices: CountdownTextSize.allCases.map { .init($0.label, $0) })
+          }
+        }
+        SettingsRow(.dimIdle) {
+          Toggle(
+            SettingRow.dimIdle.title,
+            isOn: Binding(
+              get: {
+                model.settings.useCustomGlyph
+                  ? model.settings.customGlyphDimIdle : model.settings.lowOpacityIdle
+              },
+              set: { value in
+                if model.settings.useCustomGlyph {
+                  model.settings.customGlyphDimIdle = value
+                } else {
+                  model.settings.lowOpacityIdle = value
+                }
+              })
+          ).labelsHidden()
+        }
+      }
+      SettingsGroup(eyebrow: "Clicks and preview") {
+        SettingsRow(.menuBarClicks) { ClickBehaviorPicker(model: model) }
+        SettingsRow(.preview) {
           HStack(spacing: 8) {
             Text("Idle")
             icon(idle: true)
@@ -52,90 +127,6 @@ extension Motion {
               ).font(.system(size: model.settings.countdownTextSize.pointSize)).monospacedDigit()
             }
           }
-        }
-      }
-      SettingsGroup(eyebrow: "GLYPH") {
-        GlyphPicker(model: model).padding(.vertical, 10)
-      }
-      if model.settings.customGlyph != nil || model.settings.customIdleGlyph != nil
-        || model.settings.useCustomGlyph
-      {
-        CustomGlyphSettingsView(model: model)
-      } else {
-        DisclosureGroup("Use custom PNGs") { CustomGlyphSettingsView(model: model) }
-      }
-      if let issue = model.customGlyphCleanupIssue {
-        SettingsNote(verbatim: issue, tone: DesignPalette.danger)
-      }
-      SettingsGroup(eyebrow: "APPEARANCE") {
-        SettingsRow(
-          title: "Animation",
-          detail: "Custom and Cat cans icons stay still. Reduce Motion always uses a still frame."
-        ) {
-          Picker("Animation", selection: $model.settings.motion) {
-            ForEach(Motion.allCases, id: \.rawValue) {
-              Text(verbatim: String(localized: $0.title)).tag($0)
-            }
-          }.labelsHidden().fixedSize().disabled(
-            model.settings.useCustomGlyph || model.settings.glyph == .catCans)
-        }
-        SettingsRow(title: "Show session time") {
-          Toggle("Show session time", isOn: $model.settings.countdown).labelsHidden()
-        }
-        if model.settings.countdown {
-          SettingsRow(title: "Time format") {
-            Picker("Time format", selection: $model.settings.countdownFormat) {
-              ForEach(CountdownFormat.allCases, id: \.rawValue) {
-                Text(verbatim: $0.label(seconds: model.settings.countdownSeconds)).tag($0)
-              }
-            }.labelsHidden().fixedSize()
-          }
-          SettingsRow(
-            title: "Seconds",
-            detail:
-              "Format default preserves the usual display. Clock without seconds uses hours:minutes."
-          ) {
-            Picker("Seconds", selection: $model.settings.countdownSeconds) {
-              ForEach(CountdownSeconds.allCases, id: \.rawValue) {
-                Text(verbatim: $0.label).tag($0)
-              }
-            }.labelsHidden().fixedSize()
-          }
-          if model.settings.countdownFormat == .endTime {
-            SettingsRow(
-              title: "End-time clock", detail: "Only changes end time, not countdown durations."
-            ) {
-              Picker("End-time clock", selection: $model.settings.countdownHourCycle) {
-                ForEach(CountdownHourCycle.allCases, id: \.rawValue) {
-                  Text(verbatim: $0.label).tag($0)
-                }
-              }.labelsHidden().fixedSize()
-            }
-          }
-          SettingsRow(title: "Time text size", detail: "Time beside the menu bar icon.") {
-            Picker("Time text size", selection: $model.settings.countdownTextSize) {
-              ForEach(CountdownTextSize.allCases, id: \.rawValue) {
-                Text(verbatim: $0.label).tag($0)
-              }
-            }.labelsHidden().fixedSize()
-          }
-        }
-        SettingsRow(title: "Dim the glyph when idle") {
-          Toggle(
-            "Dim the glyph when idle",
-            isOn: Binding(
-              get: {
-                model.settings.useCustomGlyph
-                  ? model.settings.customGlyphDimIdle : model.settings.lowOpacityIdle
-              },
-              set: { value in
-                if model.settings.useCustomGlyph {
-                  model.settings.customGlyphDimIdle = value
-                } else {
-                  model.settings.lowOpacityIdle = value
-                }
-              })
-          ).labelsHidden()
         }
       }
     }

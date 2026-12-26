@@ -55,7 +55,7 @@ import ViewInspector
     navigation.show(page)
     var mounted: SettingsContent?
     defer { mounted = nil }
-    var content = SettingsContent(model: model, solid: true, navigation: navigation)
+    var content = SettingsContent(model: model, navigation: navigation)
     content.didAppear = { mounted = $0 }
     let size = SettingsTheme.minimumSize
     let view = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
@@ -175,8 +175,8 @@ import ViewInspector
         let model = channelModel(directory, withUpdateDriver: true)
         defer { model.shutdown() }
         let strings = try settingsStrings(on: .general, model: model)
-        #expect(strings.contains("Menu bar clicks"))
-        for title in ["App updates", "Check for Updates…", "Check automatically", "UPDATES"] {
+        #expect(strings.contains("Click the menu bar icon to"))
+        for title in ["App updates", "Check for Updates…", "Check automatically", "Updates"] {
           #expect(!strings.contains(title))
         }
       }

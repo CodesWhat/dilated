@@ -1,68 +1,62 @@
-import ServiceManagement
+import AppKit
 import SwiftUI
 
 @MainActor struct GeneralSettings: View {
   @Bindable var model: AppModel
   let navigation: SettingsNavigation
+  var loginItem = LoginItem()
+  /// Bumped after every change so the switch is redrawn from what macOS reports.
   @State private var loginRefresh = 0
-  private let loginItem = LoginItem()
 
   var body: some View {
-    VStack(spacing: 18) {
-      SettingsGroup(eyebrow: "STARTUP") {
-        SettingsRow(title: "Launch at login", verbatimDetail: loginDescription) {
-          Button(
-            loginItem.menuState == .on
-              ? "Turn off" : loginItem.menuState == .mixed ? "Open Login Items" : "Turn on"
-          ) {
-            loginItem.toggle()
-            if let error = loginItem.lastError { model.message = error }
-            loginRefresh += 1
-          }.id(loginRefresh)
+    VStack(spacing: SettingsTheme.groupSpacing) {
+      SettingsGroup(eyebrow: "Starting up") {
+        SettingsRow(.launchAtLogin, detail: loginDetail) {
+          Toggle(
+            SettingRow.launchAtLogin.title,
+            isOn: Binding(
+              get: {
+                _ = loginRefresh
+                return loginItem.menuState == .on
+              },
+              set: { _ in
+                loginItem.toggle()
+                if let error = loginItem.lastError { model.message = error }
+                loginRefresh += 1
+              })
+          ).labelsHidden().id(loginRefresh)
         }
-        SettingsRow(title: "Keep awake at launch") {
-          Toggle("Keep awake at launch", isOn: $model.settings.startAtLaunch).labelsHidden()
+        SettingsRow(.keepAwakeAtLaunch) {
+          Toggle(SettingRow.keepAwakeAtLaunch.title, isOn: $model.settings.startAtLaunch)
+            .labelsHidden()
         }
-        SettingsRow(
-          title: "Keep awake after wake",
-          detail: "Respects your automation pause and safety limits."
-        ) {
-          Toggle("Keep awake after wake", isOn: $model.settings.startAfterWake).labelsHidden()
-            .accessibilityHint("Respects your automation pause and safety limits.")
+        SettingsRow(.keepAwakeAfterWake) {
+          Toggle(SettingRow.keepAwakeAfterWake.title, isOn: $model.settings.startAfterWake)
+            .labelsHidden()
+            .accessibilityHint(SettingRow.keepAwakeAfterWake.detail ?? "")
         }
       }
-      SettingsGroup(eyebrow: "BEHAVIOR") {
-        SettingsRow(title: "Show in Dock") {
-          Picker("Show in Dock", selection: $model.settings.dockMode) {
-            ForEach(DockIconMode.allCases, id: \.rawValue) {
-              Text(verbatim: $0.label).tag($0.rawValue)
-            }
-          }.labelsHidden().fixedSize()
+      SettingsGroup(eyebrow: "Behavior") {
+        SettingsRow(.showInDock) {
+          DesignPopup(
+            title: String(localized: "Show in Dock"), selection: $model.settings.dockMode,
+            choices: DockIconMode.allCases.map { .init($0.label, $0.rawValue) })
         }
-        SettingsRow(title: "Menu bar clicks") { ClickBehaviorPicker(model: model) }
-        SettingsRow(
-          title: "Global shortcut",
-          detail:
-            "Starts with your default duration, or stops all app-managed holds. Stopping also pauses automation."
-        ) {
-          Text(
-            verbatim: model.settings.shortcuts[.toggle]?.displayName
-              ?? String(localized: "Not assigned")
-          ).font(DesignFont.mono(13))
-          Button("Edit shortcut…") { navigation.show(.hotKeys) }
+        SettingsRow(.menuClicks) { ClickBehaviorPicker(model: model) }
+        SettingsRow(.globalShortcut, keys: model.settings.shortcuts[.toggle]?.displayName) {
+          Button("Change…") { navigation.show(.hotKeys) }
+            .accessibilityLabel("Change shortcuts").designColumnControl()
         }
       }
       SettingsTransferSection(model: model)
       #if !MAS_CHANNEL
-        SettingsGroup(eyebrow: "UPDATES") {
-          SettingsRow(title: "App updates", verbatimDetail: model.updater.statusText) {
+        SettingsGroup(eyebrow: "Updates") {
+          SettingsRow(.appUpdates, detail: model.updater.statusText) {
             Button("Check for Updates…") { model.updater.checkForUpdates() }
-              .disabled(!model.updater.canCheckForUpdates)
+              .disabled(!model.updater.canCheckForUpdates).designColumnControl()
           }
           if model.updater.isAvailable {
-            SettingsRow(
-              title: "Check automatically", detail: "Downloading and installing always asks first."
-            ) {
+            SettingsRow(.checkAutomatically) {
               Toggle(
                 "Check automatically",
                 isOn: Binding(
@@ -75,15 +69,15 @@ import SwiftUI
         }
       #endif
     }
-  }
-  private var loginDescription: String {
-    _ = loginRefresh
-    switch SMAppService.mainApp.status {
-    case .enabled: return String(localized: "Enabled.")
-    case .requiresApproval:
-      return String(localized: "Waiting for approval in System Settings → Login Items.")
-    case .notFound: return String(localized: "Off.")
-    default: return String(localized: "Off.")
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
+    {
+      _ in loginRefresh += 1
     }
+  }
+  private var loginDetail: String? {
+    _ = loginRefresh
+    if let error = loginItem.lastError { return error }
+    return loginItem.menuState == .mixed
+      ? String(localized: "Waiting for approval in System Settings → Login Items.") : nil
   }
 }

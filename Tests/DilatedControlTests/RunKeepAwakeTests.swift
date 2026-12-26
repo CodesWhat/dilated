@@ -51,6 +51,20 @@ import Testing
     try assertions.synchronize(holds: local.holds, now: clock)
   }
   final class Box: @unchecked Sendable { weak var rig: Rig? }
+
+  /// The saved state of an app that still has this run's hold.
+  func saveHold() throws {
+    var engine = WakeEngine()
+    var hold = try engine.start(source: .runner, label: "build", duration: 30, now: clock)
+    hold.id = managedID
+    snapshot = .success(EngineSnapshot(holds: [hold]))
+  }
+
+  /// One pass of the command's one-second loop.
+  func second() {
+    clock.addTimeInterval(1)
+    keepAwake.refresh()
+  }
 }
 
 @MainActor struct RunKeepAwakeTests {
@@ -218,5 +232,88 @@ import Testing
     #expect(!rig.keepAwake.keepingAwake)
     #expect(rig.assertions.releases == 1)
     #expect(rig.reports[0].contains("battery"))
+  }
+
+  @Test func aHeldRunRenewsEveryTenSecondsInsideTheSameLease() throws {
+    let rig = try Rig()
+    try rig.saveHold()
+    var renewedAt: [Int] = []
+    for second in 1...31 {
+      let before = rig.sent.count
+      rig.second()
+      if rig.sent.count > before { renewedAt.append(second) }
+    }
+    #expect(renewedAt == [1, 11, 21, 31])
+    #expect(rig.sent.allSatisfy { $0.action == .renew && $0.duration == 30 })
+    #expect(rig.keepAwake.keepingAwake)
+  }
+
+  @Test func aStopIsActedOnAtTheNextRefreshBetweenRenewals() throws {
+    let rig = try Rig()
+    try rig.saveHold()
+    rig.second()
+    rig.second()
+    #expect(rig.sent.count == 1)
+    rig.snapshot = .success(
+      EngineSnapshot(released: [ReleasedHold(id: rig.managedID, at: rig.clock)]))
+    rig.replies = [.success(ControlResponse(ok: false, message: "gone", released: true))]
+    rig.second()
+    #expect(rig.sent.count == 2)
+    #expect(!rig.keepAwake.keepingAwake)
+    #expect(rig.assertions.releases == 1)
+  }
+
+  @Test func aPauseIsActedOnAtTheNextRefreshEvenWithTheHoldStillSaved() throws {
+    let rig = try Rig()
+    try rig.saveHold()
+    rig.second()
+    var saved = try rig.snapshot.get()
+    saved.automationPaused = true
+    rig.snapshot = .success(saved)
+    rig.replies = Array(repeating: .failure(AppConnectionUnavailable(text: "down")), count: 1)
+    rig.second()
+    #expect(rig.sent.count == 2)
+    #expect(!rig.keepAwake.keepingAwake)
+  }
+
+  @Test func aRestartedAppIsRegisteredWithAtTheNextRefresh() throws {
+    let rig = try Rig()
+    try rig.saveHold()
+    rig.second()
+    // A new app drops runner holds when it loads, then saves.
+    rig.snapshot = .success(EngineSnapshot())
+    let fresh = UUID()
+    rig.replies = [
+      .success(ControlResponse(ok: false, message: "gone")),
+      .success(ControlResponse(ok: true, id: fresh)),
+    ]
+    rig.second()
+    #expect(rig.sent.map(\.action) == [.renew, .renew, .runner])
+    #expect(rig.keepAwake.managedID == fresh)
+  }
+
+  @Test func aFailedRenewalIsRetriedAtTheNextRefresh() throws {
+    let rig = try Rig()
+    try rig.saveHold()
+    rig.second()
+    rig.replies = [.failure(AppConnectionUnavailable(text: "down"))]
+    rig.clock.addTimeInterval(10)
+    rig.keepAwake.refresh()
+    rig.second()
+    rig.second()
+    #expect(rig.sent.count == 3)
+  }
+
+  @Test func aClockSetBackOrUnreadableStateRenewsAtOnce() throws {
+    let rig = try Rig()
+    try rig.saveHold()
+    rig.second()
+    rig.clock.addTimeInterval(-3600)
+    rig.keepAwake.refresh()
+    #expect(rig.sent.count == 2)
+    rig.snapshot = .failure(InputError("corrupt"))
+    rig.second()
+    #expect(rig.sent.count == 3)
+    #expect(rig.keepAwake.keepingAwake)
   }
 }

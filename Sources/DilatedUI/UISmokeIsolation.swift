@@ -14,6 +14,10 @@ enum UISmokeIsolation {
   /// with the closed-lid service running. Counts only inside a smoke run.
   static let freshMacKey = "DILATED_UI_SMOKE_FRESH_MAC"
 
+  /// Also `1`: the window opens at its usual size, not the smallest, for the README pictures.
+  /// Counts only inside a smoke run.
+  static let fullSizeKey = "DILATED_UI_SMOKE_FULL_SIZE"
+
   static func isActive(
     environment: [String: String] = ProcessInfo.processInfo.environment
   ) -> Bool {
@@ -27,6 +31,12 @@ enum UISmokeIsolation {
     environment: [String: String] = ProcessInfo.processInfo.environment
   ) -> Bool {
     isActive(environment: environment) && environment[freshMacKey] == "1"
+  }
+
+  static func isFullSize(
+    environment: [String: String] = ProcessInfo.processInfo.environment
+  ) -> Bool {
+    isActive(environment: environment) && environment[fullSizeKey] == "1"
   }
 
   /// Builds the model for a smoke run. `onSystemCall` hears every call that reaches an isolated

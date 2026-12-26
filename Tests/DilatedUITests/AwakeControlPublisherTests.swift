@@ -58,6 +58,83 @@ import Testing
     #expect(store.read()?.isAwake(at: Date(), hostIsRunning: true) == false)
   }
 
+  @Test func aRenewalThatMovesOnlyTheEndTimeLeavesTheControlAlone() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = AwakeControlStateStore(directory: directory)
+    var both = 0
+    var widgetOnly = 0
+    let publisher = AwakeControlPublisher(
+      store: store, appPID: 42, reloadWidget: { widgetOnly += 1 }, reload: { both += 1 })
+    var engine = WakeEngine()
+    let run = try engine.start(source: .runner, label: "build", duration: 30)
+    publisher.publish(engine.snapshot)
+    #expect(both == 1 && widgetOnly == 0)
+    try engine.renew(id: run.id, duration: 30, now: Date().addingTimeInterval(10))
+    publisher.publish(engine.snapshot)
+    // The widget counts down to the lease's end, which moved.
+    #expect(both == 1 && widgetOnly == 1)
+    #expect(store.read()?.latestExpiry == engine.holds.first?.expiry)
+    engine.stopAll()
+    publisher.publish(engine.snapshot)
+    #expect(both == 2 && widgetOnly == 1)
+  }
+
+  @Test func aRenewalBehindALaterOrEndlessHoldReloadsNothing() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = AwakeControlStateStore(directory: directory)
+    for longer in [3600, nil] as [TimeInterval?] {
+      var reloads = 0
+      let publisher = AwakeControlPublisher(
+        store: store, appPID: 42, reloadWidget: { reloads += 1 }, reload: { reloads += 1 })
+      var engine = WakeEngine()
+      _ = try engine.start(source: .manual, label: "Manual", duration: longer)
+      let run = try engine.start(source: .runner, label: "build", duration: 30)
+      publisher.publish(engine.snapshot)
+      try engine.renew(id: run.id, duration: 30, now: Date().addingTimeInterval(10))
+      publisher.publish(engine.snapshot)
+      #expect(reloads == 1)
+    }
+  }
+
+  @Test func aHoldFollowingALapsedOneReloadsTheControlToo() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var both = 0
+    var widgetOnly = 0
+    let publisher = AwakeControlPublisher(
+      store: .init(directory: directory), appPID: 42, reloadWidget: { widgetOnly += 1 },
+      reload: { both += 1 })
+    var old = WakeEngine()
+    _ = try old.start(
+      source: .manual, label: "Old", duration: 60, now: Date().addingTimeInterval(-120))
+    publisher.publish(old.snapshot)
+    var new = WakeEngine()
+    _ = try new.start(source: .manual, label: "New", duration: 60)
+    publisher.publish(new.snapshot)
+    #expect(both == 2 && widgetOnly == 0)
+  }
+
+  @Test func aHoldThatExpiresToNothingReloadsTheControl() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var both = 0
+    var widgetOnly = 0
+    let publisher = AwakeControlPublisher(
+      store: .init(directory: directory), appPID: 42, reloadWidget: { widgetOnly += 1 },
+      reload: { both += 1 })
+    let start = Date()
+    var engine = WakeEngine()
+    _ = try engine.start(source: .manual, label: "Manual timer", duration: 60, now: start)
+    publisher.publish(engine.snapshot, now: start)
+    #expect(both == 1 && widgetOnly == 0)
+    let later = start.addingTimeInterval(61)
+    engine.tick(now: later)
+    publisher.publish(engine.snapshot, now: later)
+    #expect(both == 2 && widgetOnly == 0)
+  }
+
   @Test func failedWriteCanRetryWithoutReloadingStaleState() throws {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: file) }

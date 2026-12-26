@@ -334,7 +334,8 @@ struct FeedbackNotice: Sendable {
       guard permission == .allowed else {
         self.notificationIssue =
           String(
-            localized: "Notifications aren't allowed. Enable them in Settings when you're ready.")
+            localized:
+              "Notifications aren't allowed. Enable them in System Settings when you're ready.")
         self.tasks[kind] = nil
         self.requests[kind] = nil
         return

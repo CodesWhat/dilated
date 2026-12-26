@@ -1,2 +1,2 @@
-Dilated 2.4.2 fixes Quit on Macs where the sleep setting was never changed, and Quit now works while an alert or sheet is open. If your current version won't quit to update, choose Restore Normal Sleep first. Dilated is also available in German, and the installer window is easier to read.
-If you use Grok Build CLI, open Settings → Automation, choose Repair hooks for Grok Build CLI, then restart Grok Build. It refused to run the older hooks.
+Dilated 2.5.0 has a new look: larger text, fewer borders, and five pages for Awake, Triggers, Agents, Closed lid and History. Everything else is in Settings, which you can now search. History has a chart of your last seven days.
+"Override Low Power Mode" is now "Low Power Mode is on" under "Let the Mac sleep when", so its switch reads the other way round. Your choice is kept.

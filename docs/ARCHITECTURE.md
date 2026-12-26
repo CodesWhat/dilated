@@ -13,7 +13,7 @@ UUID rather than by label. Renewals only extend a still-active lease or runner
 ID. Main Stop is durable and blocks new automation until explicit Resume.
 
 `DilatedUI` adapts Mouthtype's Dock, login item, hotkeys, template image loading,
-fonts, adaptive palette and glass Settings patterns. The app delegate wires
+fonts, adaptive palette and Settings window patterns. The app delegate wires
 power, wake, clock and accessibility notifications. Idle operation has no engine
 timer; opt-in Keep Drives Awake has its own eligible-write schedule, and active holds use a coalesced timer for expiry/countdown and a slower native
 assertion refresh. Icon animation uses short bursts capped at 8 fps, with still
@@ -498,7 +498,7 @@ compiled out with `#if MAS_CHANNEL`, not hidden:
 - Command line install: the Automation row, the `CommandLineInstallation` type and its package-removal call.
 - Process triggers: both process kinds in the trigger editor, `ProcessCatalog`, and process evaluation in
   `TriggerMonitor`. Saved process rules stay in the data, show a note in the editor and never match.
-- Helper migration: `HelperMigration` and its launch, package and Closed Lid settings call sites.
+- Helper migration: `HelperMigration` and its launch, package and Closed lid page call sites.
 - Update controls: the General updates group, the About update row and both "Check for Updates…" menu items.
   `AppUpdater.statusText` reads "Updates come from the Mac App Store."
 

@@ -25,10 +25,10 @@ public enum LeavingAction: String, Codable, CaseIterable, Sendable {
   }
   public var armedTitle: String {
     switch self {
-    case .sleep: String(localized: "Sleep when idle is armed")
-    case .lock: String(localized: "Lock when idle is armed")
-    case .displayOff: String(localized: "Display off when idle is armed")
-    case .screenSaver: String(localized: "Screen saver when idle is armed")
+    case .sleep: String(localized: "Sleep when idle is set")
+    case .lock: String(localized: "Lock when idle is set")
+    case .displayOff: String(localized: "Display off when idle is set")
+    case .screenSaver: String(localized: "Screen saver when idle is set")
     }
   }
   public var cancelTitle: String {
@@ -49,10 +49,10 @@ public enum LeavingAction: String, Codable, CaseIterable, Sendable {
   }
   public var armFailure: String {
     switch self {
-    case .sleep: String(localized: "Couldn't arm sleep when idle.")
-    case .lock: String(localized: "Couldn't arm lock when idle.")
-    case .displayOff: String(localized: "Couldn't arm display off when idle.")
-    case .screenSaver: String(localized: "Couldn't arm screen saver when idle.")
+    case .sleep: String(localized: "Couldn't set sleep when idle.")
+    case .lock: String(localized: "Couldn't set lock when idle.")
+    case .displayOff: String(localized: "Couldn't set display off when idle.")
+    case .screenSaver: String(localized: "Couldn't set screen saver when idle.")
     }
   }
   public var failure: String {

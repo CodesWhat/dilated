@@ -43,7 +43,7 @@ import Testing
     let applied = try profile.applying(to: AppSettings())
     #expect(applied.screenSaverAfterIdle && applied.screenSaverIdleMinutes == 15)
     let labels = profile.changes(from: AppSettings()).map(\.label)
-    #expect(labels.contains("Start screen saver while awake"))
+    #expect(labels.contains("Start screen saver while keeping awake"))
   }
 
   @Test func aChangedIdleTimeShowsEvenWhileTheScreenSaverIsOff() throws {
@@ -51,7 +51,9 @@ import Testing
     source.screenSaverIdleMinutes = 30
     let profile = try SettingsProfile.decode(SettingsProfile(settings: source).encoded())
     let change = try #require(
-      profile.changes(from: AppSettings()).first { $0.label == "Start screen saver while awake" })
+      profile.changes(from: AppSettings()).first {
+        $0.label == "Start screen saver while keeping awake"
+      })
     #expect(change.before == "Off (5 min idle)" && change.after == "Off (30 min idle)")
     #expect(try profile.applying(to: AppSettings()).screenSaverIdleMinutes == 30)
     #expect(profile.changes(from: source).isEmpty)
@@ -68,7 +70,8 @@ import Testing
     let old = try SettingsProfile.decode(JSONSerialization.data(withJSONObject: object))
     let applied = try old.applying(to: current)
     #expect(applied.screenSaverAfterIdle && applied.screenSaverIdleMinutes == 30)
-    #expect(!old.changes(from: current).contains { $0.label == "Start screen saver while awake" })
+    #expect(
+      !old.changes(from: current).contains { $0.label == "Start screen saver while keeping awake" })
   }
 
   @Test func profileWithAnUnsupportedScreenSaverTimeIsRejected() throws {

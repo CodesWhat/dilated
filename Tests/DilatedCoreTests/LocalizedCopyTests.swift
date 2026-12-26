@@ -9,13 +9,13 @@ struct LocalizedCopyTests {
   @Test func holdEndReasonsKeepTheirTitlesAndRawValues() {
     #expect(
       HoldEndReason.allCases.map { "\($0.rawValue)=\($0.title)" } == [
-        "stopped=Stopped", "expired=Timer ended", "lowBattery=Battery guard",
+        "stopped=Stopped", "expired=Timer ended", "lowBattery=Battery limit",
         "lowPowerMode=Low Power Mode", "tooHot=Mac too hot", "conditionEnded=Conditions ended",
         "reconfigured=Trigger changed or paused", "sleep=Mac went to sleep",
         "userSwitch=Switched users", "screenLocked=Screen locked",
         "onBattery=Switched to battery", "quit=Quit", "update=App update",
         "packageRemoval=Prepared for removal", "helperFailure=Closed-lid start failed",
-        "interrupted=Interrupted, last checkpoint",
+        "interrupted=Interrupted at the last save",
         "recordingDisabled=History recording turned off", "unrecognized=Ended",
       ])
   }
@@ -29,24 +29,24 @@ struct LocalizedCopyTests {
         ]
       } == [
         [
-          "sleep", "Sleep", "Sleep when idle is armed", "Cancel sleep when idle",
-          "Sleep when idle cancelled.", "Couldn't arm sleep when idle.",
+          "sleep", "Sleep", "Sleep when idle is set", "Cancel sleep when idle",
+          "Sleep when idle cancelled.", "Couldn't set sleep when idle.",
           "Couldn't sleep when idle",
         ],
         [
-          "lock", "Lock screen", "Lock when idle is armed", "Cancel lock when idle",
-          "Lock when idle cancelled.", "Couldn't arm lock when idle.",
+          "lock", "Lock screen", "Lock when idle is set", "Cancel lock when idle",
+          "Lock when idle cancelled.", "Couldn't set lock when idle.",
           "Couldn't lock the screen when idle",
         ],
         [
-          "display-off", "Turn off display", "Display off when idle is armed",
+          "display-off", "Turn off display", "Display off when idle is set",
           "Cancel display off when idle", "Display off when idle cancelled.",
-          "Couldn't arm display off when idle.", "Couldn't turn off the display when idle",
+          "Couldn't set display off when idle.", "Couldn't turn off the display when idle",
         ],
         [
-          "screen-saver", "Start screen saver", "Screen saver when idle is armed",
+          "screen-saver", "Start screen saver", "Screen saver when idle is set",
           "Cancel screen saver when idle", "Screen saver when idle cancelled.",
-          "Couldn't arm screen saver when idle.", "Couldn't start the screen saver when idle",
+          "Couldn't set screen saver when idle.", "Couldn't start the screen saver when idle",
         ],
       ])
   }
@@ -83,15 +83,15 @@ struct LocalizedCopyTests {
         "Automation is paused. Choose Resume automation in Dilated."
       ),
       (.holdNotFound, "holdNotFound", "That hold has ended or doesn't exist."),
-      (.notRenewable, "notRenewable", "Only agent leases and command holds can be renewed."),
+      (.notRenewable, "notRenewable", "Only agent and command holds can be renewed."),
       (
         .lowPowerMode, "lowPowerMode",
         "Stopped: Low Power Mode. Use an explicit override to continue."
       ),
-      (.lowBattery, "lowBattery", "Stopped: battery is below the configured floor."),
+      (.lowBattery, "lowBattery", "Stopped: battery is below the battery limit."),
       (.invalidDuration, "invalidDuration", "Duration must be a positive, finite amount of time."),
       (.notTimed, "notTimed", "An indefinite hold can't be extended."),
-      (.tooHot, "tooHot", "Stopped: the Mac is too hot. The heat limit is in Battery & Safety."),
+      (.tooHot, "tooHot", "Stopped: the Mac is too hot. The heat limit is in Battery and safety."),
     ]
     for (error, code, text) in errors {
       #expect(error.rawValue == code)
@@ -121,7 +121,7 @@ struct LocalizedCopyTests {
       (.invalidClock, "Closed-lid stopped because its safety clock couldn't be verified."),
       (
         .lowBattery,
-        "Closed-lid stopped below the battery floor. Enable it again after charging."
+        "Closed-lid stopped below the battery limit. Enable it again after charging."
       ),
       (.lowPowerMode, "Closed-lid stopped for Low Power Mode."),
       (
@@ -143,15 +143,16 @@ struct LocalizedCopyTests {
     let errors: [(any Error, String)] = [
       (
         ClosedLidError.invalidPolicy,
-        "Use a battery floor of 10–100% and a battery time limit of 1 minute to 24 hours."
+        "Use a battery limit of 10–100% and a battery time limit of 1 minute to 24 hours."
       ),
-      (ClosedLidError.alreadyActive, "Closed-lid mode already has an active lease."),
+      (ClosedLidError.alreadyActive, "Closed lid is already in use."),
       (
         ClosedLidError.missingLease,
-        "That closed-lid lease has ended. Enable closed-lid again to continue."
+        "That closed-lid session has ended. Enable closed-lid again to continue."
       ),
       (
-        ClosedLidError.notLeaseOwner, "That closed-lid lease belongs to a different app connection."
+        ClosedLidError.notLeaseOwner,
+        "That closed-lid session belongs to a different app connection."
       ),
       (ClosedLidPowerError.requiresRoot, "Closed-lid permission is required for this operation."),
       (

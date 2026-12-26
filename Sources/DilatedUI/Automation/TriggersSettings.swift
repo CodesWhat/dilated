@@ -10,35 +10,14 @@ import UniformTypeIdentifiers
   @State private var confirmingRestore = false
   @State private var restoreError: String?
 
+  @State private var deleting: TriggerRule?
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
-      SettingsGroup(eyebrow: "AUTOMATION") {
-        SettingsRow(
-          title: "Enable triggers",
-          detail:
-            "Turn all triggers on or off while keeping each rule's settings. Stop still pauses automation."
-        ) {
-          Toggle("Enable triggers", isOn: $model.settings.triggersEnabled).labelsHidden()
-        }
-        SettingsRow(
-          title: model.engine.automationPaused ? "Automation paused" : "Automation running",
-          detail: model.engine.automationPaused
-            ? "Resume to allow rules, links and agents to start new holds."
-            : "Stops all app-managed holds, including manual timers. Automation stays paused across restarts. You can start a new manual timer."
-        ) {
-          if model.engine.automationPaused {
-            Button("Resume automation") { model.resumeAutomation() }
-          } else {
-            Button(ShortcutAction.stop.label) { model.stopAll() }
-          }
-        }
-      }
+    VStack(alignment: .leading, spacing: SettingsTheme.groupSpacing) {
+      PageHeader(page: .triggers) { addMenu }
       if let recovery = model.triggerRecovery {
-        SettingsGroup(eyebrow: "RESTORE") {
-          SettingsRow(
-            title: "Triggers couldn't be loaded",
-            detail: "An earlier copy of your automation rules is available."
-          ) {
+        SettingsGroup(eyebrow: "Restore") {
+          SettingsRow(.restoreTriggers) {
             Button("Restore last good…") { confirmingRestore = true }
           }
           if let restoreError {
@@ -58,84 +37,34 @@ import UniformTypeIdentifiers
           Text(verbatim: recovery.confirmation)
         }
       }
-      ForEach(model.triggerRules) { rule in
-        SettingsGroup(verbatim: rule.name.uppercased()) {
-          SettingsRow(
-            verbatim: rule.name,
-            verbatimDetail: model.engine.automationPaused
-              ? String(localized: "Automation paused")
-              : model.triggerStatuses[rule.id] ?? String(localized: "Waiting for conditions")
-          ) {
-            Toggle(
-              "Enable \(rule.name)",
-              isOn: Binding(
-                get: { rule.enabled }, set: { value in change(rule.id) { $0.enabled = value } }
-              )
-            ).labelsHidden()
-            Button("Edit") { editing = rule }
-              .accessibilityLabel("Edit \(rule.name)")
-            Menu("Pause") {
-              Button("5 minutes") {
-                change(rule.id) { $0.pausedUntil = Date().addingTimeInterval(300) }
-              }
-              Button("1 hour") {
-                change(rule.id) { $0.pausedUntil = Date().addingTimeInterval(3600) }
-              }
-              Button("Until tomorrow") {
-                change(rule.id) {
-                  $0.pausedUntil = Calendar.current.date(
-                    byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))
-                }
-              }
-              Button("Resume this trigger") { model.resumeTrigger(id: rule.id) }
-              Button("Turn off") { change(rule.id) { $0.enabled = false } }
-            }.fixedSize().accessibilityLabel("Pause \(rule.name)")
-          }
-          if rule.focusControlled && rule.enabled {
-            Text("Enabled by the current Focus filter")
-              .font(.caption).foregroundStyle(.secondary)
-          }
-          ForEach(Array(rule.criteria.enumerated()), id: \.offset) { _, criterion in
-            Text(verbatim: criterion.summary).foregroundStyle(.secondary).fixedSize(
-              horizontal: false, vertical: true
-            )
-            .padding(.vertical, 4)
-          }
-          if rule.closedLid { TriggerClosedLidControls(model: model, rule: rule) }
-        }
+      if model.engine.automationPaused { automationRow }
+      if !model.triggerRules.isEmpty {
+        VStack(spacing: 0) { ForEach(model.triggerRules) { rule in row(rule) } }
       }
       if model.triggerRules.isEmpty {
         SettingsNote(text: "Try a schedule to keep your Mac awake on weekdays during work hours.")
       }
-      HStack {
-        Menu("Add trigger…") {
-          ForEach(TriggerKind.offered, id: \.rawValue) { kind in
-            Button(String(localized: kind.title)) {
-              editing = Self.newRule(kind.initial)
-            }
-          }
+      // The two switches for all triggers sit together under the list.
+      VStack(alignment: .leading, spacing: 4) {
+        SettingsRow(.enableTriggers) {
+          Toggle(SettingRow.enableTriggers.title, isOn: $model.settings.triggersEnabled)
+            .labelsHidden()
         }
-        .fixedSize()
-        #if !MAS_CHANNEL
-          Menu("Agent preset…") {
-            ForEach([AgentHookTool.claude, .codex, .opencode], id: \.rawValue) { tool in
-              Button(String(localized: "\(tool.title) CLI")) {
-                editing = AgentPreset.rule(process: tool.rawValue)
-              }
-            }
-          }
-        #endif
-      }.fixedSize()
-      #if !MAS_CHANNEL
+        .listRow()
+        if !model.engine.automationPaused {
+          Button(ShortcutAction.stop.label) { model.stopAll() }
+            .help(SettingRow.automationState.detail ?? "")
+            .accessibilityHint(SettingRow.automationState.detail ?? "")
+            .settingAnchor(.automationState)
+        }
+      }
+      SettingsNote(text: "Every condition has to match. Triggers can't wake a sleeping Mac.")
+      if model.triggerRules.contains(where: \.closedLid) {
         SettingsNote(
           text:
-            "Agent presets combine a CLI process name with total Mac CPU load. Other work can raise that load while the agent is idle. Older npm installs of Claude Code may run as node, so the claude preset will not match. Matching node includes other Node.js processes. Review the conditions before saving; Stop still pauses automation."
+            "Turn closed lid on for a trigger again after Dilated restarts, Stop or a safety stop."
         )
-      #endif
-      SettingsNote(
-        text:
-          "All conditions in a trigger must match. Each matching trigger keeps its own awake reason. Triggers can't wake a sleeping Mac. Closed-lid triggers need explicit arming for this app run. Relaunch, Stop and safety stops require arming again."
-      )
+      }
     }
     .sheet(item: $editing) { rule in
       TriggerRuleEditor(rule: rule) { edited in
@@ -144,6 +73,128 @@ import UniformTypeIdentifiers
         model.removeTrigger(id: rule.id)
       }
     }
+    .confirmationDialog(
+      "Delete this trigger?",
+      isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+      presenting: deleting
+    ) { rule in
+      Button("Delete trigger", role: .destructive) { model.removeTrigger(id: rule.id) }
+      Button("Cancel", role: .cancel) {}
+    } message: { rule in
+      Text(verbatim: rule.name)
+    }
+  }
+
+  private var automationRow: some View {
+    SettingsRow(
+      .automationState, title: String(localized: "Automation paused"),
+      detail: String(
+        localized: "Resume to let triggers, links and agents keep your Mac awake again.")
+    ) {
+      Button("Resume automation") { model.resumeAutomation() }.designColumnControl()
+    }
+    .listRow()
+  }
+
+  private var addMenu: some View {
+    Menu {
+      ForEach(TriggerKind.offered, id: \.rawValue) { kind in
+        Button(String(localized: kind.title)) {
+          editing = Self.newRule(kind.initial)
+        }
+      }
+      #if !MAS_CHANNEL
+        Menu("Agent preset…") {
+          ForEach([AgentHookTool.claude, .codex, .opencode], id: \.rawValue) { tool in
+            Button(String(localized: "\(tool.title) CLI")) {
+              editing = AgentPreset.rule(process: tool.rawValue)
+            }
+          }
+        }
+      #endif
+    } label: {
+      Label("Add trigger", systemImage: "plus")
+    }
+    .menuStyle(.button).buttonStyle(.designPrimary).menuIndicator(.hidden).fixedSize()
+  }
+
+  /// What the trigger is doing, when that isn't the ordinary waiting or keeping awake.
+  private func status(_ rule: TriggerRule, holding: Bool) -> String? {
+    if model.engine.automationPaused { return String(localized: "Automation paused") }
+    guard let status = model.triggerStatuses[rule.id] else { return nil }
+    let ordinary = [
+      String(localized: "Waiting for conditions"), String(localized: "Off"),
+      String(localized: "Keeping awake"),
+    ]
+    return ordinary.contains(status) ? nil : status
+  }
+
+  private func row(_ rule: TriggerRule) -> some View {
+    let holding = model.isTriggerHolding(rule.id)
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: rule.name).font(DesignFont.sans(SettingsFont.triggerName, .semibold))
+            .fixedSize(horizontal: false, vertical: true)
+          Text(verbatim: rule.sentence()).secondaryText()
+          if let status = status(rule, holding: holding) {
+            Text(verbatim: status).secondaryText()
+          }
+          if rule.focusControlled && rule.enabled {
+            Text("Enabled by the current Focus filter").secondaryText()
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if holding {
+          HStack(spacing: 8) {
+            StatusDot()
+            Text("Awake now").font(DesignFont.sans(SettingsFont.control, .medium)).fixedSize()
+          }
+          .accessibilityElement(children: .combine)
+        }
+        more(rule)
+        Toggle(
+          "Enable \(rule.name)",
+          isOn: Binding(
+            get: { rule.enabled }, set: { value in change(rule.id) { $0.enabled = value } }
+          )
+        ).labelsHidden()
+      }
+      if rule.closedLid { TriggerClosedLidControls(model: model, rule: rule) }
+    }
+    .listRow(height: 88)
+  }
+
+  private func more(_ rule: TriggerRule) -> some View {
+    Menu {
+      Button("Edit") { editing = rule }
+      Menu("Pause") {
+        Button("5 minutes") {
+          change(rule.id) { $0.pausedUntil = Date().addingTimeInterval(300) }
+        }
+        Button("1 hour") {
+          change(rule.id) { $0.pausedUntil = Date().addingTimeInterval(3600) }
+        }
+        Button("Until tomorrow") {
+          change(rule.id) {
+            $0.pausedUntil = Calendar.current.date(
+              byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))
+          }
+        }
+        Button("Resume this trigger") { model.resumeTrigger(id: rule.id) }
+        Button("Turn off") { change(rule.id) { $0.enabled = false } }
+      }
+      if rule.closedLid {
+        let controls = TriggerClosedLidControls(model: model, rule: rule)
+        Button(controls.title) { controls.toggle() }.disabled(controls.blocked)
+      }
+      Divider()
+      Button("Delete trigger…", role: .destructive) { deleting = rule }
+    } label: {
+      Image(systemName: "ellipsis")
+    }
+    .menuStyle(.button).buttonStyle(.designQuiet).menuIndicator(.hidden).fixedSize()
+    .accessibilityLabel("More for \(rule.name)")
   }
   static func newRule(_ criterion: TriggerCriterion) -> TriggerRule {
     // Only a starting name, which the user can edit.
@@ -163,33 +214,38 @@ import UniformTypeIdentifiers
   @Bindable var model: AppModel
   var rule: TriggerRule
   private var armed: Bool { model.armedClosedLidTriggers.contains(rule.id) }
+  var title: String {
+    armed ? String(localized: "Turn off closed lid") : String(localized: "Turn on closed lid")
+  }
+  var blocked: Bool {
+    !armed
+      && (!rule.enabled || !model.settings.triggersEnabled
+        || model.engine.automationPaused || model.armingClosedLidTrigger != nil
+        || model.closedLid.busy || model.closedLidPermission.busy)
+  }
+  func toggle() {
+    let disarm = armed
+    Task {
+      do {
+        if disarm {
+          try await model.disarmClosedLidTrigger(id: rule.id)
+        } else {
+          try await model.armClosedLidTrigger(id: rule.id)
+        }
+      } catch {
+        model.message = error.localizedDescription
+        model.onChange?()
+      }
+    }
+  }
   var body: some View {
     SettingsRow(
-      title: armed ? "Closed-lid armed for this run" : "Closed-lid automation off",
-      detail:
-        "Set up closed-lid permission in Closed Lid first. Arming is never saved across relaunch."
+      .armClosedLid,
+      title: armed
+        ? String(localized: "Closed lid is on for this trigger")
+        : String(localized: "Closed lid is off for this trigger")
     ) {
-      Button(armed ? "Disarm closed-lid" : "Arm closed-lid") {
-        let disarm = armed
-        Task {
-          do {
-            if disarm {
-              try await model.disarmClosedLidTrigger(id: rule.id)
-            } else {
-              try await model.armClosedLidTrigger(id: rule.id)
-            }
-          } catch {
-            model.message = error.localizedDescription
-            model.onChange?()
-          }
-        }
-      }
-      .disabled(
-        !armed
-          && (!rule.enabled || !model.settings.triggersEnabled
-            || model.engine.automationPaused || model.armingClosedLidTrigger != nil
-            || model.closedLid.busy || model.closedLidPermission.busy)
-      )
+      Button(title, action: toggle).disabled(blocked).designColumnControl()
     }
   }
 }
@@ -205,6 +261,7 @@ import UniformTypeIdentifiers
   var save: (TriggerRule) throws -> Void
   var remove: () -> Void
   @State private var error: String?
+  @State private var confirmingDelete = false
   @Environment(\.dismiss) private var dismiss
 
   init(
@@ -215,6 +272,13 @@ import UniformTypeIdentifiers
     _criteria = State(initialValue: TriggerCriteriaRows(rule.criteria))
     self.save = save
     self.remove = remove
+  }
+
+  /// The name a preset starts with, while it still has the preset's two conditions.
+  private var isAgentPreset: Bool {
+    ["claude", "codex", "opencode"].contains {
+      rule.name == AgentPreset.rule(process: $0).name
+    }
   }
 
   @ViewBuilder private func criterionEditor(_ criterion: Binding<TriggerCriterion>) -> some View {
@@ -231,13 +295,14 @@ import UniformTypeIdentifiers
       Toggle("Match when this isn't true", isOn: row.value.negated)
       if row.wrappedValue.value.isNegated {
         Text("If Dilated can't check this condition, the trigger doesn't match.")
-          .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2).fixedSize(
+            horizontal: false, vertical: true)
       }
       Button("Remove condition") { criteria.remove(id: row.wrappedValue.id) }
         .accessibilityLabel("Remove condition: \(row.wrappedValue.value.summary)")
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(14).background(DesignPalette.surface, in: RoundedRectangle(cornerRadius: 6))
+    .padding(16).settingsSurface()
     #if DEBUG
       card.onGeometryChange(for: CGFloat.self) {
         $0.size.width
@@ -251,9 +316,17 @@ import UniformTypeIdentifiers
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      Text("EDIT TRIGGER").font(DesignFont.heading(28))
-      TextField("Name", text: $rule.name)
+      Text("Edit trigger").font(DesignFont.heading(SettingsFont.sheetTitle))
+      TextField("Name", text: $rule.name).designField()
       SettingsNote(text: "All conditions must match.")
+      #if !MAS_CHANNEL
+        if isAgentPreset {
+          SettingsNote(
+            text:
+              "Agent presets combine a CLI process name with total Mac CPU load. Other work can raise that load while the agent is idle. Older npm installs of Claude Code may run as node, so the claude preset will not match. Matching node includes other Node.js processes. Review the conditions before saving; Stop still pauses automation."
+          )
+        }
+      #endif
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
           ForEach($criteria.rows) { $row in conditionCard($row) }
@@ -267,26 +340,28 @@ import UniformTypeIdentifiers
           Toggle("Work with the lid closed", isOn: $rule.closedLid)
           if rule.closedLid {
             Text(
-              "Save, then arm closed-lid on this trigger. Stop, relaunch, safety stops and edits disarm it."
+              "Save, then turn on closed lid for this trigger. Stop, restarting Dilated, safety stops and edits turn it off."
             )
-            .font(DesignFont.sans(12)).foregroundStyle(.secondary)
+            .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
             .fixedSize(horizontal: false, vertical: true)
           }
           Toggle("Override Low Power Mode for this trigger", isOn: $rule.lowPowerOverride)
           HStack {
             Text("Dwell before starting (seconds)")
             Spacer()
-            TextField("Dwell", value: $rule.dwellSeconds, format: .number).frame(width: 80)
+            TextField("Dwell", value: $rule.dwellSeconds, format: .number).designField()
+              .frame(width: 80)
           }
           HStack {
             Text("Grace before ending (seconds)")
             Spacer()
-            TextField("Grace", value: $rule.graceSeconds, format: .number).frame(width: 80)
+            TextField("Grace", value: $rule.graceSeconds, format: .number).designField()
+              .frame(width: 80)
           }
           Text(
             "Battery and closed-lid safety limits still apply. Stop prevents this trigger from restarting until Resume automation."
           )
-          .font(DesignFont.sans(12)).foregroundStyle(.secondary).fixedSize(
+          .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2).fixedSize(
             horizontal: false, vertical: true)
         }
       }
@@ -295,10 +370,16 @@ import UniformTypeIdentifiers
           horizontal: false, vertical: true)
       }
       HStack {
-        Button("Delete trigger", role: .destructive) {
-          remove()
-          dismiss()
-        }
+        Button("Delete trigger…", role: .destructive) { confirmingDelete = true }
+          .confirmationDialog("Delete this trigger?", isPresented: $confirmingDelete) {
+            Button("Delete trigger", role: .destructive) {
+              remove()
+              dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+          } message: {
+            Text(verbatim: rule.name)
+          }
         Spacer()
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
         Button("Save") {
@@ -308,7 +389,7 @@ import UniformTypeIdentifiers
             try save(edited)
             dismiss()
           } catch { self.error = error.localizedDescription }
-        }.keyboardShortcut(.defaultAction)
+        }.buttonStyle(.designPrimary).keyboardShortcut(.defaultAction)
       }
     }
     .onChange(of: criteria.values) { old, new in
@@ -317,8 +398,7 @@ import UniformTypeIdentifiers
       let hasLoad = new.contains(where: \.needsLoadDwell)
       if hasLoad && !hadLoad && rule.dwellSeconds == 0 { rule.dwellSeconds = 30 }
     }
-    .padding(24).frame(width: 560, height: 600)
-    .font(DesignFont.sans(13)).foregroundStyle(DesignPalette.ink).background(DesignPalette.bg)
+    .designSheet().frame(width: 600, height: 600)
     #if DEBUG
       .onAppear { didAppear?(self) }
     #endif
@@ -500,7 +580,7 @@ enum TriggerKind: String, CaseIterable {
       #if MAS_CHANNEL
         case .process, .processInstance:
           Text("Process conditions aren't available in the Mac App Store version.")
-            .font(.caption).foregroundStyle(.secondary)
+            .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       #else
         case .process(let name):
           TextField(
@@ -509,7 +589,7 @@ enum TriggerKind: String, CaseIterable {
           Text(
             "Exact name, such as make, or a full executable path. Ends when the last matching process exits."
           )
-          .font(.caption).foregroundStyle(.secondary)
+          .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
         case .processInstance(let identity):
           Picker(
             "Process",
@@ -527,9 +607,8 @@ enum TriggerKind: String, CaseIterable {
             processes = ProcessCatalog.pickerList()
           }
           Text("Tracks this process instance. A future process with the same PID won't match.")
-            .font(
-              .caption
-            ).foregroundStyle(.secondary)
+            .font(DesignFont.sans(SettingsFont.detail))
+            .foregroundStyle(DesignPalette.ink2)
             .onAppear { processes = ProcessCatalog.pickerList() }
       #endif
       // The card binds this editor to the inner condition, so there's no `not` to draw.
@@ -592,7 +671,7 @@ enum TriggerKind: String, CaseIterable {
         }
         Text(
           "Matches the exact mount path, including a disk image or network volume. Doesn't read or write its files."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .audioOutput(let uid, let name):
         Picker(
           "Sound output",
@@ -611,7 +690,7 @@ enum TriggerKind: String, CaseIterable {
         }
         Button("Refresh outputs") { audioOutputs = AudioOutputCatalog.read() ?? [] }
         Text("Matches the Mac’s selected sound output. It doesn’t require audio to be playing.")
-          .font(.caption).foregroundStyle(.secondary)
+          .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
           .onAppear { audioOutputs = AudioOutputCatalog.read() ?? [] }
       case .usb(let device, let name):
         Picker(
@@ -635,7 +714,7 @@ enum TriggerKind: String, CaseIterable {
           device.serialNumber == nil
             ? "Without a serial number, this matches any connected device of the same model."
             : "Matches this device by its serial number, including after reconnecting to another port."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
           .onAppear { usbDevices = USBDeviceCatalog.read() ?? [] }
       case .cpu(let percent, let atLeast):
         Picker(
@@ -653,7 +732,7 @@ enum TriggerKind: String, CaseIterable {
         )
         Text(
           "System-wide CPU use, sampled every five seconds. Use 30 seconds of dwell to avoid short spikes."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .networkThroughput(let kilobytes, let atLeast):
         throughputEditor(
           "Network throughput", kilobytes: kilobytes, atLeast: atLeast,
@@ -686,7 +765,7 @@ enum TriggerKind: String, CaseIterable {
         }
         Text(
           "Quartz session idle time, checked every five seconds. This reads elapsed time without recording input or changing presence."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .mediaInUse(let source):
         Picker(
           "Watch",
@@ -699,11 +778,11 @@ enum TriggerKind: String, CaseIterable {
         }
         Text(
           "Matches while any app is using the camera or an input device, such as during a call. Playing audio doesn't count. This reads on/off state only and never opens the camera or microphone."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .audioPlaying:
         Text(
           "Matches while another app has sound output open, which some keep while paused or silent. A grace delay covers gaps between songs."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .remoteSession(let watched):
         Picker(
           "Watch",
@@ -716,7 +795,7 @@ enum TriggerKind: String, CaseIterable {
         }
         Text(
           "Matches while someone is connected to this Mac, checked every five seconds. Dilated sees that a session exists, not who connected or what they do."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .calendarEvent(let lead, let trail, let includeAllDay):
         CalendarConditionEditor(criterion: $criterion, lead: lead, trail: trail, all: includeAllDay)
       case .schedule(let schedule):
@@ -740,8 +819,10 @@ enum TriggerKind: String, CaseIterable {
               default: criterion = .network(address: value)
               }
             }))
-        Text("Uses network configuration without Location permission.").font(.caption)
-          .foregroundStyle(.secondary)
+        Text("Uses network configuration without Location permission.").font(
+          DesignFont.sans(SettingsFont.detail)
+        )
+        .foregroundStyle(DesignPalette.ink2)
       }
     }
     #if DEBUG
@@ -767,7 +848,8 @@ enum TriggerKind: String, CaseIterable {
         ).frame(width: 120).accessibilityLabel("\(String(localized: title)) in KB/s")
         Text("KB/s")
       }
-      Text(verbatim: String(localized: help)).font(.caption).foregroundStyle(.secondary)
+      Text(verbatim: String(localized: help)).font(DesignFont.sans(SettingsFont.detail))
+        .foregroundStyle(DesignPalette.ink2)
     }
   }
   private func scheduleEditor(_ schedule: WeeklySchedule) -> some View {
@@ -796,7 +878,7 @@ enum TriggerKind: String, CaseIterable {
         "Until", selection: minuteBinding(schedule, start: false),
         displayedComponents: .hourAndMinute)
       Text("Overnight windows finish the following day. Equal times mean the whole selected day.")
-        .font(.caption).foregroundStyle(.secondary)
+        .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
     }
   }
   private func minuteBinding(_ schedule: WeeklySchedule, start: Bool) -> Binding<Date> {

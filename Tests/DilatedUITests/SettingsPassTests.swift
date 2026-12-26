@@ -30,7 +30,7 @@ import ViewInspector
     model.settings.countdownFormat = .endTime
     model.settings.countdown = false
     let hidden = try labels()
-    #expect(hidden.isSuperset(of: ["Idle", "Active", "Show session time"]))
+    #expect(hidden.isSuperset(of: ["Idle", "Active", "Show the time by the icon"]))
     #expect(
       hidden.isDisjoint(with: ["Time format", "Seconds", "End-time clock", "Time text size"]))
 
@@ -132,11 +132,18 @@ import ViewInspector
     }
   }
 
-  @Test func sidebarHasEveryPageOnce() {
-    #expect(
-      SettingsPage.allCases.compactMap(\.section) == [
-        "Activity", "Preferences", "Automation", "Support",
-      ])
-    #expect(Set(SettingsPage.allCases.map(\.sidebarTitle)).count == 15)
+  @Test func sidebarAndPanelHaveEveryScreenOnce() {
+    #if MAS_CHANNEL
+      let pages: [SettingsPage] = [.overview, .triggers, .closedLid, .statistics]
+    #else
+      let pages: [SettingsPage] = [.overview, .triggers, .agents, .closedLid, .statistics]
+    #endif
+    #expect(SettingsPage.mainPages == pages)
+    #expect(SettingsPage.panes.count == 9)
+    let screens = SettingsPage.mainPages + SettingsPage.panes
+    #expect(Set(screens.map { String(localized: $0.title) }).count == screens.count)
+    #expect(SettingsPage.inspector.screen == .overview)
+    #expect(SettingsPage.automation.screen == .advanced)
+    #expect(SettingsPage.allCases.allSatisfy { screens.contains($0.screen) || $0 == .agents })
   }
 }

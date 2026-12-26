@@ -46,7 +46,7 @@
       let hooks = AgentHookInstallation(
         settingsURL: home.appendingPathComponent(path), executable: executable, tool: tool)
       let view = AgentHooksSettings(report: { _ in }, installation: hooks)
-      try view.inspect().find(button: "Install hooks").tap()
+      try view.inspect().find(button: "Set up").tap()
       #expect(try hooks.health() == .installed)
       #expect(setup.detected() == [tool])
       AppModel.removeAgentIntegrations(home: home, executable: executable)
@@ -64,18 +64,14 @@
         executable: URL(fileURLWithPath: "/usr/bin/true"), tool: .codex)
       var message = ""
       let view = AgentHooksSettings(report: { message = $0 }, installation: codex, tool: .codex)
-      #expect(
-        try view.inspect().findAll(ViewType.Text.self).contains {
-          try $0.string().contains("review and trust")
-        })
-      try view.inspect().find(button: "Install hooks").tap()
+      try view.inspect().find(button: "Set up").tap()
       #expect(try codex.health() == .installed)
       #expect(message.contains("trust"))
       let plugin = OpenCodePluginInstallation(
         file: directory.appendingPathComponent("dilated.js"),
         executable: URL(fileURLWithPath: "/usr/bin/true"))
       let pluginView = OpenCodeHooksSettings(report: { message = $0 }, installation: plugin)
-      try pluginView.inspect().find(button: "Install plugin").tap()
+      try pluginView.inspect().find(button: "Set up").tap()
       #expect(try plugin.health() == .installed)
       #expect(message.contains("Restart OpenCode"))
     }
@@ -89,7 +85,7 @@
         executable: URL(fileURLWithPath: "/usr/bin/true"))
       var message = ""
       let view = ClaudeHooksSettings(report: { message = $0 }, installation: installation)
-      try view.inspect().find(button: "Install hooks").tap()
+      try view.inspect().find(button: "Set up").tap()
       #expect(try installation.health() == .installed)
       #expect(message.contains("Restart existing Claude sessions"))
     }

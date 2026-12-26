@@ -350,7 +350,7 @@ import Testing
     }
     let submenu = try triggersSubmenu(model)
     #expect(titles(submenu).filter { $0.hasPrefix("Rule ") }.count == 8)
-    #expect(item(submenu, "2 more in Settings…") != nil)
+    #expect(item(submenu, "2 more in Dilated…") != nil)
   }
 
   #if MAS_CHANNEL

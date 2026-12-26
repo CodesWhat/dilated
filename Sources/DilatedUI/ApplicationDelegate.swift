@@ -82,7 +82,7 @@ import os
     started = true
     settings = SettingsWindow(model: model)
     menu = MenuBarController(
-      model: model, openSettings: { [weak self] in self?.showSettings() },
+      model: model, openSettings: { [weak self] in self?.showPreferences() },
       openAbout: { [weak self] in self?.showAbout() },
       openInspector: { [weak self] in self?.showInspector() },
       openTriggers: { [weak self] in self?.showTriggers() })
@@ -199,7 +199,7 @@ import os
       AwakeMenu.action(String(localized: "About Dilated")) { [weak self] in self?.showAbout() })
     appMenu.addItem(
       AwakeMenu.action(String(localized: "Settings…"), key: ",") { [weak self] in
-        self?.showSettings()
+        self?.showPreferences()
       })
     #if !MAS_CHANNEL
       appMenu.addItem(
@@ -267,8 +267,14 @@ import os
         }
       ))
   }
-  @objc private func showSettings() {
+  /// The window as it was left.
+  private func showSettings() {
     settings?.present()
+    dock?.refresh()
+  }
+  /// "Settings…" in either menu.
+  private func showPreferences() {
+    settings?.present(page: .general)
     dock?.refresh()
   }
   private func showInspector() {
@@ -302,7 +308,6 @@ import os
     server?.stop()
     shortcutBindings.stop()
     menu?.stop()
-    settings?.stop()
     if let powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .commonModes) }
     for (center, observer) in observers { center.removeObserver(observer) }
     observers.removeAll()
@@ -323,11 +328,11 @@ import os
 
   static func belowBatteryFloorAlert(_ percent: String) -> NSAlert {
     let alert = NSAlert()
-    alert.messageText = String(localized: "Start below your battery floor?")
+    alert.messageText = String(localized: "Start below your battery limit?")
     alert.informativeText =
       String(
         localized:
-          "Battery is at \(percent)%. Start Anyway overrides the floor for this hold only."
+          "Battery is at \(percent)%. Start Anyway overrides the battery limit for this hold only."
       )
     alert.addButton(withTitle: String(localized: "Cancel"))
     alert.addButton(withTitle: String(localized: "Start Anyway"))

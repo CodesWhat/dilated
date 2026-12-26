@@ -67,7 +67,7 @@ final class LoginItem {
       try body()
     } catch {
       lastError = String(
-        localized: "Couldn’t update launch at login: \(error.localizedDescription)")
+        localized: "Couldn’t update Open at login: \(error.localizedDescription)")
       Logger(subsystem: "com.codeswhat.dilated", category: "App").error(
         "login item \(label, privacy: .public) failed: \(String(describing: error), privacy: .public)"
       )
