@@ -166,8 +166,8 @@ private final class Calls: @unchecked Sendable {
     // The probe is asynchronous; wait for it to settle. Count yields rather than wall time: if
     // another suite stalls the main actor past a deadline, the queued refresh hasn't run yet,
     // and each yield here gives it the chance to.
-    for _ in 0..<200 where model.closedLidPermission.state != .notInstalled {
-      try await Task.sleep(for: .milliseconds(100))
+    _ = try await stallTolerantWait(budget: .seconds(60), poll: .milliseconds(100)) {
+      model.closedLidPermission.state == .notInstalled
     }
     // No tick loop, no admin prompt, no sleep change. The permission probe sees an empty system.
     let reached = Set(calls.all)
@@ -234,7 +234,7 @@ private final class Calls: @unchecked Sendable {
     let model = launch(isolated: false, directory: directory, counter: counter)
     defer { model.shutdown() }
     model.begin()
-    for _ in 0..<50 where counter.value == 0 { try await Task.sleep(for: .milliseconds(100)) }
+    _ = try await stallTolerantWait(poll: .milliseconds(100)) { counter.value != 0 }
     #expect(counter.value == 1)
   }
 }

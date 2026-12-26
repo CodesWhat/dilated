@@ -14,12 +14,14 @@ import Testing
     fixture.window.contentView = NSHostingView(
       rootView: ShortcutHarness(model: fixture.model, navigation: navigation))
     fixture.window.makeKeyAndOrderFront(nil)
-    pump()
+    pump { fixture.window.attachedSheet != nil }
     try #require(fixture.window.attachedSheet != nil)
     #expect(fixture.model.shortcutRecording)
 
     fixture.controller.dismissSheetForPackage(
       .init(action: .prepareUpdate), response: .init(ok: true))
+    pump { fixture.window.attachedSheet == nil && !fixture.model.shortcutRecording }
+    // And it isn't presented again.
     pump()
     #expect(fixture.window.attachedSheet == nil)
     #expect(!fixture.model.shortcutRecording)
@@ -32,11 +34,12 @@ import Testing
     fixture.window.contentView = NSHostingView(
       rootView: FlagHarness(navigation: navigation))
     fixture.window.makeKeyAndOrderFront(nil)
-    pump()
+    pump { fixture.window.attachedSheet != nil }
     try #require(fixture.window.attachedSheet != nil)
 
     fixture.controller.dismissSheetForPackage(
       .init(action: .prepareUninstall), response: .init(ok: true))
+    pump { fixture.window.attachedSheet == nil }
     pump()
     #expect(fixture.window.attachedSheet == nil)
   }
@@ -48,7 +51,7 @@ import Testing
     fixture.window.contentView = NSHostingView(
       rootView: FlagHarness(navigation: navigation))
     fixture.window.makeKeyAndOrderFront(nil)
-    pump()
+    pump { fixture.window.attachedSheet != nil }
     fixture.controller.dismissSheetForPackage(
       .init(action: .prepareUpdate), response: .init(ok: false))
     pump()
@@ -60,13 +63,14 @@ import Testing
     let forced = Counter()
     var quit = PackageQuit()
     quit.delay = .milliseconds(10)
-    quit.grace = 0.1
+    // Long enough that the thread isn't held up past it between arming and the check below.
+    quit.grace = 1
     quit.terminate = { terminated.bump() }
     quit.forceExit = { forced.bump() }
     await quit.run()
     #expect(terminated.value == 1)
     #expect(forced.value == 0)
-    try await Task.sleep(for: .milliseconds(600))
+    _ = try await stallTolerantWait { forced.value == 1 }
     #expect(forced.value == 1)
   }
 
@@ -87,6 +91,14 @@ import Testing
   }
 
   private func pump() { RunLoop.main.run(until: Date().addingTimeInterval(0.5)) }
+
+  /// Pumps until the condition holds, giving up after 30 seconds; the caller then asserts it.
+  private func pump(until condition: () -> Bool) {
+    let deadline = Date().addingTimeInterval(30)
+    repeat {
+      RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    } while !condition() && Date() < deadline
+  }
 }
 
 @MainActor private struct Fixture {

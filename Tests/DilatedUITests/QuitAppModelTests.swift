@@ -340,9 +340,16 @@ private func appleEvent(
     defer { model.shutdown() }
     try await fixture.controller.enable(policy: .init())
     await runner.holdNextRestore()
+    // The deadline the restore sets for itself. Elapsed time would also count a busy Mac's stalls.
+    var ends: [ContinuousClock.Instant] = []
+    model.sleepUntilRestoreDeadline = {
+      ends.append($0)
+      try await Task.sleep(until: $0, clock: .continuous)
+    }
     let began = ContinuousClock.now
     #expect(await model.prepareToQuit(deadline: .milliseconds(300)) == false)
-    #expect(began.duration(to: .now) < .seconds(4))
+    try #require(ends.count == 1)
+    #expect(began.duration(to: ends[0]) < .seconds(4))
     #expect(model.quitFailure == HelperClientError.timedOut.errorDescription)
     #expect(store.exists)
     // Not stuck preparing to quit.

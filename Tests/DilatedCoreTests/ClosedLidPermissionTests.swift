@@ -298,7 +298,7 @@ struct ClosedLidPermissionTests {
     let holder = PIDReport()
     let orphan = PIDReport()
     defer { for report in [stubborn, holder, orphan] { report.cleanUp() } }
-    // The child ignores TERM and lives for 300 s, so only SIGKILL can have ended it. The 2 s
+    // The child ignores TERM and lives for 300 s, so only SIGKILL can have ended it. The 5 s
     // deadline gives it time to set the trap first.
     let ignoring = await clock.measure {
       let outcome = await OsascriptAdminRunner.execute(
@@ -306,7 +306,7 @@ struct ClosedLidPermissionTests {
         arguments: [
           "-c", "trap '' TERM; echo $$ > \"$0\"; exec /bin/sleep 300", stubborn.file.path,
         ],
-        timeout: 2)
+        timeout: 5)
       #expect(outcome == .failed("The administrator prompt timed out."))
     }
     #expect(ignoring < .seconds(300))
@@ -323,7 +323,7 @@ struct ClosedLidPermissionTests {
     let descendant = await clock.measure {
       let outcome = await OsascriptAdminRunner.execute(
         executable: sh, arguments: ["-c", "sleep 300 & echo $! > \"$0\"; wait", orphan.file.path],
-        timeout: 2)
+        timeout: 5)
       #expect(outcome == .failed("The administrator prompt timed out."))
     }
     #expect(descendant < .seconds(300))

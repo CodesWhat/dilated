@@ -109,7 +109,7 @@ struct ClosedLidWatchdogSpawnerTests {
     let child = try #require(pid_t(line.trimmingCharacters(in: .whitespacesAndNewlines)))
     watchdog = child
     kill(intermediate.processIdentifier, SIGKILL)
-    for _ in 0..<500 where intermediate.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+    _ = try await stallTolerantWait { !intermediate.isRunning }
     try await Task.sleep(for: .milliseconds(600))
     #expect(kill(child, 0) == 0)
     #expect(ProcessStartTime.micros(pid: child) != nil)
@@ -132,9 +132,7 @@ struct ClosedLidWatchdogSpawnerTests {
     let newPID = try #require(newer)
     #expect(oldPID != newPID)
     // The replaced watchdog is signalled and reaped; exactly one stays.
-    for _ in 0..<200 where ProcessStartTime.micros(pid: oldPID) != nil {
-      try await Task.sleep(for: .milliseconds(10))
-    }
+    _ = try await stallTolerantWait { ProcessStartTime.micros(pid: oldPID) == nil }
     #expect(ProcessStartTime.micros(pid: oldPID) == nil)
     #expect(ProcessStartTime.micros(pid: newPID) != nil)
     #expect(current.running == newPID)

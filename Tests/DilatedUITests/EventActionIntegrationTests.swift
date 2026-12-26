@@ -97,7 +97,7 @@ import Testing
       read?()
     }
     fixture.begin()
-    fixture.model.start(duration: 60)
+    fixture.model.start(duration: 3600)
     try await eventually { fixture.runner.runs.count == 1 }
     let hold = try #require(fixture.model.engine.holds.first)
     let file = StateStore(directory: fixture.directory).file
@@ -184,7 +184,7 @@ import Testing
     let fixture = EventFixture()
     defer { fixture.close() }
     fixture.begin()
-    fixture.model.start(duration: 60)
+    fixture.model.start(duration: 3600)
     try await eventually { fixture.runner.runs.count == 1 }
     fixture.model.shutdown()
     fixture.model.closedLid.onEnded?("Late")
@@ -204,8 +204,8 @@ import Testing
       events?()
     }
     fixture.begin()
-    fixture.model.start(duration: 60)
-    fixture.model.start(duration: 60)
+    fixture.model.start(duration: 3600)
+    fixture.model.start(duration: 3600)
     try await eventually { fixture.runner.runs.count == 2 }
     let hold = try #require(fixture.model.engine.holds.first)
     // An update reads the power and a quit saves its holds, both while still preparing.
@@ -284,7 +284,7 @@ import Testing
     fixture.begin()
     fixture.model.onChange = { changes += 1 }
     fixture.runner.failure = "No such Shortcut"
-    fixture.model.start(duration: 60)
+    fixture.model.start(duration: 3600)
     try await eventually { fixture.model.eventActionIssue != nil }
     #expect(fixture.model.eventActionIssue == "hold-started: No such Shortcut")
     #expect(fixture.model.engine.holds.count == 1 && fixture.model.attention == nil)

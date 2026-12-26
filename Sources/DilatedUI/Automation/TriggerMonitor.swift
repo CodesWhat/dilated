@@ -628,12 +628,14 @@ extension TriggerMonitor {
     readProcesses: @escaping @Sendable () -> [NativeProcess],
     readUnreadableNames: @escaping @Sendable () -> Set<String> = { [] },
     workspaceNotifications: NotificationCenter? = nil,
+    installPollTimer: @escaping (Timer) -> Void = { RunLoop.main.add($0, forMode: .common) },
     installNetworkCallback: (SCDynamicStore) -> Void = dispatchNetworkCallbackOnMain,
     changed: @escaping () -> Void
   ) {
     self.init(
       readPower: readPower, workspaceNotifications: workspaceNotifications,
-      installNetworkCallback: installNetworkCallback, changed: changed)
+      installPollTimer: installPollTimer, installNetworkCallback: installNetworkCallback,
+      changed: changed)
     self.readProcesses = readProcesses
     self.readUnreadableNames = readUnreadableNames
   }

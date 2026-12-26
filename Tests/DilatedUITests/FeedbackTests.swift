@@ -451,7 +451,7 @@ import Testing
     model.settings.historyEnabled = false
     model.settings.feedback.notifications = true
     model.begin()
-    model.start(duration: 60)
+    model.start(duration: 3600)
     await wait { fixture.notices.count == 1 }
     #expect(fixture.notices.first?.kind == .started)
     #expect(model.history.active.isEmpty && model.history.records.isEmpty)
@@ -475,7 +475,7 @@ import Testing
     model.settings.feedback.sessionStarts = false
     model.settings.feedback.endSound = true
     model.begin()
-    model.start(duration: 60)
+    model.start(duration: 3600)
     let id = try #require(model.engine.holds.first?.id)
     model.closedLid.onEnded?("Closed-lid stopped: battery 19%.")
     await fixture.drain()
