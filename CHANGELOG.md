@@ -25,6 +25,7 @@ All notable changes to Dilated are documented here. The format follows
 ### Fixed
 
 - The list of other apps keeping your Mac awake names system processes such as `powerd` instead of calling them unknown.
+- When Dilated can't open its control socket, the error gives the real reason.
 
 ## [2.4.2] - 2026-12-25
 

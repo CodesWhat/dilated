@@ -79,10 +79,12 @@ public enum WireJSON {
   }
 }
 
-private func socketError(_ operation: String) -> NSError {
-  NSError(
-    domain: NSPOSIXErrorDomain, code: Int(errno),
-    userInfo: [NSLocalizedDescriptionKey: "\(operation): \(String(cString: strerror(errno)))"])
+/// `errno` is read before `operation`, because looking up its translation can overwrite it.
+private func socketError(_ operation: @autoclosure () -> String) -> NSError {
+  let code = errno
+  return NSError(
+    domain: NSPOSIXErrorDomain, code: Int(code),
+    userInfo: [NSLocalizedDescriptionKey: "\(operation()): \(String(cString: strerror(code)))"])
 }
 
 private func address(for endpoint: SocketEndpoint) throws -> sockaddr_un {
@@ -167,8 +169,9 @@ public final class LocalSocketServer: @unchecked Sendable {
     }
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else {
+      let error = socketError(String(localized: "Create control socket"))
       releaseLock(lockFD)
-      throw socketError(String(localized: "Create control socket"))
+      throw error
     }
     do {
       if mkdir(endpoint.directory.path, 0o700) != 0 && errno != EEXIST {
