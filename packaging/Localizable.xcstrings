@@ -2897,6 +2897,22 @@
         }
       }
     },
+    "Awake while it's needed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wach, solange nötig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awake while it's needed"
+          }
+        }
+      }
+    },
     "Banners" : {
       "localizations" : {
         "de" : {
@@ -13713,6 +13729,22 @@
         }
       }
     },
+    "Ready when you are" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit, wenn du es bist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready when you are"
+          }
+        }
+      }
+    },
     "Record shortcut…" : {
       "localizations" : {
         "de" : {
@@ -20077,22 +20109,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your Mac locks as soon as the screen saver starts."
-          }
-        }
-      }
-    },
-    "Your Mac sleeps as usual" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Mac schläft wie gewohnt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Mac sleeps as usual"
           }
         }
       }

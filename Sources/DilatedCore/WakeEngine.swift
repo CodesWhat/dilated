@@ -17,6 +17,19 @@ public struct Hold: Codable, Equatable, Identifiable, Sendable {
   /// which decode as a user's hold. Keeps `startOrRefresh` from merging a user's CLI hold that
   /// happens to share the label.
   public var automatic: Bool? = nil
+  /// When a timer's length was last picked, if that was after `createdAt`. Absent in older
+  /// snapshots, and older builds ignore it.
+  public var timedFrom: Date? = nil
+
+  /// Where the current length is measured from. Everything about when the hold started uses
+  /// `createdAt`.
+  public var lengthStart: Date { timedFrom ?? createdAt }
+  /// The saved label of a timer a person starts from the menu or the Awake page.
+  public static func timerLabel(timed: Bool) -> String { timed ? "Manual timer" : "Keep awake" }
+  /// A timer from the menu or the Awake page, whose length a duration button can change.
+  public var isTimer: Bool {
+    source == .manual && [true, false].contains { label == Self.timerLabel(timed: $0) }
+  }
 }
 public struct PowerState: Codable, Equatable, Sendable {
   public var onBattery: Bool
@@ -442,6 +455,24 @@ public struct WakeEngine: Sendable {
     guard let expiry = holds[index].expiry else { throw WakeError.notTimed }
     holds[index].expiry = expiry.addingTimeInterval(duration)
     recordHistory(hold: holds[index], at: now, kind: .extended)
+  }
+  /// Sets a timer's length from now, or leaves it open-ended. It stays the same hold, with its start
+  /// time, display, closed-lid and override choices. As with `extend` there's no power check: the
+  /// hold is already allowed to run.
+  public mutating func setDuration(id: UUID, to duration: TimeInterval?, now: Date = Date()) throws
+  {
+    tick(now: now)
+    if let duration { try Self.validate(duration) }
+    guard let index = holds.firstIndex(where: { $0.id == id && $0.isTimer }) else {
+      throw WakeError.holdNotFound
+    }
+    let expiry = duration.map { now.addingTimeInterval($0) }
+    let longer = holds[index].expiry.map { old in expiry.map { $0 > old } ?? true } ?? false
+    holds[index].expiry = expiry
+    holds[index].timedFrom = now
+    holds[index].label = Hold.timerLabel(timed: duration != nil)
+    attention = nil
+    recordHistory(hold: holds[index], at: now, kind: longer ? .extended : .retimed)
   }
   public mutating func setDisplayAwake(id: UUID, enabled: Bool) {
     guard let index = holds.firstIndex(where: { $0.id == id }) else { return }

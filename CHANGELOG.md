@@ -6,6 +6,17 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Picking a duration on the Awake page changes the running timer instead of starting a new one. It keeps its start time, display setting and closed-lid mode, stays one entry in History, and doesn't send start or end sounds, banners or actions. The expiry warning moves to the new time.
+- The wait choices for releasing an agent that's waiting for you show hours for whole hours.
+- The Awake page says "Ready when you are" when Dilated isn't keeping your Mac awake.
+
+### Fixed
+
+- The menu, the menu bar countdown and the desktop widget no longer show an agent's or `dilated run`'s next renewal as the time your Mac will stop staying awake.
+- When the Control Center control or the widget can't be updated, Dilated tries again a few times.
+
 ## [2.5.0] - 2026-12-26
 
 ### Added

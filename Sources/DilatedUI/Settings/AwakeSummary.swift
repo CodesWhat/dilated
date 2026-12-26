@@ -3,39 +3,6 @@ import DilatedCore
 import Foundation
 import SwiftUI
 
-/// What the Awake page says about the running holds.
-enum AwakeHeadline: Equatable {
-  case asleep
-  /// `untilStopped` is false when nothing needs stopping: every open-ended hold ends by itself, such
-  /// as a trigger's, or the latest deadline is one that gets renewed.
-  case indefinite(untilStopped: Bool)
-  case until(Date)
-
-  /// Open-ended wins, otherwise the latest deadline. A deadline that gets renewed isn't an end, so
-  /// it reads as open-ended too.
-  init(holds: [Hold]) {
-    let open = holds.filter { $0.expiry == nil }
-    if !open.isEmpty {
-      self = .indefinite(untilStopped: open.contains { !Self.endsItself($0) })
-    } else if let end = holds.compactMap(\.expiry).max() {
-      self =
-        holds.contains { $0.expiry == end && !$0.deadlineRenews }
-        ? .until(end) : .indefinite(untilStopped: false)
-    } else {
-      self = .asleep
-    }
-  }
-
-  private static func endsItself(_ hold: Hold) -> Bool {
-    switch hold.source {
-    case .trigger: true
-    // A manual hold with any other label waits for an app or a download.
-    case .manual: !["Keep awake", "Widget", "Control Center"].contains(hold.label)
-    default: false
-    }
-  }
-}
-
 /// The big countdown, rounded the way the menu rounds it.
 struct AwakeCountdown: Equatable {
   let hours: Int
@@ -118,7 +85,7 @@ enum RunningPreset: Equatable {
       let latest = holds.compactMap(\.expiry).max(),
       let timer = manual.first(where: { $0.label == "Manual timer" && $0.expiry == latest })
     else { return nil }
-    let length = latest.timeIntervalSince(timer.createdAt)
+    let length = latest.timeIntervalSince(timer.lengthStart)
     guard let preset = presets.first(where: { abs(Double($0 * 60) - length) < 1 }) else {
       return nil
     }
@@ -157,13 +124,6 @@ struct TodayFigures: Equatable {
 enum AgentHold {
   static func tool(label: String) -> AgentHookTool? {
     AgentHookTool.allCases.first { label == AgentCommand.hookLabel(for: $0.rawValue) }
-  }
-}
-
-extension Hold {
-  /// Agent and `dilated run` deadlines are renewals, not the time the work ends.
-  var deadlineRenews: Bool {
-    source == .runner || (source == .lease && AgentHold.tool(label: label) != nil)
   }
 }
 

@@ -20,7 +20,7 @@ public struct AgentCommand: Equatable, Sendable {
   public var turn: String?
 
   public static func hookLabel(for agent: String) -> String {
-    "Agent \(agent) · decided by: hook"
+    Hold.agentHookLabel(agent)
   }
 
   public init(

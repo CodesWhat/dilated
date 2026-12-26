@@ -27,6 +27,13 @@ import Testing
     #expect(countdown.underAMinute == under)
   }
 
+  @Test func aChangedTimerLightsThePresetItWasGiven() {
+    var timer = hold(seconds: 4500)
+    // Picked 15 minutes after an hour had passed.
+    timer.timedFrom = now.addingTimeInterval(3600)
+    #expect(RunningPreset(holds: [timer], presets: [15, 60]) == .minutes(15))
+  }
+
   @Test func countdownIsSpokenInWords() {
     let countdown = AwakeCountdown(until: now.addingTimeInterval(6120), now: now)
     let spoken = countdown.spokenDuration(locale: Locale(identifier: "en_US"))

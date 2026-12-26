@@ -32,7 +32,8 @@ public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
   }
 }
 
-public enum HoldEventKind: Sendable { case started, extended, ended }
+/// `retimed` is a timer set to end no later than before. `extended` is one that now lasts longer.
+public enum HoldEventKind: Sendable { case started, extended, retimed, ended }
 
 public struct HoldHistoryEvent: Sendable {
   public let kind: HoldEventKind
@@ -173,7 +174,10 @@ public struct SessionHistory: Sendable {
         record.label = event.hold.label
         record.finish(at: event.at, reason: reason)
         records.append(record)
-      } else if running[event.hold.id] == nil, running.count < 1024 {
+      } else if running[event.hold.id] != nil {
+        // A timer changed to or from open-ended is renamed but stays one session.
+        running[event.hold.id]?.label = event.hold.label
+      } else if running.count < 1024 {
         running[event.hold.id] = SessionRecord(hold: event.hold, at: event.at)
       }
     }

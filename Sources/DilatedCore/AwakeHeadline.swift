@@ -1,0 +1,51 @@
+import Foundation
+
+/// What the running holds add up to. The Awake page, the menu and the widget all say this.
+public enum AwakeHeadline: Equatable, Sendable {
+  case asleep
+  /// `untilStopped` is false when nothing needs stopping: every open-ended hold ends by itself, such
+  /// as a trigger's, or the latest deadline is one that gets renewed.
+  case indefinite(untilStopped: Bool)
+  case until(Date)
+
+  /// Open-ended wins, otherwise the latest deadline. A deadline that gets renewed isn't an end, so
+  /// it reads as open-ended too.
+  public init(holds: [Hold]) {
+    let open = holds.filter { $0.expiry == nil }
+    if !open.isEmpty {
+      self = .indefinite(untilStopped: open.contains { !Self.endsItself($0) })
+    } else if let end = holds.compactMap(\.expiry).max() {
+      self =
+        holds.contains { $0.expiry == end && !$0.deadlineRenews }
+        ? .until(end) : .indefinite(untilStopped: false)
+    } else {
+      self = .asleep
+    }
+  }
+
+  private static func endsItself(_ hold: Hold) -> Bool {
+    switch hold.source {
+    case .trigger: true
+    // A manual hold with any other label waits for an app or a download.
+    case .manual: !["Keep awake", "Widget", "Control Center"].contains(hold.label)
+    default: false
+    }
+  }
+}
+
+extension Hold {
+  private static let hookLabelStart = "Agent "
+  private static let hookLabelEnd = " · decided by: hook"
+
+  /// The label a coding agent's hook gives its lease. It's saved and matched, so it stays English.
+  public static func agentHookLabel(_ agent: String) -> String {
+    hookLabelStart + agent + hookLabelEnd
+  }
+
+  /// Agent and `dilated run` deadlines are renewals, not the time the work ends.
+  public var deadlineRenews: Bool {
+    source == .runner
+      || (source == .lease && label.hasPrefix(Self.hookLabelStart)
+        && label.hasSuffix(Self.hookLabelEnd))
+  }
+}

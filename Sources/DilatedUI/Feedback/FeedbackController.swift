@@ -138,6 +138,8 @@ struct FeedbackNotice: Sendable {
     let live = Dictionary(uniqueKeysWithValues: holds.map { ($0.id, $0) })
     warned.formIntersection(live.keys)
     for (id, previous) in known where previous.expiry != live[id]?.expiry || live[id] == nil {
+      // A length picked afresh gets its own warning. Extending a warned timer doesn't.
+      if previous.timedFrom != live[id]?.timedFrom { warned.remove(id) }
       retryAfter[id] = nil
       cancelExpiry(id)
     }
@@ -230,7 +232,7 @@ struct FeedbackNotice: Sendable {
       guard let deadline = hold.expiry, deadline > now,
         hold.source != .lease, hold.source != .runner,
         hold.source == .manual || hold.source == .trigger || settings.includeAutomation,
-        deadline.timeIntervalSince(hold.createdAt) >= lead,
+        deadline.timeIntervalSince(hold.lengthStart) >= lead,
         deadline.timeIntervalSince(now) <= lead, !warned.contains(hold.id),
         requests[.expiry(hold.id)] == nil, uptime >= retryAfter[hold.id, default: 0]
       else { continue }
