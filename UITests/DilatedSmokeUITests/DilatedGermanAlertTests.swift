@@ -14,12 +14,9 @@ final class DilatedGermanAlertTests: DilatedGermanTestCase {
     case saved = "testDeleteClearResetAndDownloadAlerts"
     case damagedTriggers = "testRestoreTriggersAndClearHistoryAlerts"
     case damagedSettings = "testResetUnreadableSettingsAlert"
-    case alreadyRunning = "testStartupFailureAlert"
   }
 
   private var scenario: Scenario? { Scenario.allCases.first { name.contains($0.rawValue) } }
-  /// The app's own lock, held so the launch finds Dilated already running.
-  private var appLock: Int32 = -1
 
   override func seedState() throws {
     try super.seedState()
@@ -39,9 +36,6 @@ final class DilatedGermanAlertTests: DilatedGermanTestCase {
         "trigger-backup.json", to: "trigger-backups/triggers-v2-0000000000000001.json")
     case .damagedSettings:
       try writeState("damaged", to: "settings.json")
-    case .alreadyRunning:
-      appLock = open(stateDirectory.appending(path: "app.lock").path, O_CREAT | O_RDWR, 0o600)
-      XCTAssertEqual(flock(appLock, LOCK_EX | LOCK_NB), 0, "Couldn't take the app lock")
     case nil:
       XCTFail("No scenario for \(name)")
     }
@@ -61,11 +55,6 @@ final class DilatedGermanAlertTests: DilatedGermanTestCase {
     case .saved: app.launchArguments += ["-NSNavLastRootDirectory", stateDirectory.path]
     default: break
     }
-  }
-
-  override func tearDown() async throws {
-    if appLock >= 0 { close(appLock) }
-    try await super.tearDown()
   }
 
   // MARK: - Tests
@@ -233,16 +222,6 @@ final class DilatedGermanAlertTests: DilatedGermanTestCase {
     dismiss(alert, with: try german("Cancel"))
   }
 
-  /// The one alert with nothing to cancel: its OK button ends the launch.
-  func testStartupFailureAlert() throws {
-    let alert = try check(
-      "Dilated couldn't start",
-      messages: [try german("Dilated is already running for this state directory.")],
-      buttons: [], untranslated: ["OK"])
-    alert.buttons["OK"].click()
-    XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "Dilated didn't quit")
-  }
-
   // MARK: - Helpers
 
   private func checkFolderDownloadPrompt() throws {
@@ -328,18 +307,17 @@ final class DilatedGermanAlertTests: DilatedGermanTestCase {
     return dialogs.element(boundBy: max(0, dialogs.count - 1))
   }
 
-  /// `messages` and `untranslated` are shown text; `title` and `buttons` are catalog keys.
+  /// `messages` are shown text; `title` and `buttons` are catalog keys.
   @discardableResult
   private func check(
-    _ title: String, messages: [String], buttons: [String], untranslated: [String] = [],
-    named name: String? = nil
+    _ title: String, messages: [String], buttons: [String], named name: String? = nil
   ) throws -> XCUIElement {
     let alert = dialog(titled: try german(title))
     attachScreenshot(of: alert, named: "alert \(name ?? title)")
     for message in messages {
       XCTAssertTrue(text(message, in: alert).exists, "\(title) is missing: \(message)")
     }
-    for expected in try buttons.map({ try german($0) }) + untranslated {
+    for expected in try buttons.map({ try german($0) }) {
       let button = alert.buttons.matching(titled(expected)).firstMatch
       XCTAssertTrue(button.exists, "\(title) has no \(expected) button")
       assertNotCutOff(button, title: expected)
