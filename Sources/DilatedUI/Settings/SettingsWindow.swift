@@ -212,12 +212,15 @@ private enum SidebarItem: Hashable {
         DesignPalette.scrim.contentShape(Rectangle())
           .onTapGesture { navigation.closePanel() }
           .accessibilityHidden(true)
-        SettingsPanel(model: model, navigation: navigation, pane: pane) {
-          banners
-          if model.settingsRecoveryIssue == nil { paneContent(pane) }
+        GeometryReader { space in
+          let frame = SettingsTheme.panelFrame(in: space.size, maxHeight: panelHeight)
+          SettingsPanel(model: model, navigation: navigation, pane: pane) {
+            banners
+            if model.settingsRecoveryIssue == nil { paneContent(pane) }
+          }
+          .frame(width: frame.width, height: frame.height)
+          .position(x: frame.midX, y: frame.midY)
         }
-        .frame(maxWidth: SettingsTheme.panelSize.width, maxHeight: panelHeight)
-        .padding(SettingsTheme.panelMargin)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)

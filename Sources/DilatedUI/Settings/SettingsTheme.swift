@@ -41,6 +41,17 @@ enum SettingsTheme {
   static let controlColumn: CGFloat = 184
   static let controlHeight: CGFloat = 36
 
+  /// Where the Settings panel sits in a window of `size`: `panelSize` in the middle when there is
+  /// room, `panelMargin` from the sides and bottom when there isn't, and never higher than the page,
+  /// which starts below the close, minimize and zoom buttons.
+  static func panelFrame(in size: CGSize, maxHeight: CGFloat = panelSize.height) -> CGRect {
+    let width = max(0, min(panelSize.width, size.width - 2 * panelMargin))
+    let height = max(0, min(maxHeight, size.height - pageTopInset - panelMargin))
+    return CGRect(
+      x: (size.width - width) / 2, y: max(pageTopInset, (size.height - height) / 2),
+      width: width, height: height)
+  }
+
   /// `size`, cut down to what fits in `visible` (a screen's visible frame).
   static func fitted(_ size: NSSize, visible: NSSize?) -> NSSize {
     guard let visible else { return size }

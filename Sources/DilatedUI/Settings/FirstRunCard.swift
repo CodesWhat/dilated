@@ -220,6 +220,7 @@ struct FirstRunCard: View {
       Text("Keep your Mac awake while it works")
         .font(DesignFont.heading(SettingsFont.welcome))
         .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("pane.Welcome")
       Text("Dilated lives in your menu bar. Pick a time and your Mac stays up until then.")
         .font(DesignFont.sans(SettingsFont.headerDescription))
         .foregroundStyle(DesignPalette.ink2).fixedSize(horizontal: false, vertical: true)
