@@ -619,6 +619,10 @@ class ToolchainTests(unittest.TestCase):
         german = plistlib.loads((app / 'Contents/Resources/de.lproj/Localizable.strings').read_bytes())
         self.assertEqual(set(german), set(table))
         self.assertEqual(german['Quit Dilated'], 'Dilated beenden')
+        german_prompts = plistlib.loads((app / 'Contents/Resources/de.lproj/InfoPlist.strings').read_bytes())
+        self.assertEqual(set(german_prompts), set(prompts))
+        for key, value in german_prompts.items():
+            self.assertNotEqual(value, prompts[key], key)
 
 
 class BundleCatalogTests(unittest.TestCase):
@@ -706,6 +710,25 @@ class BundleCatalogTests(unittest.TestCase):
             release.validate_intent_strings(self.app)
         # A translated string set compiles to numbered keys.
         self.table('AppShortcuts', {f'#!SET#!_{PHRASE_KEY}[0]': 'x ${applicationName}'}, 'de')
+        release.validate_intent_strings(self.app)
+
+    def test_metadata_titles_must_be_in_the_tables(self):
+        self.intent_metadata()
+        path = self.app / 'Contents/Resources/Metadata.appintents/extract.actionsdata'
+        metadata = json.loads(path.read_text())
+        metadata['actions']['Extend']['title'] = {'alternatives': [], 'key': 'Extend awake hold'}
+        metadata['actions']['Extend']['parameters'] = [{'title': {'alternatives': [], 'key': 'Minutes to add'}}]
+        metadata['entities'] = {'Hold': {'displayTypeName': {'alternatives': [], 'key': 'Awake hold'}}}
+        metadata['autoShortcuts'][0]['shortTitle'] = {'alternatives': [], 'key': 'Awake status'}
+        path.write_text(json.dumps(metadata))
+        self.table('Localizable', {SUMMARY_KEY: SUMMARY_KEY})
+        self.table('AppShortcuts', {PHRASE_KEY: PHRASE_KEY})
+        with self.assertRaisesRegex(RuntimeError, 'without a catalog entry') as raised:
+            release.validate_intent_strings(self.app)
+        titles = ['Extend awake hold', 'Minutes to add', 'Awake hold', 'Awake status']
+        for title in titles:
+            self.assertIn(f'{title!r} is not in the en Localizable table', str(raised.exception))
+        self.table('Localizable', {key: key for key in [SUMMARY_KEY, *titles]})
         release.validate_intent_strings(self.app)
 
     def test_missing_metadata_fails(self):

@@ -113,6 +113,69 @@ import Testing
     #expect(!NativeFeedbackService.supportsNotifications(bundleID: "test"))
   }
 
+  /// `swift test` loads no German table, so this follows the text the app hands the notification
+  /// center back to its catalog entry and requires German there.
+  @Test func notificationContentHasGermanInTheCatalog() async throws {
+    let file = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("packaging/Localizable.xcstrings")
+    let json = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+    let catalog = try #require(json?["strings"] as? [String: Any])
+    func expectGerman(_ key: String) {
+      let entry = catalog[key] as? [String: Any]
+      let german = (entry?["localizations"] as? [String: Any])?["de"] as? [String: Any]
+      let value = (german?["stringUnit"] as? [String: Any])?["value"] as? String
+      #expect(value != nil && value != key, "\(key)")
+    }
+
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.reminderMinutes = 1
+    settings.expiryWarnings = true
+    settings.expiryMinutes = 2
+    let start = Date(timeIntervalSince1970: 10000)
+    var engine = WakeEngine()
+    controller.update(settings: settings, events: [], holds: [], uptime: 0, baseline: true)
+    let hold = try engine.start(source: .manual, label: "Named", duration: 600, now: start)
+    controller.update(
+      settings: settings, events: [.init(hold: hold, at: start)],
+      holds: engine.holds, uptime: 0)
+    await fixture.drain()
+    controller.tick(uptime: 60, now: start.addingTimeInterval(500))
+    await fixture.drain()
+    controller.closedLidEnded("Reason")
+    await fixture.drain()
+    controller.reportUnsavedAction()
+    await fixture.drain()
+    controller.testNotification()
+    await fixture.drain()
+    controller.update(
+      settings: settings, events: [.init(hold: hold, at: start, endReason: .stopped)],
+      holds: [], uptime: 61)
+    await fixture.drain()
+
+    let contents = fixture.notices.map { NativeFeedbackService.content($0, launchID: "launch") }
+    #expect(contents.map(\.title) == fixture.notices.map(\.title))
+    #expect(contents.map(\.body) == fixture.notices.map(\.body))
+    let titles = Set(contents.map(\.title)).subtracting(["Dilated"])
+    #expect(
+      titles == [
+        "Keeping awake", "Awake hold ending soon", "Still keeping awake", "Closed-lid stopped",
+        "Awake changes weren’t saved", "Awake hold ended",
+      ])
+    titles.forEach(expectGerman)
+    [
+      "%@ ends at %@.", "%@ active reason. Open Dilated to review or stop them.",
+      "%@ active reasons. Open Dilated to review or stop them.",
+      "The change took effect, but restarting Dilated may restore the previous timer. Check the hold in Dilated.",
+      "Notifications are ready.", "The awake hold ended.", "Dilated is keeping your Mac awake.",
+      "+15m", "+1h", "End",
+    ].forEach(expectGerman)
+  }
+
   @Test func expiryWarningsUseTheConfiguredWindowAndRetireStaleActions() async throws {
     let fixture = FeedbackFixture()
     let controller = fixture.controller()

@@ -167,13 +167,29 @@ def summary_keys(value):
             yield from summary_keys(child)
 
 
+def resource_keys(value):
+    """The key of every localized string resource in App Intents metadata: titles, descriptions, parameters and
+    short titles. Shortcut phrases are plain keys in `phraseTemplates` and belong to the AppShortcuts table."""
+    if isinstance(value, dict):
+        if isinstance(value.get('key'), str) and 'alternatives' in value:
+            yield value['key']
+        for name, child in value.items():
+            if name != 'phraseTemplates':
+                yield from resource_keys(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from resource_keys(child)
+
+
 def validate_intent_strings(app):
     """The compiler extracts neither parameter summaries nor shortcut phrases, so the catalogs get them from the
     source. The bundle's own metadata says which keys the system looks up."""
     missing = []
     try:
         metadata = json.loads((app / 'Contents/Resources/Metadata.appintents/extract.actionsdata').read_bytes())
-        wanted = {'Localizable': set(summary_keys(metadata['actions'])),
+        wanted = {'Localizable': set(summary_keys(metadata['actions']))
+                  | set(resource_keys([metadata['actions'], metadata.get('entities', {}),
+                                       metadata.get('autoShortcuts', [])])),
                   'AppShortcuts': {phrase['key'] for shortcut in metadata.get('autoShortcuts', [])
                                    for phrase in shortcut['phraseTemplates']}}
         for table, keys in wanted.items():
