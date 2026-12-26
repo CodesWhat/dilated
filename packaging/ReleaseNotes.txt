@@ -1,2 +1,2 @@
-Picking a duration on the Awake page now changes the timer you already have. It keeps closed-lid mode on and doesn't play an "ended" sound. On a low battery, a longer pick asks first.
+Picking a duration on the Awake page now changes the timer you already have. It keeps closed-lid mode on and doesn't play an "ended" sound. If the battery is below the limit you set, a longer pick asks first.
 The menu, countdown and widget no longer show a made-up end time while a coding agent is working.

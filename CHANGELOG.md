@@ -12,7 +12,7 @@ All notable changes to Dilated are documented here. The format follows
 
 - Picking a duration on the Awake page changes the running timer instead of starting a new one. It keeps its start time, display setting and closed-lid mode, and stays one entry in History. The expiry warning moves to the new time.
 - With one timer running nothing ends, so there's no end sound, banner or action, and an action set for when holds finish stays set. Other timers you started from the menu or the Awake page stop.
-- A longer pick is checked like a new timer, so on a low battery it asks again.
+- A longer pick is checked like a new timer, so it asks again if the battery is below the limit you set.
 - The wait choices for releasing an agent that's waiting for you show hours for whole hours.
 - The Awake page says "Ready when you are" when Dilated isn't keeping your Mac awake.
 
