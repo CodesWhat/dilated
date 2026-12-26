@@ -46,6 +46,16 @@ private actor ScriptedPower: ClosedLidPowerControlling {
   func fail(_ value: Bool) { failing = value }
 }
 
+/// Nothing of ours to restore, and a command that fails although the reading is normal.
+private actor UnownedPower: ClosedLidPowerControlling {
+  func setSleepDisabled(_ disabled: Bool) async throws -> ClosedLidReadback {
+    throw ClosedLidPowerError.permissionUnavailable
+  }
+  func readback() async -> ClosedLidReadback { asleepAllowed }
+  func sleep() async throws {}
+  func ownsSleep() async -> Bool { false }
+}
+
 struct QuitRecoveryTests {
   private let folders = TestFolders()
 
@@ -162,6 +172,25 @@ struct QuitRecoveryTests {
     let ready = await service.handle(.init(action: .status), owner: owner)
     #expect(ready.state?.ready == true)
     #expect(await power.commands.isEmpty)
+  }
+
+  @Test(arguments: [false, true])
+  func aFailedSleepRequestIsReportedWhileADisableSettles(commandThrows: Bool) async throws {
+    let store = ClosedLidMarkerStore(directory: folders.url("lid-sleep-"))
+    let power: any ClosedLidPowerControlling =
+      commandThrows
+      ? UnownedPower()
+      : ClosedLidSessionGuard(power: ScriptedPower(unreadable), store: store)
+    let service = ClosedLidService(
+      power: power, environment: { .init(powerSource: .ac, thermal: .nominal) }, clock: { 0 },
+      buildIdentity: "test")
+    await service.start()
+    let owner = UUID()
+    let slept = await service.handle(.init(action: .sleep), owner: owner)
+    #expect(!slept.ok && slept.code == "powerFailure" && slept.message != nil)
+    #expect(slept.state?.phase == .failed && slept.state?.ownsSleep == false)
+    let disabled = await service.handle(.init(action: .disable), owner: owner)
+    #expect(disabled.ok && disabled.state?.phase == .off && disabled.state?.message == nil)
   }
 
   @Test func aStateWrittenWithoutOwnershipStillCountsAsOurs() async throws {

@@ -1287,8 +1287,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
             try await synchronizeClosedLid()
             try await ensureClosedLidOff()
             break
-          } catch HelperClientError.busy where ContinuousClock.now < end {
+          } catch HelperClientError.busy(let reason) where ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(100))
+            guard ContinuousClock.now < end else { throw HelperClientError.busy(reason) }
           }
         }
         continuation.yield(.success(()))
