@@ -130,7 +130,7 @@ The embedded DilatedControls extension exposes a Keep Awake toggle on macOS 26+.
 Its foreground SetValueIntent belongs to both targets and dispatches to the host's
 AutomationService. On is an idempotent 15-minute manual hold, so it starts while
 automation is paused without resuming it; Off uses global Stop.
-The app publishes only PID, pause, indefinite state and latest expiry to its Mac
+The app publishes only PID, pause, indefinite state, latest expiry and whether that expiry is only a renewal to its Mac
 Team-ID app group. Snapshots go in its `direct` folder. The existing
 model change callback writes and reloads only changed snapshots. A failed write has no
 later model change to rely on once the app is idle, so it's tried again after 1, 5 and
