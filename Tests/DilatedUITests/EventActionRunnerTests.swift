@@ -126,49 +126,34 @@ private func script(_ name: String) -> EventAction {
     #expect(names.all == ["Lights off"])
   }
 
-  @Test(arguments: ["Lights off", "a+b", "a&b=c", "#1?", "Büro 灯 👩‍💻", "100%", "/x"])
-  func aShortcutURLRoundTripsItsName(name: String) async throws {
-    let url = try #require(LiveEventActionRunner.shortcutURL(name))
-    #expect(url.scheme == "shortcuts" && url.host == "run-shortcut")
-    let query = try #require(url.query(percentEncoded: true))
-    #expect(query.hasPrefix("name=") && !query.contains("+") && !query.contains("&"))
-    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
-    #expect(items == [URLQueryItem(name: "name", value: name)])
-    let opened = Box<URL>()
-    try await LiveEventActionRunner.openShortcut(name) { opened.add($0) }
-    #expect(opened.all == [url])
+  @Test func theShortcutCommandTakesTheNameAfterTheOptionsEnd() async throws {
+    let folder = try ScriptFolder()
+    defer { folder.remove() }
+    let output = folder.url.appendingPathComponent("output")
+    try folder.add("fake", "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/output\"\n")
+    try await LiveEventActionRunner.runShortcutCommand(
+      "--help $(x)", executable: folder.url.appendingPathComponent("fake"))
+    #expect(try String(contentsOf: output, encoding: .utf8) == "run\n--\n--help $(x)\n")
   }
 
-  #if !MAS_CHANNEL
-    @Test func theShortcutCommandTakesTheNameAfterTheOptionsEnd() async throws {
-      let folder = try ScriptFolder()
-      defer { folder.remove() }
-      let output = folder.url.appendingPathComponent("output")
-      try folder.add("fake", "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/output\"\n")
-      try await LiveEventActionRunner.runShortcutCommand(
-        "--help $(x)", executable: folder.url.appendingPathComponent("fake"))
-      #expect(try String(contentsOf: output, encoding: .utf8) == "run\n--\n--help $(x)\n")
-    }
-
-    @Test(.timeLimit(.minutes(1)))
-    func theShortcutCommandSaysWhatWentWrong() async throws {
-      let folder = try ScriptFolder()
-      defer { folder.remove() }
-      try folder.add("says", "#!/bin/sh\necho 'no such shortcut' >&2\nexit 1\n")
-      try folder.add("quiet", "#!/bin/sh\nexit 4\n")
-      try folder.add("slow", "#!/bin/sh\nexec /bin/sleep 300\n")
-      // Only "slow" is meant to hit its deadline, so the others get one no stall can reach.
-      for (name, timeout, expected) in [
-        ("says", 300.0, "no such shortcut"), ("quiet", 300, "The Shortcut failed (4)."),
-        ("slow", 1, "It didn't finish in time and was stopped."),
-        ("absent", 300, "macOS couldn't start the shortcuts command."),
-      ] {
-        let error = await #expect(throws: InputError.self) {
-          try await LiveEventActionRunner.runShortcutCommand(
-            "x", executable: folder.url.appendingPathComponent(name), timeout: timeout)
-        }
-        #expect(error?.text == expected)
+  @Test(.timeLimit(.minutes(1)))
+  func theShortcutCommandSaysWhatWentWrong() async throws {
+    let folder = try ScriptFolder()
+    defer { folder.remove() }
+    try folder.add("says", "#!/bin/sh\necho 'no such shortcut' >&2\nexit 1\n")
+    try folder.add("quiet", "#!/bin/sh\nexit 4\n")
+    try folder.add("slow", "#!/bin/sh\nexec /bin/sleep 300\n")
+    // Only "slow" is meant to hit its deadline, so the others get one no stall can reach.
+    for (name, timeout, expected) in [
+      ("says", 300.0, "no such shortcut"), ("quiet", 300, "The Shortcut failed (4)."),
+      ("slow", 1, "It didn't finish in time and was stopped."),
+      ("absent", 300, "macOS couldn't start the shortcuts command."),
+    ] {
+      let error = await #expect(throws: InputError.self) {
+        try await LiveEventActionRunner.runShortcutCommand(
+          "x", executable: folder.url.appendingPathComponent(name), timeout: timeout)
       }
+      #expect(error?.text == expected)
     }
-  #endif
+  }
 }

@@ -69,16 +69,14 @@ import Testing
       } == "Keep up to 100 triggers.")
   }
 
-  #if !MAS_CHANNEL
-    @Test func invalidAgentWaitIsReported() throws {
-      let directory = try stateDirectory()
-      defer { try? FileManager.default.removeItem(at: directory) }
-      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
-      defer { model.shutdown() }
-      model.settings.agentWaitMinutes = 5000
-      #expect(model.message == "Couldn't save settings: Choose 1 to 1,440 minutes, or Off.")
-    }
-  #endif
+  @Test func invalidAgentWaitIsReported() throws {
+    let directory = try stateDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    model.settings.agentWaitMinutes = 5000
+    #expect(model.message == "Couldn't save settings: Choose 1 to 1,440 minutes, or Off.")
+  }
 
   @Test func shortcutRollbackFailureKeepsBothReasons() throws {
     let directory = try stateDirectory()
@@ -186,9 +184,7 @@ import Testing
     ApplicationDelegate().installMainMenu()
     let menus = try #require(app.mainMenu).items.compactMap(\.submenu)
     var expected = ["About Dilated", "Settings…"]
-    #if !MAS_CHANNEL
-      expected.append("Check for Updates…")
-    #endif
+    expected.append("Check for Updates…")
     expected += ["Open Menu Bar Menu", "", "Quit Dilated"]
     #expect(menus.first?.items.map(\.title) == expected)
     #expect(menus.last?.title == "Edit")

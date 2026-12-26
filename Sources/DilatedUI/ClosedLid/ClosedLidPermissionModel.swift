@@ -11,27 +11,19 @@ import Observation
   /// Why a live session's revert couldn't confirm normal sleep, while the service keeps retrying.
   /// The app pushes it from the closed-lid controller; nil once sleep is confirmed normal.
   public private(set) var liveRevertFailure: String?
-  /// What the Mac App Store build's `probe` found. Always nil in the direct build.
-  public private(set) var scriptState: ClosedLidScriptState?
   @ObservationIgnored private let permission: ClosedLidPermission
-  @ObservationIgnored private let scriptPermission: ClosedLidScriptPermission
   @ObservationIgnored private let readRecovery:
     @MainActor () async -> ClosedLidSessionGuard.Recovery
   @ObservationIgnored private let acknowledgeRestore: @MainActor () async -> Bool
-  @ObservationIgnored private let masRestoreRunner: any PowerCommandRunning
 
   public init(
     permission: ClosedLidPermission = ClosedLidPermission(),
-    scriptPermission: ClosedLidScriptPermission = ClosedLidScriptPermission(),
     recovery: @escaping @MainActor () async -> ClosedLidSessionGuard.Recovery = { .notChecked },
-    acknowledgeRestore: @escaping @MainActor () async -> Bool = { false },
-    masRestoreRunner: any PowerCommandRunning = UserScriptPowerRunner()
+    acknowledgeRestore: @escaping @MainActor () async -> Bool = { false }
   ) {
     self.permission = permission
-    self.scriptPermission = scriptPermission
     readRecovery = recovery
     self.acknowledgeRestore = acknowledgeRestore
-    self.masRestoreRunner = masRestoreRunner
   }
 
   public enum Result: Equatable, Sendable { case done, cancelled, failed }
@@ -42,41 +34,16 @@ import Observation
   }
 
   public func refresh() async {
-    #if MAS_CHANNEL
-      let script = await scriptPermission.state()
-      scriptState = script
-      state = script == .ready ? .ready : .notInstalled
-    #else
-      state = await permission.state()
-    #endif
+    state = await permission.state()
     recovery = await readRecovery()
   }
 
-  #if MAS_CHANNEL
-    static let setupMessage = String(
-      localized: "The app can't install the rule itself. Use Dilated Closed-Lid Setup.")
-
-    /// The sandboxed build never installs or removes the rule; the companion does.
-    private func refuseSetup() -> Result {
-      lastError = Self.setupMessage
-      return .failed
-    }
-  #endif
-
   /// Cancelling the admin prompt is a no-op: nothing changes and no error shows.
   @discardableResult public func install() async -> Result {
-    #if MAS_CHANNEL
-      return refuseSetup()
-    #else
-      return await run { await permission.install() }
-    #endif
+    await run { await permission.install() }
   }
   @discardableResult public func remove() async -> Result {
-    #if MAS_CHANNEL
-      return refuseSetup()
-    #else
-      return await run { await permission.remove() }
-    #endif
+    await run { await permission.remove() }
   }
 
   /// Runs the admin-prompt `pmset -a disablesleep 0`.
@@ -85,7 +52,7 @@ import Observation
     busy = true
     lastError = nil
     defer { busy = false }
-    switch await restoreOutcome() {
+    switch await permission.restoreNormalSleep() {
     case .cancelled:
       return .cancelled
     case .failed(let message):
@@ -101,20 +68,6 @@ import Observation
       await refresh()
       return .done
     }
-  }
-
-  private func restoreOutcome() async -> PrivilegedScriptOutcome {
-    #if MAS_CHANNEL
-      // The sandboxed build can't show an admin prompt; the installed script does the revert.
-      do {
-        try await masRestoreRunner.run(.setSleepDisabled(false))
-        return .succeeded
-      } catch {
-        return .failed(error.localizedDescription)
-      }
-    #else
-      return await permission.restoreNormalSleep()
-    #endif
   }
 
   private func run(_ action: () async -> ClosedLidPermissionOutcome) async -> Result {
@@ -138,23 +91,6 @@ import Observation
     }
   }
 
-  #if MAS_CHANNEL
-    /// Plain copy for the two states the companion fixes.
-    private var scriptCopy: String? {
-      switch scriptState {
-      case .scriptMissing:
-        String(localized: "Closed-lid mode needs the Dilated Closed-Lid Setup companion.")
-      case .ruleMissing:
-        String(localized: "Closed-lid permission isn't set up. Run Dilated Closed-Lid Setup again.")
-      case .agentMissing:
-        String(
-          localized:
-            "The closed-lid repair agent isn't running. Run Dilated Closed-Lid Setup again.")
-      case .ready, nil: nil
-      }
-    }
-  #endif
-
   public var title: String {
     switch state {
     case nil: String(localized: "Checking closed-lid permission")
@@ -168,16 +104,7 @@ import Observation
   }
 
   public var detail: String {
-    #if MAS_CHANNEL
-      if let scriptCopy { return scriptCopy }
-      if state == .ready {
-        return String(
-          localized:
-            "Dilated can turn sleep off for closed-lid holds. If Dilated quits or stops responding, a background agent turns it back on within a few minutes. Regular awake holds never need it."
-        )
-      }
-    #endif
-    return switch state {
+    switch state {
     case nil: String(localized: "One moment.")
     case .ready:
       String(
@@ -209,34 +136,23 @@ import Observation
   }
 
   public var setUpTitle: String? {
-    #if MAS_CHANNEL
-      return nil
-    #else
-      switch state {
-      case .notInstalled, .allowedByOtherRule: String(localized: "Set Up")
-      case .needsRepair, .blocked: String(localized: "Repair")
-      default: nil
-      }
-    #endif
+    switch state {
+    case .notInstalled, .allowedByOtherRule: String(localized: "Set Up")
+    case .needsRepair, .blocked: String(localized: "Repair")
+    default: nil
+    }
   }
 
   public var canRemove: Bool {
-    #if MAS_CHANNEL
-      return false
-    #else
-      switch state {
-      case .ready, .needsRepair, .blocked: true
-      default: false
-      }
-    #endif
+    switch state {
+    case .ready, .needsRepair, .blocked: true
+    default: false
+    }
   }
 
   /// Plain words for the CLI and control socket.
   public var summary: String {
-    #if MAS_CHANNEL
-      if let scriptCopy { return scriptCopy }
-    #endif
-    return switch state {
+    switch state {
     case .ready: String(localized: "Closed-lid permission is set up.")
     case .notInstalled: String(localized: "Closed-lid permission isn't set up.")
     case .needsRepair: String(localized: "Closed-lid permission needs repair.")

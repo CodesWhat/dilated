@@ -32,7 +32,7 @@ import UserNotifications
   private let launchID = UUID().uuidString
   private static let expiryCategory = "dilated.expiry"
   static func supportsNotifications(bundleID: String?) -> Bool {
-    bundleID == "com.codeswhat.dilated" || bundleID == "com.codeswhat.dilated.appstore"
+    bundleID == "com.codeswhat.dilated"
   }
 
   private func current() -> UNUserNotificationCenter? {

@@ -353,68 +353,56 @@ import Testing
     #expect(item(submenu, "2 more in Dilated…") != nil)
   }
 
-  #if MAS_CHANNEL
-    @Test func masMenuHasNoUpdateItem() {
-      let (model, directory) = makeModel()
-      defer { try? FileManager.default.removeItem(at: directory) }
-      defer { model.shutdown() }
-      #expect(
-        !titles(AwakeMenu.make(model: model, openSettings: {})).contains { $0.contains("Update") })
-    }
-  #else
-    @Test func foundUpdateShowsInTheMenuAboveSettingsAndRevertsWhenFinished() throws {
-      let driver = MenuUpdateDriver()
-      let updater = AppUpdater(driver: driver, activity: { .idle })
-      let (model, directory) = makeModel(updater: updater)
-      defer { try? FileManager.default.removeItem(at: directory) }
-      defer { model.shutdown() }
-      updater.start()
-      var menu = AwakeMenu.make(model: model, openSettings: {})
-      #expect(item(menu, "Update Available…") == nil)
-      let check = try #require(item(menu, "Check for Updates…"))
-      let settingsIndex = try #require(titles(menu).firstIndex(of: "Settings…"))
-      #expect(try #require(titles(menu).firstIndex(of: "Check for Updates…")) > settingsIndex)
-      #expect(check.isEnabled)
-      driver.delegate?.updateAvailable()
-      menu = AwakeMenu.make(model: model, openSettings: {})
-      #expect(item(menu, "Check for Updates…") == nil)
-      let found = try #require(item(menu, "Update Available…"))
-      let foundSettingsIndex = try #require(titles(menu).firstIndex(of: "Settings…"))
-      #expect(try #require(titles(menu).firstIndex(of: "Update Available…")) < foundSettingsIndex)
-      invoke(found)
-      #expect(driver.checks == 1)
-      driver.delegate?.updateFinished(error: nil)
-      menu = AwakeMenu.make(model: model, openSettings: {})
-      #expect(item(menu, "Update Available…") == nil)
-      #expect(item(menu, "Check for Updates…") != nil)
-    }
+  @Test func foundUpdateShowsInTheMenuAboveSettingsAndRevertsWhenFinished() throws {
+    let driver = MenuUpdateDriver()
+    let updater = AppUpdater(driver: driver, activity: { .idle })
+    let (model, directory) = makeModel(updater: updater)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    defer { model.shutdown() }
+    updater.start()
+    var menu = AwakeMenu.make(model: model, openSettings: {})
+    #expect(item(menu, "Update Available…") == nil)
+    let check = try #require(item(menu, "Check for Updates…"))
+    let settingsIndex = try #require(titles(menu).firstIndex(of: "Settings…"))
+    #expect(try #require(titles(menu).firstIndex(of: "Check for Updates…")) > settingsIndex)
+    #expect(check.isEnabled)
+    driver.delegate?.updateAvailable()
+    menu = AwakeMenu.make(model: model, openSettings: {})
+    #expect(item(menu, "Check for Updates…") == nil)
+    let found = try #require(item(menu, "Update Available…"))
+    let foundSettingsIndex = try #require(titles(menu).firstIndex(of: "Settings…"))
+    #expect(try #require(titles(menu).firstIndex(of: "Update Available…")) < foundSettingsIndex)
+    invoke(found)
+    #expect(driver.checks == 1)
+    driver.delegate?.updateFinished(error: nil)
+    menu = AwakeMenu.make(model: model, openSettings: {})
+    #expect(item(menu, "Update Available…") == nil)
+    #expect(item(menu, "Check for Updates…") != nil)
+  }
 
-    @Test func openMenuRetitlesTheUpdateItemWhenAnUpdateArrives() {
-      let driver = MenuUpdateDriver()
-      let updater = AppUpdater(driver: driver, activity: { .idle })
-      let (model, directory) = makeModel(updater: updater)
-      defer { try? FileManager.default.removeItem(at: directory) }
-      defer { model.shutdown() }
-      updater.start()
-      let menu = AwakeMenu.make(model: model, openSettings: {})
-      var changes = 0
-      model.onChange = { changes += 1 }
-      driver.delegate?.updateAvailable()
-      #expect(changes > 0)
-      AwakeMenu.refreshStatus(in: menu, model: model)
-      #expect(item(menu, "Update Available…") != nil)
-    }
-  #endif
+  @Test func openMenuRetitlesTheUpdateItemWhenAnUpdateArrives() {
+    let driver = MenuUpdateDriver()
+    let updater = AppUpdater(driver: driver, activity: { .idle })
+    let (model, directory) = makeModel(updater: updater)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    defer { model.shutdown() }
+    updater.start()
+    let menu = AwakeMenu.make(model: model, openSettings: {})
+    var changes = 0
+    model.onChange = { changes += 1 }
+    driver.delegate?.updateAvailable()
+    #expect(changes > 0)
+    AwakeMenu.refreshStatus(in: menu, model: model)
+    #expect(item(menu, "Update Available…") != nil)
+  }
 }
 
-#if !MAS_CHANNEL
-  @MainActor private final class MenuUpdateDriver: UpdateDriving {
-    weak var delegate: (any UpdateDriverDelegate)?
-    var onChange: (() -> Void)?
-    var canCheckForUpdates = true
-    var automaticallyChecksForUpdates = false
-    var checks = 0
-    func start() throws {}
-    func checkForUpdates() { checks += 1 }
-  }
-#endif
+@MainActor private final class MenuUpdateDriver: UpdateDriving {
+  weak var delegate: (any UpdateDriverDelegate)?
+  var onChange: (() -> Void)?
+  var canCheckForUpdates = true
+  var automaticallyChecksForUpdates = false
+  var checks = 0
+  func start() throws {}
+  func checkForUpdates() { checks += 1 }
+}

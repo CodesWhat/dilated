@@ -110,7 +110,7 @@ Expired IDs are not resurrected.
 
 ## Mouse jiggler
 
-In the direct download, start a hold and turn on **Settings → Keep awake → Mouse jiggler**.
+Start a hold and turn on **Settings → Keep awake → Mouse jiggler**.
 If macOS asks for permission, allow Dilated in **System Settings → Privacy & Security → Accessibility**,
 then turn the switch on again. Ordinary holds work without this permission.
 
@@ -121,11 +121,10 @@ Pointer movement can delay the screen saver and automatic locking.
 Turn the switch off to stop moving the pointer without ending your hold.
 The switch turns off when the last hold ends, the screen locks, the display or Mac
 sleeps, you switch users or you quit Dilated. A new hold doesn't turn it back on.
-The App Store edition doesn't include this feature.
 
 ## Screen saver on lid close
 
-In the direct download, turn on **Start screen saver when the lid closes** on the Closed lid page.
+Turn on **Start screen saver when the lid closes** on the Closed lid page.
 It's off by default and only works while closed lid is on. Your Mac keeps working, and holds
 and closed-lid limits don't change. If the lid is already closed when you turn closed lid on, nothing
 happens until you open it and close it again.
@@ -134,7 +133,6 @@ Starting the screen saver is what locks your Mac, after the password delay set i
 **System Settings → Lock Screen**. Dilated shows that delay but doesn't change it.
 If **The screen locks** is on in Settings → Battery and safety, locking ends your holds and your Mac
 can sleep. Turn it off to keep working.
-The App Store edition doesn't include this feature.
 
 ## Keyboard shortcuts
 
@@ -165,7 +163,7 @@ opacity and Dock mode. Import shows the current and proposed values before
 **Apply preferences** saves them. Cancel leaves preferences as they were.
 
 Safety limits, startup behavior, triggers, hotkeys, permissions, local PNGs and
-sounds, drive bookmarks and history stay local. Current holds and the durable
+sounds, drive choices and history stay local. Current holds and the durable
 Stop/pause state are preserved. Custom icon files aren't exported; the file uses
 the selected built-in icon. Imports are limited to regular files up to 64 KB and
 reject unsupported versions, invalid choices and inconsistent duration presets.
@@ -192,7 +190,7 @@ the last hold ends. From the command line, run `dilated leaving [--action NAME]`
 | Menu | `--action` | What happens |
 |---|---|---|
 | Sleep | `sleep` (default) | Requests system sleep |
-| Lock screen | `lock` | Locks the screen. Direct download only, because the App Store build can't use the private macOS call |
+| Lock screen | `lock` | Locks the screen |
 | Turn off display | `display-off` | Turns the display off. Whether that locks the Mac follows your Lock Screen settings |
 | Start screen saver | `screen-saver` | Starts the screen saver, unless it's already running |
 
@@ -220,12 +218,12 @@ one runs a Shortcut or a script when:
 | A hold starts | `hold-started` | Any new hold, including one that resumes when you switch back to your account. Extending or renewing one doesn't count, and neither do holds restored at launch |
 | A hold ends | `hold-ended` | A hold ends for any reason except quitting, updating or removing Dilated |
 | Closed-lid mode stops | `closed-lid-stopped` | A closed-lid session is ended for you, for example by a safety limit |
-| An agent finishes | `agent-finished` | Direct download only. A hooked coding agent finishes, whatever your notification settings are |
+| An agent finishes | `agent-finished` | A hooked coding agent finishes, whatever your notification settings are |
 
 **Scripts** must be executable files in Dilated's scripts folder. Choose **Open
 scripts folder** to create it and show it in Finder. Settings store only the file
-name, and the closed-lid setup's `dilated-power` script can't be chosen. Scripts
-run outside the App Sandbox as you, so only add ones you trust. Each gets three
+name, and `dilated-power`, a name kept for closed-lid mode, can't be chosen.
+Scripts run as you, so only add ones you trust. Each gets three
 arguments, passed as they are with no shell in between:
 
 1. `$1`: the event, from the table above
@@ -242,14 +240,12 @@ The closed-lid stop message follows the app's language, so have a script check
 echo "$(date) $1 '$2' $3" >> "$HOME/dilated-events.log"
 ```
 
-**Shortcuts** are run by name and get no input. The direct download runs
-`shortcuts run`, so a failure is reported. The App Store build opens a
-`shortcuts://run-shortcut` link without bringing Shortcuts forward, and can't
-tell whether the Shortcut succeeded.
+**Shortcuts** are run by name with `shortcuts run` and get no input, so a failure
+is reported.
 
 One action handles its events in order, one at a time, with at most eight
 waiting; further ones are skipped. A script or Shortcut still running after five
-minutes frees its place. A Shortcut started by the direct download is stopped; a
+minutes frees its place. A running Shortcut is stopped; a
 script is left to finish. The last failure shows under the list. A failing action
 never changes your holds. **Run now** runs one with `$2` and `$3` empty.
 
@@ -393,8 +389,7 @@ has failed, and a calendar cache that's too old to trust. Being offline is a rea
 reading, so a negated IP address, gateway or DNS server condition matches then.
 A negated process condition waits for the first process scan, and after a wake or
 a newly added process rule, for a fresh one. It also won't match while a process
-with that name belongs to another user that Dilated can't inspect. Process
-conditions never match in the Mac App Store version, negated or not. A negated
+with that name belongs to another user that Dilated can't inspect. A negated
 Bluetooth condition needs at least one paired device. Rules with a negated
 condition are kept out of the older-version compatibility file, and versions of
 Dilated without the toggle won't load a rule set that has one.
@@ -501,7 +496,7 @@ Screen Sharing or either. SSH only counts once the session has signed in, and it
 includes remote commands and file copies that don't open a terminal. A Screen
 Sharing connection can match briefly before sign-in and for a few seconds after
 it ends, so add some dwell if that matters. Dilated checks every five seconds.
-It's available in both editions. It can't wake a Mac that's already asleep.
+It can't wake a Mac that's already asleep.
 Rules using this condition are kept out of the older-version compatibility file.
 
 Calendar event conditions match during events on this Mac's calendars, with
@@ -668,7 +663,7 @@ preserved until Clear. No diagnostic/history files are uploaded.
 
 ## Closed-lid recovery at login
 
-The direct download registers a background item the first time closed-lid
+Dilated registers a background item the first time closed-lid
 mode starts. At login, the bundled CLI checks for an interrupted session
 without launching the app or restarting a hold. It uses the existing rule
 without prompting. If restoration fails, the marker stays for the next app
@@ -735,7 +730,7 @@ behavior can also affect sleep without appearing in this list.
 
 ## Agent activity
 
-The direct download shows hook-driven runs in **Agent activity** in the menu
+Dilated shows hook-driven runs in **Agent activity** in the menu
 bar. On the **Agents** page, use **Repair**
 if you installed an earlier version. Restart the agent and review any new
 Codex hooks before the next turn.
@@ -763,7 +758,7 @@ while it runs.
 
 ## Claude Code hooks
 
-In the direct build, the Claude Code row on the Agents page sets up, checks,
+The Claude Code row on the Agents page sets up, checks,
 repairs or removes Dilated's hooks in `~/.claude/settings.json`. Existing settings
 and unrelated hooks are preserved. Each edit of an existing file saves a private
 `dilated-settings-<ID>.backup` beside it. Invalid JSON is refused without changing
@@ -825,7 +820,7 @@ evaluation when either condition stops matching. Stop-pause still wins.
 
 CPU here is system-wide, not per-process. Other work can keep the condition true
 while an agent is idle, so use lifecycle hooks when available. Review process
-name and threshold before saving. These presets are direct-build only.
+name and threshold before saving.
 
 Older npm installations of Claude Code may run as `node`, so the `claude` CPU
 preset will not match them. Matching `node` also matches other Node.js processes.

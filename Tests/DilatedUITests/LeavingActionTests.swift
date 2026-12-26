@@ -58,14 +58,14 @@ private final class Calls: @unchecked Sendable {
 }
 
 @MainActor struct LeavingActionTests {
-  @Test(arguments: LeavingAction.offered)
+  @Test(arguments: LeavingAction.allCases)
   func theMenuArmsNamesCancelsAndRunsEachActionOnce(action: LeavingAction) async throws {
     let fixture = Fixture()
     defer { fixture.close() }
     let model = try #require(fixture.model)
     let menu = AwakeMenu.make(model: model, openSettings: {})
     let submenu = try #require(menu.items.first { $0.title == "When holds finish" }?.submenu)
-    #expect(submenu.items.map(\.title) == LeavingAction.offered.map(\.title))
+    #expect(submenu.items.map(\.title) == LeavingAction.allCases.map(\.title))
     try choose(action.title, in: submenu)
     #expect(model.engine.leavingAction == action)
     let armed = AwakeMenu.make(model: model, openSettings: {})
@@ -81,7 +81,7 @@ private final class Calls: @unchecked Sendable {
     #expect(model.engine.leavingAction == nil && model.message == nil)
   }
 
-  @Test(arguments: LeavingAction.offered)
+  @Test(arguments: LeavingAction.allCases)
   func aRefusalNamesTheActionWithoutRetrying(action: LeavingAction) async throws {
     let fixture = Fixture()
     defer { fixture.close() }
@@ -143,19 +143,12 @@ private final class Calls: @unchecked Sendable {
       failed()
     }
     native.displayOff = { calls.append("display") }
-    #if !MAS_CHANNEL
-      native.lockScreen = { calls.append("lock") }
-    #endif
+    native.lockScreen = { calls.append("lock") }
     var failures = 0
-    for action in LeavingAction.offered { try native.perform(action) { failures += 1 } }
+    for action in LeavingAction.allCases { try native.perform(action) { failures += 1 } }
     running = true
     try native.perform(.screenSaver) { failures += 1 }
-    #if MAS_CHANNEL
-      try native.perform(.lock) { failures += 1 }
-      #expect(calls == ["display", "saver"])
-    #else
-      #expect(calls == ["lock", "display", "saver"])
-    #endif
+    #expect(calls == ["lock", "display", "saver"])
     #expect(failures == 1)
   }
 
@@ -179,20 +172,18 @@ private final class Calls: @unchecked Sendable {
     #expect(released == [7, 7])
   }
 
-  #if !MAS_CHANNEL
-    @Test func lockingReportsAMissingCallOrARefusal() throws {
-      try ScreenLockCall.lock({ 0 })
-      let refused = #expect(throws: InputError.self) { try ScreenLockCall.lock({ 5 }) }
-      #expect(refused?.text == "macOS refused to lock the screen (5).")
-      #expect(throws: InputError.self) { try ScreenLockCall.lock(nil) }
-    }
+  @Test func lockingReportsAMissingCallOrARefusal() throws {
+    try ScreenLockCall.lock({ 0 })
+    let refused = #expect(throws: InputError.self) { try ScreenLockCall.lock({ 5 }) }
+    #expect(refused?.text == "macOS refused to lock the screen (5).")
+    #expect(throws: InputError.self) { try ScreenLockCall.lock(nil) }
+  }
 
-    @Test func theLockCallIsLookedUpWithoutBeingMade() {
-      #expect(ScreenLockCall.resolve(framework: "/nowhere/login") == nil)
-      #expect(ScreenLockCall.resolve(symbol: "SACNoSuchCall") == nil)
-      #expect(ScreenLockCall.resolve() != nil)
-    }
-  #endif
+  @Test func theLockCallIsLookedUpWithoutBeingMade() {
+    #expect(ScreenLockCall.resolve(framework: "/nowhere/login") == nil)
+    #expect(ScreenLockCall.resolve(symbol: "SACNoSuchCall") == nil)
+    #expect(ScreenLockCall.resolve() != nil)
+  }
 
   @Test func theSmokeRunStubsEveryActionAndEvent() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -204,7 +195,7 @@ private final class Calls: @unchecked Sendable {
       assertions: EventAssertions(), onSystemCall: { calls.add($0) },
       leavingClock: { clock })
     defer { model.shutdown() }
-    for action in LeavingAction.offered {
+    for action in LeavingAction.allCases {
       let before = calls.all.count
       try model.leaveWhenIdle(action)
       model.tick()
@@ -214,7 +205,7 @@ private final class Calls: @unchecked Sendable {
     }
     #expect(
       calls.all
-        == LeavingAction.offered.map {
+        == LeavingAction.allCases.map {
           $0 == .sleep ? "power.sleepRequest" : "leaving.\($0.rawValue)"
         })
     #expect(model.eventScripts().isEmpty)

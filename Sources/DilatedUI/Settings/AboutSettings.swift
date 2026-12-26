@@ -66,23 +66,16 @@ enum AboutInfo {
           Spacer(minLength: 0)
           Button("Copy Version") {
             // The copied line goes into bug reports, so it stays in English.
-            #if MAS_CHANNEL
-              let channel = "Mac App Store"
-            #else
-              let channel = "Direct"
-            #endif
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(
-              "Dilated \(AboutInfo.version()) · \(channel)", forType: .string)
+              "Dilated \(AboutInfo.version()) · Direct", forType: .string)
           }
         }
         .settingAnchor(.version)
-        #if !MAS_CHANNEL
-          SettingsRow(.aboutUpdates, detail: model.updater.statusText) {
-            Button("Check for Updates…") { model.updater.checkForUpdates() }
-              .disabled(!model.updater.canCheckForUpdates).designColumnControl()
-          }
-        #endif
+        SettingsRow(.aboutUpdates, detail: model.updater.statusText) {
+          Button("Check for Updates…") { model.updater.checkForUpdates() }
+            .disabled(!model.updater.canCheckForUpdates).designColumnControl()
+        }
       }
       SettingsGroup(eyebrow: "Links") {
         ForEach(AboutInfo.links.indices, id: \.self) { index in
@@ -93,13 +86,11 @@ enum AboutInfo {
           }
         }
       }
-      #if !MAS_CHANNEL
-        Text(SupportLinks.credits).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(
-          DesignPalette.ink2
-        )
-        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
-        .fixedSize(horizontal: false, vertical: true)
-      #endif
+      Text(SupportLinks.credits).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(
+        DesignPalette.ink2
+      )
+      .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+      .fixedSize(horizontal: false, vertical: true)
     }
   }
 }

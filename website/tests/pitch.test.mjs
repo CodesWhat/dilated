@@ -11,7 +11,6 @@ test('the page pitches lid-closed, agents and triggers', () => {
   assert.match(html, /Control Center/);
   assert.match(html, /the Awake page/);
   assert.match(html, /Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI/);
-  assert.match(html, /href="\.\/closed-lid-setup"/);
   assert.match(html, /href="https:\/\/github\.com\/CodesWhat\/dilated\/blob\/main\/docs\/INSTALLATION\.md"/);
 });
 
@@ -36,11 +35,12 @@ test('the example distinguishes stopping a hold from stopping the command', () =
   assert.match(example, /command keeps running/i);
 });
 
-test('the companion page explains both editions before the download', async () => {
-  const page = await readFile(new URL('../dist/closed-lid-setup.html', import.meta.url), 'utf8');
-  const download = page.indexOf('data-cta="closed_lid_setup_download"');
-  assert.ok(download > 0);
-  const intro = page.slice(page.indexOf('<main'), download);
-  assert.match(intro, /Mac App Store edition isn't available yet/);
-  assert.match(intro, /direct download[\s\S]*open <strong>Closed lid<\/strong>/);
+test('the retired closed-lid setup addresses redirect to the installation guide', async () => {
+  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
+  const route = config.routes.find(item => item.headers?.Location?.endsWith('INSTALLATION.md#closed-lid-permission'));
+  assert.equal(route?.status, 308);
+  const pattern = new RegExp(route.src);
+  for (const path of ['/closed-lid-setup', '/closed-lid-setup/', '/closed-lid-setup.html']) assert.match(path, pattern);
+  assert.doesNotMatch('/closed-lid-setup-other', pattern);
+  assert.doesNotMatch(html, /closed-lid-setup/);
 });

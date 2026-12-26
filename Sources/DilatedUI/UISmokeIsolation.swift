@@ -70,24 +70,18 @@ enum UISmokeIsolation {
             return false
           },
           isAdmin: { true }),
-        runner: IsolatedAdminRunner(onCall: onSystemCall)),
-      scriptPermission: ClosedLidScriptPermission(launcher: IsolatedScriptLauncher()),
-      masRestoreRunner: IsolatedPowerRunner(onCall: onSystemCall))
-    #if MAS_CHANNEL
-      let migration: HelperMigrationInjection? = nil
-    #else
-      let migration: HelperMigrationInjection? = HelperMigration(
-        service: IsolatedHelperRegistration(), stateDirectory: endpoint.stateDirectory,
-        jobState: { .absent },
-        readPower: { ClosedLidReadback(effectiveDisabled: false, storedDisabled: false) },
-        revertSleep: { true })
-    #endif
+        runner: IsolatedAdminRunner(onCall: onSystemCall)))
+    let migration = HelperMigration(
+      service: IsolatedHelperRegistration(), stateDirectory: endpoint.stateDirectory,
+      jobState: { .absent },
+      readPower: { ClosedLidReadback(effectiveDisabled: false, storedDisabled: false) },
+      revertSleep: { true })
     return AppModel(
       endpoint: endpoint, power: power, assertions: assertions,
       closedLid: ClosedLidController.configured(
         stateDirectory: endpoint.stateDirectory, power: lidPower,
         launchWatchdog: { _ in onSystemCall("watchdog.launch") },
-        scriptBeat: { onSystemCall("script.beat") }, environment: closedLidEnvironment),
+        environment: closedLidEnvironment),
       helperMigration: migration, closedLidPermission: permission,
       updater: AppUpdater(driver: nil, activity: { .starting }),
       leavingClock: leavingClock,
@@ -98,7 +92,7 @@ enum UISmokeIsolation {
   }
 
   /// The real driver and stored-value reading over a preferences domain nobody has written, with a
-  /// runner that refuses like a missing sudo rule or script. Nothing here reaches pmset or sudo.
+  /// runner that refuses like a missing sudo rule. Nothing here reaches pmset or sudo.
   private static func freshMacPower(
     stateDirectory: URL, onCall: @escaping @Sendable (String) -> Void
   ) -> any ClosedLidPowerControlling {
@@ -143,8 +137,7 @@ struct IsolatedAdminRunner: PrivilegedScriptRunning {
   }
 }
 
-/// Stands in for the Mac App Store build's script runner, which restore-normal-sleep would
-/// otherwise reach. Refuses, like the other stand-ins.
+/// Refuses to run `pmset`, like the other stand-ins.
 struct IsolatedPowerRunner: PowerCommandRunning {
   let onCall: @Sendable (String) -> Void
   func run(_ command: PowerCommand) async throws {
@@ -161,13 +154,7 @@ struct IsolatedEventActionRunner: EventActionRunner {
   func run(_ action: EventAction, arguments: [String]) async throws { onCall("events.run") }
 }
 
-struct IsolatedScriptLauncher: UserScriptLaunching {
-  func run(arguments: [String]) async -> UserScriptRun { .missing }
+@MainActor final class IsolatedHelperRegistration: HelperUnregistering {
+  var status: SMAppService.Status { .notRegistered }
+  func unregister() async throws {}
 }
-
-#if !MAS_CHANNEL
-  @MainActor final class IsolatedHelperRegistration: HelperUnregistering {
-    var status: SMAppService.Status { .notRegistered }
-    func unregister() async throws {}
-  }
-#endif

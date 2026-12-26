@@ -107,9 +107,7 @@ import Testing
     duringPowerRead = { [weak model = fixture.model] in
       model?.closedLid.onEnded?("The battery is low.")
       model?.stop(id: hold.id)
-      #if !MAS_CHANNEL
-        model?.fireEvent(.agentFinished, label: "Claude Code")
-      #endif
+      model?.fireEvent(.agentFinished, label: "Claude Code")
     }
     #expect(await fixture.model.prepareToUpdate() == false)
     #expect(duringPowerRead == nil && fixture.model.engine.holds.isEmpty)
@@ -122,10 +120,8 @@ import Testing
         name: "closed-lid-stopped", arguments: ["closed-lid-stopped", "", "The battery is low."]),
       ended("Manual timer", .stopped),
     ]
-    #if !MAS_CHANNEL
-      expected.append(
-        .init(name: "agent-finished", arguments: ["agent-finished", "Claude Code", ""]))
-    #endif
+    expected.append(
+      .init(name: "agent-finished", arguments: ["agent-finished", "Claude Code", ""]))
     #expect(fixture.runner.runs == expected)
   }
 
@@ -217,9 +213,7 @@ import Testing
     duringPreparation = { [weak model = fixture.model] in
       model?.closedLid.onEnded?("The battery is low.")
       model?.stop(id: hold.id)
-      #if !MAS_CHANNEL
-        model?.fireEvent(.agentFinished, label: "Claude Code")
-      #endif
+      model?.fireEvent(.agentFinished, label: "Claude Code")
     }
     let ready =
       update ? await fixture.model.prepareToUpdate() : await fixture.model.prepareToQuit()
@@ -255,33 +249,31 @@ import Testing
       ])
   }
 
-  #if !MAS_CHANNEL
-    @Test func anAgentFinishingRunsWithItsNameWhateverNotificationsSay() async throws {
-      let fixture = EventFixture()
-      defer { fixture.close() }
-      fixture.begin([actionPerEvent[3]])
-      #expect(!fixture.model.settings.feedback.notifications)
-      var lease = ControlRequest(
-        action: .lease, label: AgentCommand.hookLabel(for: "claude"), duration: 600)
-      lease.agentPhase = .working
-      let response = await fixture.model.control(lease)
-      let id = try #require(response.id)
-      try await settleEvents(fixture.model)
-      #expect(fixture.runner.runs.isEmpty)
-      var release = ControlRequest(action: .release, id: id)
-      release.agentPhase = .finished
-      #expect(await fixture.model.control(release).ok)
-      try await eventually { fixture.runner.runs.count == 1 }
-      // A second report of the same finish isn't a new one.
-      _ = await fixture.model.control(release)
-      try await settleEvents(fixture.model)
-      let title = try #require(AgentHookTool.allCases.first { $0.rawValue == "claude" }).title
-      #expect(
-        fixture.runner.runs == [
-          .init(name: "agent-finished", arguments: ["agent-finished", title, ""])
-        ])
-    }
-  #endif
+  @Test func anAgentFinishingRunsWithItsNameWhateverNotificationsSay() async throws {
+    let fixture = EventFixture()
+    defer { fixture.close() }
+    fixture.begin([actionPerEvent[3]])
+    #expect(!fixture.model.settings.feedback.notifications)
+    var lease = ControlRequest(
+      action: .lease, label: AgentCommand.hookLabel(for: "claude"), duration: 600)
+    lease.agentPhase = .working
+    let response = await fixture.model.control(lease)
+    let id = try #require(response.id)
+    try await settleEvents(fixture.model)
+    #expect(fixture.runner.runs.isEmpty)
+    var release = ControlRequest(action: .release, id: id)
+    release.agentPhase = .finished
+    #expect(await fixture.model.control(release).ok)
+    try await eventually { fixture.runner.runs.count == 1 }
+    // A second report of the same finish isn't a new one.
+    _ = await fixture.model.control(release)
+    try await settleEvents(fixture.model)
+    let title = try #require(AgentHookTool.allCases.first { $0.rawValue == "claude" }).title
+    #expect(
+      fixture.runner.runs == [
+        .init(name: "agent-finished", arguments: ["agent-finished", title, ""])
+      ])
+  }
 
   @Test func aFailingActionIsReportedAndLeavesHoldsAlone() async throws {
     let fixture = EventFixture()

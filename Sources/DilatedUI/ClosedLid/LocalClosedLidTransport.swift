@@ -8,16 +8,6 @@ import Foundation
 @MainActor public final class LocalClosedLidTransport: HelperTransporting {
   public static let buildIdentity = "local-sudo"
 
-  /// The direct build runs sudo itself; the sandboxed Mac App Store build runs the script the
-  /// Closed-Lid Setup companion installed.
-  public static var powerRunner: any PowerCommandRunning {
-    #if MAS_CHANNEL
-      UserScriptPowerRunner()
-    #else
-      SudoPowerRunner()
-    #endif
-  }
-
   public var onDisconnect: (() -> Void)?
   /// Receives the service's state while it recovers on its own, so a UI that asked nothing still
   /// sees a failed restoration clear.
@@ -37,7 +27,7 @@ import Foundation
   public init(
     sessionGuard: ClosedLidSessionGuard? = nil,
     power: any ClosedLidPowerControlling = SerialPowerDriver(
-      runner: LocalClosedLidTransport.powerRunner),
+      runner: SudoPowerRunner()),
     environment: @escaping @Sendable () -> ClosedLidEnvironment = NativeClosedLidPower.environment,
     clock: (@Sendable () -> TimeInterval)? = nil,
     tickInterval: Duration = .seconds(1),
@@ -278,31 +268,18 @@ private final class TickLoop: Sendable {
 
 extension ClosedLidController {
   /// The app's closed-lid controller: the in-process service behind the sudo rule, with the
-  /// session marker and watchdog. `launchWatchdog` (direct build) and `scriptBeat` (Mac App Store
-  /// build) default to the live ones; the UI smoke run swaps in stand-ins. `environment` defaults to
-  /// the live power and thermal readings.
+  /// session marker and watchdog. `launchWatchdog` defaults to the live one; the UI smoke run swaps
+  /// in a stand-in. `environment` defaults to the live power and thermal readings.
   public static func configured(
     stateDirectory: URL = SocketEndpoint.current.stateDirectory,
     power: (any ClosedLidPowerControlling)? = nil,
     launchWatchdog: (@Sendable (ClosedLidWatchdogLaunch) throws -> Void)? = nil,
-    scriptBeat: (@Sendable () -> Void)? = nil,
     environment: (@Sendable () -> ClosedLidEnvironment)? = nil
   ) -> ClosedLidController {
-    #if MAS_CHANNEL
-      // No watchdog process in the sandboxed build. The script's LaunchAgent reverts after a
-      // crash or hang; the in-app lease and the relaunch revert still run.
-      let liveBeat = ClosedLidScriptBeat()
-      let session = ClosedLidSessionGuard(
-        power: power ?? SerialPowerDriver(runner: LocalClosedLidTransport.powerRunner),
-        store: ClosedLidMarkerStore(directory: stateDirectory),
-        heartbeatInterval: ClosedLidSessionGuard.scriptHeartbeatInterval,
-        scriptBeat: scriptBeat ?? { liveBeat.send() })
-    #else
-      let session = ClosedLidSessionGuard(
-        power: power ?? SerialPowerDriver(runner: SudoPowerRunner()),
-        store: ClosedLidMarkerStore(directory: stateDirectory),
-        launchWatchdog: launchWatchdog ?? ClosedLidWatchdogSpawner.launcher())
-    #endif
+    let session = ClosedLidSessionGuard(
+      power: power ?? SerialPowerDriver(runner: SudoPowerRunner()),
+      store: ClosedLidMarkerStore(directory: stateDirectory),
+      launchWatchdog: launchWatchdog ?? ClosedLidWatchdogSpawner.launcher())
     return ClosedLidController(
       transport: LocalClosedLidTransport(
         sessionGuard: session, power: session,

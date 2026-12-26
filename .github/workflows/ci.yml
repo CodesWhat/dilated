@@ -145,13 +145,6 @@ jobs:
         env:
           DILATED_COVERAGE: '1'
         run: bash scripts/verify.sh
-      - name: MAS channel build and tests
-        run: |
-          bash scripts/check-mas-build.sh
-          DILATED_CHANNEL=mas bash scripts/swift-test.sh --scratch-path .build-mas \
-            --filter 'MASChannel|PackagePreparationTests|ClosedLidControllerTests|LocalClosedLidTransportTests|AppModelTests|FirstRunCardTests'
-          bash scripts/build-mas.sh --adhoc --output-dir "$RUNNER_TEMP/mas"
-          python3 -I scripts/check-mas-bundle.py "$RUNNER_TEMP/mas/Dilated.app"
       - name: Upload crash reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

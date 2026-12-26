@@ -97,69 +97,67 @@ struct ClickBehaviorPicker: View {
   }
 }
 
-#if !MAS_CHANNEL
-  /// Finds the coding agents already set up on this Mac and installs Dilated's hooks for them. Looking
-  /// only checks that a config folder exists. Nothing is read or written until `install` runs.
-  struct FirstRunAgentSetup {
-    var home = FileManager.default.homeDirectoryForCurrentUser
-    var executable = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/dilated")
+/// Finds the coding agents already set up on this Mac and installs Dilated's hooks for them. Looking
+/// only checks that a config folder exists. Nothing is read or written until `install` runs.
+struct FirstRunAgentSetup {
+  var home = FileManager.default.homeDirectoryForCurrentUser
+  var executable = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/dilated")
 
-    private func folder(for tool: AgentHookTool) -> URL {
-      switch tool {
-      case .claude: home.appendingPathComponent(".claude")
-      case .codex: home.appendingPathComponent(".codex")
-      case .opencode: home.appendingPathComponent(".config/opencode")
-      case .gemini: home.appendingPathComponent(".gemini")
-      case .cursor: home.appendingPathComponent(".cursor")
-      case .copilot: home.appendingPathComponent(".copilot")
-      case .grok: home.appendingPathComponent(".grok")
-      }
-    }
-
-    func detected() -> [AgentHookTool] {
-      AgentHookTool.allCases.filter {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(
-          atPath: folder(for: $0).path, isDirectory: &isDirectory) && isDirectory.boolValue
-      }
-    }
-
-    /// Installs for each tool and returns the plain-words result. A failure for one tool doesn't stop the rest.
-    func install(_ tools: [AgentHookTool]) -> String {
-      guard FileManager.default.isExecutableFile(atPath: executable.path) else {
-        return String(
-          localized: "The command line tool isn't available in this copy of Dilated.")
-      }
-      var installed: [String] = []
-      var failures: [String] = []
-      for tool in tools {
-        do {
-          if let path = tool.settingsPath {
-            try AgentHookInstallation(
-              settingsURL: home.appendingPathComponent(path), executable: executable, tool: tool
-            ).install()
-          } else {
-            try OpenCodePluginInstallation(
-              file: home.appendingPathComponent(".config/opencode/plugins/dilated.js"),
-              executable: executable
-            ).install()
-          }
-          installed.append(tool.title)
-        } catch {
-          failures.append("\(tool.title): \(error.localizedDescription)")
-        }
-      }
-      var parts: [String] = []
-      if !installed.isEmpty {
-        let names = installed.joined(separator: ", ")
-        parts.append(
-          String(localized: "Installed hooks for \(names). Restart those tools to load them."))
-      }
-      parts.append(contentsOf: failures)
-      return parts.joined(separator: " ")
+  private func folder(for tool: AgentHookTool) -> URL {
+    switch tool {
+    case .claude: home.appendingPathComponent(".claude")
+    case .codex: home.appendingPathComponent(".codex")
+    case .opencode: home.appendingPathComponent(".config/opencode")
+    case .gemini: home.appendingPathComponent(".gemini")
+    case .cursor: home.appendingPathComponent(".cursor")
+    case .copilot: home.appendingPathComponent(".copilot")
+    case .grok: home.appendingPathComponent(".grok")
     }
   }
-#endif
+
+  func detected() -> [AgentHookTool] {
+    AgentHookTool.allCases.filter {
+      var isDirectory: ObjCBool = false
+      return FileManager.default.fileExists(
+        atPath: folder(for: $0).path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+  }
+
+  /// Installs for each tool and returns the plain-words result. A failure for one tool doesn't stop the rest.
+  func install(_ tools: [AgentHookTool]) -> String {
+    guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+      return String(
+        localized: "The command line tool isn't available in this copy of Dilated.")
+    }
+    var installed: [String] = []
+    var failures: [String] = []
+    for tool in tools {
+      do {
+        if let path = tool.settingsPath {
+          try AgentHookInstallation(
+            settingsURL: home.appendingPathComponent(path), executable: executable, tool: tool
+          ).install()
+        } else {
+          try OpenCodePluginInstallation(
+            file: home.appendingPathComponent(".config/opencode/plugins/dilated.js"),
+            executable: executable
+          ).install()
+        }
+        installed.append(tool.title)
+      } catch {
+        failures.append("\(tool.title): \(error.localizedDescription)")
+      }
+    }
+    var parts: [String] = []
+    if !installed.isEmpty {
+      let names = installed.joined(separator: ", ")
+      parts.append(
+        String(localized: "Installed hooks for \(names). Restart those tools to load them."))
+    }
+    parts.append(contentsOf: failures)
+    return parts.joined(separator: " ")
+  }
+}
 
 /// The first launch screen. Every setup choice is optional and does nothing until it is acted on, so showing
 /// it never triggers a permission or admin prompt. Either button finishes it for good.
@@ -170,11 +168,9 @@ struct FirstRunCard: View {
   @Bindable var model: AppModel
   var navigation: SettingsNavigation
   var loginItem = LoginItem()
-  #if !MAS_CHANNEL
-    var agentSetup = FirstRunAgentSetup()
-    @State private var agents: [AgentHookTool]?
-    @State private var agentResult: String?
-  #endif
+  var agentSetup = FirstRunAgentSetup()
+  @State private var agents: [AgentHookTool]?
+  @State private var agentResult: String?
   @State private var loginState: NSControl.StateValue?
   /// Bumped on every flip so the switch is redrawn from the real status even when a failed
   /// register leaves `loginState` unchanged.
@@ -198,9 +194,7 @@ struct FirstRunCard: View {
     }
     .onAppear {
       loginState = loginItem.menuState
-      #if !MAS_CHANNEL
-        if agents == nil { agents = agentSetup.detected() }
-      #endif
+      if agents == nil { agents = agentSetup.detected() }
       #if DEBUG
         didAppear?(self)
       #endif
@@ -264,11 +258,9 @@ struct FirstRunCard: View {
             })
         ).labelsHidden()
       }
-      #if !MAS_CHANNEL
-        SettingsRow(data: String(localized: "Using coding agents?"), detail: agentDetail) {
-          Button("Install hooks") { installHooks() }.disabled((agents ?? []).isEmpty)
-        }
-      #endif
+      SettingsRow(data: String(localized: "Using coding agents?"), detail: agentDetail) {
+        Button("Install hooks") { installHooks() }.disabled((agents ?? []).isEmpty)
+      }
       SettingsRow(
         data: String(localized: "Keep working with the lid closed"), detail: closedLidDetail
       ) {
@@ -288,53 +280,36 @@ struct FirstRunCard: View {
   }
 
   private var loginDetail: String {
-    #if MAS_CHANNEL
-      return switch loginState ?? loginItem.menuState {
-      case .on: String(localized: "Dilated starts when you log in, so triggers work right away.")
-      case .mixed: String(localized: "Waiting for approval in System Settings → Login Items.")
-      default: String(localized: "Triggers only work while Dilated is running.")
-      }
-    #else
-      return switch loginState ?? loginItem.menuState {
-      case .on:
-        String(
-          localized: "Dilated starts when you log in, so triggers and agent hooks work right away.")
-      case .mixed: String(localized: "Waiting for approval in System Settings → Login Items.")
-      default: String(localized: "Triggers and agent hooks only work while Dilated is running.")
-      }
-    #endif
+    return switch loginState ?? loginItem.menuState {
+    case .on:
+      String(
+        localized: "Dilated starts when you log in, so triggers and agent hooks work right away.")
+    case .mixed: String(localized: "Waiting for approval in System Settings → Login Items.")
+    default: String(localized: "Triggers and agent hooks only work while Dilated is running.")
+    }
   }
 
   private var closedLidDetail: String {
-    #if MAS_CHANNEL
-      String(
-        localized:
-          "Closed-lid mode needs the Dilated Closed-Lid Setup companion, a separate download. Dilated doesn't install anything itself. Turn it on again each time Dilated restarts."
-      )
-    #else
-      String(
-        localized:
-          "Needs a one-time administrator password, and only when you choose to set it up. Turn it on again each time Dilated restarts."
-      )
-    #endif
+    String(
+      localized:
+        "Needs a one-time administrator password, and only when you choose to set it up. Turn it on again each time Dilated restarts."
+    )
   }
 
-  #if !MAS_CHANNEL
-    private var agentDetail: String {
-      if let agentResult { return agentResult }
-      let names = (agents ?? []).map(\.title)
-      guard !names.isEmpty else {
-        return String(localized: "No coding agents found. You can add hooks later in Agents.")
-      }
-      let found = ListFormatter.localizedString(byJoining: names)
-      return String(
-        localized: "Found \(found). Install hooks to keep your Mac awake while they work.")
+  private var agentDetail: String {
+    if let agentResult { return agentResult }
+    let names = (agents ?? []).map(\.title)
+    guard !names.isEmpty else {
+      return String(localized: "No coding agents found. You can add hooks later in Agents.")
     }
+    let found = ListFormatter.localizedString(byJoining: names)
+    return String(
+      localized: "Found \(found). Install hooks to keep your Mac awake while they work.")
+  }
 
-    private func installHooks() {
-      let result = agentSetup.install(agents ?? [])
-      agentResult = result
-      model.message = result
-    }
-  #endif
+  private func installHooks() {
+    let result = agentSetup.install(agents ?? [])
+    agentResult = result
+    model.message = result
+  }
 }

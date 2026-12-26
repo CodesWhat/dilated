@@ -60,11 +60,9 @@ import ViewInspector
       var live: FirstRunCard?
       var card = FirstRunCard(
         model: model, navigation: navigation, loginItem: LoginItem(service: login))
-      #if !MAS_CHANNEL
-        card.agentSetup = FirstRunAgentSetup(
-          home: home ?? directory(),
-          executable: executable ?? URL(fileURLWithPath: "/nonexistent/dilated"))
-      #endif
+      card.agentSetup = FirstRunAgentSetup(
+        home: home ?? directory(),
+        executable: executable ?? URL(fileURLWithPath: "/nonexistent/dilated"))
       card.didAppear = { live = $0 }
       let host = NSHostingView(rootView: card)
       try render(host)
@@ -205,85 +203,73 @@ import ViewInspector
       #expect(after.contains { $0.hasPrefix("Dilated starts when you log in") })
     }
 
-    @Test func closedLidRowCopyMatchesTheChannel() throws {
+    @Test func closedLidRowOffersSetupWithoutACompanion() throws {
       let directory = directory()
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = freshModel(directory)
       defer { model.shutdown() }
       let strings = try shownStrings(try mount(model: model).card)
       #expect(strings.contains("Keep working with the lid closed"))
-      #if MAS_CHANNEL
-        #expect(strings.contains { $0.contains("Dilated Closed-Lid Setup companion") })
-        #expect(strings.contains { $0.contains("doesn't install anything itself") })
-        #expect(!strings.contains("Using coding agents?"))
-        #expect(!strings.contains { $0.localizedCaseInsensitiveContains("hook") })
-        #expect(throws: (any Error).self) {
-          _ = try (try mount(model: model)).card.inspect().find(button: "Install hooks")
-        }
-      #else
-        #expect(strings.contains("Using coding agents?"))
-        #expect(!strings.contains { $0.contains("companion") })
-      #endif
+      #expect(strings.contains("Using coding agents?"))
+      #expect(!strings.contains { $0.contains("companion") })
     }
 
-    #if !MAS_CHANNEL
-      @Test func detectedAgentsGetHooksOnlyAfterInstallHooksIsTapped() throws {
-        let directory = directory()
-        let home = directory.appendingPathComponent("home")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        try FileManager.default.createDirectory(
-          at: home.appendingPathComponent(".claude"), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(
-          at: home.appendingPathComponent(".config/opencode"), withIntermediateDirectories: true)
-        let executable = directory.appendingPathComponent("dilated")
-        try Data("#!/bin/sh\n".utf8).write(to: executable)
-        try FileManager.default.setAttributes(
-          [.posixPermissions: 0o755], ofItemAtPath: executable.path)
-        let model = freshModel(directory)
-        defer { model.shutdown() }
-        let mounted = try mount(model: model, home: home, executable: executable)
-        let strings = try shownStrings(mounted.card)
-        #expect(strings.contains { $0.contains("Found Claude Code and OpenCode") })
-        let settings = home.appendingPathComponent(".claude/settings.json")
-        let plugin = home.appendingPathComponent(".config/opencode/plugins/dilated.js")
-        #expect(!FileManager.default.fileExists(atPath: settings.path))
+    @Test func detectedAgentsGetHooksOnlyAfterInstallHooksIsTapped() throws {
+      let directory = directory()
+      let home = directory.appendingPathComponent("home")
+      defer { try? FileManager.default.removeItem(at: directory) }
+      try FileManager.default.createDirectory(
+        at: home.appendingPathComponent(".claude"), withIntermediateDirectories: true)
+      try FileManager.default.createDirectory(
+        at: home.appendingPathComponent(".config/opencode"), withIntermediateDirectories: true)
+      let executable = directory.appendingPathComponent("dilated")
+      try Data("#!/bin/sh\n".utf8).write(to: executable)
+      try FileManager.default.setAttributes(
+        [.posixPermissions: 0o755], ofItemAtPath: executable.path)
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      let mounted = try mount(model: model, home: home, executable: executable)
+      let strings = try shownStrings(mounted.card)
+      #expect(strings.contains { $0.contains("Found Claude Code and OpenCode") })
+      let settings = home.appendingPathComponent(".claude/settings.json")
+      let plugin = home.appendingPathComponent(".config/opencode/plugins/dilated.js")
+      #expect(!FileManager.default.fileExists(atPath: settings.path))
 
-        try mounted.card.inspect().find(button: "Install hooks").tap()
-        let claude = AgentHookInstallation(
-          settingsURL: settings, executable: executable, tool: .claude)
-        #expect(try claude.health() == .installed)
-        #expect(FileManager.default.fileExists(atPath: plugin.path))
-        #expect(model.message?.contains("Installed hooks for Claude Code, OpenCode") == true)
-        #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent(".codex").path))
-      }
+      try mounted.card.inspect().find(button: "Install hooks").tap()
+      let claude = AgentHookInstallation(
+        settingsURL: settings, executable: executable, tool: .claude)
+      #expect(try claude.health() == .installed)
+      #expect(FileManager.default.fileExists(atPath: plugin.path))
+      #expect(model.message?.contains("Installed hooks for Claude Code, OpenCode") == true)
+      #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent(".codex").path))
+    }
 
-      @Test func installHooksIsDisabledWhenNoAgentIsFound() throws {
-        let directory = directory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let model = freshModel(directory)
-        defer { model.shutdown() }
-        let mounted = try mount(model: model, home: directory.appendingPathComponent("empty"))
-        let button = try mounted.card.inspect().find(button: "Install hooks")
-        #expect(button.isDisabled())
-        #expect(
-          try shownStrings(mounted.card).contains { $0.hasPrefix("No coding agents found") })
-      }
+    @Test func installHooksIsDisabledWhenNoAgentIsFound() throws {
+      let directory = directory()
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = freshModel(directory)
+      defer { model.shutdown() }
+      let mounted = try mount(model: model, home: directory.appendingPathComponent("empty"))
+      let button = try mounted.card.inspect().find(button: "Install hooks")
+      #expect(button.isDisabled())
+      #expect(
+        try shownStrings(mounted.card).contains { $0.hasPrefix("No coding agents found") })
+    }
 
-      @Test func missingCommandLineToolIsReportedNotInstalled() throws {
-        let directory = directory()
-        let home = directory.appendingPathComponent("home")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        try FileManager.default.createDirectory(
-          at: home.appendingPathComponent(".codex"), withIntermediateDirectories: true)
-        let setup = FirstRunAgentSetup(
-          home: home, executable: directory.appendingPathComponent("missing"))
-        let result = setup.install(setup.detected())
-        #expect(result.contains("command line tool isn't available"))
-        #expect(
-          !FileManager.default.fileExists(
-            atPath: home.appendingPathComponent(".codex/hooks.json").path))
-      }
-    #endif
+    @Test func missingCommandLineToolIsReportedNotInstalled() throws {
+      let directory = directory()
+      let home = directory.appendingPathComponent("home")
+      defer { try? FileManager.default.removeItem(at: directory) }
+      try FileManager.default.createDirectory(
+        at: home.appendingPathComponent(".codex"), withIntermediateDirectories: true)
+      let setup = FirstRunAgentSetup(
+        home: home, executable: directory.appendingPathComponent("missing"))
+      let result = setup.install(setup.detected())
+      #expect(result.contains("command line tool isn't available"))
+      #expect(
+        !FileManager.default.fileExists(
+          atPath: home.appendingPathComponent(".codex/hooks.json").path))
+    }
 
     @Test func settingsShowsTheCardOnlyOnOverviewUntilOnboardingCompletes() throws {
       _ = NSApplication.shared

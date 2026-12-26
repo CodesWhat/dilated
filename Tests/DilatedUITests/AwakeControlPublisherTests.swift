@@ -21,19 +21,17 @@ import Testing
         == nil)
   }
 
-  @Test func liveFactoryPublishesForBothDistributionChannels() throws {
+  @Test func liveFactoryPublishesForTheApp() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     let store = AwakeControlStateStore(directory: directory)
-    for bundleID in ["com.codeswhat.dilated", "com.codeswhat.dilated.appstore"] {
-      var reloads = 0
-      let publisher = try #require(
-        AwakeControlPublisher.live(
-          bundleID: bundleID, makeStore: { store }, reload: { reloads += 1 }))
-      publisher.publish(.init())
-      #expect(store.read()?.appPID == ProcessInfo.processInfo.processIdentifier)
-      #expect(reloads == 1)
-    }
+    var reloads = 0
+    let publisher = try #require(
+      AwakeControlPublisher.live(
+        bundleID: "com.codeswhat.dilated", makeStore: { store }, reload: { reloads += 1 }))
+    publisher.publish(.init())
+    #expect(store.read()?.appPID == ProcessInfo.processInfo.processIdentifier)
+    #expect(reloads == 1)
   }
 
   @Test func publishesOnlyChangedStateAndRetainsStopPause() throws {
