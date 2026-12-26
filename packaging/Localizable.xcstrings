@@ -11329,22 +11329,6 @@
         }
       }
     },
-    "Minutes waiting before release" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Minuten Wartezeit bis zum Beenden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Minutes waiting before release"
-          }
-        }
-      }
-    },
     "Minutes, separated by commas" : {
       "localizations" : {
         "de" : {
@@ -17981,6 +17965,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Time text size"
+          }
+        }
+      }
+    },
+    "Time waiting before release" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartezeit bis zum Beenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time waiting before release"
           }
         }
       }

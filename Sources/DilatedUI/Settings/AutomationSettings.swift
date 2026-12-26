@@ -128,7 +128,7 @@ import SwiftUI
       SettingsGroup(eyebrow: "When an agent waits for you") {
         SettingsRow(.releaseWhileWaiting) {
           DesignPopup(
-            title: String(localized: "Minutes waiting before release"),
+            title: String(localized: "Time waiting before release"),
             selection: $model.settings.agentWaitMinutes, choices: waitChoices)
         }
       }
