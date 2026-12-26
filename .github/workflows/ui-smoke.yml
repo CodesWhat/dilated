@@ -42,6 +42,12 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ui-smoke-project"
           xcodegen generate --spec UITests/project.yml --project "$RUNNER_TEMP/ui-smoke-project"
+      # The runner's 1024 x 768 display is too small for the README pictures.
+      - name: Make the display bigger for the README pictures
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: swift scripts/ci-display-mode.swift
       - name: Run the UI smoke tests
         env:
           TEST_RUNNER_DILATED_APP_PATH: ${{ github.workspace }}/build/Dilated.app

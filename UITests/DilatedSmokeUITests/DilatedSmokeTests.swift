@@ -192,10 +192,7 @@ final class DilatedSmokeTests: DilatedSmokeTestCase {
     app.launch()
     let window = app.windows["Dilated Settings"]
     XCTAssertTrue(window.waitForExistence(timeout: 30), "The welcome never appeared")
-    let welcome = "Keep your Mac awake while it works"
-    let title = window.staticTexts.matching(
-      NSPredicate(format: "value == %@ OR label == %@", welcome, welcome)
-    ).firstMatch
+    let title = heading("Welcome", in: window)
     XCTAssertTrue(title.waitForExistence(timeout: 5), "The welcome heading is missing")
     XCTAssertFalse(window.buttons["settings.Overview"].exists, "The welcome shows the sidebar")
     window.buttons["Look around"].click()

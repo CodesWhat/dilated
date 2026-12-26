@@ -22,7 +22,9 @@ final class DilatedReadmePictureTests: DilatedSmokeTestCase {
     [
       "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
       // Light appearance for this app only, without touching the runner's setting.
-      "-NSRequiresAquaSystemAppearance", "YES", "--settings",
+      "-NSRequiresAquaSystemAppearance", "YES",
+      // No scroll bars in the pictures unless something is scrolling.
+      "-AppleShowScrollBars", "WhenScrolling", "--settings",
     ]
   }
 
@@ -88,6 +90,14 @@ final class DilatedReadmePictureTests: DilatedSmokeTestCase {
     app.launch()
     let window = try openWindow()
     XCTAssertTrue(window.buttons["Look around"].waitForExistence(timeout: 5))
+    // The app only asks macOS to activate it, which a launch from the test runner may not get.
+    app.activate()
+    // The pointer may still rest on the status item, showing its tooltip over the window.
+    window.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.9)).hover()
+    let tooltip = app.helpTags.firstMatch
+    XCTAssertTrue(tooltip.waitForNonExistence(timeout: 10), "A tooltip stayed")
+    // A tooltip the accessibility tree doesn't list still needs a moment to fade.
+    Thread.sleep(forTimeInterval: 1)
     attach(window, named: "first launch")
   }
 
@@ -113,7 +123,22 @@ final class DilatedReadmePictureTests: DilatedSmokeTestCase {
     let shot = window.screenshot()
     let png = Self.clearingCorners(of: shot.image, width: window.frame.width)
     XCTAssertNotNil(png, "Couldn't process the picture of \(name)")
+    attachSize(of: shot.image, points: window.frame.size, named: name)
     attach(png ?? shot.pngRepresentation, named: name)
+  }
+
+  /// Says in the log and the result bundle whether this picture came out at 2x.
+  private func attachSize(of image: NSImage, points: CGSize, named name: String) {
+    guard let pixels = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+    let scale = String(format: "%.2f", CGFloat(pixels.width) / points.width)
+    let text =
+      "readme \(name): \(pixels.width) x \(pixels.height) pixels, "
+      + "\(Int(points.width)) x \(Int(points.height)) points, \(scale)x"
+    print(text)
+    let attachment = XCTAttachment(string: text)
+    attachment.name = "readme " + name + " size"
+    attachment.lifetime = .keepAlways
+    add(attachment)
   }
 
   private func attach(_ png: Data, named name: String) {
