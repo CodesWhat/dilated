@@ -18,7 +18,7 @@ struct LeavingCommandTests {
     }
   }
 
-  @Test(arguments: LeavingAction.offered)
+  @Test(arguments: LeavingAction.allCases)
   func parsesEveryOfferedAction(action: LeavingAction) throws {
     let input = try CLIInput.parse(["leaving", "--json", "--action", action.rawValue])
     #expect(input.request?.action == .leaving && input.json)
@@ -72,13 +72,4 @@ struct LeavingCommandTests {
     #expect(after.leavingAction == nil)
   }
 
-  #if MAS_CHANNEL
-    @Test func theAppStoreEditionRefusesLock() {
-      var engine = WakeEngine()
-      let response = ControlRouter.handle(
-        .init(action: .leaving, leavingAction: .lock), engine: &engine)
-      #expect(!response.ok && !engine.leavingPending)
-      #expect(response.message == "Lock screen isn't available in the App Store edition.")
-    }
-  #endif
 }

@@ -17,6 +17,19 @@ public struct Hold: Codable, Equatable, Identifiable, Sendable {
   /// which decode as a user's hold. Keeps `startOrRefresh` from merging a user's CLI hold that
   /// happens to share the label.
   public var automatic: Bool? = nil
+  /// When a timer's length was last picked, if that was after `createdAt`. Absent in older
+  /// snapshots, and older builds ignore it.
+  public var timedFrom: Date? = nil
+
+  /// Where the current length is measured from. Everything about when the hold started uses
+  /// `createdAt`.
+  public var lengthStart: Date { timedFrom ?? createdAt }
+  /// The saved label of a timer a person starts from the menu or the Awake page.
+  public static func timerLabel(timed: Bool) -> String { timed ? "Manual timer" : "Keep awake" }
+  /// A timer from the menu or the Awake page, whose length a duration button can change.
+  public var isTimer: Bool {
+    source == .manual && [true, false].contains { label == Self.timerLabel(timed: $0) }
+  }
 }
 public struct PowerState: Codable, Equatable, Sendable {
   public var onBattery: Bool
@@ -82,12 +95,19 @@ public enum WakeError: String, Error, Codable, Sendable, LocalizedError {
     case .holdNotFound: String(localized: "That hold has ended or doesn't exist.")
     case .notRenewable: String(localized: "Only agent and command holds can be renewed.")
     case .lowPowerMode:
-      String(localized: "Stopped: Low Power Mode. Use an explicit override to continue.")
-    case .lowBattery: String(localized: "Stopped: battery is below the battery limit.")
+      String(
+        localized:
+          "Low Power Mode is on, so Dilated can't start or extend that. You can change this in Battery and safety."
+      )
+    case .lowBattery:
+      String(localized: "The battery is below your limit, so Dilated can't start or extend that.")
     case .invalidDuration: String(localized: "Duration must be a positive, finite amount of time.")
     case .notTimed: String(localized: "An indefinite hold can't be extended.")
     case .tooHot:
-      String(localized: "Stopped: the Mac is too hot. The heat limit is in Battery and safety.")
+      String(
+        localized:
+          "Your Mac is too hot, so Dilated can't start or extend that. The heat limit is in Battery and safety."
+      )
     }
   }
 }
@@ -415,10 +435,11 @@ public struct WakeEngine: Sendable {
     if holds.count != before {
       attention =
         tooHot
-        ? WakeError.tooHot.localizedDescription
+        ? String(
+          localized: "Stopped: your Mac is too hot. The heat limit is in Battery and safety.")
         : batteryBlocked
           ? String(localized: "Stopped: battery \(String(power.batteryPercent ?? 0))%.")
-          : WakeError.lowPowerMode.localizedDescription
+          : String(localized: "Stopped: Low Power Mode is on.")
     }
     return unsafe
   }
@@ -442,6 +463,35 @@ public struct WakeEngine: Sendable {
     guard let expiry = holds[index].expiry else { throw WakeError.notTimed }
     holds[index].expiry = expiry.addingTimeInterval(duration)
     recordHistory(hold: holds[index], at: now, kind: .extended)
+  }
+  /// Sets a timer's length from now, or leaves it open-ended. It stays the same hold, with its start
+  /// time, display and closed-lid choices. A later end, or a timed timer becoming open-ended, is a
+  /// fresh choice: it's checked like `start` and takes the passed overrides. Anything else is never
+  /// refused, and keeps an override only while its limit is blocking.
+  public mutating func setDuration(
+    id: UUID, to duration: TimeInterval?, lowPowerOverride: Bool = false,
+    batteryOverride: Bool = false, now: Date = Date()
+  ) throws {
+    tick(now: now)
+    if let duration { try Self.validate(duration) }
+    guard let index = holds.firstIndex(where: { $0.id == id && $0.isTimer }) else {
+      throw WakeError.holdNotFound
+    }
+    let expiry = duration.map { now.addingTimeInterval($0) }
+    let longer = holds[index].expiry.map { old in expiry.map { $0 > old } ?? true } ?? false
+    if longer {
+      try checkSafety(lowPowerOverride: lowPowerOverride, batteryOverride: batteryOverride)
+      holds[index].lowPowerOverride = lowPowerOverride
+      holds[index].batteryOverride = batteryOverride ? true : nil
+    } else {
+      if !power.lowPowerMode { holds[index].lowPowerOverride = lowPowerOverride }
+      if !batteryBlocked { holds[index].batteryOverride = nil }
+    }
+    holds[index].expiry = expiry
+    holds[index].timedFrom = now
+    holds[index].label = Hold.timerLabel(timed: duration != nil)
+    attention = nil
+    recordHistory(hold: holds[index], at: now, kind: longer ? .extended : .retimed)
   }
   public mutating func setDisplayAwake(id: UUID, enabled: Bool) {
     guard let index = holds.firstIndex(where: { $0.id == id }) else { return }

@@ -169,8 +169,6 @@ private final class DownloadEventTarget: Sendable {
   private var needsRefresh = false
   private var generation = 0
   private var active = false
-  /// Scoped access to the target, held until the monitor is released.
-  var scopeAccess: BookmarkAccess?
 
   /// A scan that hasn't returned after this long ends the watch, so it can't pin a hold.
   static let defaultStallSeconds: TimeInterval = 60

@@ -40,11 +40,7 @@ enum UpdateLaunchPolicy {
   }
   public var statusText: String {
     guard isAvailable else {
-      #if MAS_CHANNEL
-        return String(localized: "Updates come from the Mac App Store.")
-      #else
-        return String(localized: "Updates aren't enabled in this test build.")
-      #endif
+      return String(localized: "Updates aren't enabled in this test build.")
     }
     if blocksNewWork {
       return String(localized: "Installing the update. Dilated will reopen when it's ready.")

@@ -4,7 +4,7 @@ import Testing
 @testable import DilatedCore
 
 struct AwakeControlStateTests {
-  @Test func sharedStoreUsesOnlyItsDistributionDirectory() throws {
+  @Test func sharedStoreUsesOnlyTheDirectDirectory() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     var requestedGroup: String?
@@ -16,19 +16,10 @@ struct AwakeControlStateTests {
     #expect(requestedGroup == "3524374A2S.com.codeswhat.dilated.controls")
     let state = AwakeControlState(snapshot: .init(automationPaused: true), appPID: 42)
     try store.write(state)
-    #if MAS_CHANNEL
-      let own = "mas"
-      let other = "direct"
-    #else
-      let own = "direct"
-      let other = "mas"
-    #endif
     #expect(
       FileManager.default.fileExists(
-        atPath: directory.appendingPathComponent(own + "/awake.json").path))
-    #expect(
-      !FileManager.default.fileExists(
-        atPath: directory.appendingPathComponent(other + "/awake.json").path))
+        atPath: directory.appendingPathComponent("direct/awake.json").path))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["direct"])
     #expect(store.read() == state)
     #expect(AwakeControlStateStore.shared(containerURL: { _ in nil }) == nil)
   }

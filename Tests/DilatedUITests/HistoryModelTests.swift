@@ -84,7 +84,11 @@ import Testing
       defer { try? FileManager.default.removeItem(at: directory) }
       let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
       model.start(duration: 60)
-      if updating { #expect(await model.prepareToUpdate()) } else { model.shutdown() }
+      if updating {
+        #expect(await model.prepareToUpdate(deadline: .seconds(60)))
+      } else {
+        model.shutdown()
+      }
       let loaded = try HistoryStore(directory: directory).load()
       #expect(loaded.records.count == 1)
       #expect(loaded.records.first?.endReason == (updating ? .update : .quit))

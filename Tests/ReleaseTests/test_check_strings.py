@@ -351,13 +351,11 @@ class UsageCatalogTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
-        (self.root / 'packaging/mas').mkdir(parents=True)
+        (self.root / 'packaging').mkdir()
         self.plists({PROMPT: PROMPT_TEXT})
 
-    def plists(self, direct, store=None):
-        for name, prompts in ((checker.INFO_PLIST, direct),
-                              (checker.MAS_INFO_PLIST, direct if store is None else store)):
-            (self.root / name).write_bytes(plistlib.dumps({'CFBundleName': 'Dilated', **prompts}))
+    def plists(self, prompts):
+        (self.root / checker.INFO_PLIST).write_bytes(plistlib.dumps({'CFBundleName': 'Dilated', **prompts}))
 
     def problems(self, write=False):
         return checker.run(self.root, {}, write=write)
@@ -425,15 +423,6 @@ class UsageCatalogTests(unittest.TestCase):
         self.plists({PROMPT: 'New text.'})
         self.assertEqual(self.problems(write=True), [f'{checker.USAGE}: de: {PROMPT!r} is not translated'])
         self.assertEqual(self.catalog()['strings'][PROMPT]['localizations']['de'], german('needs_review'))
-
-    def test_plists_must_agree(self):
-        self.problems(write=True)
-        wanted = f'{checker.INFO_PLIST} and {checker.MAS_INFO_PLIST} disagree on {PROMPT}'
-        for store in ({PROMPT: 'Other text.'}, {}):
-            with self.subTest(store=store):
-                self.plists({PROMPT: PROMPT_TEXT}, store)
-                self.assertEqual(self.problems(), [wanted])
-                self.assertEqual(self.problems(write=True), [wanted])
 
     def test_hand_edited_english_state_is_out_of_date(self):
         self.problems(write=True)
@@ -630,6 +619,10 @@ class ToolchainTests(unittest.TestCase):
         german = plistlib.loads((app / 'Contents/Resources/de.lproj/Localizable.strings').read_bytes())
         self.assertEqual(set(german), set(table))
         self.assertEqual(german['Quit Dilated'], 'Dilated beenden')
+        german_prompts = plistlib.loads((app / 'Contents/Resources/de.lproj/InfoPlist.strings').read_bytes())
+        self.assertEqual(set(german_prompts), set(prompts))
+        for key, value in german_prompts.items():
+            self.assertNotEqual(value, prompts[key], key)
 
 
 class BundleCatalogTests(unittest.TestCase):
@@ -719,6 +712,25 @@ class BundleCatalogTests(unittest.TestCase):
         self.table('AppShortcuts', {f'#!SET#!_{PHRASE_KEY}[0]': 'x ${applicationName}'}, 'de')
         release.validate_intent_strings(self.app)
 
+    def test_metadata_titles_must_be_in_the_tables(self):
+        self.intent_metadata()
+        path = self.app / 'Contents/Resources/Metadata.appintents/extract.actionsdata'
+        metadata = json.loads(path.read_text())
+        metadata['actions']['Extend']['title'] = {'alternatives': [], 'key': 'Extend awake hold'}
+        metadata['actions']['Extend']['parameters'] = [{'title': {'alternatives': [], 'key': 'Minutes to add'}}]
+        metadata['entities'] = {'Hold': {'displayTypeName': {'alternatives': [], 'key': 'Awake hold'}}}
+        metadata['autoShortcuts'][0]['shortTitle'] = {'alternatives': [], 'key': 'Awake status'}
+        path.write_text(json.dumps(metadata))
+        self.table('Localizable', {SUMMARY_KEY: SUMMARY_KEY})
+        self.table('AppShortcuts', {PHRASE_KEY: PHRASE_KEY})
+        with self.assertRaisesRegex(RuntimeError, 'without a catalog entry') as raised:
+            release.validate_intent_strings(self.app)
+        titles = ['Extend awake hold', 'Minutes to add', 'Awake hold', 'Awake status']
+        for title in titles:
+            self.assertIn(f'{title!r} is not in the en Localizable table', str(raised.exception))
+        self.table('Localizable', {key: key for key in [SUMMARY_KEY, *titles]})
+        release.validate_intent_strings(self.app)
+
     def test_missing_metadata_fails(self):
         with self.assertRaisesRegex(RuntimeError, 'could not be checked'):
             release.validate_intent_strings(self.app)
@@ -730,9 +742,9 @@ class BundleCatalogTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'string catalog'):
                 release.main()
 
-    def test_both_shipping_plists_declare_english(self):
-        for name in ['packaging/Info.plist', 'packaging/mas/Info-MAS.plist']:
-            self.assertEqual(plistlib.loads((ROOT / name).read_bytes())['CFBundleLocalizations'], ['en'])
+    def test_the_shipping_plist_declares_english(self):
+        info = plistlib.loads((ROOT / 'packaging/Info.plist').read_bytes())
+        self.assertEqual(info['CFBundleLocalizations'], ['en'])
 
 
 if __name__ == '__main__':

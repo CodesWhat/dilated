@@ -64,7 +64,10 @@ struct AwakeWidgetView: View {
   let family: WidgetFamily
 
   private var awake: Bool {
-    if case .awake = entry.status { true } else { false }
+    switch entry.status {
+    case .awake, .awakeWhileNeeded: true
+    case .paused, .off: false
+    }
   }
 
   var body: some View {
@@ -116,6 +119,9 @@ struct AwakeWidgetView: View {
         } else {
           Text("Indefinitely").font(.title3)
         }
+      case .awakeWhileNeeded:
+        Text("Awake").font(.headline)
+        Text("While it's needed").font(.title3)
       case .paused:
         Text("Off").font(.headline)
         Text("Automation paused")

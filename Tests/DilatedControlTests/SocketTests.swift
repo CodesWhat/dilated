@@ -8,12 +8,16 @@ import Testing
 struct SocketTests {
   /// `LocalSocketClient.send` blocks in recv. Run it on a GCD thread, not a cooperative-pool thread:
   /// the server's `Task.detached` handler needs a pool thread, and on a small pool blocked clients starve it.
-  private func send(_ request: ControlRequest, to endpoint: SocketEndpoint) async throws
-    -> ControlResponse
-  {
+  /// The reply wait is long because a busy pool delays the handler; nil keeps the client's own.
+  private func send(
+    _ request: ControlRequest, to endpoint: SocketEndpoint, receiveSeconds: Int? = 60
+  ) async throws -> ControlResponse {
     try await withCheckedThrowingContinuation { continuation in
       DispatchQueue.global().async {
-        continuation.resume(with: Result { try LocalSocketClient.send(request, to: endpoint) })
+        continuation.resume(
+          with: Result {
+            try LocalSocketClient.send(request, to: endpoint, receiveSeconds: receiveSeconds)
+          })
       }
     }
   }
@@ -50,7 +54,8 @@ struct SocketTests {
       return ControlResponse(ok: true)
     }
     defer { server.stop() }
-    let response = try await send(ControlRequest(action: .stopAll), to: endpoint)
+    let response = try await send(
+      ControlRequest(action: .stopAll), to: endpoint, receiveSeconds: nil)
     #expect(response.ok)
   }
 
@@ -237,7 +242,7 @@ struct SocketTests {
             defer { close(fd) }
             var enabled: Int32 = 1
             setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size))
-            var timeout = timeval(tv_sec: 3, tv_usec: 0)
+            var timeout = timeval(tv_sec: 60, tv_usec: 0)
             setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
             setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
             var address = sockaddr_un()

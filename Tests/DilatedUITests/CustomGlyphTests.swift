@@ -340,7 +340,7 @@ import UniformTypeIdentifiers
         return timer
       })
     defer { controller.stop() }
-    model.start(duration: 60)
+    model.start(duration: 3600)
     controller.refresh()
     if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
       #expect(timers.count == 2 && timers.allSatisfy(\.isValid))

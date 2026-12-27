@@ -1,2 +1,2 @@
-# Follow the shared MAS check library instead of treating its state as undefined.
+# Follow sourced libraries instead of treating their state as undefined.
 external-sources=true

@@ -10,7 +10,10 @@ struct AwakeWidgetTimelineTests {
   {
     var engine = WakeEngine(now: now)
     for duration in durations {
-      _ = try engine.start(source: .manual, label: "Private", duration: duration, now: now)
+      // An open-ended hold you stop yourself carries the timer's saved label.
+      _ = try engine.start(
+        source: .manual, label: duration == nil ? "Keep awake" : "Private", duration: duration,
+        now: now)
     }
     var snapshot = engine.snapshot
     snapshot.automationPaused = paused
@@ -69,5 +72,94 @@ struct AwakeWidgetTimelineTests {
     let result = AwakeWidgetTimeline(state: state, hostIsRunning: true, now: later)
     #expect(result.entries == [.init(date: later, status: .off)])
     #expect(result.refresh == nil)
+  }
+}
+
+struct AwakeWhileNeededTests {
+  private let now = Date(timeIntervalSince1970: 1_000)
+  private let agent = Hold.agentHookLabel("claude")
+
+  private func state(_ holds: [(HoldSource, String, TimeInterval?)]) throws -> AwakeControlState {
+    var engine = WakeEngine(now: now)
+    for (source, label, duration) in holds {
+      _ = try engine.start(source: source, label: label, duration: duration, now: now)
+    }
+    return AwakeControlState(snapshot: engine.snapshot, appPID: 42)
+  }
+
+  @Test(arguments: [true, false])
+  func aRenewedDeadlineShowsNoEndAndStillLapses(runner: Bool) throws {
+    let state = try state([runner ? (.runner, "build", 30) : (.lease, agent, 30)])
+    let end = now.addingTimeInterval(30)
+    #expect(state.whileNeeded == true && state.latestExpiry == end)
+    let result = AwakeWidgetTimeline(state: state, hostIsRunning: true, now: now)
+    #expect(
+      result.entries == [
+        .init(date: now, status: .awakeWhileNeeded), .init(date: end, status: .off),
+      ])
+    #expect(result.refresh == end)
+    // After a crash nothing renews it.
+    let later = AwakeWidgetTimeline(state: state, hostIsRunning: true, now: end)
+    #expect(later.entries == [.init(date: end, status: .off)])
+  }
+
+  @Test func theEndShowsOnlyWhenSomethingReallyEndsThen() throws {
+    #expect(try state([(.runner, "build", 30), (.manual, "Manual timer", 60)]).whileNeeded == nil)
+    #expect(try state([(.lease, "build", 30)]).whileNeeded == nil)
+    #expect(try state([(.manual, "Keep awake", nil)]).whileNeeded == nil)
+    #expect(try state([]).whileNeeded == nil)
+    let trigger = try state([(.trigger, "AC", nil)])
+    #expect(trigger.whileNeeded == true && trigger.latestExpiry == nil)
+    #expect(
+      AwakeWidgetTimeline(state: trigger, hostIsRunning: true, now: now).entries
+        == [.init(date: now, status: .awakeWhileNeeded)])
+  }
+
+  private func lease(_ label: String, source: HoldSource = .lease) -> Hold {
+    Hold(
+      id: UUID(), source: source, label: label, createdAt: now, expiry: now, displayAwake: false,
+      lowPowerOverride: false)
+  }
+
+  @Test(arguments: [
+    Hold.agentLabel("claude"), Hold.agentHookLabel("claude"), Hold.agentLabel("My_agent-2"),
+    Hold.agentHookLabel(String(repeating: "a", count: 32)),
+  ])
+  func bothAgentLabelsAreRenewals(label: String) {
+    #expect(lease(label).deadlineRenews)
+    #expect(!lease(label, source: .cli).deadlineRenews)
+  }
+
+  @Test(arguments: [
+    "Agent run overnight", "Agent ", "Agent claude ", "Agent café", "agent claude", "Agentclaude",
+    Hold.agentLabel(String(repeating: "a", count: 33)), Hold.agentHookLabel("two words"),
+    Hold.agentHookLabel(""), "build",
+  ])
+  func aPersonsLeaseLabelIsNotARenewal(label: String) {
+    #expect(!lease(label).deadlineRenews)
+  }
+
+  /// The state as released widgets decode it.
+  private struct ReleasedState: Codable {
+    let schemaVersion: Int
+    let appPID: Int32
+    let automationPaused: Bool
+    let hasIndefiniteHold: Bool
+    let latestExpiry: Date?
+  }
+
+  @Test func oldAndNewStateFilesReadInBothDirections() throws {
+    let state = try state([(.runner, "build", 30)])
+    let data = try JSONEncoder().encode(state)
+    let released = try JSONDecoder().decode(ReleasedState.self, from: data)
+    #expect(released.schemaVersion == 1 && released.latestExpiry == state.latestExpiry)
+    let old = try JSONDecoder().decode(
+      AwakeControlState.self, from: JSONEncoder().encode(released))
+    #expect(old.whileNeeded == nil)
+    #expect(
+      AwakeWidgetTimeline(state: old, hostIsRunning: true, now: now).entries.first?.status
+        == .awake(until: state.latestExpiry))
+    let plain = try JSONEncoder().encode(try self.state([(.manual, "Manual timer", 60)]))
+    #expect(!String(decoding: plain, as: UTF8.self).contains("whileNeeded"))
   }
 }

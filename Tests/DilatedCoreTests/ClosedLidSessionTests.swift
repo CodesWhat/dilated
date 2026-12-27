@@ -103,7 +103,8 @@ struct ClosedLidSessionTests {
     let launches = LaunchLog()
     let power = RecordingPower(store: store)
     let guardian = ClosedLidSessionGuard(
-      power: power, store: store, launchWatchdog: { launches.record($0) })
+      power: power, store: store, launchWatchdog: { launches.record($0) },
+      lockTimeout: .seconds(120))
     try await withThrowingTaskGroup(of: Void.self) { group in
       for _ in 0..<8 { group.addTask { _ = try await guardian.setSleepDisabled(true) } }
       try await group.waitForAll()
@@ -160,7 +161,8 @@ struct ClosedLidSessionTests {
     let store = makeStore(folders)
     let power = RecordingPower(store: store)
     let held = try await store.acquireLock()
-    let guardian = ClosedLidSessionGuard(power: power, store: store)
+    let guardian = ClosedLidSessionGuard(
+      power: power, store: store, lockTimeout: .seconds(120))
     let enabling = Task { try await guardian.setSleepDisabled(true) }
     try await Task.sleep(for: .milliseconds(200))
     #expect(store.read() == nil)
@@ -324,91 +326,89 @@ struct ClosedLidSessionTests {
   }
 }
 
-#if !MAS_CHANNEL
-  struct ClosedLidLoginRecoveryTests {
-    private let folders = TestFolders()
+struct ClosedLidLoginRecoveryTests {
+  private let folders = TestFolders()
 
-    @Test func restoresSleepAndClearsStaleMarkerAndHeartbeat() async throws {
-      let store = makeStore(folders)
-      defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
-      let marker = try writeSession(to: store)
-      let power = RecordingPower(store: store, state: disabledState)
+  @Test func restoresSleepAndClearsStaleMarkerAndHeartbeat() async throws {
+    let store = makeStore(folders)
+    defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
+    let marker = try writeSession(to: store)
+    let power = RecordingPower(store: store, state: disabledState)
 
-      // Simulate a PID that was reused after the old process exited.
-      let recovery = await ClosedLidSessionGuard.recoverAtLogin(
-        power: power, store: store, startMicros: { _ in marker.processStartMicros + 1 })
+    // Simulate a PID that was reused after the old process exited.
+    let recovery = await ClosedLidSessionGuard.recoverAtLogin(
+      power: power, store: store, startMicros: { _ in marker.processStartMicros + 1 })
 
-      #expect(recovery == .reverted)
-      #expect(await power.calls == ["enable marker=true"])
-      #expect(await power.state.confirmedDisabled)
-      #expect(store.read() == nil)
-      #expect(store.readHeartbeat() == nil)
-    }
-
-    @Test func leavesLiveOwnerAndHeartbeatUntouched() async throws {
-      let store = makeStore(folders)
-      defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
-      let pid = ProcessInfo.processInfo.processIdentifier
-      let startMicros = try #require(ProcessStartTime.micros(pid: pid))
-      let marker = ClosedLidSessionMarker(
-        pid: pid, processStartMicros: startMicros, generation: UUID(),
-        enabledAt: Date(timeIntervalSince1970: 1_700_000_000))
-      try store.write(marker)
-      store.writeHeartbeat(generation: marker.generation, count: 1, at: marker.enabledAt)
-      let heartbeat = try #require(store.readHeartbeat())
-      let power = RecordingPower(store: store, state: disabledState)
-
-      let recovery = await ClosedLidSessionGuard.recoverAtLogin(power: power, store: store)
-
-      #expect(recovery == .activeElsewhere)
-      #expect(await power.calls.isEmpty)
-      #expect(store.read() == marker)
-      #expect(store.readHeartbeat() == heartbeat)
-    }
-
-    @Test func skipsPowerDriverWhenThereIsNoMarker() async {
-      let store = makeStore(folders)
-      defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
-      let power = RecordingPower(store: store, state: disabledState)
-
-      let recovery = await ClosedLidSessionGuard.recoverAtLogin(
-        power: power, store: store, startMicros: { _ in nil })
-
-      #expect(recovery == .clean)
-      #expect(await power.calls.isEmpty)
-      #expect(await power.reads == 0)
-      #expect(await power.state == disabledState)
-    }
-
-    @Test func keepsStaleMarkerAndHeartbeatAfterFailedRestore() async throws {
-      let store = makeStore(folders)
-      defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
-      let marker = try writeSession(to: store)
-      let heartbeat = try #require(store.readHeartbeat())
-      let power = RecordingPower(store: store, state: disabledState)
-      await power.fail(true)
-
-      let recovery = await ClosedLidSessionGuard.recoverAtLogin(
-        power: power, store: store, startMicros: { _ in nil })
-
-      guard case .failed = recovery else {
-        Issue.record("Expected failed login recovery, got \(recovery)")
-        return
-      }
-      #expect(await power.calls == ["enable marker=true"])
-      #expect(store.read() == marker)
-      #expect(store.readHeartbeat() == heartbeat)
-    }
-
-    private func writeSession(to store: ClosedLidMarkerStore) throws -> ClosedLidSessionMarker {
-      let marker = staleMarker()
-      try store.write(marker)
-      store.writeHeartbeat(generation: marker.generation, count: 1, at: marker.enabledAt)
-      _ = try #require(store.readHeartbeat())
-      return marker
-    }
+    #expect(recovery == .reverted)
+    #expect(await power.calls == ["enable marker=true"])
+    #expect(await power.state.confirmedDisabled)
+    #expect(store.read() == nil)
+    #expect(store.readHeartbeat() == nil)
   }
-#endif
+
+  @Test func leavesLiveOwnerAndHeartbeatUntouched() async throws {
+    let store = makeStore(folders)
+    defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
+    let pid = ProcessInfo.processInfo.processIdentifier
+    let startMicros = try #require(ProcessStartTime.micros(pid: pid))
+    let marker = ClosedLidSessionMarker(
+      pid: pid, processStartMicros: startMicros, generation: UUID(),
+      enabledAt: Date(timeIntervalSince1970: 1_700_000_000))
+    try store.write(marker)
+    store.writeHeartbeat(generation: marker.generation, count: 1, at: marker.enabledAt)
+    let heartbeat = try #require(store.readHeartbeat())
+    let power = RecordingPower(store: store, state: disabledState)
+
+    let recovery = await ClosedLidSessionGuard.recoverAtLogin(power: power, store: store)
+
+    #expect(recovery == .activeElsewhere)
+    #expect(await power.calls.isEmpty)
+    #expect(store.read() == marker)
+    #expect(store.readHeartbeat() == heartbeat)
+  }
+
+  @Test func skipsPowerDriverWhenThereIsNoMarker() async {
+    let store = makeStore(folders)
+    defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
+    let power = RecordingPower(store: store, state: disabledState)
+
+    let recovery = await ClosedLidSessionGuard.recoverAtLogin(
+      power: power, store: store, startMicros: { _ in nil })
+
+    #expect(recovery == .clean)
+    #expect(await power.calls.isEmpty)
+    #expect(await power.reads == 0)
+    #expect(await power.state == disabledState)
+  }
+
+  @Test func keepsStaleMarkerAndHeartbeatAfterFailedRestore() async throws {
+    let store = makeStore(folders)
+    defer { try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent()) }
+    let marker = try writeSession(to: store)
+    let heartbeat = try #require(store.readHeartbeat())
+    let power = RecordingPower(store: store, state: disabledState)
+    await power.fail(true)
+
+    let recovery = await ClosedLidSessionGuard.recoverAtLogin(
+      power: power, store: store, startMicros: { _ in nil })
+
+    guard case .failed = recovery else {
+      Issue.record("Expected failed login recovery, got \(recovery)")
+      return
+    }
+    #expect(await power.calls == ["enable marker=true"])
+    #expect(store.read() == marker)
+    #expect(store.readHeartbeat() == heartbeat)
+  }
+
+  private func writeSession(to store: ClosedLidMarkerStore) throws -> ClosedLidSessionMarker {
+    let marker = staleMarker()
+    try store.write(marker)
+    store.writeHeartbeat(generation: marker.generation, count: 1, at: marker.enabledAt)
+    _ = try #require(store.readHeartbeat())
+    return marker
+  }
+}
 
 /// pmset applies `disablesleep=1`, then the caller sees an error.
 private actor AppliedThenFailingPower: ClosedLidPowerControlling {

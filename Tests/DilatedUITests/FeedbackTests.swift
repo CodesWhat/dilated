@@ -7,113 +7,173 @@ import Testing
 @testable import DilatedUI
 
 @MainActor struct FeedbackTests {
-  #if !MAS_CHANNEL
-    @Test func agentTimeoutIsOptInAndPersists() throws {
-      let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
-      #expect(old.agentWaitMinutes == 0)
-      var configured = old
-      configured.agentWaitMinutes = 12
-      let data = try JSONEncoder().encode(configured)
-      #expect(try JSONDecoder().decode(AppSettings.self, from: data).agentWaitMinutes == 12)
+  @Test func agentTimeoutIsOptInAndPersists() throws {
+    let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+    #expect(old.agentWaitMinutes == 0)
+    var configured = old
+    configured.agentWaitMinutes = 12
+    let data = try JSONEncoder().encode(configured)
+    #expect(try JSONDecoder().decode(AppSettings.self, from: data).agentWaitMinutes == 12)
+  }
+
+  @Test(arguments: [AgentHookTool.claude, .codex, .opencode])
+  func hookTransitionsAndWaitingRelease(_ tool: AgentHookTool) async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let fixture = FeedbackFixture()
+    var uptime = 0.0
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: { .init() },
+      closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
+      closedLidPermission: readyPermissionModel(),
+      leavingClock: { uptime })
+    model.feedback = fixture.controller()
+    defer { model.shutdown() }
+    model.settings.feedback.notifications = true
+    model.settings.feedback.includeAutomation = true
+    model.begin()
+    let lifecycle = AgentLifecycle(stateDirectory: directory) { request in
+      await model.control(request)
+    }
+    let waitEvent =
+      switch tool {
+      case .claude: "Notification"
+      case .codex: "PermissionRequest"
+      case .opencode: "PromptWaiting"
+      default: "Notification"
+      }
+    @discardableResult
+    func hook(_ event: String, run: String = "first") async throws -> ControlResponse {
+      let data = try JSONSerialization.data(withJSONObject: [
+        "session_id": run, "hook_event_name": event, "notification_type": "permission_prompt",
+      ])
+      let command = try AgentHookInput.command(data: data, pid: 42, tool: tool)
+      let reply = try await lifecycle.run(command)
+      await fixture.drain()
+      return reply
     }
 
-    @Test(arguments: [AgentHookTool.claude, .codex, .opencode])
-    func hookTransitionsAndWaitingRelease(_ tool: AgentHookTool) async throws {
-      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-        UUID().uuidString)
-      defer { try? FileManager.default.removeItem(at: directory) }
-      let fixture = FeedbackFixture()
-      var uptime = 0.0
-      let model = AppModel(
-        endpoint: .init(stateDirectory: directory), power: { .init() },
-        closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
-        closedLidPermission: readyPermissionModel(),
-        leavingClock: { uptime })
-      model.feedback = fixture.controller()
-      defer { model.shutdown() }
-      model.settings.feedback.notifications = true
-      model.settings.feedback.includeAutomation = true
-      model.begin()
-      let lifecycle = AgentLifecycle(stateDirectory: directory) { request in
-        await model.control(request)
-      }
-      let waitEvent =
-        switch tool {
-        case .claude: "Notification"
-        case .codex: "PermissionRequest"
-        case .opencode: "PromptWaiting"
-        default: "Notification"
-        }
-      @discardableResult
-      func hook(_ event: String, run: String = "first") async throws -> ControlResponse {
-        let data = try JSONSerialization.data(withJSONObject: [
-          "session_id": run, "hook_event_name": event, "notification_type": "permission_prompt",
-        ])
-        let command = try AgentHookInput.command(data: data, pid: 42, tool: tool)
-        let reply = try await lifecycle.run(command)
-        await fixture.drain()
-        return reply
-      }
+    let begin = try await hook("UserPromptSubmit")
+    let id = try #require(begin.id)
+    try await hook("PreToolUse")
+    try await hook(waitEvent)
+    let menu = AwakeMenu.make(model: model, openSettings: {})
+    let items = menu.item(withTitle: "Agent activity")?.submenu?.items
+    #expect(items?.first?.title == "\(tool.title) is waiting for input")
+    uptime = 120
+    model.tick()
+    #expect(model.engine.holds.contains { $0.id == id })
+    model.settings.agentWaitMinutes = 3
+    try await hook(tool == .opencode ? "PromptReplied" : "PostToolUse")
+    model.tick()
+    #expect(model.engine.holds.contains { $0.id == id })
+    try await hook("Stop")
+    #expect(model.engine.holds.isEmpty)
+    #expect(model.agentMenuTitles == ["\(tool.title) finished"])
+    #expect(
+      fixture.notices.map(\.title) == [
+        "\(tool.title) is working", "\(tool.title) is waiting for input",
+        "\(tool.title) is working", "\(tool.title) finished",
+      ])
+    model.settings.agentWaitMinutes = 1
+    uptime = 181
+    #expect(model.agentMenuTitles.isEmpty)
 
-      let begin = try await hook("UserPromptSubmit")
-      let id = try #require(begin.id)
-      try await hook("PreToolUse")
-      try await hook(waitEvent)
-      let menu = AwakeMenu.make(model: model, openSettings: {})
-      let items = menu.item(withTitle: "Agent activity")?.submenu?.items
-      #expect(items?.first?.title == "\(tool.title) is waiting for input")
-      uptime = 120
-      model.tick()
-      #expect(model.engine.holds.contains { $0.id == id })
-      model.settings.agentWaitMinutes = 3
-      try await hook(tool == .opencode ? "PromptReplied" : "PostToolUse")
-      model.tick()
-      #expect(model.engine.holds.contains { $0.id == id })
-      try await hook("Stop")
-      #expect(model.engine.holds.isEmpty)
-      #expect(model.agentMenuTitles == ["\(tool.title) finished"])
-      #expect(
-        fixture.notices.map(\.title) == [
-          "\(tool.title) is working", "\(tool.title) is waiting for input",
-          "\(tool.title) is working", "\(tool.title) finished",
-        ])
-      model.settings.agentWaitMinutes = 1
-      uptime = 181
-      #expect(model.agentMenuTitles.isEmpty)
-
-      let next = try await hook("UserPromptSubmit")
-      let second = try await hook("UserPromptSubmit", run: "other")
-      #expect(Set(model.agentMenuTitles).count == 2)
-      try await hook(waitEvent)
-      uptime += 59
-      try await hook(waitEvent)
-      let background = try await lifecycle.run(
-        .init(verb: .renew, agent: tool.rawValue, run: "first", json: false))
-      #expect(background.id == next.id)
-      model.tick()
-      #expect(model.engine.holds.count == 2)
-      #expect(fixture.notices.count == 7)
-      uptime += 1
-      model.tick()
-      let other = try #require(second.id)
-      #expect(model.engine.holds.map(\.id) == [other])
-      let late = try await hook("PreToolUse")
-      #expect(!late.ok)
-      #expect(model.engine.holds.count == 1)
-      try await hook(waitEvent, run: "other")
-      uptime += 60
-      let atDeadline = try await hook("PreToolUse", run: "other")
-      #expect(!atDeadline.ok && model.engine.holds.isEmpty)
-      model.stopAll()
-      let paused = try await hook("UserPromptSubmit")
-      #expect(!paused.ok && model.agentMenuTitles.isEmpty)
-    }
-  #endif
-  @Test func bothInstalledChannelsSupportNotifications() {
+    let next = try await hook("UserPromptSubmit")
+    let second = try await hook("UserPromptSubmit", run: "other")
+    #expect(Set(model.agentMenuTitles).count == 2)
+    try await hook(waitEvent)
+    uptime += 59
+    try await hook(waitEvent)
+    let background = try await lifecycle.run(
+      .init(verb: .renew, agent: tool.rawValue, run: "first", json: false))
+    #expect(background.id == next.id)
+    model.tick()
+    #expect(model.engine.holds.count == 2)
+    #expect(fixture.notices.count == 7)
+    uptime += 1
+    model.tick()
+    let other = try #require(second.id)
+    #expect(model.engine.holds.map(\.id) == [other])
+    let late = try await hook("PreToolUse")
+    #expect(!late.ok)
+    #expect(model.engine.holds.count == 1)
+    try await hook(waitEvent, run: "other")
+    uptime += 60
+    let atDeadline = try await hook("PreToolUse", run: "other")
+    #expect(!atDeadline.ok && model.engine.holds.isEmpty)
+    model.stopAll()
+    let paused = try await hook("UserPromptSubmit")
+    #expect(!paused.ok && model.agentMenuTitles.isEmpty)
+  }
+  @Test func onlyTheInstalledAppSupportsNotifications() {
     #expect(NativeFeedbackService.supportsNotifications(bundleID: "com.codeswhat.dilated"))
-    #expect(NativeFeedbackService.supportsNotifications(bundleID: "com.codeswhat.dilated.appstore"))
     #expect(!NativeFeedbackService.supportsNotifications(bundleID: nil))
     #expect(!NativeFeedbackService.supportsNotifications(bundleID: "test"))
+  }
+
+  /// `swift test` loads no German table, so this follows the text the app hands the notification
+  /// center back to its catalog entry and requires German there.
+  @Test func notificationContentHasGermanInTheCatalog() async throws {
+    let file = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("packaging/Localizable.xcstrings")
+    let json = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+    let catalog = try #require(json?["strings"] as? [String: Any])
+    func expectGerman(_ key: String) {
+      let entry = catalog[key] as? [String: Any]
+      let german = (entry?["localizations"] as? [String: Any])?["de"] as? [String: Any]
+      let value = (german?["stringUnit"] as? [String: Any])?["value"] as? String
+      #expect(value != nil && value != key, "\(key)")
+    }
+
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.reminderMinutes = 1
+    settings.expiryWarnings = true
+    settings.expiryMinutes = 2
+    let start = Date(timeIntervalSince1970: 10000)
+    var engine = WakeEngine()
+    controller.update(settings: settings, events: [], holds: [], uptime: 0, baseline: true)
+    let hold = try engine.start(source: .manual, label: "Named", duration: 600, now: start)
+    controller.update(
+      settings: settings, events: [.init(hold: hold, at: start)],
+      holds: engine.holds, uptime: 0)
+    await fixture.drain()
+    controller.tick(uptime: 60, now: start.addingTimeInterval(500))
+    await fixture.drain()
+    controller.closedLidEnded("Reason")
+    await fixture.drain()
+    controller.reportUnsavedAction()
+    await fixture.drain()
+    controller.testNotification()
+    await fixture.drain()
+    controller.update(
+      settings: settings, events: [.init(hold: hold, at: start, endReason: .stopped)],
+      holds: [], uptime: 61)
+    await fixture.drain()
+
+    let contents = fixture.notices.map { NativeFeedbackService.content($0, launchID: "launch") }
+    #expect(contents.map(\.title) == fixture.notices.map(\.title))
+    #expect(contents.map(\.body) == fixture.notices.map(\.body))
+    let titles = Set(contents.map(\.title)).subtracting(["Dilated"])
+    #expect(
+      titles == [
+        "Keeping awake", "Awake hold ending soon", "Still keeping awake", "Closed-lid stopped",
+        "Awake changes weren’t saved", "Awake hold ended",
+      ])
+    titles.forEach(expectGerman)
+    [
+      "%@ ends at %@.", "%@ active reason. Open Dilated to review or stop them.",
+      "%@ active reasons. Open Dilated to review or stop them.",
+      "The change took effect, but restarting Dilated may restore the previous timer. Check the hold in Dilated.",
+      "Notifications are ready.", "The awake hold ended.", "Dilated is keeping your Mac awake.",
+      "+15m", "+1h", "End",
+    ].forEach(expectGerman)
   }
 
   @Test func expiryWarningsUseTheConfiguredWindowAndRetireStaleActions() async throws {
@@ -391,7 +451,7 @@ import Testing
     model.settings.historyEnabled = false
     model.settings.feedback.notifications = true
     model.begin()
-    model.start(duration: 60)
+    model.start(duration: 3600)
     await wait { fixture.notices.count == 1 }
     #expect(fixture.notices.first?.kind == .started)
     #expect(model.history.active.isEmpty && model.history.records.isEmpty)
@@ -415,7 +475,7 @@ import Testing
     model.settings.feedback.sessionStarts = false
     model.settings.feedback.endSound = true
     model.begin()
-    model.start(duration: 60)
+    model.start(duration: 3600)
     let id = try #require(model.engine.holds.first?.id)
     model.closedLid.onEnded?("Closed-lid stopped: battery 19%.")
     await fixture.drain()
@@ -445,6 +505,79 @@ import Testing
     controller.update(
       settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds, uptime: 2)
     #expect(fixture.played == [.extended])
+  }
+
+  @Test func aNewTimerLengthNeverSoundsOrReadsAsStartedOrEnded() async throws {
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.startSound = true
+    settings.endSound = true
+    settings.extendSound = true
+    var engine = WakeEngine()
+    let hold = try engine.start(source: .manual, label: "Manual timer", duration: 3600)
+    controller.update(
+      settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds, uptime: 0,
+      baseline: true)
+    // Shorter, longer, open-ended, then timed again. Only getting longer sounds.
+    for (duration, sounds) in [(900, 0), (7200, 1), (nil, 2), (900, 2)] as [(Double?, Int)] {
+      try engine.setDuration(id: hold.id, to: duration)
+      controller.update(
+        settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds, uptime: 1)
+      await fixture.drain()
+      #expect(fixture.played == Array(repeating: .extended, count: sounds))
+    }
+    #expect(fixture.notices.isEmpty)
+  }
+
+  @Test func theExpiryWarningFollowsANewTimerLength() async throws {
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.expiryWarnings = true
+    settings.expiryMinutes = 5
+    let start = Date()
+    var engine = WakeEngine(now: start)
+    let hold = try engine.start(
+      source: .manual, label: "Manual timer", duration: 3600, now: start)
+    func update(at uptime: TimeInterval) {
+      controller.update(
+        settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds,
+        uptime: uptime)
+    }
+    func warnings(at elapsed: TimeInterval) async -> [UUID] {
+      controller.tick(uptime: elapsed, now: start.addingTimeInterval(elapsed))
+      await fixture.drain()
+      return fixture.notices.filter { $0.kind == .expiry(hold.id) }.map(\.id)
+    }
+    controller.update(
+      settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds, uptime: 0,
+      baseline: true)
+    let first = await warnings(at: 3400)
+    try #require(first.count == 1)
+
+    // A warned timer given more time is warned again near its new end, not the old one.
+    try engine.setDuration(id: hold.id, to: 1200, now: start.addingTimeInterval(3400))
+    update(at: 3401)
+    #expect(fixture.cancelled.contains(first[0]))
+    #expect(controller.expiryTarget(first[0], now: start.addingTimeInterval(3401)) == nil)
+    #expect(await warnings(at: 3600).count == 1)
+    #expect(await warnings(at: 4400).count == 2)
+
+    // Open-ended has nothing to warn about, and the delivered banner is cleared.
+    try engine.setDuration(id: hold.id, to: nil, now: start.addingTimeInterval(4400))
+    update(at: 4401)
+    let second = await warnings(at: 20_000)
+    #expect(second.count == 2 && fixture.cancelled.contains(second[1]))
+
+    // A length shorter than the lead time skips the warning, however long the hold has run.
+    try engine.setDuration(id: hold.id, to: 240, now: start.addingTimeInterval(20_000))
+    update(at: 20_001)
+    #expect(await warnings(at: 20_100).count == 2)
   }
 
   @Test func remindersUseMonotonicDeadlinesAndNeverCatchUpAfterAHang() async throws {

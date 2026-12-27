@@ -98,20 +98,18 @@ import UniformTypeIdentifiers
 
   private var addMenu: some View {
     Menu {
-      ForEach(TriggerKind.offered, id: \.rawValue) { kind in
+      ForEach(TriggerKind.allCases, id: \.rawValue) { kind in
         Button(String(localized: kind.title)) {
           editing = Self.newRule(kind.initial)
         }
       }
-      #if !MAS_CHANNEL
-        Menu("Agent preset…") {
-          ForEach([AgentHookTool.claude, .codex, .opencode], id: \.rawValue) { tool in
-            Button(String(localized: "\(tool.title) CLI")) {
-              editing = AgentPreset.rule(process: tool.rawValue)
-            }
+      Menu("Agent preset…") {
+        ForEach([AgentHookTool.claude, .codex, .opencode], id: \.rawValue) { tool in
+          Button(String(localized: "\(tool.title) CLI")) {
+            editing = AgentPreset.rule(process: tool.rawValue)
           }
         }
-      #endif
+      }
     } label: {
       Label("Add trigger", systemImage: "plus")
     }
@@ -319,19 +317,17 @@ import UniformTypeIdentifiers
       Text("Edit trigger").font(DesignFont.heading(SettingsFont.sheetTitle))
       TextField("Name", text: $rule.name).designField()
       SettingsNote(text: "All conditions must match.")
-      #if !MAS_CHANNEL
-        if isAgentPreset {
-          SettingsNote(
-            text:
-              "Agent presets combine a CLI process name with total Mac CPU load. Other work can raise that load while the agent is idle. Older npm installs of Claude Code may run as node, so the claude preset will not match. Matching node includes other Node.js processes. Review the conditions before saving; Stop still pauses automation."
-          )
-        }
-      #endif
+      if isAgentPreset {
+        SettingsNote(
+          text:
+            "Agent presets combine a CLI process name with total Mac CPU load. Other work can raise that load while the agent is idle. Older npm installs of Claude Code may run as node, so the claude preset will not match. Matching node includes other Node.js processes. Review the conditions before saving; Stop still pauses automation."
+        )
+      }
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
           ForEach($criteria.rows) { $row in conditionCard($row) }
           Menu("Add condition") {
-            ForEach(TriggerKind.offered, id: \.rawValue) { kind in
+            ForEach(TriggerKind.allCases, id: \.rawValue) { kind in
               Button(String(localized: kind.title)) { criteria.append(kind.initial) }
             }
           }.fixedSize()
@@ -448,15 +444,6 @@ enum TriggerKind: String, CaseIterable {
   case audioPlaying = "Audio is playing"
   case remoteSession = "Remote session"
   case calendarEvent = "Calendar event"
-  /// The kinds the picker lists. The public process list call returns nothing in the Mac App Store sandbox, so that build
-  /// offers neither process kind.
-  static var offered: [TriggerKind] {
-    #if MAS_CHANNEL
-      allCases.filter { $0 != .process && $0 != .processInstance }
-    #else
-      allCases
-    #endif
-  }
   var title: LocalizedStringResource {
     switch self {
     case .application: "Application"
@@ -520,9 +507,7 @@ enum TriggerKind: String, CaseIterable {
     var didAppear: ((any View) -> Void)?
   #endif
   @Binding var criterion: TriggerCriterion
-  #if !MAS_CHANNEL
-    @State private var processes: [NativeProcess] = []
-  #endif
+  @State private var processes: [NativeProcess] = []
   @State private var audioOutputs: [NativeAudioOutput] = []
   @State private var usbDevices: [NativeUSBDevice] = []
   private var kind: TriggerKind { Self.kind(of: criterion) }
@@ -558,7 +543,7 @@ enum TriggerKind: String, CaseIterable {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Picker("Condition", selection: Binding(get: { kind }, set: { criterion = $0.initial })) {
-        ForEach(TriggerKind.offered, id: \.self) {
+        ForEach(TriggerKind.allCases, id: \.self) {
           Text(verbatim: String(localized: $0.title)).tag($0)
         }
       }
@@ -577,40 +562,34 @@ enum TriggerKind: String, CaseIterable {
           isOn: Binding(
             get: { frontmostOnly },
             set: { criterion = .application(bundleID: bundleID, frontmostOnly: $0) }))
-      #if MAS_CHANNEL
-        case .process, .processInstance:
-          Text("Process conditions aren't available in the Mac App Store version.")
-            .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
-      #else
-        case .process(let name):
-          TextField(
-            "Executable name or full path",
-            text: Binding(get: { name }, set: { criterion = .process(name: $0) }))
-          Text(
-            "Exact name, such as make, or a full executable path. Ends when the last matching process exits."
-          )
-          .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
-        case .processInstance(let identity):
-          Picker(
-            "Process",
-            selection: Binding(get: { identity }, set: { criterion = .processInstance($0) })
-          ) {
-            if !processes.contains(where: { $0.identity == identity }) {
-              Text(identity.pid == 0 ? "Choose a process" : "PID \(identity.pid) (ended)").tag(
-                identity)
-            }
-            ForEach(processes) { process in
-              Text("\(process.name) (\(process.id))").tag(process.identity)
-            }
+      case .process(let name):
+        TextField(
+          "Executable name or full path",
+          text: Binding(get: { name }, set: { criterion = .process(name: $0) }))
+        Text(
+          "Exact name, such as make, or a full executable path. Ends when the last matching process exits."
+        )
+        .font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
+      case .processInstance(let identity):
+        Picker(
+          "Process",
+          selection: Binding(get: { identity }, set: { criterion = .processInstance($0) })
+        ) {
+          if !processes.contains(where: { $0.identity == identity }) {
+            Text(identity.pid == 0 ? "Choose a process" : "PID \(identity.pid) (ended)").tag(
+              identity)
           }
-          Button("Refresh processes") {
-            processes = ProcessCatalog.pickerList()
+          ForEach(processes) { process in
+            Text("\(process.name) (\(process.id))").tag(process.identity)
           }
-          Text("Tracks this process instance. A future process with the same PID won't match.")
-            .font(DesignFont.sans(SettingsFont.detail))
-            .foregroundStyle(DesignPalette.ink2)
-            .onAppear { processes = ProcessCatalog.pickerList() }
-      #endif
+        }
+        Button("Refresh processes") {
+          processes = ProcessCatalog.pickerList()
+        }
+        Text("Tracks this process instance. A future process with the same PID won't match.")
+          .font(DesignFont.sans(SettingsFont.detail))
+          .foregroundStyle(DesignPalette.ink2)
+          .onAppear { processes = ProcessCatalog.pickerList() }
       // The card binds this editor to the inner condition, so there's no `not` to draw.
       case .not:
         EmptyView()

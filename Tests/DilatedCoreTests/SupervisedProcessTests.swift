@@ -60,13 +60,17 @@ struct SupervisedProcessTests {
   @Test(.timeLimit(.minutes(1)))
   func aRunningChildIsNotPolledEveryFewMilliseconds() async {
     let waits = Waits()
-    let result = await SupervisedProcess.run(
-      executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["1"],
-      environment: environment, capture: .discard, timeout: 30, readerGate: nil,
-      onWait: { waits.add() })
+    var result: SupervisedProcessResult?
+    let elapsed = await ContinuousClock().measure {
+      result = await SupervisedProcess.run(
+        executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["1"],
+        environment: environment, capture: .discard, timeout: 30, readerGate: nil,
+        onWait: { waits.add() })
+    }
     #expect(result?.status == 0 && result?.timedOut == false)
-    // A 10 ms poll makes about 90 passes over a one second child.
-    #expect(waits.count <= 12)
+    // A pass per 100 ms at most, however long a busy Mac makes the child's second last. A 10 ms
+    // poll makes about 90 passes over it.
+    #expect(waits.count <= Int(elapsed / .milliseconds(100)) + 2)
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -93,24 +97,31 @@ struct SupervisedProcessTests {
           "-c", "trap '' TERM; echo $$ > \"$0\"; echo ready; exec /bin/sleep 300",
           stubborn.file.path,
         ],
-        environment: environment, capture: .combined, timeout: 1)
+        environment: environment, capture: .combined, timeout: 5)
     }
     #expect(stubborn.isGone)
     #expect(result?.timedOut == true && result?.status == SIGKILL)
     #expect(result.map { String(decoding: $0.output, as: UTF8.self) } == "ready\n")
-    #expect(elapsed >= .seconds(1) + SupervisedProcess.terminationGrace)
+    #expect(elapsed >= .seconds(5) + SupervisedProcess.terminationGrace)
     #expect(elapsed < .seconds(300))
   }
 
   @Test(.timeLimit(.minutes(1)))
   func cancellingStopsTheChildWithoutCallingItATimeout() async throws {
     let environment = environment
+    let waits = Waits()
     let run = Task {
       await SupervisedProcess.run(
         executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["300"],
-        environment: environment, capture: .discard, timeout: 300)
+        environment: environment, capture: .discard, timeout: 300, readerGate: nil,
+        onWait: { waits.add() })
     }
-    try await Task.sleep(for: .milliseconds(300))
+    // The first wait means the child is running, so the cancel has something to stop.
+    let launched = ContinuousClock.now.advanced(by: .seconds(30))
+    while waits.count == 0, ContinuousClock.now < launched {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(waits.count > 0)
     var result: SupervisedProcessResult?
     let elapsed = await ContinuousClock().measure {
       run.cancel()

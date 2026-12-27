@@ -23,7 +23,7 @@ struct LiveEventActionRunner: EventActionRunner {
     try await LiveEventActionRunner.runUnixTask($0, arguments: $1)
   }
   var shortcut: @Sendable (String) async throws -> Void = {
-    try await LiveEventActionRunner.runShortcut($0)
+    try await LiveEventActionRunner.runShortcutCommand($0)
   }
 
   func scripts() -> [String] {
@@ -56,8 +56,7 @@ struct LiveEventActionRunner: EventActionRunner {
     }
   }
 
-  /// Reads the mode bits. `access` would answer for this process, and the sandboxed app can't run
-  /// these files itself.
+  /// Reads the mode bits, since `access` would answer for this process.
   private static func isRunnable(_ url: URL) -> Bool {
     var info = stat()
     return stat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
@@ -80,63 +79,25 @@ struct LiveEventActionRunner: EventActionRunner {
     }
   }
 
-  private static func runShortcut(_ name: String) async throws {
-    #if MAS_CHANNEL
-      try await openShortcut(name) { try await openWithoutActivating($0) }
-    #else
-      try await runShortcutCommand(name)
-    #endif
-  }
-
-  #if !MAS_CHANNEL
-    static func runShortcutCommand(
-      _ name: String, executable: URL = URL(fileURLWithPath: "/usr/bin/shortcuts"),
-      timeout: TimeInterval = 300
-    ) async throws {
-      guard
-        let result = await SupervisedProcess.run(
-          executable: executable, arguments: ["run", "--", name],
-          environment: ProcessInfo.processInfo.environment, capture: .standardError,
-          timeout: timeout)
-      else { throw InputError(String(localized: "macOS couldn't start the shortcuts command.")) }
-      guard !result.timedOut else {
-        throw InputError(String(localized: "It didn't finish in time and was stopped."))
-      }
-      guard result.status == 0 else {
-        let detail = String(decoding: result.output.prefix(300), as: UTF8.self)
-          .trimmingCharacters(in: .whitespacesAndNewlines)
-        throw InputError(
-          detail.isEmpty
-            ? String(localized: "The Shortcut failed (\(String(result.status))).") : detail)
-      }
-    }
-  #endif
-
-  /// The App Store build can't start the `shortcuts` command, so it asks Shortcuts by URL.
-  static func shortcutURL(_ name: String) -> URL? {
-    // URLComponents leaves "+" alone, and Shortcuts would read it as a space.
-    let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "+&=#?"))
-    var components = URLComponents()
-    components.scheme = "shortcuts"
-    components.host = "run-shortcut"
-    components.percentEncodedQueryItems = [
-      URLQueryItem(name: "name", value: name.addingPercentEncoding(withAllowedCharacters: allowed))
-    ]
-    return components.url
-  }
-
-  static func openShortcut(
-    _ name: String, open: @Sendable (URL) async throws -> Void
+  static func runShortcutCommand(
+    _ name: String, executable: URL = URL(fileURLWithPath: "/usr/bin/shortcuts"),
+    timeout: TimeInterval = 300
   ) async throws {
-    guard let url = shortcutURL(name) else {
-      throw InputError(String(localized: "That name can't be sent."))
+    guard
+      let result = await SupervisedProcess.run(
+        executable: executable, arguments: ["run", "--", name],
+        environment: ProcessInfo.processInfo.environment, capture: .standardError,
+        timeout: timeout)
+    else { throw InputError(String(localized: "macOS couldn't start the shortcuts command.")) }
+    guard !result.timedOut else {
+      throw InputError(String(localized: "It didn't finish in time and was stopped."))
     }
-    try await open(url)
-  }
-
-  @MainActor private static func openWithoutActivating(_ url: URL) async throws {
-    let configuration = NSWorkspace.OpenConfiguration()
-    configuration.activates = false
-    _ = try await NSWorkspace.shared.open(url, configuration: configuration)
+    guard result.status == 0 else {
+      let detail = String(decoding: result.output.prefix(300), as: UTF8.self)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      throw InputError(
+        detail.isEmpty
+          ? String(localized: "The Shortcut failed (\(String(result.status))).") : detail)
+    }
   }
 }

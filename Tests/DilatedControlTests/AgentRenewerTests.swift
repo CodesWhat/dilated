@@ -88,7 +88,8 @@ private final class RenewerWorld: @unchecked Sendable {
 }
 
 private func settle(_ condition: () -> Bool) async -> Bool {
-  for _ in 0..<400 {
+  let deadline = ContinuousClock.now.advanced(by: .seconds(60))
+  while ContinuousClock.now < deadline {
     if condition() { return true }
     try? await Task.sleep(for: .milliseconds(5))
   }

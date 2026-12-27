@@ -22,14 +22,6 @@ struct BatteryTransitionDetector: Equatable, Sendable {
   }
 }
 
-/// The `helperMigration:` argument of `AppModel.init`. The Mac App Store build never had the helper, so it carries no
-/// migration type and the argument can only be nil.
-#if MAS_CHANNEL
-  public typealias HelperMigrationInjection = Never
-#else
-  public typealias HelperMigrationInjection = HelperMigration
-#endif
-
 public struct AppSettings: Codable, Equatable, Sendable {
   public var defaultMinutes = 0
   public var allowDisplaySleep = true
@@ -61,9 +53,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public var stopOnBattery = false
   public var resumeOnUserReturn = false
   public var triggersEnabled = true
-  #if !MAS_CHANNEL
-    public var agentWaitMinutes = 0
-  #endif
+  public var agentWaitMinutes = 0
   public var feedback = FeedbackSettings()
   public var driveAlive = DriveAliveSettings()
   public var historyEnabled = true
@@ -140,10 +130,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       try values.decodeIfPresent(Bool.self, forKey: .resumeOnUserReturn) ?? resumeOnUserReturn
     triggersEnabled =
       try values.decodeIfPresent(Bool.self, forKey: .triggersEnabled) ?? triggersEnabled
-    #if !MAS_CHANNEL
-      let minutes = try values.decodeIfPresent(Int.self, forKey: .agentWaitMinutes) ?? 0
-      agentWaitMinutes = (0...1440).contains(minutes) ? minutes : 0
-    #endif
+    let minutes = try values.decodeIfPresent(Int.self, forKey: .agentWaitMinutes) ?? 0
+    agentWaitMinutes = (0...1440).contains(minutes) ? minutes : 0
     feedback = try values.decodeIfPresent(FeedbackSettings.self, forKey: .feedback) ?? feedback
     driveAlive =
       try values.decodeIfPresent(DriveAliveSettings.self, forKey: .driveAlive) ?? driveAlive
@@ -203,11 +191,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
   }
   private func applySettings(_ value: AppSettings) throws {
-    #if !MAS_CHANNEL
-      guard (0...1440).contains(value.agentWaitMinutes) else {
-        throw InputError(String(localized: "Choose 1 to 1,440 minutes, or Off."))
-      }
-    #endif
+    guard (0...1440).contains(value.agentWaitMinutes) else {
+      throw InputError(String(localized: "Choose 1 to 1,440 minutes, or Off."))
+    }
     if let error = value.feedback.validationMessage { throw InputError(error) }
     if let error = value.driveAlive.validationMessage { throw InputError(error) }
     if let error = EventAction.validationMessage(for: value.eventActions) {
@@ -279,7 +265,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private(set) var messageOrigin: MessageOrigin?
   public private(set) var now = Date()
   @ObservationIgnored public var onChange: (() -> Void)?
-  @ObservationIgnored public var onBatteryOverrideNeeded: ((TimeInterval?) -> Void)?
+  /// Gets what to run if the person chooses to start below the battery limit.
+  @ObservationIgnored public var onBatteryOverrideNeeded:
+    ((@escaping @MainActor @Sendable () -> Void) -> Void)?
   @ObservationIgnored var onAppRunBatteryOverrideNeeded: ((RunningApp) -> Void)?
   /// Async so the alert can run from a run loop callback instead of inside the calling task.
   @ObservationIgnored public var onClosedLidBatteryWarning: (@MainActor () async -> Bool)?
@@ -290,12 +278,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public private(set) var sleepRestoreAlertRaised = false
   @ObservationIgnored private var restoredAtSequence: UInt64 = 0
   public let closedLid: ClosedLidController
-  #if !MAS_CHANNEL
-    public let helperMigration: HelperMigration
-  #endif
-  #if !MAS_CHANNEL
-    @ObservationIgnored var loginRecovery: LoginRecovery?
-  #endif
+  public let helperMigration: HelperMigration
+  @ObservationIgnored var loginRecovery: LoginRecovery?
   public let closedLidPermission: ClosedLidPermissionModel
   public let updater: AppUpdater
   @ObservationIgnored public let endpoint: SocketEndpoint
@@ -322,45 +306,39 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// Replaces the real agent-settings cleanup when a package is prepared through `control`.
   @ObservationIgnored private let agentHooksRemover: (() -> Void)?
   @ObservationIgnored private var leavingTask: Task<Void, Never>?
-  #if !MAS_CHANNEL
-    @ObservationIgnored private var agents = AgentActivity()
-    var agentMenuTitles: [String] { agents.menuTitles(at: leavingClock()) }
+  @ObservationIgnored private var agents = AgentActivity()
+  var agentMenuTitles: [String] { agents.menuTitles(at: leavingClock()) }
 
-    private func releaseWaitingAgents(now: Date) {
-      for id in agents.due(at: leavingClock(), minutes: settings.agentWaitMinutes) {
-        engine.stop(id: id, now: now)
-      }
+  private func releaseWaitingAgents(now: Date) {
+    for id in agents.due(at: leavingClock(), minutes: settings.agentWaitMinutes) {
+      engine.stop(id: id, now: now)
     }
-  #endif
+  }
   @ObservationIgnored var feedback: FeedbackController
   @ObservationIgnored var driveAlive = DriveAliveController()
-  #if !MAS_CHANNEL
-    @ObservationIgnored var mouseJiggler = MouseJiggler()
-    private(set) var mouseJigglerEnabled = false
-    func setMouseJiggler(_ enabled: Bool) {
-      guard enabled != mouseJigglerEnabled else { return }
-      if enabled {
-        guard !engine.holds.isEmpty, !stopped, !preparingToQuit, !updater.blocksNewWork else {
-          return
-        }
-        guard mouseJiggler.enable() else {
-          message =
-            String(
-              localized:
-                "Allow Dilated in System Settings → Privacy & Security → Accessibility, then turn on Mouse jiggler again."
-            )
-          return
-        }
-      } else {
-        mouseJiggler.disable()
+  @ObservationIgnored var mouseJiggler = MouseJiggler()
+  private(set) var mouseJigglerEnabled = false
+  func setMouseJiggler(_ enabled: Bool) {
+    guard enabled != mouseJigglerEnabled else { return }
+    if enabled {
+      guard !engine.holds.isEmpty, !stopped, !preparingToQuit, !updater.blocksNewWork else {
+        return
       }
-      mouseJigglerEnabled = enabled
+      guard mouseJiggler.enable() else {
+        message =
+          String(
+            localized:
+              "Allow Dilated in System Settings → Privacy & Security → Accessibility, then turn on Mouse jiggler again."
+          )
+        return
+      }
+    } else {
+      mouseJiggler.disable()
     }
-  #endif
+    mouseJigglerEnabled = enabled
+  }
   @ObservationIgnored var screenSaver = ScreenSaverController()
-  #if !MAS_CHANNEL
-    @ObservationIgnored var lidScreenSaver = LidCloseScreenSaver()
-  #endif
+  @ObservationIgnored var lidScreenSaver = LidCloseScreenSaver()
   @ObservationIgnored private var downloads: [UUID: DownloadMonitor] = [:]
   @ObservationIgnored private var appRuns: [UUID: AppRunWatch] = [:]
   @ObservationIgnored var runningApps = RunningAppSource.live
@@ -410,22 +388,20 @@ public struct AppSettings: Codable, Equatable, Sendable {
       ?? customGlyphIssue
   }
 
-  #if !MAS_CHANNEL
-    /// Best effort: a malformed or concurrently edited file must not block uninstall.
-    static func removeAgentIntegrations(home: URL, executable: URL) {
-      for tool in AgentHookTool.allCases {
-        guard let path = tool.settingsPath else { continue }
-        try? AgentHookInstallation(
-          settingsURL: home.appendingPathComponent(path), executable: executable, tool: tool
-        ).remove()
-      }
-      // `remove` refuses a file that isn't Dilated's plugin, so another plugin of that name stays.
-      try? OpenCodePluginInstallation(
-        file: home.appendingPathComponent(".config/opencode/plugins/dilated.js"),
-        executable: executable
+  /// Best effort: a malformed or concurrently edited file must not block uninstall.
+  static func removeAgentIntegrations(home: URL, executable: URL) {
+    for tool in AgentHookTool.allCases {
+      guard let path = tool.settingsPath else { continue }
+      try? AgentHookInstallation(
+        settingsURL: home.appendingPathComponent(path), executable: executable, tool: tool
       ).remove()
     }
-  #endif
+    // `remove` refuses a file that isn't Dilated's plugin, so another plugin of that name stays.
+    try? OpenCodePluginInstallation(
+      file: home.appendingPathComponent(".config/opencode/plugins/dilated.js"),
+      executable: executable
+    ).remove()
+  }
 
   func menuGlyphImage(frame: String) -> NSImage? {
     guard settings.useCustomGlyph else {
@@ -471,14 +447,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     return permission.summary
   }
   public var statusText: String {
-    guard !engine.holds.isEmpty else { return String(localized: "Sleeping normally") }
-    if engine.holds.contains(where: { $0.expiry == nil }) {
-      return String(localized: "Awake indefinitely")
+    switch AwakeHeadline(holds: engine.holds) {
+    case .asleep: String(localized: "Sleeping normally")
+    case .indefinite(untilStopped: true): String(localized: "Awake indefinitely")
+    case .indefinite(untilStopped: false): String(localized: "Awake while it's needed")
+    case .until(let end):
+      String(localized: "Awake for \(Self.remaining(until: end, now: now)) more")
     }
-    guard let expiry = engine.holds.compactMap(\.expiry).max() else {
-      return String(localized: "Keeping awake")
-    }
-    return String(localized: "Awake for \(Self.remaining(until: expiry, now: now)) more")
   }
   public var nativeAssertionTypes: Set<String> { assertions.activeTypes }
 
@@ -486,7 +461,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     endpoint: SocketEndpoint = .current, power: @escaping () -> PowerState = SystemPower.read,
     assertions: any AssertionControlling = NativeAssertions(),
     closedLid: ClosedLidController? = nil,
-    helperMigration: HelperMigrationInjection? = nil,
+    helperMigration: HelperMigration? = nil,
     closedLidPermission: ClosedLidPermissionModel? = nil,
     updater: AppUpdater? = nil,
     leavingClock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
@@ -523,10 +498,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       sounds: NativeFeedbackSounds(directory: endpoint.stateDirectory))
     self.closedLid =
       closedLid ?? ClosedLidController.configured(stateDirectory: endpoint.stateDirectory)
-    #if !MAS_CHANNEL
-      self.helperMigration =
-        helperMigration ?? HelperMigration(stateDirectory: endpoint.stateDirectory)
-    #endif
+    self.helperMigration =
+      helperMigration ?? HelperMigration(stateDirectory: endpoint.stateDirectory)
     let lid = self.closedLid
     self.closedLidPermission =
       closedLidPermission
@@ -627,14 +600,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     self.updater.onChange = { [weak self] in self?.onChange?() }
     self.updater.activity = { [weak self] in self?.updateActivity ?? .starting }
-    driveAlive.grantRefreshed = { [weak self] id, data in
-      guard let self,
-        let index = self.settings.driveAlive.volumes.firstIndex(where: { $0.id == id })
-      else { return }
-      var value = self.settings
-      value.driveAlive.volumes[index].grant = data
-      self.settings = value
-    }
     configureThermalObserver()
   }
 
@@ -663,23 +628,19 @@ public struct AppSettings: Codable, Equatable, Sendable {
         localized: "Couldn't clear package preparation: \(error.localizedDescription)")
     }
     // A saved failure or pending restore shows on every launch until it's resolved.
-    #if !MAS_CHANNEL
-      if let record = helperMigration.record, record.needsAttention {
-        message = record.displayText
-      }
-    #endif
+    if let record = helperMigration.record, record.needsAttention {
+      message = record.displayText
+    }
     commit()
     eventsReady = true
     // not localized: saved, matched hold label
     if settings.startAtLaunch { automaticStart(label: "At launch") }
     Task { [weak self] in
       guard let self, !self.isolatedForUISmoke else { return }
-      #if !MAS_CHANNEL
-        await self.helperMigration.run()
-        if let record = self.helperMigration.record, record.needsAttention {
-          self.message = record.displayText
-        }
-      #endif
+      await self.helperMigration.run()
+      if let record = self.helperMigration.record, record.needsAttention {
+        self.message = record.displayText
+      }
       await self.closedLidPermission.refresh()
       if helperWasApproved { self.noteHelperApprovalNoLongerApplies() }
       self.onChange?()
@@ -688,11 +649,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     refreshTriggers()
   }
   var updateActivity: UpdateActivity {
-    #if MAS_CHANNEL
-      if closedLidPermission.busy { return .helperChange }
-    #else
-      if closedLidPermission.busy || helperMigration.running { return .helperChange }
-    #endif
+    if closedLidPermission.busy || helperMigration.running { return .helperChange }
     if engine.desiredState.closedLid || closedLid.hasLease || closedLid.pendingEnable
       || closedLid.busy
     {
@@ -708,33 +665,45 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard allowNewWork() else { return }
     let failure = mutate {
       _ = try $0.start(
-        source: .manual,
-        label: duration == nil ? "Keep awake" : "Manual timer",  // not localized: saved hold label
-        duration: duration,
+        source: .manual, label: Hold.timerLabel(timed: duration != nil), duration: duration,
         displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
         batteryOverride: batteryOverride)
     }
-    if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
+    if failure == .lowBattery && !batteryOverride {
+      onBatteryOverrideNeeded? { [weak self] in
+        self?.start(duration: duration, batteryOverride: true)
+      }
+    }
   }
-  /// A duration pill picks one length, so its hold takes over from the ones a pill or the menu's
-  /// timer started. A failed start leaves those running.
+  /// A duration pill picks one length, so it changes the timer a pill or the menu started, closed
+  /// lid before newest, and stops any others. The hold doesn't end, so nothing starts or stops with
+  /// it. With no timer running it starts one. That, or a longer pick, is checked like `start`.
   public func replaceTimer(duration: TimeInterval? = nil, batteryOverride: Bool = false) {
     guard allowNewWork() else { return }
     let failure = mutate {
-      let earlier = $0.holds.filter {
-        $0.source == .manual && ["Keep awake", "Manual timer"].contains($0.label)
-          && $0.closedLid != true
+      let now = Date()
+      $0.tick(now: now)
+      let timers = $0.holds.filter(\.isTimer)
+      let kept = timers.max {
+        ($0.closedLid == true ? 1 : 0, $0.createdAt) < ($1.closedLid == true ? 1 : 0, $1.createdAt)
       }
-      // Started before the others stop, so there is no moment without a hold.
-      _ = try $0.start(
-        source: .manual,
-        label: duration == nil ? "Keep awake" : "Manual timer",  // not localized: saved hold label
-        duration: duration,
-        displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
-        batteryOverride: batteryOverride)
-      for hold in earlier { $0.stop(id: hold.id) }
+      guard let kept else {
+        _ = try $0.start(
+          source: .manual, label: Hold.timerLabel(timed: duration != nil), duration: duration,
+          displayAwake: !settings.allowDisplaySleep, lowPowerOverride: settings.overrideLowPower,
+          batteryOverride: batteryOverride, now: now)
+        return
+      }
+      try $0.setDuration(
+        id: kept.id, to: duration, lowPowerOverride: settings.overrideLowPower,
+        batteryOverride: batteryOverride, now: now)
+      for hold in timers where hold.id != kept.id { $0.stop(id: hold.id, now: now) }
     }
-    if failure == .lowBattery && !batteryOverride { onBatteryOverrideNeeded?(duration) }
+    if failure == .lowBattery && !batteryOverride {
+      onBatteryOverrideNeeded? { [weak self] in
+        self?.replaceTimer(duration: duration, batteryOverride: true)
+      }
+    }
   }
   /// A tap on the Control Center control or the desktop widget is a person starting by hand, so the
   /// hold is manual: it may start while automation is paused and doesn't resume it. Unlike `start`,
@@ -787,24 +756,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   func appRunHoldID(pid: pid_t) -> UUID? {
     appRuns.first { $0.value.pid == pid }?.key
-  }
-  /// Starts a download hold from a saved record, resolving its bookmark and keeping scoped access for the watch.
-  @discardableResult func startDownload(
-    _ record: DownloadTargetRecord, quietSeconds: TimeInterval,
-    bookmarks: SecurityScopedBookmarks = .live
-  ) throws -> UUID {
-    let resolved: DownloadTargetRecord.Resolved
-    do { resolved = try record.resolve(bookmarks: bookmarks) } catch {
-      message = error.localizedDescription
-      commit()
-      throw error
-    }
-    return try startDownload(resolved.target, quietSeconds: quietSeconds) {
-      target, seconds, finished in
-      let monitor = DownloadMonitor(target: target, quietSeconds: seconds, finished: finished)
-      monitor.scopeAccess = resolved.access
-      return monitor
-    }
   }
   @discardableResult func startDownload(
     _ target: DownloadTarget, quietSeconds: TimeInterval,
@@ -864,12 +815,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     mutate { $0.stopAll() }
   }
   public func handleSystemTransition(_ transition: SystemTransition) {
-    #if !MAS_CHANNEL
-      switch transition {
-      case .sleep, .screenLock, .userSwitch: setMouseJiggler(false)
-      case .batteryPower, .userReturn: break
-      }
-    #endif
+    switch transition {
+    case .sleep, .screenLock, .userSwitch: setMouseJiggler(false)
+    case .batteryPower, .userReturn: break
+    }
     switch transition {
     case .sleep:
       // A change still being gathered is evaluated before the Mac sleeps.
@@ -1016,11 +965,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func setClosedLid(
     id: UUID, enabled: Bool, allowPrompt: Bool = true, requireAutomation: Bool = false
   ) async throws {
-    #if MAS_CHANNEL
-      let migrationRunning = false
-    #else
-      let migrationRunning = helperMigration.running
-    #endif
+    let migrationRunning = helperMigration.running
     guard !stopped, !preparingToQuit, !updater.blocksNewWork, !closedLidPermission.busy,
       !migrationRunning
     else {
@@ -1088,20 +1033,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
         engine.setClosedLid(id: id, enabled: false)
         throw InputError(issue)
       }
-      #if !MAS_CHANNEL
-        if let warning = loginRecovery?.registerIfNeeded() {
-          message = warning
-          onChange?()
-        }
-      #endif
+      if let warning = loginRecovery?.registerIfNeeded() {
+        message = warning
+        onChange?()
+      }
       Self.log.info("closed-lid enabled for hold \(id.uuidString, privacy: .public)")
-      #if !MAS_CHANNEL
-        // Enabling clears `message`, so say again that the lid isn't being watched.
-        if lidScreenSaver.registrationFailed {
-          message = LidCloseScreenSaver.watchFailure
-          onChange?()
-        }
-      #endif
+      // Enabling clears `message`, so say again that the lid isn't being watched.
+      if lidScreenSaver.registrationFailed {
+        message = LidCloseScreenSaver.watchFailure
+        onChange?()
+      }
     } catch {
       Self.log.error(
         "closed-lid enable failed: \(String(describing: type(of: error)), privacy: .public)")
@@ -1188,9 +1129,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard allowNewWork() else {
       throw InputError(message ?? String(localized: "Dilated is unavailable."))
     }
-    guard LeavingAction.offered.contains(action) else {
-      throw InputError(String(localized: "\(action.title) isn't available in this edition."))
-    }
     engine.leaveWhenIdle(action)
     guard commit(saveState: false) else {
       cancelLeaving()
@@ -1268,6 +1206,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   /// Why the last `prepareToQuit` couldn't restore sleep.
   private(set) var quitFailure: String?
+  /// Waits for a restore's deadline. A test replaces it to see the deadline that was set.
+  @ObservationIgnored var sleepUntilRestoreDeadline:
+    @MainActor (ContinuousClock.Instant) async throws -> Void = {
+      try await Task.sleep(until: $0, clock: .continuous)
+    }
   public func prepareToQuit(deadline: Duration = .seconds(5)) async -> Bool {
     guard !stopped else { return true }
     quitFailure = nil
@@ -1316,20 +1259,20 @@ public struct AppSettings: Codable, Equatable, Sendable {
       } catch { continuation.yield(.failure(error)) }
     }
     let timer = Task {
-      do { try await Task.sleep(until: end, clock: .continuous) } catch { return }
+      do { try await sleepUntilRestoreDeadline(end) } catch { return }
       continuation.yield(.failure(HelperClientError.timedOut))
     }
     defer { timer.cancel() }
     for await result in results { return try result.get() }
     throw CancellationError()
   }
-  public func prepareToUpdate() async -> Bool {
+  public func prepareToUpdate(deadline: Duration = .seconds(5)) async -> Bool {
     guard !stopped else { return true }
     guard beginUpdatePreparation() else { return false }
     var failureMessage: String?
     defer { finishShutdownPreparation(failureMessage: failureMessage) }
     do {
-      try await restoreForQuit(within: .seconds(5))
+      try await restoreForQuit(within: deadline)
       try shutDownForUpdate()
       return true
     } catch {
@@ -1437,23 +1380,19 @@ public struct AppSettings: Codable, Equatable, Sendable {
     let handoff = PackageHandoffStore(directory: endpoint.stateDirectory)
     do {
       try handoff.clear()
-      #if MAS_CHANNEL
-        let helperWasApproved = false
-      #else
-        let helperWasApproved = helperMigration.helperWasApproved
-        // package-check needs the old helper's job gone, so finish (or retry) the migration here
-        // and say why if it can't be.
-        await helperMigration.run()
-        if await helperMigration.helperJobStillPresent() {
-          throw InputError(
-            helperMigration.record?.displayText
-              ?? String(
-                localized:
-                  "Dilated couldn't confirm its old background helper is gone. Turn off Dilated under Login Items & Extensions in System Settings, then try again."
-              )
-          )
-        }
-      #endif
+      let helperWasApproved = helperMigration.helperWasApproved
+      // package-check needs the old helper's job gone, so finish (or retry) the migration here
+      // and say why if it can't be.
+      await helperMigration.run()
+      if await helperMigration.helperJobStillPresent() {
+        throw InputError(
+          helperMigration.record?.displayText
+            ?? String(
+              localized:
+                "Dilated couldn't confirm its old background helper is gone. Turn off Dilated under Login Items & Extensions in System Settings, then try again."
+            )
+        )
+      }
       try await synchronizeClosedLid()
       try await ensureClosedLidOff()
       if intent == .uninstall {
@@ -1481,24 +1420,22 @@ public struct AppSettings: Codable, Equatable, Sendable {
             try service.unregister()
           }
         }
-        #if !MAS_CHANNEL
-          try loginRecovery?.unregisterIfNeeded()
-          // Hooks would otherwise keep pointing at a binary that's about to disappear.
-          if let removeAgentHooks = removeAgentHooks ?? agentHooksRemover {
-            removeAgentHooks()
-          } else {
-            Self.removeAgentIntegrations(
-              home: FileManager.default.homeDirectoryForCurrentUser,
-              executable: app.appendingPathComponent("Contents/MacOS/dilated"))
-          }
-          if let removeCommandLine {
-            try removeCommandLine()
-          } else {
-            let cli = CommandLineInstallation(
-              source: app.appendingPathComponent("Contents/MacOS/dilated"))
-            if cli.isInstalled { _ = try cli.remove() }
-          }
-        #endif
+        try loginRecovery?.unregisterIfNeeded()
+        // Hooks would otherwise keep pointing at a binary that's about to disappear.
+        if let removeAgentHooks = removeAgentHooks ?? agentHooksRemover {
+          removeAgentHooks()
+        } else {
+          Self.removeAgentIntegrations(
+            home: FileManager.default.homeDirectoryForCurrentUser,
+            executable: app.appendingPathComponent("Contents/MacOS/dilated"))
+        }
+        if let removeCommandLine {
+          try removeCommandLine()
+        } else {
+          let cli = CommandLineInstallation(
+            source: app.appendingPathComponent("Contents/MacOS/dilated"))
+          if cli.isInstalled { _ = try cli.remove() }
+        }
       }
       var prepared = WakeEngine(
         snapshot: engine.snapshot, power: readPower(), batteryFloor: engine.batteryFloor,
@@ -1512,29 +1449,21 @@ public struct AppSettings: Codable, Equatable, Sendable {
       savedForUpdate = true
       historyShutdownReason = intent == .update ? .update : .packageRemoval
       shutdown()
-      #if MAS_CHANNEL
-        let removalMessage =
-          String(
-            localized:
-              "Prepared for removal. Use Dilated Closed-Lid Setup to remove its closed-lid components. Shared permissions may remain."
-          )
-      #else
-        let removalMessage =
-          removeLidPermission
+      let removalMessage =
+        removeLidPermission
+        ? String(
+          localized:
+            "Prepared for removal. Closed-lid permission, login item and owned command line link are removed."
+        )
+        : closedLidPermission.canRemove
           ? String(
             localized:
-              "Prepared for removal. Closed-lid permission, login item and owned command line link are removed."
+              "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button on the Closed lid page."
           )
-          : closedLidPermission.canRemove
-            ? String(
-              localized:
-                "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission, dilated lid-permission remove, or the Remove button on the Closed lid page."
-            )
-            : String(
-              localized:
-                "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission."
-            )
-      #endif
+          : String(
+            localized:
+              "Prepared for removal. Login item and owned command line link are removed. The closed-lid permission stays until you run prepare-uninstall --remove-lid-permission."
+          )
       message =
         intent == .update
         ? String(
@@ -1565,9 +1494,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     now = Date()
     let previous = engine.holds
     engine.tick(now: now)
-    #if !MAS_CHANNEL
-      releaseWaitingAgents(now: now)
-    #endif
+    releaseWaitingAgents(now: now)
     for monitor in Array(downloads.values) { monitor.tick() }
     feedback.tick(uptime: ProcessInfo.processInfo.systemUptime, now: now)
     if engine.holds != previous {
@@ -1577,19 +1504,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
       configureScreenSaver(applied: synchronizeAssertions())
       recordHistory()
     }
-    #if !MAS_CHANNEL
-      if mouseJigglerEnabled {
-        if stopped || preparingToQuit || engine.holds.isEmpty
-          || ScreenSaverController.engineIsRunning()
-        {
-          setMouseJiggler(false)
-        } else if !mouseJiggler.tick() {
-          setMouseJiggler(false)
-          message = String(
-            localized: "Mouse jiggler stopped. Check Dilated’s Accessibility permission.")
-        }
+    if mouseJigglerEnabled {
+      if stopped || preparingToQuit || engine.holds.isEmpty
+        || ScreenSaverController.engineIsRunning()
+      {
+        setMouseJiggler(false)
+      } else if !mouseJiggler.tick() {
+        setMouseJiggler(false)
+        message = String(
+          localized: "Mouse jiggler stopped. Check Dilated’s Accessibility permission.")
       }
-    #endif
+    }
     if engine.leavingSleepReady(uptime: leavingClock()) { queueLeavingAction() }
     onChange?()
     rescheduleTick()
@@ -1704,31 +1629,27 @@ public struct AppSettings: Codable, Equatable, Sendable {
         code: "invalidRequest")
     }
     applyPower(readPower())
-    #if !MAS_CHANNEL
-      if request.action == .renew { releaseWaitingAgents(now: Date()) }
-    #endif
+    if request.action == .renew { releaseWaitingAgents(now: Date()) }
     var effective = request
     effective.closedLid = false
     effective.lowPowerOverride = request.lowPowerOverride || settings.overrideLowPower
     var response = ControlRouter.handle(effective, engine: &engine, origin: origin)
     var transitionID: UUID?
-    #if !MAS_CHANNEL
-      var transition: AgentActivity.Run?
-      if response.ok, let phase = request.agentPhase {
-        switch (request.action, phase) {
-        case (.lease, .working), (.renew, .working), (.renew, .waiting):
-          transitionID = response.id
-        case (.release, .finished):
-          transitionID = request.id
-        default: break
-        }
-        if let id = transitionID {
-          transition = agents.transition(
-            id: id, phase: phase, holds: engine.holds, uptime: leavingClock())
-          transitionID = transition?.id
-        }
+    var transition: AgentActivity.Run?
+    if response.ok, let phase = request.agentPhase {
+      switch (request.action, phase) {
+      case (.lease, .working), (.renew, .working), (.renew, .waiting):
+        transitionID = response.id
+      case (.release, .finished):
+        transitionID = request.id
+      default: break
       }
-    #endif
+      if let id = transitionID {
+        transition = agents.transition(
+          id: id, phase: phase, holds: engine.holds, uptime: leavingClock())
+        transitionID = transition?.id
+      }
+    }
     if !commit(agentTransition: transitionID) {
       if request.action == .leaving { cancelLeaving() }
       if [.start, .lease, .runner, .toggle].contains(request.action), let id = response.id {
@@ -1764,14 +1685,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     response.leavingPending = engine.leavingPending
     response.helper = closedLid.state
     if request.action == .status { response.appPID = ProcessInfo.processInfo.processIdentifier }
-    #if !MAS_CHANNEL
-      if response.ok, let transition {
-        feedback.agentChanged(transition)
-        if transition.phase == .finished {
-          fireEvent(.agentFinished, label: transition.label)
-        }
+    if response.ok, let transition {
+      feedback.agentChanged(transition)
+      if transition.phase == .finished {
+        fireEvent(.agentFinished, label: transition.label)
       }
-    #endif
+    }
     if response.ok, request.action == .status, settingsRecoveryIssue != nil {
       response.message = attention
     }
@@ -1852,12 +1771,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     return result
   }
   public func restoreNormalSleep() async {
-    #if MAS_CHANNEL
-      let restored = await closedLidPermission.restoreNormalSleep() == .done
-    #else
-      let restored = await closedLidPermission.restoreNormalSleep() == .done
-      if restored { helperMigration.sleepRestored() }
-    #endif
+    let restored = await closedLidPermission.restoreNormalSleep() == .done
+    if restored { helperMigration.sleepRestored() }
     // The service may still hold a failed state from before the restore until its next tick, so
     // ignore anything it built earlier than this.
     if restored { restoredAtSequence = closedLid.state?.sequence ?? 0 }
@@ -1936,9 +1851,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     feedback.stop()
     driveAlive.stop()
     eventDispatcher.stop()
-    #if !MAS_CHANNEL
-      setMouseJiggler(false)
-    #endif
+    setMouseJiggler(false)
     screenSaver.stop()
     for monitor in downloads.values { monitor.stop() }
     downloads.removeAll()
@@ -2002,9 +1915,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
     }
     let activeIDs = Set(engine.holds.map(\.id))
-    #if !MAS_CHANNEL
-      agents.retain(activeIDs)
-    #endif
+    agents.retain(activeIDs)
     for id in Array(downloads.keys) where !activeIDs.contains(id) {
       downloads.removeValue(forKey: id)?.stop()
     }
@@ -2049,35 +1960,27 @@ public struct AppSettings: Codable, Equatable, Sendable {
   func resetScreenSaverForWake() { screenSaver.resetForWake() }
   func systemDidWake() {
     screenSaver.systemDidWake()
-    #if !MAS_CHANNEL
-      lidScreenSaver.resync()
-    #endif
+    lidScreenSaver.resync()
   }
   /// Watches the lid only while the setting is on and closed-lid is armed. Starting the saver
   /// leaves holds, closed-lid and its limits alone.
   private func configureLidScreenSaver() {
-    #if !MAS_CHANNEL
-      lidScreenSaver.onFailure = { [weak self] text in
-        guard let self, !self.stopped else { return }
-        self.message = text
-        self.onChange?()
-      }
-      lidScreenSaver.configure(
-        active: settings.closedLidScreenSaver && closedLid.active && !stopped)
-    #endif
+    lidScreenSaver.onFailure = { [weak self] text in
+      guard let self, !self.stopped else { return }
+      self.message = text
+      self.onChange?()
+    }
+    lidScreenSaver.configure(
+      active: settings.closedLidScreenSaver && closedLid.active && !stopped)
   }
   @discardableResult private func synchronizeAssertions() -> Bool {
-    #if !MAS_CHANNEL
-      if engine.holds.isEmpty { setMouseJiggler(false) }
-    #endif
+    if engine.holds.isEmpty { setMouseJiggler(false) }
     do {
       try assertions.synchronize(holds: engine.holds, now: Date())
       lastAssertionRefresh = leavingClock()
       return true
     } catch {
-      #if !MAS_CHANNEL
-        setMouseJiggler(false)
-      #endif
+      setMouseJiggler(false)
       message = error.localizedDescription
       return false
     }
@@ -2133,7 +2036,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       case .started: fireEvent(.holdStarted, label: event.hold.label)
       case .ended:
         fireEvent(.holdEnded, label: event.hold.label, reason: event.endReason?.rawValue ?? "")
-      case .extended: break
+      case .extended, .retimed: break
       }
     }
     for event in events {

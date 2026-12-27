@@ -129,7 +129,7 @@ import SwiftUI
           title: String(localized: "Event for action \(number)"),
           selection: Binding(
             get: { editor.row(id)?.event ?? row.event }, set: { editor.setEvent(id, $0) }),
-          choices: EventAction.Event.offered.map { .init($0.title, $0) })
+          choices: EventAction.Event.allCases.map { .init($0.title, $0) })
         DesignPopup(
           title: String(localized: "Type of action \(number)"),
           selection: Binding(

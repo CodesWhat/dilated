@@ -197,7 +197,7 @@ struct ClosedLidWatchdogTests {
       readMarker: { store.read() }, onExit: immediateExit, power: power,
       clearMarker: { store.clear(generation: old) },
       acquireLock: {
-        guard let lock = try? await store.acquireLock() else { return nil }
+        guard let lock = try? await store.acquireLock(timeout: .seconds(120)) else { return nil }
         return { lock.release() }
       })
     let outcome = Task { await watchdog.run() }

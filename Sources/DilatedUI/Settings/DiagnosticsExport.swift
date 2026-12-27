@@ -20,7 +20,6 @@ struct DiagnosticsExport: Codable, Sendable {
   }
   struct ClosedLid: Codable, Equatable, Sendable {
     var permission: String?
-    var setupScript: String?
     var recovery: String?
     var desired: Bool
     var hasLease: Bool
@@ -121,7 +120,7 @@ typealias DiagnosticsLogEntry = (date: Date, level: String, category: String, me
 
 enum DiagnosticsLog {
   /// This process's own log lines from the app's subsystem. `OSLogStore` with the
-  /// current-process scope needs no entitlement, so it works in both channels.
+  /// current-process scope needs no entitlement.
   static func currentProcess(limit: Int = DiagnosticsExport.maximumLogLines) throws
     -> [DiagnosticsLogEntry]
   {
@@ -157,7 +156,6 @@ extension AppModel {
     let state = closedLid.state
     let lid = DiagnosticsExport.ClosedLid(
       permission: closedLidPermission.state?.word,
-      setupScript: closedLidPermission.scriptState.map { String(describing: $0) },
       recovery: Self.recoveryWord(closedLidPermission.recovery),
       desired: engine.desiredState.closedLid, hasLease: closedLid.hasLease,
       restorationPending: closedLid.restorationPending,
@@ -180,7 +178,7 @@ extension AppModel {
       app: .init(
         version: Self.infoValue("CFBundleShortVersionString", in: info) ?? "development",
         build: Self.infoValue("CFBundleVersion", in: info) ?? "development",
-        channel: Self.channelName, macOS: Self.macOSVersion),
+        channel: "direct", macOS: Self.macOSVersion),
       snapshot: redactor.snapshot(engine.snapshot), attention: attention.map(redactor.text),
       settings: SettingsProfile(settings: settings),
       heatStop: settings.heatStop,
@@ -195,13 +193,6 @@ extension AppModel {
       log: logLines, logNote: logNote)
   }
 
-  private static var channelName: String {
-    #if MAS_CHANNEL
-      "mas"
-    #else
-      "direct"
-    #endif
-  }
   private static var macOSVersion: String {
     let version = ProcessInfo.processInfo.operatingSystemVersion
     return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"

@@ -83,10 +83,8 @@ test('/privacy/ redirects to /privacy with a 308 before the rewrite', () => {
   assert.ok(index < config.routes.findIndex(item => item.dest === '/privacy.html'), 'redirect must come before the rewrite');
 });
 
-test('closed-lid removal distinguishes the companion from the direct app', () => {
-  assert.match(privacy, /direct download.*dilated lid-permission remove/);
-  assert.match(privacy, /companion removes its script and repair LaunchAgent/);
-  assert.match(privacy, /removes the rule only if it installed it/);
+test('closed-lid removal goes through the app before any manual cleanup', () => {
+  assert.match(privacy, /choose Remove on the Closed lid page.*dilated lid-permission remove/);
   assert.match(privacy, /confirm normal sleep before any manual cleanup/);
   assert.doesNotMatch(privacy, /sudo rm/);
 });
@@ -98,8 +96,8 @@ test('manual closed-lid cleanup checks effective and stored sleep settings first
   assert.ok(removeSection >= 0 && removeCommand > removeSection);
 
   const guideChecks = installation.slice(removeSection, removeCommand);
-  const privacyChecks = privacy.match(/<h2>Closed-lid companion<\/h2>([\s\S]*?)(?:<h2>|<\/main>)/)?.[1];
-  assert.ok(privacyChecks, 'closed-lid companion section missing');
+  const privacyChecks = privacy.match(/<h2>Closed-lid mode<\/h2>([\s\S]*?)(?:<h2>|<\/main>)/)?.[1];
+  assert.ok(privacyChecks, 'closed-lid mode section missing');
   for (const [source, checks] of [['installation guide', guideChecks], ['privacy page', privacyChecks]]) {
     assert.match(checks, /\bpmset -g\b/, `${source} should check the effective value`);
     assert.match(checks, /\bSystemPowerSettings\.SleepDisabled\b/, `${source} should check the stored value`);

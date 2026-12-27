@@ -41,13 +41,15 @@ import Testing
     #expect(model.engine.holds.isEmpty)
     #expect(model.history.records.first?.endReason == .lowBattery)
     #expect(model.closedLidPolicy == policy)
-    var prompted = false
-    model.onBatteryOverrideNeeded = { duration in prompted = duration == 120 }
+    var offer: (@MainActor @Sendable () -> Void)?
+    model.onBatteryOverrideNeeded = { offer = $0 }
     model.start(duration: 120)
-    #expect(prompted && model.engine.holds.isEmpty)
-    model.start(duration: 120, batteryOverride: true)
+    #expect(model.engine.holds.isEmpty)
+    let accept = try #require(offer)
+    accept()
     let approved = try #require(model.engine.holds.first)
     #expect(approved.batteryOverride == true)
+    #expect(approved.expiry.map { $0.timeIntervalSince(approved.createdAt).rounded() } == 120)
     #expect(!(await model.control(.init(action: .lease, duration: 60))).ok)
     model.refreshPower()
     #expect(model.engine.holds == [approved])
@@ -105,7 +107,7 @@ import Testing
         await model.prepareForPackage(
           .update, app: URL(fileURLWithPath: "/Applications/Dilated.app"))
       } else {
-        await model.prepareToUpdate()
+        await model.prepareToUpdate(deadline: .seconds(60))
       }
     #expect(prepared)
     #expect(try StateStore(directory: directory).load().holds.isEmpty)

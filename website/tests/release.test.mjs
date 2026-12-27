@@ -109,7 +109,7 @@ test('a beta release changes the download label, copy and summary and never adds
 test('public copy never carries a hardware-check, unverified or experimental caveat', async () => {
   const dist = new URL('../dist/', import.meta.url);
   const pages = (await readdir(dist)).filter((name) => name.endsWith('.html'));
-  assert.ok(pages.length >= 3, 'expected every dist page to be scanned');
+  assert.ok(pages.length >= 2, 'expected every dist page to be scanned');
   const files = [
     ...pages.map((name) => new URL(name, dist)),
     ...['llms.txt', 'release.mjs', 'app.mjs'].map((name) => new URL(name, dist)),

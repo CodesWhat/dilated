@@ -6,15 +6,6 @@ public enum LeavingAction: String, Codable, CaseIterable, Sendable {
   case displayOff = "display-off"
   case screenSaver = "screen-saver"
 
-  /// macOS has no public lock call, and the App Store build can't use the private one.
-  public static var offered: [LeavingAction] {
-    #if MAS_CHANNEL
-      allCases.filter { $0 != .lock }
-    #else
-      allCases
-    #endif
-  }
-
   public var title: String {
     switch self {
     case .sleep: String(localized: "Sleep")

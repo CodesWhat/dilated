@@ -206,23 +206,21 @@ import Testing
       inputs.power = .init(onBattery: false)
       model.reconcileTriggers(inputs)
     }
-    #if !MAS_CHANNEL
-      if scene.agents {
-        let executable = AgentSettings.executable
-        try AgentHookInstallation(
-          settingsURL: home.appendingPathComponent(".claude/settings.json"), executable: executable,
-          tool: .claude
-        ).install()
-        try AgentHookInstallation(
-          settingsURL: home.appendingPathComponent(".codex/hooks.json"), executable: executable,
-          tool: .codex
-        ).install()
-        try AgentHookInstallation(
-          settingsURL: home.appendingPathComponent(".gemini/settings.json"),
-          executable: URL(fileURLWithPath: "/usr/bin/true"), tool: .gemini
-        ).install()
-      }
-    #endif
+    if scene.agents {
+      let executable = AgentSettings.executable
+      try AgentHookInstallation(
+        settingsURL: home.appendingPathComponent(".claude/settings.json"), executable: executable,
+        tool: .claude
+      ).install()
+      try AgentHookInstallation(
+        settingsURL: home.appendingPathComponent(".codex/hooks.json"), executable: executable,
+        tool: .codex
+      ).install()
+      try AgentHookInstallation(
+        settingsURL: home.appendingPathComponent(".gemini/settings.json"),
+        executable: URL(fileURLWithPath: "/usr/bin/true"), tool: .gemini
+      ).install()
+    }
     let window = SettingsTheme.windowSize
     for (suffix, size) in [
       ("", window), ("-min", SettingsTheme.minimumSize),
@@ -239,12 +237,10 @@ import Testing
     }
   }
 
-  #if !MAS_CHANNEL
-    @Test(arguments: scenes, [false, true])
-    func state(_ scene: Scene, dark: Bool) async throws {
-      try await draw(scene, dark: dark)
-    }
-  #endif
+  @Test(arguments: scenes, [false, true])
+  func state(_ scene: Scene, dark: Bool) async throws {
+    try await draw(scene, dark: dark)
+  }
 
   /// The two window sizes, plus a tall frame that shows what is below the fold.
   private func renderScreen(
@@ -272,9 +268,7 @@ import Testing
   private static func fake(_ content: inout SettingsContent) {
     content.inspector = fakeInspector
     content.drives = { [] }
-    #if !MAS_CHANNEL
-      content.lockDelay = { .immediate }
-    #endif
+    content.lockDelay = { .immediate }
   }
 
   private static func fakeInspector() -> AwakeInspectorModel {

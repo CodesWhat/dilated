@@ -92,7 +92,7 @@ import Testing
     let model = try #require(fixture.model)
     model.settings.stopOnSystemSleep = false
     await power.onSleep { @MainActor [weak model] in model?.handleSystemTransition(.sleep) }
-    model.start(duration: 60)
+    model.start(duration: 3600)
     let hold = try #require(model.engine.holds.first)
     try await model.setClosedLid(id: hold.id, enabled: true)
     try model.leaveWhenIdle()

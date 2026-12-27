@@ -91,13 +91,16 @@
       "dest": "/privacy.html"
     },
     {
-      "src": "^/closed-lid-setup/?$",
-      "dest": "/closed-lid-setup.html"
+      "src": "^/closed-lid-setup(?:\\.html|/)?$",
+      "headers": {
+        "Location": "https://github.com/CodesWhat/dilated/blob/main/docs/INSTALLATION.md#closed-lid-permission"
+      },
+      "status": 308
     },
     {
       "src": "/download/file",
       "headers": {
-        "Location": "/releases/2.5.0/Dilated-2.5.0-macos-arm64.dmg",
+        "Location": "/releases/2.5.1/Dilated-2.5.1-macos-arm64.dmg",
         "Cache-Control": "no-store"
       },
       "status": 302
@@ -105,7 +108,7 @@
     {
       "src": "/source",
       "headers": {
-        "Location": "/releases/2.5.0/Dilated-2.5.0-source.tar.gz",
+        "Location": "/releases/2.5.1/Dilated-2.5.1-source.tar.gz",
         "Cache-Control": "no-store"
       },
       "status": 302

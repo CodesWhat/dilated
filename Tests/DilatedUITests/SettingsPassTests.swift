@@ -133,11 +133,7 @@ import ViewInspector
   }
 
   @Test func sidebarAndPanelHaveEveryScreenOnce() {
-    #if MAS_CHANNEL
-      let pages: [SettingsPage] = [.overview, .triggers, .closedLid, .statistics]
-    #else
-      let pages: [SettingsPage] = [.overview, .triggers, .agents, .closedLid, .statistics]
-    #endif
+    let pages: [SettingsPage] = [.overview, .triggers, .agents, .closedLid, .statistics]
     #expect(SettingsPage.mainPages == pages)
     #expect(SettingsPage.panes.count == 9)
     let screens = SettingsPage.mainPages + SettingsPage.panes

@@ -110,20 +110,18 @@ private struct CLIWorkspace {
 }
 
 struct CLICommandProcessTests {
-  #if !MAS_CHANNEL
-    @Test func loginRecoveryCommandWithEmptyStateExitsSilently() async throws {
-      let workspace = try CLIWorkspace.make(withApp: false)
-      defer { workspace.finish() }
-      let result = try await workspace.run(["_recover-at-login"])
+  @Test func loginRecoveryCommandWithEmptyStateExitsSilently() async throws {
+    let workspace = try CLIWorkspace.make(withApp: false)
+    defer { workspace.finish() }
+    let result = try await workspace.run(["_recover-at-login"])
 
-      #expect(result.status == 0)
-      #expect(result.output.isEmpty)
-      #expect(result.errors.isEmpty)
-      let store = ClosedLidMarkerStore(directory: workspace.directory)
-      #expect(store.read() == nil)
-      #expect(!FileManager.default.fileExists(atPath: store.lockFile.path))
-    }
-  #endif
+    #expect(result.status == 0)
+    #expect(result.output.isEmpty)
+    #expect(result.errors.isEmpty)
+    let store = ClosedLidMarkerStore(directory: workspace.directory)
+    #expect(store.read() == nil)
+    #expect(!FileManager.default.fileExists(atPath: store.lockFile.path))
+  }
 
   @Test func helpAndNoArgumentsPrintUsageAndSucceed() async throws {
     let workspace = try CLIWorkspace.make(withApp: false)
@@ -601,6 +599,17 @@ struct CLIRunCommandProcessTests {
     #expect(result.status == 1)
     #expect(result.output.isEmpty)
     #expect(result.errors == "dilated: Low Power Mode is on.\n")
+  }
+
+  @Test func aLowPowerRefusalNamesTheOverrideFlag() async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    try #require(workspace.app).answer(
+      .start,
+      with: ControlResponse(ok: false, message: "Low Power Mode is on.", code: "lowPowerMode"))
+    let result = try await workspace.run(["on"])
+    #expect(result.status == 1)
+    #expect(result.errors == "dilated: Low Power Mode is on. Or pass --override-low-power.\n")
   }
 
   @Test func runAbandonsAnUnknownCommandWithEnvsStatus() async throws {

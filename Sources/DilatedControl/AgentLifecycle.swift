@@ -20,7 +20,7 @@ public struct AgentCommand: Equatable, Sendable {
   public var turn: String?
 
   public static func hookLabel(for agent: String) -> String {
-    "Agent \(agent) · decided by: hook"
+    Hold.agentHookLabel(agent)
   }
 
   public init(
@@ -52,17 +52,10 @@ public struct AgentCommand: Equatable, Sendable {
   }
 
   public static func validate(agent: String, run: String) throws {
-    func ok(_ value: String, limit: Int) -> Bool {
-      !value.isEmpty && value.utf8.count <= limit
-        && value.utf8.allSatisfy {
-          ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x41 && $0 <= 0x5A) || ($0 >= 0x61 && $0 <= 0x7A)
-            || $0 == 0x2D || $0 == 0x5F
-        }
-    }
-    guard ok(agent, limit: 32) else {
+    guard Hold.isAgentName(agent) else {
       throw InputError.commandLine("--agent must be 1-32 letters, digits, hyphens or underscores.")
     }
-    guard ok(run, limit: 64) else {
+    guard Hold.isAgentIdentifier(run, limit: 64) else {
       throw InputError.commandLine("--run must be 1-64 letters, digits, hyphens or underscores.")
     }
   }
@@ -228,7 +221,7 @@ public struct AgentLifecycle {
     if id == nil {
       request.label =
         command.decidedByHook
-        ? AgentCommand.hookLabel(for: command.agent) : "Agent \(command.agent)"
+        ? AgentCommand.hookLabel(for: command.agent) : Hold.agentLabel(command.agent)
     }
     if command.decidedByHook { request.agentPhase = command.waiting ? .waiting : .working }
     return try await transport(request)

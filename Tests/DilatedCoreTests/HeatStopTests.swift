@@ -24,7 +24,8 @@ struct HeatStopTests {
     #expect(engine.updatePower(.init(thermal: thermal), now: now) == ids)
     #expect(engine.holds.isEmpty && !engine.automationPaused)
     #expect(engine.takeHistoryEvents().map(\.endReason) == [.tooHot, .tooHot, .tooHot])
-    #expect(engine.attention == WakeError.tooHot.localizedDescription)
+    #expect(
+      engine.attention == "Stopped: your Mac is too hot. The heat limit is in Battery and safety.")
     #expect(throws: WakeError.tooHot) {
       try engine.start(
         source: .manual, label: "Again", lowPowerOverride: true, batteryOverride: true, now: now)

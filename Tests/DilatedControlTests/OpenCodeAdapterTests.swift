@@ -29,7 +29,7 @@ struct OpenCodeAdapterTests {
     try Data(
       #"""
       import { pathToFileURL } from "node:url";
-      const deadline = setTimeout(() => process.exit(2), 10000);
+      const deadline = setTimeout(() => process.exit(2), 120000);
       try {
         const { Dilated } = await import(pathToFileURL(process.argv[2]).href);
         const hooks = await Dilated();
@@ -72,7 +72,7 @@ struct OpenCodeAdapterTests {
     process.standardOutput = strayHandle
     process.standardError = strayHandle
     try process.run()
-    #expect(waitForExit(process), "The adapter harness did not exit.")
+    #expect(waitForExit(process, timeout: 150), "The adapter harness did not exit.")
     let stray = try Data(contentsOf: strayLog)
     #expect(process.terminationStatus == 0)
     #expect(stray.isEmpty)

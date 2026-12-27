@@ -1,2 +1,2 @@
-Dilated 2.5.0 has a new look: larger text, fewer borders, and five pages for Awake, Triggers, Agents, Closed lid and History. Everything else is in Settings, which you can now search. History has a chart of your last seven days.
-"Override Low Power Mode" is now "Low Power Mode is on" under "Let the Mac sleep when", so its switch reads the other way round. Your choice is kept.
+Picking a duration on the Awake page now changes the timer you already have. It keeps closed-lid mode on and doesn't play an "ended" sound. If the battery is below the limit you set, a longer pick asks first.
+The menu, countdown and widget no longer show a made-up end time while a coding agent is working.

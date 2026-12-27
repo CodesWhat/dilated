@@ -131,7 +131,7 @@ import Testing
     }
     defer { try? FileManager.default.removeItem(at: directory) }
     defer { model.shutdown() }
-    model.start(duration: 60)
+    model.start(duration: 3600)
     let lease = await model.control(.init(action: .lease, duration: 60))
     #expect(lease.ok)
     let ordinary = model.engine.holds.filter { $0.id != lease.id }
@@ -150,7 +150,7 @@ import Testing
     }
     defer { try? FileManager.default.removeItem(at: directory) }
     defer { model.shutdown() }
-    model.start(duration: 60)
+    model.start(duration: 3600)
     let lease = await model.control(.init(action: .lease, duration: 60))
     #expect(lease.ok)
     let ordinary = model.engine.holds.filter { $0.id != lease.id }
@@ -171,7 +171,7 @@ import Testing
     }
     defer { try? FileManager.default.removeItem(at: directory) }
     defer { model.shutdown() }
-    model.start(duration: 60)
+    model.start(duration: 3600)
     let runner = await model.control(
       .init(action: .runner, label: "agent-job", duration: 60))
     #expect(runner.ok)
@@ -326,7 +326,7 @@ import Testing
       assertions: TransitionAssertions(), closedLid: inertClosedLid())
     defer { model.shutdown() }
     model.settings.stopOnBattery = true
-    model.start(duration: 60)
+    model.start(duration: 3600)
     let hold = try #require(model.engine.holds.first)
     if fails {
       let file = StateStore(directory: directory).file
@@ -340,7 +340,7 @@ import Testing
       #expect(model.engine.holds.map(\.id) == [hold.id])
     }
 
-    #expect(await model.prepareToUpdate() != fails)
+    #expect(await model.prepareToUpdate(deadline: .seconds(60)) != fails)
     #expect(model.history.records.map(\.endReason) == [fails ? .onBattery : .update])
     #expect(model.engine.holds.isEmpty)
     if fails {

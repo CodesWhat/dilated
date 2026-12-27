@@ -80,19 +80,3 @@ struct EventActionTests {
     #expect(try decode("{\"actions\":\(json)}") == Array(many.prefix(20)))
   }
 }
-
-#if MAS_CHANNEL
-  struct MASChannelEventOfferTests {
-    @Test func theAppStoreEditionOffersNeitherLockNorAgentEvents() {
-      #expect(LeavingAction.offered == [.sleep, .displayOff, .screenSaver])
-      #expect(EventAction.Event.offered == [.holdStarted, .holdEnded, .closedLidStopped])
-    }
-  }
-#else
-  struct EventOfferTests {
-    @Test func theDirectDownloadOffersEverything() {
-      #expect(LeavingAction.offered == LeavingAction.allCases)
-      #expect(EventAction.Event.offered == EventAction.Event.allCases)
-    }
-  }
-#endif

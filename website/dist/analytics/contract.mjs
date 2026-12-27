@@ -11,12 +11,11 @@ const SURFACE = 'marketing';
 const PROJECT_KEY_PATTERN = /^phc_[A-Za-z0-9_-]+$/u;
 const COOKIELESS_DISTINCT_ID = '$posthog_cookieless';
 
-const KNOWN_PATHS = new Set(['/', '/privacy', '/closed-lid-setup']);
+const KNOWN_PATHS = new Set(['/', '/privacy']);
 
 const FILE_ALIASES = new Map([
   ['/index.html', '/'],
   ['/privacy.html', '/privacy'],
-  ['/closed-lid-setup.html', '/closed-lid-setup'],
 ]);
 
 const CTA_COMBINATIONS = new Set([
@@ -24,7 +23,6 @@ const CTA_COMBINATIONS = new Set([
   'release_history:availability',
   'sponsor:availability',
   'donate:availability',
-  'closed_lid_setup_download:page',
   'github_repository:header',
 ]);
 

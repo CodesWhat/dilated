@@ -3,6 +3,8 @@ import Foundation
 public enum AwakeWidgetStatus: Equatable, Sendable {
   /// `until` is nil for a hold with no end.
   case awake(until: Date?)
+  /// Awake with no end to show, until the work that holds it is done.
+  case awakeWhileNeeded
   case paused
   case off
 }
@@ -37,8 +39,11 @@ public struct AwakeWidgetTimeline: Equatable, Sendable {
       return
     }
     let end = state.latestExpiry
+    // A renewal still gets its off entry, so a lease that lapses after a crash shows as off.
+    let awake: AwakeWidgetStatus =
+      state.whileNeeded == true ? .awakeWhileNeeded : .awake(until: end)
     entries =
-      [.init(date: now, status: .awake(until: end))]
+      [.init(date: now, status: awake)]
       + (end.map { [.init(date: $0, status: idle)] } ?? [])
     refresh = min(recheck, end ?? recheck)
   }

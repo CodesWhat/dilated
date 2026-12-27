@@ -17,7 +17,7 @@ public struct ClosedLidSessionMarker: Codable, Equatable, Sendable {
   }
 }
 
-/// The state directory the app, the CLI and setup all agree on. `DILATED_STATE_DIR` wins,
+/// The state directory the app and the CLI agree on. `DILATED_STATE_DIR` wins,
 /// otherwise it's `Dilated` under `applicationSupport`.
 public enum DilatedStateDirectory {
   public static let environmentKey = "DILATED_STATE_DIR"
@@ -222,8 +222,6 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
 
   /// How often the active session rewrites the heartbeat file the watchdog watches.
   public static let defaultHeartbeatInterval: TimeInterval = 10
-  /// The Mac App Store build's cadence for the script's `beat`; its repair agent waits 120s.
-  public static let scriptHeartbeatInterval: TimeInterval = 20
 
   private let power: any ClosedLidPowerControlling
   private let store: ClosedLidMarkerStore
@@ -234,7 +232,7 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
   private var session: ClosedLidSessionMarker?
   private var settled = false
   private let heartbeatInterval: TimeInterval
-  private let scriptBeat: (@Sendable () -> Void)?
+  private let lockTimeout: Duration
   private var beatCount: UInt64 = 0
   private var lastBeat: Date?
   private var recoveryError: (any Error)?
@@ -247,10 +245,10 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
     now: @escaping @Sendable () -> Date = { Date() },
     launchWatchdog: @escaping @Sendable (ClosedLidWatchdogLaunch) throws -> Void = { _ in },
     heartbeatInterval: TimeInterval = ClosedLidSessionGuard.defaultHeartbeatInterval,
-    scriptBeat: (@Sendable () -> Void)? = nil
+    lockTimeout: Duration = .seconds(5)
   ) {
     self.heartbeatInterval = heartbeatInterval
-    self.scriptBeat = scriptBeat
+    self.lockTimeout = lockTimeout
     self.power = power
     self.store = store
     self.pid = pid
@@ -275,7 +273,6 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
     beatCount += 1
     lastBeat = date
     store.writeHeartbeat(generation: session.generation, count: beatCount, at: date)
-    scriptBeat?()
   }
 
   public func readback() async -> ClosedLidReadback { await power.readback() }
@@ -296,7 +293,7 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
   }
 
   private func enable() async throws -> ClosedLidReadback {
-    let lock = try await store.acquireLock()
+    let lock = try await store.acquireLock(timeout: lockTimeout)
     defer { lock.release() }
     var created: ClosedLidSessionMarker?
     if let session, store.read()?.generation != session.generation {
@@ -354,7 +351,7 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
   }
 
   private func disable() async throws -> ClosedLidReadback {
-    let lock = try await store.acquireLock()
+    let lock = try await store.acquireLock(timeout: lockTimeout)
     defer { lock.release() }
     if session == nil {
       if recovery == .activeElsewhere { return await power.readback() }
@@ -386,7 +383,7 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
   /// is back on; returns false (and changes nothing) when it isn't.
   public func acknowledgeManualRestore() async -> Bool {
     guard await power.readback().confirmedDisabled else { return false }
-    if let lock = try? await store.acquireLock() {
+    if let lock = try? await store.acquireLock(timeout: lockTimeout) {
       if let marker = store.read() {
         store.clear(generation: marker.generation)
       } else {
@@ -402,16 +399,14 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
     return true
   }
 
-  #if !MAS_CHANNEL
-    public static func recoverAtLogin(
-      power: any ClosedLidPowerControlling, store: ClosedLidMarkerStore,
-      startMicros: @escaping @Sendable (Int32) -> Int64? = { ProcessStartTime.micros(pid: $0) }
-    ) async -> Recovery {
-      let guardSession = ClosedLidSessionGuard(power: power, store: store, startMicros: startMicros)
-      await guardSession.recoverIfNeeded()
-      return await guardSession.recovery
-    }
-  #endif
+  public static func recoverAtLogin(
+    power: any ClosedLidPowerControlling, store: ClosedLidMarkerStore,
+    startMicros: @escaping @Sendable (Int32) -> Int64? = { ProcessStartTime.micros(pid: $0) }
+  ) async -> Recovery {
+    let guardSession = ClosedLidSessionGuard(power: power, store: store, startMicros: startMicros)
+    await guardSession.recoverIfNeeded()
+    return await guardSession.recovery
+  }
 
   private func recoverIfNeeded() async {
     guard !settled, session == nil else { return }
@@ -428,7 +423,7 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
       return
     }
     do {
-      let lock = try await store.acquireLock()
+      let lock = try await store.acquireLock(timeout: lockTimeout)
       defer { lock.release() }
       // The marker may have been replaced or cleared while waiting for the lock.
       guard store.exists, store.read()?.generation == marker?.generation else { return }

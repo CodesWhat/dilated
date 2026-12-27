@@ -163,9 +163,7 @@ private enum SidebarItem: Hashable {
   var navigation = SettingsNavigation()
   var inspector: () -> AwakeInspectorModel = { AwakeInspectorModel() }
   var drives: @Sendable () throws -> [MountedDrive] = { try NativeDriveAlive.mounted() }
-  #if !MAS_CHANNEL
-    var lockDelay: @MainActor () async -> ScreenLockDelay = { await ScreenLockDelay.read() }
-  #endif
+  var lockDelay: @MainActor () async -> ScreenLockDelay = { await ScreenLockDelay.read() }
   /// Raised in renders so a pane's rows below the fold are drawn too.
   var panelHeight = SettingsTheme.panelSize.height
   /// Whose agent config files the Awake and Agents pages read.
@@ -424,11 +422,7 @@ private enum SidebarItem: Hashable {
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
   private func agentsAreSetUp() -> Bool {
-    #if MAS_CHANNEL
-      false
-    #else
-      AgentSettings.anySetUp(home: agentHome)
-    #endif
+    AgentSettings.anySetUp(home: agentHome)
   }
   /// The first launch screen stands in for the sidebar and Awake page until it is finished.
   private var welcoming: Bool {
@@ -446,15 +440,9 @@ private enum SidebarItem: Hashable {
       }
     case .triggers: TriggersSettings(model: model)
     case .agents:
-      #if !MAS_CHANNEL
-        AgentSettings(model: model, home: agentHome)
-      #endif
+      AgentSettings(model: model, home: agentHome)
     case .closedLid:
-      #if MAS_CHANNEL
-        ClosedLidSettings(model: model)
-      #else
-        ClosedLidSettings(model: model, readLockDelay: lockDelay)
-      #endif
+      ClosedLidSettings(model: model, readLockDelay: lockDelay)
     case .statistics: HistorySettings(model: model)
     default: EmptyView()
     }
@@ -506,22 +494,20 @@ private enum SidebarItem: Hashable {
           SettingsNote(verbatim: AppModel.presetsError, tone: DesignPalette.danger)
         }
       }
-      #if !MAS_CHANNEL
-        SettingsGroup(eyebrow: "Pointer") {
-          SettingsRow(
-            .mouseJiggler,
-            detail: model.engine.holds.isEmpty
-              ? String(localized: "Keep your Mac awake first. Needs Accessibility access.") : nil
-          ) {
-            Toggle(
-              "Mouse jiggler",
-              isOn: Binding(
-                get: { model.mouseJigglerEnabled }, set: { model.setMouseJiggler($0) }
-              )
-            ).labelsHidden().disabled(model.engine.holds.isEmpty)
-          }
+      SettingsGroup(eyebrow: "Pointer") {
+        SettingsRow(
+          .mouseJiggler,
+          detail: model.engine.holds.isEmpty
+            ? String(localized: "Keep your Mac awake first. Needs Accessibility access.") : nil
+        ) {
+          Toggle(
+            "Mouse jiggler",
+            isOn: Binding(
+              get: { model.mouseJigglerEnabled }, set: { model.setMouseJiggler($0) }
+            )
+          ).labelsHidden().disabled(model.engine.holds.isEmpty)
         }
-      #endif
+      }
       SettingsGroup(eyebrow: "Display and screen saver") {
         SettingsRow(.displaySleep) {
           Toggle(SettingRow.displaySleep.title, isOn: $model.settings.allowDisplaySleep)

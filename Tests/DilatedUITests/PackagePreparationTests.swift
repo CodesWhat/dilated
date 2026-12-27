@@ -49,11 +49,7 @@ import Testing
         .uninstall, app: app, removeLoginItem: { operations.append("login") },
         removeCommandLine: { operations.append("cli") },
         removeAgentHooks: { operations.append("hooks") }))
-    #if MAS_CHANNEL
-      #expect(operations == ["login"])
-    #else
-      #expect(operations == ["login", "hooks", "cli"])
-    #endif
+    #expect(operations == ["login", "hooks", "cli"])
     #expect(model.history.records.first?.endReason?.rawValue == "packageRemoval")
     #expect(try StateStore(directory: directory).load().holds.isEmpty)
     #expect(
@@ -61,60 +57,58 @@ import Testing
         == .uninstall)
   }
 
-  #if !MAS_CHANNEL
-    @Test(arguments: [PackageIntent.update, .uninstall])
-    func onlyUninstallRemovesTheLoginRecoveryAgent(intent: PackageIntent) async throws {
-      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-        UUID().uuidString)
-      defer { try? FileManager.default.removeItem(at: directory) }
-      let model = makeModel(directory)
-      defer { model.shutdown() }
-      let service = RecoveryService()
-      service.status = .enabled
-      model.loginRecovery = LoginRecovery(service: service)
+  @Test(arguments: [PackageIntent.update, .uninstall])
+  func onlyUninstallRemovesTheLoginRecoveryAgent(intent: PackageIntent) async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = makeModel(directory)
+    defer { model.shutdown() }
+    let service = RecoveryService()
+    service.status = .enabled
+    model.loginRecovery = LoginRecovery(service: service)
 
-      #expect(
-        await model.prepareForPackage(
-          intent, app: app, removeLoginItem: {}, removeCommandLine: {}, removeAgentHooks: {}))
-      #expect(service.removals == (intent == .uninstall ? 1 : 0))
+    #expect(
+      await model.prepareForPackage(
+        intent, app: app, removeLoginItem: {}, removeCommandLine: {}, removeAgentHooks: {}))
+    #expect(service.removals == (intent == .uninstall ? 1 : 0))
+  }
+
+  @Test func failingToUnregisterRecoveryLeavesThePackageUnprepared() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = makeModel(directory)
+    defer { model.shutdown() }
+    let service = RecoveryService()
+    service.status = .requiresApproval
+    service.removalError = InputError("login recovery removal failed")
+    model.loginRecovery = LoginRecovery(service: service)
+
+    #expect(
+      !(await model.prepareForPackage(
+        .uninstall, app: app, removeLoginItem: {}, removeCommandLine: {}, removeAgentHooks: {})))
+    #expect(service.removals == 1)
+    #expect(model.message?.contains("login recovery removal failed") == true)
+    #expect(throws: (any Error).self) {
+      try PackageHandoffStore(directory: directory).requirePrepared(app: app)
     }
+  }
 
-    @Test func failingToUnregisterRecoveryLeavesThePackageUnprepared() async throws {
-      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-        UUID().uuidString)
-      defer { try? FileManager.default.removeItem(at: directory) }
-      let model = makeModel(directory)
-      defer { model.shutdown() }
-      let service = RecoveryService()
-      service.status = .requiresApproval
-      service.removalError = InputError("login recovery removal failed")
-      model.loginRecovery = LoginRecovery(service: service)
-
-      #expect(
-        !(await model.prepareForPackage(
-          .uninstall, app: app, removeLoginItem: {}, removeCommandLine: {}, removeAgentHooks: {})))
-      #expect(service.removals == 1)
-      #expect(model.message?.contains("login recovery removal failed") == true)
-      #expect(throws: (any Error).self) {
-        try PackageHandoffStore(directory: directory).requirePrepared(app: app)
-      }
-    }
-
-    @Test func uninstallFallbackRemovesOnlyDilatedsOpenCodePlugin() throws {
-      let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-      defer { try? FileManager.default.removeItem(at: home) }
-      let plugins = home.appendingPathComponent(".config/opencode/plugins")
-      try FileManager.default.createDirectory(at: plugins, withIntermediateDirectories: true)
-      let file = plugins.appendingPathComponent("dilated.js")
-      let executable = app.appendingPathComponent("Contents/MacOS/dilated")
-      try OpenCodePluginInstallation(file: file, executable: executable).install()
-      AppModel.removeAgentIntegrations(home: home, executable: executable)
-      #expect(!FileManager.default.fileExists(atPath: file.path))
-      try Data("// someone else's plugin\n".utf8).write(to: file)
-      AppModel.removeAgentIntegrations(home: home, executable: executable)
-      #expect(FileManager.default.fileExists(atPath: file.path))
-    }
-  #endif
+  @Test func uninstallFallbackRemovesOnlyDilatedsOpenCodePlugin() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let plugins = home.appendingPathComponent(".config/opencode/plugins")
+    try FileManager.default.createDirectory(at: plugins, withIntermediateDirectories: true)
+    let file = plugins.appendingPathComponent("dilated.js")
+    let executable = app.appendingPathComponent("Contents/MacOS/dilated")
+    try OpenCodePluginInstallation(file: file, executable: executable).install()
+    AppModel.removeAgentIntegrations(home: home, executable: executable)
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+    try Data("// someone else's plugin\n".utf8).write(to: file)
+    AppModel.removeAgentIntegrations(home: home, executable: executable)
+    #expect(FileManager.default.fileExists(atPath: file.path))
+  }
 
   @Test func failedIntegrationRemovalLeavesAppOpenWithoutPackagePermission() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -144,12 +138,7 @@ import Testing
         .uninstall, app: app, removeLoginItem: {}, removeCommandLine: {},
         removeAgentHooks: {}))
     #expect(world.scripts.isEmpty && world.installed)
-    #if MAS_CHANNEL
-      #expect(model.message?.contains("Dilated Closed-Lid Setup") == true)
-      #expect(model.message?.contains("--remove-lid-permission") == false)
-    #else
-      #expect(model.message?.contains("--remove-lid-permission") == true)
-    #endif
+    #expect(model.message?.contains("--remove-lid-permission") == true)
   }
 
   @Test func packageRemovalExplainsTheAvailablePermissionRemovalPath() async throws {
@@ -164,35 +153,19 @@ import Testing
       await model.prepareForPackage(
         .uninstall, app: app, removeLoginItem: {}, removeCommandLine: {},
         removeAgentHooks: {}))
-    #if MAS_CHANNEL
-      #expect(!permission.canRemove)
-      #expect(model.message?.contains("dilated lid-permission remove") == false)
-      #expect(model.message?.contains("--remove-lid-permission") == false)
-      #expect(model.message?.contains("Dilated Closed-Lid Setup") == true)
-    #else
-      #expect(model.message?.contains("dilated lid-permission remove") == true)
-      #expect(model.message?.contains("Closed lid page") == true)
-    #endif
+    #expect(model.message?.contains("dilated lid-permission remove") == true)
+    #expect(model.message?.contains("Closed lid page") == true)
   }
 
-  @Test func packageRemovalWithPermissionFlagFollowsChannelSetupPolicy() async throws {
+  @Test func packageRemovalWithPermissionFlagRemovesTheRule() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     let world = RuleWorld(outcome: .succeeded)
     let model = makeModel(directory, permission: world.model())
     defer { model.shutdown() }
     let response = await model.control(.init(action: .prepareUninstall, removeLidPermission: true))
-    #if MAS_CHANNEL
-      #expect(!response.ok)
-      #expect(world.scripts.isEmpty && world.installed)
-      #expect(response.message?.contains("Dilated Closed-Lid Setup") == true)
-      #expect(throws: (any Error).self) {
-        try PackageHandoffStore(directory: directory).requirePrepared(app: app)
-      }
-    #else
-      #expect(response.ok)
-      #expect(world.scripts.count == 1 && !world.installed)
-    #endif
+    #expect(response.ok)
+    #expect(world.scripts.count == 1 && !world.installed)
   }
 
   @Test(arguments: [PrivilegedScriptOutcome.cancelled, .failed("sudoers is read-only")])

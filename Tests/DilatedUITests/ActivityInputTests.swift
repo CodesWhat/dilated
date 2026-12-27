@@ -118,11 +118,8 @@ import Testing
     )
     #expect(monitor.read().cpuPercent == nil)
     let start = ContinuousClock.now
-    let deadline = start.advanced(by: .seconds(30))
-    while ContinuousClock.now < deadline,
-      changes == 0 || ContinuousClock.now < start.advanced(by: .seconds(5))
-    {
-      try await Task.sleep(for: .milliseconds(100))
+    _ = try await stallTolerantWait(poll: .milliseconds(100)) {
+      changes > 0 && start.duration(to: .now) >= .seconds(5)
     }
     #expect(changes > 0)
     let percentage = try #require(monitor.read().cpuPercent)

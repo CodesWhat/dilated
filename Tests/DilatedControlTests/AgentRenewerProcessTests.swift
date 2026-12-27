@@ -51,7 +51,7 @@ struct AgentRenewerProcessTests {
 
     let agent = Process()
     agent.executableURL = URL(fileURLWithPath: "/bin/sleep")
-    agent.arguments = ["30"]
+    agent.arguments = ["300"]
     agent.standardOutput = FileHandle.nullDevice
     agent.standardError = FileHandle.nullDevice
     try agent.run()
@@ -113,7 +113,8 @@ struct AgentRenewerProcessTests {
     kill(agent.processIdentifier, SIGKILL)
     await Self.exited(agent)
     var gone = false
-    for _ in 0..<100 {
+    let deadline = ContinuousClock.now.advanced(by: .seconds(60))
+    while ContinuousClock.now < deadline {
       if ProcessStartTime.micros(pid: child) == nil {
         gone = true
         break

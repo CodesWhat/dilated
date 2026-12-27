@@ -71,9 +71,9 @@ test('robots.txt allows all and names the sitemap', async () => {
   assert.match(robots, new RegExp(`^Sitemap: ${CANONICAL}sitemap\\.xml$`, 'm'));
 });
 
-test('sitemap.xml lists the home, privacy and closed-lid setup pages', async () => {
+test('sitemap.xml lists the home and privacy pages', async () => {
   const sitemap = await read('sitemap.xml');
-  assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]), [CANONICAL, `${CANONICAL}privacy`, `${CANONICAL}closed-lid-setup`]);
+  assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]), [CANONICAL, `${CANONICAL}privacy`]);
 });
 
 test('llms.txt leads with the product and links the key pages', async () => {

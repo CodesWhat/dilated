@@ -49,12 +49,7 @@ class ControlsBundleTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({'actions': actions}))
 
-    def test_valid_direct_and_mas_layouts(self):
-        controls.validate(self.app)
-        self.info['CFBundleIdentifier'] = 'com.codeswhat.dilated.appstore'
-        self.extension_info['CFBundleIdentifier'] = 'com.codeswhat.dilated.appstore.controls'
-        self.write_plist(self.app / 'Contents/Info.plist', self.info)
-        self.write_plist(self.extension / 'Contents/Info.plist', self.extension_info)
+    def test_valid_layout(self):
         controls.validate(self.app)
 
     def test_missing_extension_or_extra_plugin_cannot_ship(self):

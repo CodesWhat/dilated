@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Steps shared by scripts/build-app.sh and scripts/build-mas.sh. Source it from the repository root.
+# Bundle assembly steps for scripts/build-app.sh. Source it from the repository root.
 
 # dilated_copy_shell_parts APP SHELL_APP: the automation shell's executable, intents metadata and plug-ins.
 dilated_copy_shell_parts() {
@@ -47,11 +47,11 @@ dilated_add_shortcut_phrases() {
     done
 }
 
-# dilated_add_ui_bundle APP BIN_DIR [--mas-build]: the SwiftPM resource bundle, normalized and lint-checked.
+# dilated_add_ui_bundle APP BIN_DIR: the SwiftPM resource bundle, normalized and lint-checked.
 dilated_add_ui_bundle() {
     local app="$1" bundle="$2/Dilated_DilatedUI.bundle"
     test -d "$bundle"
     ditto "$bundle" "$app/Contents/Resources/$(basename "$bundle")"
-    python3 scripts/normalize-resource-bundle.py "$app/Contents/Resources/$(basename "$bundle")" ${3:+"$3"}
+    python3 scripts/normalize-resource-bundle.py "$app/Contents/Resources/$(basename "$bundle")"
     plutil -lint "$app/Contents/Resources/$(basename "$bundle")/Contents/Info.plist"
 }

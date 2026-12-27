@@ -8,14 +8,6 @@ public struct EventAction: Codable, Equatable, Identifiable, Sendable {
     case closedLidStopped = "closed-lid-stopped"
     case agentFinished = "agent-finished"
 
-    /// Agent activity is only tracked by the direct download.
-    public static var offered: [Event] {
-      #if MAS_CHANNEL
-        allCases.filter { $0 != .agentFinished }
-      #else
-        allCases
-      #endif
-    }
     public var title: String {
       switch self {
       case .holdStarted: String(localized: "A hold starts")
@@ -35,6 +27,8 @@ public struct EventAction: Codable, Equatable, Identifiable, Sendable {
 
   public static let limit = 20
   public static let nameLimit = 200
+  /// A script that changes sleep settings goes by this name, so it can't be chosen.
+  public static let reservedScriptName = "dilated-power"
 
   public var id: UUID
   public var event: Event
@@ -59,9 +53,9 @@ public struct EventAction: Codable, Equatable, Identifiable, Sendable {
     guard !name.contains("/"), !name.hasPrefix(".") else {
       return String(localized: "Choose a visible file in the scripts folder.")
     }
-    // The closed-lid setup's script changes sleep settings. The disk ignores case, so this does too.
-    guard name.lowercased() != LiveUserScriptLauncher.scriptName else {
-      return String(localized: "\(LiveUserScriptLauncher.scriptName) belongs to closed-lid mode.")
+    // The disk ignores case, so this does too.
+    guard name.lowercased() != Self.reservedScriptName else {
+      return String(localized: "\(Self.reservedScriptName) belongs to closed-lid mode.")
     }
     return nil
   }
