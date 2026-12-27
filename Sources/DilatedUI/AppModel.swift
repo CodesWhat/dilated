@@ -358,6 +358,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private var lastAssertionRefresh: TimeInterval?
   @ObservationIgnored private var stopped = false
   @ObservationIgnored private var preparingToQuit = false
+  /// True while a package request waits for work that finishes by itself.
+  @ObservationIgnored private(set) var packageRequestWaiting = false
   /// A user quit that failed says so in its own alert, so the live-revert one stays quiet.
   @ObservationIgnored private var quitInProgress = false
   @ObservationIgnored private var deferredEndReason: HoldEndReason?
@@ -1358,20 +1360,76 @@ public struct AppSettings: Codable, Equatable, Sendable {
     onChange?()
   }
 
+  /// Why a package can't be prepared right now.
+  private enum PackageBlocker {
+    case quitting, updating, closedLid, permissionChange, launchCheck, restoringSleep
+
+    /// The rest need a person to end them.
+    var finishesByItself: Bool { self == .launchCheck || self == .restoringSleep }
+
+    var message: String {
+      switch self {
+      case .quitting:
+        String(localized: "Dilated is already preparing or quitting. If it stays open, try again.")
+      case .updating:
+        String(localized: "Dilated is installing an update. Try again after it reopens.")
+      case .closedLid:
+        String(localized: "Closed-lid mode is on or changing. Turn it off, then try again.")
+      case .permissionChange:
+        String(
+          localized:
+            "A closed-lid permission change is still open. Finish or cancel it, then try again.")
+      case .launchCheck:
+        String(localized: "Dilated is still finishing its launch check. Try again in a moment.")
+      case .restoringSleep:
+        String(
+          localized:
+            "Dilated is still turning normal sleep back on. Try again in a moment. If this keeps happening, check the Closed lid page."
+        )
+      }
+    }
+  }
+
+  private var packageBlocker: PackageBlocker? {
+    if stopped || preparingToQuit { return .quitting }
+    if updater.blocksNewWork { return .updating }
+    if engine.desiredState.closedLid || closedLid.hasLease || closedLid.pendingEnable
+      || closedLid.busy
+    {
+      return .closedLid
+    }
+    if closedLidPermission.busy { return .permissionChange }
+    if helperMigration.running { return .launchCheck }
+    if closedLid.restorationPending { return .restoringSleep }
+    return nil
+  }
+
+  private func refusePackage(_ blocker: PackageBlocker) -> Bool {
+    message = blocker.message
+    onChange?()
+    return false
+  }
+
+  /// Waits up to `limit` for the launch check and a pending sleep restore, then refuses with the
+  /// reason if anything still stands in the way.
   public func prepareForPackage(
     _ intent: PackageIntent, app: URL = Bundle.main.bundleURL,
     removeLidPermission: Bool = false,
     removeLoginItem: (() throws -> Void)? = nil,
     removeCommandLine: (() throws -> Void)? = nil,
-    removeAgentHooks: (() -> Void)? = nil
+    removeAgentHooks: (() -> Void)? = nil,
+    waitingUpTo limit: Duration = .seconds(20)
   ) async -> Bool {
-    guard !stopped, !preparingToQuit, !updater.blocksNewWork, updateActivity == .idle else {
-      message = String(
-        localized: "Turn off closed-lid and finish permission changes before preparing the package."
-      )
-      onChange?()
-      return false
+    // A second request is refused while one waits, so two preparations never run.
+    guard !packageRequestWaiting else { return refusePackage(.quitting) }
+    packageRequestWaiting = true
+    let end = ContinuousClock.now.advanced(by: limit)
+    while packageBlocker?.finishesByItself == true, ContinuousClock.now < end {
+      do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
     }
+    packageRequestWaiting = false
+    // No await from this check to `preparingToQuit = true`, so nothing changes in between.
+    if let blocker = packageBlocker { return refusePackage(blocker) }
     preparingToQuit = true
     engine.cancelLeaving()
     resetTriggerLidArming()

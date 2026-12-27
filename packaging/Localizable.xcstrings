@@ -1393,6 +1393,22 @@
         }
       }
     },
+    "A closed-lid permission change is still open. Finish or cancel it, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Änderung der Zugeklappt-Berechtigung ist noch offen. Schließe sie ab oder brich sie ab und versuche es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A closed-lid permission change is still open. Finish or cancel it, then try again."
+          }
+        }
+      }
+    },
     "A closed-lid safety policy is required." : {
       "localizations" : {
         "de" : {
@@ -5009,6 +5025,22 @@
         }
       }
     },
+    "Closed-lid mode is on or changing. Turn it off, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus ist aktiv oder wird gerade geändert. Schalte ihn aus und versuche es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid mode is on or changing. Turn it off, then try again."
+          }
+        }
+      }
+    },
     "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. The session keeps running. " : {
       "localizations" : {
         "de" : {
@@ -7377,6 +7409,22 @@
         }
       }
     },
+    "Dilated is already preparing or quitting. If it stays open, try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated trifft bereits Vorbereitungen oder wird beendet. Wenn die App geöffnet bleibt, versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is already preparing or quitting. If it stays open, try again."
+          }
+        }
+      }
+    },
     "Dilated is already running for this state directory." : {
       "localizations" : {
         "de" : {
@@ -7457,6 +7505,22 @@
         }
       }
     },
+    "Dilated is installing an update. Try again after it reopens." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated installiert gerade ein Update. Versuche es erneut, wenn die App wieder geöffnet ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is installing an update. Try again after it reopens."
+          }
+        }
+      }
+    },
     "Dilated is keeping your Mac awake." : {
       "localizations" : {
         "de" : {
@@ -7485,6 +7549,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dilated is quitting."
+          }
+        }
+      }
+    },
+    "Dilated is still finishing its launch check. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated schließt noch die Prüfung beim Start ab. Versuche es gleich erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is still finishing its launch check. Try again in a moment."
+          }
+        }
+      }
+    },
+    "Dilated is still turning normal sleep back on. Try again in a moment. If this keeps happening, check the Closed lid page." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated schaltet den normalen Ruhezustand noch wieder ein. Versuche es gleich erneut. Wenn das so bleibt, prüfe die Seite „Zugeklappt“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is still turning normal sleep back on. Try again in a moment. If this keeps happening, check the Closed lid page."
           }
         }
       }
@@ -18349,22 +18445,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turn off closed lid"
-          }
-        }
-      }
-    },
-    "Turn off closed-lid and finish permission changes before preparing the package." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schalte vor der Paketvorbereitung den Zugeklappt-Modus aus und schließe Änderungen an der Berechtigung ab."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn off closed-lid and finish permission changes before preparing the package."
           }
         }
       }
