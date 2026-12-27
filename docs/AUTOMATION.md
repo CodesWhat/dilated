@@ -833,16 +833,19 @@ background work is still running keeps the hold, unless the turn was cancelled o
 failed.
 
 If you end the hold, pause automation or quit Dilated during a turn, the rest of
-that turn leaves it ended and doesn't reopen the app. A hold that ran out after
-30 quiet minutes starts again at the next model call.
+that turn leaves it ended and doesn't reopen the app. A new subagent, or work
+Antigravity picks up by itself after a background command finishes, counts as a
+new turn. A hold that ran out, because the Mac slept or no events arrived, starts
+again at the next model call if Dilated is running.
 
 A cancelled turn isn't reported. The hold can last up to 40 minutes after the
 last hook event: Dilated stops renewing after 30 minutes without one, and the
 last 10-minute lease can run on after that. Use Dilated's Stop to release it at
-once. One tool call that runs longer than 30 minutes sends no events either, so
-the hold can end while the call is still running, within 40 minutes of the event
-before it. The next model call starts a new hold. Use a timer for commands that
-long.
+once. A finished turn whose background process keeps running, such as a dev
+server, can hold for up to 40 minutes too. One tool call that runs longer than 30
+minutes sends no events either, so the hold can end while the call is still
+running, within 40 minutes of the event before it. The next model call starts a
+new hold. Use a timer for commands that long.
 
 Antigravity has no waiting state in Dilated, because it has no approval or input
 event. Its event shapes come from Google's hook documentation and are tested with

@@ -18,6 +18,8 @@ private final class TurnRig: @unchecked Sendable {
   var engine = WakeEngine()
   var running = true
   private(set) var launches = 0
+  /// Requests handed to the transport that may open the app.
+  private(set) var openingCalls = 0
   var now = Date(timeIntervalSince1970: 1_800_000_000)
   let directory: URL
 
@@ -41,6 +43,7 @@ private final class TurnRig: @unchecked Sendable {
   private func lifecycle(for command: AgentCommand) -> AgentLifecycle {
     let quiet: (ControlRequest) async throws -> ControlResponse = { try self.send($0) }
     return AgentLifecycle(stateDirectory: directory, quietTransport: quiet) { request in
+      self.openingCalls += 1
       if !self.running, command.verb == .begin {
         self.launches += 1
         self.running = true
@@ -445,6 +448,118 @@ struct AntigravityHookTests {
     try await rig.hook("PreInvocation", number: 1)
     #expect(rig.engine.holds.map(\.id) == [id])
     #expect(rig.record()?.hookRenewUntil == rig.now + 1800)
+  }
+
+  enum Wake: String, CaseIterable, CustomTestStringConvertible {
+    case modelCall, renewer, toolResult
+    var testDescription: String { rawValue }
+  }
+
+  /// The Mac slept, or the renewer died in a long tool call: the lease ran out on its own.
+  @Test(arguments: [11.0, 20, 29], Wake.allCases)
+  func aLeaseThatRanOutMidTurnStartsAgain(_ minutes: Double, _ wake: Wake) async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    rig.now += minutes * 60
+    #expect(rig.holds == 0)
+    switch wake {
+    case .modelCall: break
+    case .renewer: await rig.renewerTick()
+    case .toolResult: try await rig.hook("PostToolUse")
+    }
+    #expect(rig.record()?.ended == nil)
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.holds == 1)
+  }
+
+  enum Stopped: String, CaseIterable, CustomTestStringConvertible {
+    case oneHold, everything, stillPaused, sleep, lowBattery, heat, lowPowerMode
+    var testDescription: String { rawValue }
+  }
+
+  /// Nothing calls between the stop and the gap, so only the app can say what happened.
+  @Test(arguments: [11.0, 20, 29], Stopped.allCases)
+  func aStoppedHoldStaysEndedAfterTheSameGap(_ minutes: Double, _ stopped: Stopped) async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    rig.now += 60
+    switch stopped {
+    case .oneHold:
+      rig.engine.stop(id: try #require(rig.engine.holds.first?.id), now: rig.now)
+    case .everything:
+      rig.engine.stopAll(now: rig.now)
+      rig.engine.resumeAutomation()
+    case .stillPaused: rig.engine.stopAll(now: rig.now)
+    case .sleep:
+      rig.engine.stopAll(reason: .sleep, now: rig.now)
+      rig.engine.resumeAutomation()
+    case .lowBattery:
+      rig.engine.batteryFloor = 20
+      rig.engine.updatePower(.init(onBattery: true, batteryPercent: 10), now: rig.now)
+    case .heat:
+      rig.engine.heatStop = true
+      rig.engine.updatePower(.init(thermal: .serious), now: rig.now)
+    case .lowPowerMode: rig.engine.updatePower(.init(lowPowerMode: true), now: rig.now)
+    }
+    #expect(rig.holds == 0)
+    // Whatever stopped it has cleared by the next call.
+    rig.engine.updatePower(.init(), now: rig.now)
+    rig.now += minutes * 60
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.holds == 0)
+    #expect(rig.record()?.ended == true)
+  }
+
+  /// A user switch ends the hold and brings the same one back, so it can lapse like any other.
+  @Test func aHoldRestoredAfterAUserSwitchCanStillLapse() async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    rig.engine.suspendForUserSwitch(capture: true, now: rig.now)
+    _ = rig.engine.resumeAfterUserReturn(now: rig.now)
+    #expect(rig.holds == 1)
+    rig.now += 1200
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.holds == 1)
+  }
+
+  enum Held: String, CaseIterable, CustomTestStringConvertible {
+    case noRecord, live, ended, lapsed
+    var testDescription: String { rawValue }
+  }
+
+  @Test(arguments: Held.allCases, [true, false])
+  func aContinuingCallNeverMayOpenTheApp(_ held: Held, _ open: Bool) async throws {
+    let rig = turnRig()
+    if held != .noRecord { try await rig.hook("PreInvocation", number: 0) }
+    switch held {
+    case .noRecord, .live: break
+    case .ended:
+      rig.engine.stop(id: try #require(rig.engine.holds.first?.id), now: rig.now)
+      try await rig.hook("PostToolUse")
+    case .lapsed: rig.now += 2400
+    }
+    if !open { rig.quit() }
+    let opening = rig.openingCalls
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.openingCalls == opening)
+    #expect(rig.launches == 0 && rig.running == open)
+    #expect(rig.holds == (open && held != .ended ? 1 : 0))
+  }
+
+  @Test(arguments: [true, false])
+  func aRefusedTurnStartThenQuitDoesNotOpenTheApp(_ paused: Bool) async throws {
+    let rig = turnRig()
+    if paused {
+      rig.engine.stopAll(now: rig.now)
+    } else {
+      rig.engine.batteryFloor = 20
+      rig.engine.updatePower(.init(onBattery: true, batteryPercent: 10), now: rig.now)
+    }
+    try await rig.hook("PreInvocation", number: 0)
+    #expect(rig.holds == 0)
+    rig.quit()
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.launches == 0 && !rig.running)
   }
 
   @Test(arguments: [3, nil] as [Int?])

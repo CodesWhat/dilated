@@ -18,6 +18,9 @@ struct AgentIntegrationAdapter {
 }
 
 @MainActor struct AgentIntegrationPanel: View {
+  #if DEBUG
+    var didAppear: ((Self) -> Void)?
+  #endif
   var report: (String) -> Void
   let adapter: AgentIntegrationAdapter
   /// True while one of this agent's holds is running.
@@ -51,10 +54,12 @@ struct AgentIntegrationAdapter {
           Button("Set up") { change(remove: false) }
             .buttonStyle(.designPrimary).designColumnControl()
             .accessibilityLabel("Set up \(name)")
-        case .drifted, .off:
+        case .drifted:
           Button("Repair") { change(remove: false) }
             .buttonStyle(.designPrimary).designColumnControl()
             .accessibilityLabel("Repair \(name)")
+        // Only the user can turn the entry back on, so there's nothing to repair.
+        case .off: EmptyView()
         case .installed:
           Button("Remove") { change(remove: true) }.designColumnControl()
             .accessibilityLabel("Remove \(name)")
@@ -71,7 +76,12 @@ struct AgentIntegrationAdapter {
         }
       }
     }
-    .onAppear(perform: refresh)
+    .onAppear {
+      refresh()
+      #if DEBUG
+        didAppear?(self)
+      #endif
+    }
     .onReceive(
       NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
     ) { _ in refresh() }

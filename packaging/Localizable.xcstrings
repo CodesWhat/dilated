@@ -12449,18 +12449,18 @@
         }
       }
     },
-    "Off. Dilated's entry is disabled in Antigravity's hooks.json." : {
+    "Off. Turn on Dilated's entry in Antigravity's hooks.json." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus. Der Eintrag von Dilated ist in der hooks.json von Antigravity deaktiviert."
+            "value" : "Aus. Aktiviere den Eintrag von Dilated in der hooks.json von Antigravity."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off. Dilated's entry is disabled in Antigravity's hooks.json."
+            "value" : "Off. Turn on Dilated's entry in Antigravity's hooks.json."
           }
         }
       }

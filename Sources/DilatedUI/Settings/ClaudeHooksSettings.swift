@@ -91,7 +91,7 @@ typealias ClaudeHooksSettings = AgentHooksSettings
         : String(
           localized: "Needs repair. Check for incomplete or disabled hooks in \(tool.title).")
     case .off:
-      return String(localized: "Off. Dilated's entry is disabled in Antigravity's hooks.json.")
+      return String(localized: "Off. Turn on Dilated's entry in Antigravity's hooks.json.")
     }
   }
 }
