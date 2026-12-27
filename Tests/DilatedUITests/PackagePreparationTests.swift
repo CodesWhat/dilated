@@ -607,6 +607,30 @@ import Testing
     #expect(transport.disables == 0)
   }
 
+  /// Sleep now during an enable leaves the marker behind the last normal reading. Once the marker is
+  /// gone, sleep is back and quitting doesn't wait for the Mac to sleep.
+  @Test(arguments: [true, false])
+  func quittingDuringSleepNowRestoresOnlyWhileTheMarkerIsThere(marker: Bool) async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let transport = RestoringTransport()
+    transport.restoring = false
+    transport.sleepGate = gate
+    transport.busyAnswers = 1
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    try await controller.refresh()
+    if marker { try leaveMarker(in: directory) }
+    let sleeping = Task { try? await controller.sleepNow() }
+    #expect(try await stallTolerantWait { controller.busy })
+    #expect(await model.prepareToQuit(deadline: .seconds(600)))
+    #expect(transport.disables == (marker ? 2 : 0))
+    await gate.open()
+    await sleeping.value
+  }
+
   @Test func aRestoreThatDoesNotAnswerInTimeRemovesNothing() async throws {
     let directory = scratch()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -699,6 +723,7 @@ private struct HeldPrompt: PrivilegedScriptRunning {
   var onDisconnect: (() -> Void)?
   var restoring = true
   var disableGate: HandGate?
+  var sleepGate: HandGate?
   /// How many disables are answered "busy", with sleep still off, before one is carried out.
   var busyAnswers = 0
   private(set) var disables = 0
@@ -708,6 +733,7 @@ private struct HeldPrompt: PrivilegedScriptRunning {
   private let generation = UUID()
   func send(_ request: HelperRequest) async throws -> HelperReply {
     if request.action == .enable { lease = UUID() }
+    if request.action == .sleep { await sleepGate?.wait() }
     var busy = false
     if request.action == .disable {
       disables += 1
