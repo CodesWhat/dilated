@@ -124,9 +124,7 @@ final class DilatedGermanAlertTests: DilatedGermanTestCase {
 
     window.buttons["settings.Triggers"].click()
     let more = window.descendants(matching: .any)
-      .matching(
-        NSPredicate(format: "label == %@", try filled("More for %@", with: "Smoke rule"))
-      ).firstMatch
+      .matching(titled(try filled("More for %@", with: "Smoke rule"))).firstMatch
     XCTAssertTrue(more.waitForExistence(timeout: 5), "The rule has no More menu")
     more.click()
     try menuItem("Delete trigger…").click()
@@ -247,8 +245,9 @@ final class DilatedGermanAlertTests: DilatedGermanTestCase {
           "End this hold after the download stops changing for this many seconds (5–3600). A stalled download also ends the hold. Other awake holds keep running."
         )
       ], buttons: ["Keep Awake", "Cancel"])
-    XCTAssertEqual(
-      alert.textFields.firstMatch.label, try german("Seconds without download activity"))
+    // Xcode 26 reports a control's name as its label, Xcode 27 can report it as the title.
+    let field = alert.textFields.matching(titled(try german("Seconds without download activity")))
+    XCTAssertTrue(field.firstMatch.exists, "The seconds field has no name")
     dismiss(alert, with: try german("Cancel"))
   }
 

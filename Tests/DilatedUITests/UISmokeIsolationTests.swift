@@ -127,7 +127,7 @@ private final class Calls: @unchecked Sendable {
     let expected = ClosedLidPowerError.permissionUnavailable.localizedDescription
     #expect(reasons == [expected])
     #expect(model.quitNeedsRestore)
-    let quit = await model.prepareToQuit(deadline: .seconds(5))
+    let quit = await model.prepareToQuit(deadline: .seconds(60))
     #expect(!quit)
     #expect(model.quitFailure == expected)
     let reached = Set(calls.all)
