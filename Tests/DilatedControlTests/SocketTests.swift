@@ -237,26 +237,8 @@ struct SocketTests {
       DispatchQueue.global().async {
         continuation.resume(
           with: Result {
-            let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-            guard fd >= 0 else { throw InputError("socket() failed") }
+            let fd = try rawConnection(to: endpoint)
             defer { close(fd) }
-            var enabled: Int32 = 1
-            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size))
-            var timeout = timeval(tv_sec: 60, tv_usec: 0)
-            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-            var address = sockaddr_un()
-            address.sun_family = sa_family_t(AF_UNIX)
-            let path = endpoint.path
-            withUnsafeMutableBytes(of: &address.sun_path) { buffer in
-              for (index, byte) in path.utf8.enumerated() { buffer[index] = byte }
-            }
-            let connected = withUnsafePointer(to: &address) {
-              $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-              }
-            }
-            guard connected == 0 else { throw InputError("connect() failed") }
             var sent = 0
             try payload.withUnsafeBytes { bytes in
               while sent < payload.count {
@@ -270,20 +252,101 @@ struct SocketTests {
               }
             }
             if halfClose { shutdown(fd, SHUT_WR) }
-            var reply = Data()
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            while true {
-              let count = recv(fd, &buffer, buffer.count, 0)
-              if count < 0 && errno == EINTR { continue }
-              guard count > 0 else { break }
-              reply.append(contentsOf: buffer.prefix(count))
-              if reply.last == 10 { break }
-            }
-            guard !reply.isEmpty else { throw InputError("No reply") }
-            return try WireJSON.decode(ControlResponse.self, from: reply)
+            return try readReply(fd)
           })
       }
     }
+  }
+
+  private func rawConnection(to endpoint: SocketEndpoint) throws -> Int32 {
+    let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+    guard fd >= 0 else { throw InputError("socket() failed") }
+    var enabled: Int32 = 1
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size))
+    var timeout = timeval(tv_sec: 60, tv_usec: 0)
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+    var address = sockaddr_un()
+    address.sun_family = sa_family_t(AF_UNIX)
+    let path = endpoint.path
+    withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+      for (index, byte) in path.utf8.enumerated() { buffer[index] = byte }
+    }
+    let connected = withUnsafePointer(to: &address) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+      }
+    }
+    guard connected == 0 else {
+      close(fd)
+      throw InputError("connect() failed")
+    }
+    return fd
+  }
+
+  private func readReply(_ fd: Int32) throws -> ControlResponse {
+    var reply = Data()
+    var buffer = [UInt8](repeating: 0, count: 4096)
+    while true {
+      let count = recv(fd, &buffer, buffer.count, 0)
+      if count < 0 && errno == EINTR { continue }
+      guard count > 0 else { break }
+      reply.append(contentsOf: buffer.prefix(count))
+      if reply.last == 10 { break }
+    }
+    guard !reply.isEmpty else { throw InputError("No reply") }
+    return try WireJSON.decode(ControlResponse.self, from: reply)
+  }
+
+  /// What a client does while its request is being handled.
+  enum ClientMove: CaseIterable {
+    case waits, shutsDownWriting, closes, shutsDownWritingThenCloses
+    var shutsDown: Bool { self == .shutsDownWriting || self == .shutsDownWritingThenCloses }
+    var leaves: Bool { self == .closes || self == .shutsDownWritingThenCloses }
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: ClientMove.allCases)
+  func theHandlerLearnsOnlyOfAClientThatClosed(move: ClientMove) async throws {
+    let state = scratch()
+    defer { try? FileManager.default.removeItem(at: state) }
+    let endpoint = SocketEndpoint(stateDirectory: state)
+    let started = AsyncStream<Void>.makeStream()
+    let moved = AsyncStream<Void>.makeStream()
+    let answers = AsyncStream<[Bool]>.makeStream()
+    let server = try LocalSocketServer(endpoint: endpoint) { _ in
+      let before = LocalSocketServer.clientHasLeft()
+      started.continuation.yield()
+      for await _ in moved.stream { break }
+      // Twice: the check must not use anything up.
+      answers.continuation.yield(
+        [before, LocalSocketServer.clientHasLeft(), LocalSocketServer.clientHasLeft()])
+      return ControlResponse(ok: true, message: "answered")
+    }
+    defer { server.stop() }
+    defer { moved.continuation.finish() }
+
+    let fd = try rawConnection(to: endpoint)
+    var isOpen = true
+    defer { if isOpen { close(fd) } }
+    let request = try WireJSON.encode(ControlRequest(action: .status)) + Data([10])
+    let sent = request.withUnsafeBytes { Darwin.send(fd, $0.baseAddress!, $0.count, 0) }
+    try #require(sent == request.count)
+    for await _ in started.stream { break }
+    if move.shutsDown { try #require(shutdown(fd, SHUT_WR) == 0) }
+    if move.leaves {
+      isOpen = false
+      try #require(close(fd) == 0)
+    }
+    moved.continuation.yield()
+
+    var seen: [Bool] = []
+    for await answer in answers.stream {
+      seen = answer
+      break
+    }
+    #expect(seen == [false, move.leaves, move.leaves])
+    if !move.leaves { #expect(try readReply(fd).message == "answered") }
+    #expect(!LocalSocketServer.clientHasLeft())
   }
 
   private func paddedStatusRequest(totalLineBytes: Int) throws -> Data {

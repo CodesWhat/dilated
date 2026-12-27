@@ -1254,6 +1254,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
             break
           } catch HelperClientError.busy(let reason) where ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(100))
+            // Its state is mid-operation, and our request dropped the reply that would have ended it.
+            try? await closedLid.refresh()
             guard ContinuousClock.now < end else { throw HelperClientError.busy(reason) }
           }
         }
@@ -1326,10 +1328,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   /// Sleep must not be left disabled across a quit, update or removal. Reverts through the sudo
   /// path whenever a session is active or ours hasn't read normal, including a marker the service
-  /// hasn't reported on yet.
+  /// hasn't reported on yet or is still working on, when its last reading can be out of date. A
+  /// failed restore reads again afterwards, so normal is trusted then too. While a request is still
+  /// out, such as Sleep now during an enable, the reading is from before it.
   private func ensureClosedLidOff() async throws {
+    let settled = closedLid.state?.phase == .off || closedLid.state?.phase == .failed
+    let readsNormal =
+      settled && !closedLid.busy && closedLid.state?.readback.confirmedDisabled == true
     if closedLid.hasLease || closedLid.pendingEnable || closedLid.restorationPending
-      || (closedLidMarkerExists && closedLid.state?.readback.confirmedDisabled != true)
+      || (closedLidMarkerExists && !readsNormal)
     {
       try await closedLid.disable()
     }
@@ -1398,7 +1405,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     if closedLidPermission.busy { return .permissionChange }
     if helperMigration.running { return .launchCheck }
-    // Busy without a session or a pending enable is Dilated turning normal sleep back on.
+    // Busy without a session or a pending enable is a sleep restore or Sleep now.
     if closedLid.busy || closedLid.restorationPending { return .restoringSleep }
     return nil
   }
@@ -1410,24 +1417,28 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
 
   /// Waits up to `limit` for the launch check and a pending sleep restore, then refuses with the
-  /// reason if anything still stands in the way.
+  /// reason if anything still stands in the way. A request whose client has gone by then is dropped.
   public func prepareForPackage(
     _ intent: PackageIntent, app: URL = Bundle.main.bundleURL,
     removeLidPermission: Bool = false,
     removeLoginItem: (() throws -> Void)? = nil,
     removeCommandLine: (() throws -> Void)? = nil,
     removeAgentHooks: (() -> Void)? = nil,
-    waitingUpTo limit: Duration = .seconds(20)
+    waitingUpTo limit: Duration = .seconds(20),
+    restoringWithin restoreLimit: Duration = .seconds(10),
+    clientHasLeft: () -> Bool = { false }
   ) async -> Bool {
     // A second request is refused while one waits, so two preparations never run.
     guard !packageRequestWaiting else { return refusePackage(.quitting) }
     packageRequestWaiting = true
     let end = ContinuousClock.now.advanced(by: limit)
-    while packageBlocker?.finishesByItself == true, ContinuousClock.now < end {
+    while !clientHasLeft(), packageBlocker?.finishesByItself == true, ContinuousClock.now < end {
       do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
     }
     packageRequestWaiting = false
-    // No await from this check to `preparingToQuit = true`, so nothing changes in between.
+    // No await from these checks to `preparingToQuit = true`, so nothing changes in between.
+    // Nobody is waiting for an answer from a client that has gone, so there's no message either.
+    if clientHasLeft() { return false }
     if let blocker = packageBlocker { return refusePackage(blocker) }
     preparingToQuit = true
     engine.cancelLeaving()
@@ -1450,8 +1461,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
             )
         )
       }
-      try await synchronizeClosedLid()
-      try await ensureClosedLidOff()
+      // A busy service is asked again. The limit leaves the command line's 60 s room for the rest.
+      try await restoreForQuit(within: restoreLimit)
       if intent == .uninstall {
         if removeLidPermission {
           switch await closedLidPermission.remove() {
@@ -1666,7 +1677,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
       let ready = await prepareForPackage(
         request.action == .prepareUpdate ? .update : .uninstall,
-        removeLidPermission: request.action == .prepareUninstall && request.removeLidPermission)
+        removeLidPermission: request.action == .prepareUninstall && request.removeLidPermission,
+        clientHasLeft: LocalSocketServer.clientHasLeft)
       return ControlResponse(
         ok: ready, message: message, code: ready ? nil : "packageFailure",
         appPID: ready ? ProcessInfo.processInfo.processIdentifier : nil)

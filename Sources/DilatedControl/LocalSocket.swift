@@ -2,6 +2,7 @@ import CryptoKit
 import Darwin
 import DilatedCore
 import Foundation
+import Synchronization
 
 public struct SocketEndpoint: Sendable {
   public let stateDirectory: URL
@@ -148,7 +149,39 @@ private func releaseLock(_ fd: Int32) {
   close(fd)
 }
 
+/// One accepted connection. `close()` takes the descriptor away under the lock `hasLeft` polls it
+/// under, so a late check never touches a descriptor that has been closed or reused.
+private final class ClientConnection: Sendable {
+  private let descriptor: Mutex<Int32?>
+  init(_ fd: Int32) { descriptor = Mutex(fd) }
+
+  /// True once the client has closed its end. macOS reports POLLHUP to a poll for writing only
+  /// then, not when the client has shut down just its write side and is waiting for the reply.
+  var hasLeft: Bool {
+    descriptor.withLock { fd in
+      guard let fd else { return false }
+      var entry = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+      while true {
+        let count = poll(&entry, 1, 0)
+        if count < 0 && errno == EINTR { continue }
+        return count > 0 && entry.revents & Int16(POLLHUP) != 0
+      }
+    }
+  }
+
+  func close() {
+    descriptor.withLock { fd in
+      if let open = fd { Darwin.close(open) }
+      fd = nil
+    }
+  }
+}
+
 public final class LocalSocketServer: @unchecked Sendable {
+  /// Whether the client of the request being handled has closed its connection. Always false
+  /// outside a socket request, and once the request has been answered.
+  @TaskLocal public static var clientHasLeft: @Sendable () -> Bool = { false }
+
   private let source: DispatchSourceRead
   private let queue = DispatchQueue(label: "com.codeswhat.dilated.control")
   private let stopped = DispatchGroup()
@@ -223,8 +256,11 @@ public final class LocalSocketServer: @unchecked Sendable {
           do {
             let request = try WireJSON.decode(ControlRequest.self, from: readLine(client))
             Task.detached {
-              defer { close(client) }
-              let response = await handler(request)
+              let connection = ClientConnection(client)
+              defer { connection.close() }
+              let response = await Self.$clientHasLeft.withValue({ connection.hasLeft }) {
+                await handler(request)
+              }
               try? writeLine(WireJSON.encode(response), to: client)
             }
           } catch {
