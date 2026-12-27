@@ -51,7 +51,8 @@ behavior.
 
 Ordinary awake holds need no special permission. Closed-lid mode needs one
 thing: a narrow sudo rule that lets Dilated turn macOS's sleep-disable setting
-on and off without a password. Dilated has no root helper or background service.
+on and off without a password. Dilated has no root helper. Its only
+background item is the login recovery check described below.
 
 The rule is the file `/private/etc/sudoers.d/dilated`, owned by root:wheel with
 mode 0440. It lets members of the `admin` group run exactly two commands as root
@@ -138,9 +139,7 @@ Stop's automation pause remains in effect. An ordinary relaunch does not re-enab
 Manual Quit ends app-managed holds and discards saved timers. Quitting and
 replacing the app therefore does not preserve timers for an update.
 
-The Homebrew cask is published at `codeswhat/tap/dilated`. A real cask install
-over a prepared earlier build passed, but an actual packaged Homebrew
-upgrade/removal check is still open. Homebrew does not
+The Homebrew cask is published at `codeswhat/tap/dilated`. Homebrew does not
 expose upgrade versus uninstall to its preflight hook, so Dilated requires an
 explicit preparation command instead of a generic Quit step:
 

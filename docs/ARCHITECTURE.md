@@ -97,9 +97,7 @@ check sleep. A
 failed disable of our own keeps retrying, keeps its marker and blocks updates
 and package removal until sleep is confirmed normal. A quit tries the restore
 for about five seconds, then offers to stay open or quit anyway; a logout or
-shutdown goes ahead. The marker stays for the next attempt. These mechanisms are implemented, but real lid, crash, reboot and
-power-transition acceptance remains open. Unit tests do not establish hardware
-recovery.
+shutdown goes ahead. The marker stays for the next attempt.
 
 On first launch after upgrading from a helper build, `HelperMigration`
 unregisters the old LaunchDaemon, checks that its launchd job is gone and
@@ -114,9 +112,8 @@ app holds instead. Closed-lid is never restored from saved
 timers. Local candidate builds disable updates; release builds require the
 configured HTTPS feed, EdDSA public key, signed feed and pre-extraction validation.
 
-Packaging scripts verify signed/notarized app and DMG files. Public staging also
-requires acceptance records for the exact source, build and artifact checksums,
-including macOS 26/27. Publication remains gated on that evidence.
+Packaging scripts verify signed/notarized app and DMG files. Public staging
+records the exact source, build and artifact checksums.
 See [installation and removal](INSTALLATION.md) for the supported lifecycle and
 current limits.
 
@@ -334,8 +331,8 @@ Closed-lid and its sudo rule aren't involved.
 
 Native checks use an owned writable HFS+ disk image and the same image remounted
 read-only, checking the actual catalog/write path and preservation of a user-file
-fixture. This doesn't prove physical enclosure spin behavior, NAS policy or
-physical unplug handling. Those acceptance checks remain separate.
+fixture. They don't cover how an enclosure spins down, NAS policy or
+unplugging a drive.
 
 ## Notifications and sounds
 
@@ -379,9 +376,7 @@ sudo rule is used. Decoder checks don't establish audible output.
 
 Injected tests cover permission denial, late authorization/send/explicit-permission
 results, history-disabled delivery, source filtering, failed starts, guard reasons,
-reminder deadlines, custom import rollback and shared asset lifetime. Installed
-permission allow/deny/revoke, foreground/background/Focus delivery, actual sound
-output and native picker/readability acceptance remain separate gates.
+reminder deadlines, custom import rollback and shared asset lifetime.
 
 ## Custom menu bar icons
 
@@ -416,9 +411,7 @@ existing behavior. Custom idle dimming is independent of the bundled preference.
 Native renderer/format checks cover both resolutions, aspect ratio, template
 color conversion, animated/other-format rejection, oversized/empty/opaque data,
 private permissions, transaction rollback, persistence, fallback, cache refresh
-and static scheduling. Offscreen controls render with an imported image. Actual
-installed picker, light/dark menu appearance, small-size readability and wider
-energy acceptance remain separate checks.
+and static scheduling. Offscreen controls render with an imported image.
 
 ## Session time in the menu bar
 
@@ -456,8 +449,7 @@ a rule or turning off its active hold's closed-lid option preserves base awake
 holds and other requests. Conditions may end/restart requests during the same
 armed run; crash/relaunch never restore arming. Pending replies cannot restore
 permission after Stop/Resume, disarm or edit. Closed-lid failures remain visible and
-require a new explicit arm. The native closed-lid and installed UI acceptance gates
-remain separate from injected tests and offscreen rendering.
+require a new explicit arm.
 
 ## Privacy manifest
 

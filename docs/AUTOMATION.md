@@ -160,8 +160,8 @@ remain available during the durable automation pause.
 
 **Export** under Preferences file in Settings → General saves a JSON file for moving timer and appearance
 choices to another Mac. It includes the default duration, presets, display-sleep
-default, built-in menu bar icon, motion, countdown choices, menu clicks, idle
-opacity and Dock mode. Import shows the current and proposed values before
+default, screen saver choice and its idle time, built-in menu bar icon, motion,
+countdown choices, menu clicks, idle opacity and Dock mode. Import shows the current and proposed values before
 **Apply preferences** saves them. Cancel leaves preferences as they were.
 
 Safety limits, startup behavior, triggers, hotkeys, permissions, local PNGs and
@@ -620,8 +620,10 @@ limit on power** in Settings → Battery and safety to enforce it while connecte
 Changing this choice immediately checks existing holds. Closed-lid safety limits
 remain separate, and Stop still requires explicit Resume automation.
 
-CLI errors use stderr. Exit status 4 means automation is paused, 1 means another
-request or connection error, and `run` returns its child command's status. With
+CLI errors use stderr. Exit status 4 means automation is paused, and 1 means another
+request or connection error. `run` returns its child command's status. If the hold
+can't start, including while automation is paused, `run` exits 1 without starting
+the command. With
 `--json`, app responses include `ok`, optional `id`, `snapshot`, and optional
 `code`/`message`; timestamps are Unix seconds. A false `ok` is a failure even when
 the response also includes diagnostic state.
@@ -692,8 +694,7 @@ missing/expired preparation, unconfirmed off power readings, or a remaining
 old helper job/process. Fixed read-only system checks are bounded; unknown state
 refuses replacement. The cask invokes this check through declarative steps. Preparation lasts ten minutes
 and is cleared at the next app start. Reopen Dilated after upgrading. See
-[installation](INSTALLATION.md#updates) for the full sequence and remaining
-real-package checks.
+[installation](INSTALLATION.md#updates) for the full sequence.
 
 ## Automation links
 
@@ -767,7 +768,7 @@ while it runs.
 The Claude Code row on the Agents page sets up, checks,
 repairs or removes Dilated's hooks in `~/.claude/settings.json`. Existing settings
 and unrelated hooks are preserved. Each edit of an existing file saves a private
-`dilated-settings-<ID>.backup` beside it. Invalid JSON is refused without changing
+`dilated-settings-<ID>.backup` beside it and keeps the newest five. Invalid JSON is refused without changing
 the file. Restart existing Claude sessions after changing hooks.
 
 The row reads Not set up, Ready or Needs repair. Needs repair includes partial
@@ -782,7 +783,8 @@ SessionEnd release it. Claude does not send Stop after a user interruption, so
 an interrupted turn can retain the hold until that one-hour renewal window ends
 and the remaining ten-minute lease expires. No hook activity means at most
 70 minutes of awake time; use Dilated's Stop to release it immediately. Quiet
-turns longer than an hour need an explicit timed hold. The menu and history label reads `decided by: hook`.
+turns longer than an hour need an explicit timed hold. The menu labels the hold
+`decided by: hook`. The Awake and History pages show the tool's name.
 Dilated's Stop pauses automation, so later hooks cannot recreate an awake hold
 until Resume automation. Hook errors stay quiet and never block Claude.
 
