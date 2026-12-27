@@ -1,8 +1,8 @@
 import DilatedControl
-import DilatedCore
 import Foundation
 import Testing
 
+@testable import DilatedCore
 @testable import DilatedUI
 
 @MainActor struct PackagePreparationTests {
@@ -214,17 +214,343 @@ import Testing
     #expect(!(await power.disabled))
   }
 
+  @Test func aRequestDuringTheLaunchCheckWaitsForItThenSucceeds() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let model = makeModel(
+      directory, permission: readyPermissionModel(), migration: gatedMigration(directory, gate))
+    defer { model.shutdown() }
+    model.begin()
+    #expect(try await stallTolerantWait { model.helperMigration.running })
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
+    }
+    #expect(try await stallTolerantWait { model.packageRequestWaiting || ready != nil })
+    #expect(ready == nil)
+    await gate.open()
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == true)
+    #expect(
+      (try? PackageHandoffStore(directory: directory).requirePrepared(app: app))?.intent == .update)
+  }
+
+  @Test func aLaunchCheckThatNeverFinishesIsRefusedAndLeavesTheAppOpen() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let model = makeModel(directory, migration: gatedMigration(directory, gate))
+    defer { model.shutdown() }
+    let migration = Task { await model.helperMigration.run() }
+    #expect(try await stallTolerantWait { model.helperMigration.running })
+    #expect(
+      !(await model.prepareForPackage(.update, app: app, waitingUpTo: .milliseconds(50))))
+    #expect(
+      model.message == "Dilated is still finishing its launch check. Try again in a moment.")
+    #expect(!model.isStopped && !model.packageRequestWaiting)
+    #expect(throws: (any Error).self) {
+      try PackageHandoffStore(directory: directory).requirePrepared(app: app)
+    }
+    model.start(duration: 60)
+    #expect(model.engine.holds.count == 1)
+    await gate.open()
+    await migration.value
+  }
+
+  @Test(arguments: [false, true])
+  func aWaitingRequestStopsWhenItIsCancelledOrTheAppStops(cancel: Bool) async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let model = makeModel(directory, migration: gatedMigration(directory, gate))
+    defer { model.shutdown() }
+    let migration = Task { await model.helperMigration.run() }
+    #expect(try await stallTolerantWait { model.helperMigration.running })
+    var ready: Bool?
+    let request = Task {
+      ready = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
+    }
+    #expect(try await stallTolerantWait { model.packageRequestWaiting })
+    if cancel { request.cancel() } else { model.shutdown() }
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == false)
+    #expect(
+      model.message
+        == (cancel
+          ? "Dilated is still finishing its launch check. Try again in a moment."
+          : "Dilated is already preparing or quitting. If it stays open, try again."))
+    #expect(throws: (any Error).self) {
+      try PackageHandoffStore(directory: directory).requirePrepared(app: app)
+    }
+    await gate.open()
+    await migration.value
+  }
+
+  @Test func aSecondRequestDuringTheWaitIsRefused() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let model = makeModel(directory, migration: gatedMigration(directory, gate))
+    defer { model.shutdown() }
+    let migration = Task { await model.helperMigration.run() }
+    #expect(try await stallTolerantWait { model.helperMigration.running })
+    var first: Bool?
+    Task {
+      first = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
+    }
+    #expect(try await stallTolerantWait { model.packageRequestWaiting })
+    var second: Bool?
+    Task {
+      second = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
+    }
+    #expect(try await stallTolerantWait { second != nil })
+    #expect(second == false && first == nil)
+    #expect(
+      model.message == "Dilated is already preparing or quitting. If it stays open, try again.")
+    await gate.open()
+    await migration.value
+    #expect(try await stallTolerantWait { first != nil })
+    #expect(first == true)
+  }
+
+  @Test func closedLidOnIsRefusedWithoutWaiting() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let controller = ClosedLidController(
+      transport: LocalClosedLidTransport(
+        power: SessionPower(),
+        environment: {
+          ClosedLidEnvironment(powerSource: .ac, thermal: .nominal, lidClosed: false)
+        },
+        tickInterval: .seconds(3600)))
+    let model = makeModel(
+      directory, closedLid: controller, migration: gatedMigration(directory, gate))
+    defer { model.shutdown() }
+    model.start(duration: 120)
+    try await model.setClosedLid(id: model.engine.holds[0].id, enabled: true)
+    // The launch check is running too, and isn't waited for.
+    let migration = Task { await model.helperMigration.run() }
+    #expect(try await stallTolerantWait { model.helperMigration.running })
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
+    }
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == false)
+    #expect(model.message == "Closed-lid mode is on or changing. Turn it off, then try again.")
+    await gate.open()
+    await migration.value
+  }
+
+  @Test func anOpenPermissionChangeIsRefusedWithoutWaiting() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let migrationGate = HandGate()
+    let promptGate = HandGate()
+    let permission = ClosedLidPermissionModel(
+      permission: ClosedLidPermission(
+        seams: .init(
+          stat: { _ in nil }, readFile: { _ in nil }, probe: { false }, isAdmin: { true }),
+        runner: HeldPrompt(gate: promptGate)))
+    let model = makeModel(
+      directory, permission: permission,
+      migration: gatedMigration(directory, migrationGate))
+    defer { model.shutdown() }
+    let prompt = Task { await permission.restoreNormalSleep() }
+    let migration = Task { await model.helperMigration.run() }
+    #expect(
+      try await stallTolerantWait { permission.busy && model.helperMigration.running })
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
+    }
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == false)
+    #expect(
+      model.message
+        == "A closed-lid permission change is still open. Finish or cancel it, then try again.")
+    await promptGate.open()
+    await migrationGate.open()
+    _ = await prompt.value
+    await migration.value
+  }
+
+  @Test func aPendingSleepRestoreIsWaitedFor() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let transport = RestoringTransport()
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    try await controller.refresh()
+    #expect(controller.restorationPending)
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
+    }
+    #expect(try await stallTolerantWait { model.packageRequestWaiting || ready != nil })
+    #expect(ready == nil)
+    transport.restoring = false
+    try await controller.refresh()
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == true)
+  }
+
+  @Test func aSleepRestoreAlreadyRunningIsWaitedFor() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let transport = RestoringTransport()
+    transport.disableGate = gate
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    try await controller.refresh()
+    let restore = Task { try? await controller.disable() }
+    #expect(try await stallTolerantWait { controller.busy })
+    #expect(!controller.hasLease && !controller.pendingEnable)
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
+    }
+    #expect(try await stallTolerantWait { model.packageRequestWaiting || ready != nil })
+    #expect(ready == nil)
+    transport.restoring = false
+    await gate.open()
+    await restore.value
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == true)
+  }
+
+  @Test func aSleepRestoreThatNeverFinishesIsRefusedWithItsReason() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let controller = ClosedLidController(
+      transport: RestoringTransport(), expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    try await controller.refresh()
+    #expect(
+      !(await model.prepareForPackage(.update, app: app, waitingUpTo: .milliseconds(50))))
+    #expect(
+      model.message
+        == "Dilated is still turning normal sleep back on. Try again in a moment. If this keeps happening, check the Closed lid page."
+    )
+    #expect(!model.isStopped)
+  }
+
+  @Test func closedLidTurnedOnDuringTheWaitIsRefused() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let controller = ClosedLidController(
+      transport: RestoringTransport(), expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    model.start(duration: 120)
+    try await controller.refresh()
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
+    }
+    #expect(try await stallTolerantWait { model.packageRequestWaiting })
+    try await model.setClosedLid(id: model.engine.holds[0].id, enabled: true)
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == false)
+    #expect(model.message == "Closed-lid mode is on or changing. Turn it off, then try again.")
+    #expect(throws: (any Error).self) {
+      try PackageHandoffStore(directory: directory).requirePrepared(app: app)
+    }
+  }
+
+  @Test func anUpdateBeingInstalledIsRefusedWithItsReason() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let updater = AppUpdater(driver: nil, activity: { .idle })
+    let model = makeModel(directory, updater: updater)
+    defer { model.shutdown() }
+    updater.updateWillRelaunch()
+    #expect(!(await model.prepareForPackage(.update, app: app)))
+    #expect(model.message == "Dilated is installing an update. Try again after it reopens.")
+  }
+
   private var app: URL { URL(fileURLWithPath: "/Applications/Dilated.app") }
+  private func scratch() -> URL {
+    FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  }
+  /// A launch migration that stays running until the test opens `gate`.
+  private func gatedMigration(_ directory: URL, _ gate: HandGate) -> HelperMigration {
+    HelperMigration(
+      service: FakeHelperRegistration(status: .notRegistered), stateDirectory: directory,
+      jobState: {
+        await gate.wait()
+        return .absent
+      }, revertSleep: { true })
+  }
   private func makeModel(
-    _ directory: URL, permission: ClosedLidPermissionModel? = nil
+    _ directory: URL, permission: ClosedLidPermissionModel? = nil,
+    closedLid: ClosedLidController? = nil, migration: HelperMigration? = nil,
+    updater: AppUpdater? = nil
   ) -> AppModel {
     AppModel(
       endpoint: .init(stateDirectory: directory), power: { .init() },
-      closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
-      closedLidPermission: permission,
+      closedLid: closedLid ?? inertClosedLid(),
+      helperMigration: migration ?? inertMigration(directory),
+      closedLidPermission: permission, updater: updater,
       // Never reach the developer's real ~/.claude and ~/.codex settings from a test.
       agentHooksRemover: {})
   }
+}
+
+/// Holds its callers until the test opens it.
+private actor HandGate {
+  private var opened = false
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+  func wait() async {
+    guard !opened else { return }
+    await withCheckedContinuation { waiters.append($0) }
+  }
+  func open() {
+    opened = true
+    for waiter in waiters { waiter.resume() }
+    waiters = []
+  }
+}
+
+/// An admin prompt left open until the test answers it.
+private struct HeldPrompt: PrivilegedScriptRunning {
+  let gate: HandGate
+  func run(script: String) async -> PrivilegedScriptOutcome {
+    await gate.wait()
+    return .cancelled
+  }
+}
+
+/// A closed-lid service that reports sleep of ours as still off while `restoring`.
+@MainActor private final class RestoringTransport: HelperTransporting {
+  var onDisconnect: (() -> Void)?
+  var restoring = true
+  var disableGate: HandGate?
+  private var lease: UUID?
+  private let generation = UUID()
+  func send(_ request: HelperRequest) async throws -> HelperReply {
+    if request.action == .enable { lease = UUID() }
+    if request.action == .disable {
+      await disableGate?.wait()
+      lease = nil
+    }
+    let disabled = restoring || lease != nil
+    return HelperReply(
+      ok: true,
+      state: HelperState(
+        protocolVersion: HelperIdentity.protocolVersion, buildIdentity: "test",
+        generation: generation, ready: true, phase: lease == nil ? .off : .on,
+        enabled: lease != nil, leaseID: lease,
+        readback: ClosedLidReadback(effectiveDisabled: disabled, storedDisabled: disabled),
+        environment: .init(powerSource: .ac, thermal: .nominal, lidClosed: false)))
+  }
+  func invalidate() {}
 }
 
 private actor SessionPower: ClosedLidPowerControlling {

@@ -147,10 +147,10 @@ explicit preparation command instead of a generic Quit step:
 1. For an upgrade, run `dilated prepare-update`. It requires closed-lid to be
    off, saves only unexpired timers with their original
    deadlines and quits the app. Launch-at-login and the owned CLI link are kept.
-2. Run the Homebrew upgrade, then reopen Dilated. Timers are restored subject to
-   their deadlines and current guards. Reopening within the ten-minute handoff
-   window restores them. The sudo rule stays installed, so closed-lid keeps
-   working after the upgrade.
+2. Run the Homebrew upgrade within ten minutes of preparing, then reopen
+   Dilated whenever you like. Timers that haven't expired come back with their
+   original deadlines, subject to current guards. The sudo rule stays installed,
+   so closed-lid keeps working after the upgrade.
 3. For removal, turn off closed-lid mode, then run `dilated prepare-uninstall`
    before Homebrew uninstall. This
    removes both login items, the owned CLI link and the hooks and plugin Dilated added to

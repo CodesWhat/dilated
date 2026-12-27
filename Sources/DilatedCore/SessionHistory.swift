@@ -32,7 +32,8 @@ public enum HoldEndReason: String, Codable, CaseIterable, Sendable {
   }
 }
 
-/// `retimed` is a timer set to end no later than before. `extended` is one that now lasts longer.
+/// `retimed` is a timer set to end no later than every timer the change replaces. `extended` is one
+/// that now lasts longer.
 public enum HoldEventKind: Sendable { case started, extended, retimed, ended }
 
 public struct HoldHistoryEvent: Sendable {
