@@ -403,6 +403,7 @@ import Testing
     defer { try? FileManager.default.removeItem(at: directory) }
     let gate = HandGate()
     let transport = RestoringTransport()
+    transport.restoring = false
     transport.disableGate = gate
     let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
     let model = makeModel(directory, closedLid: controller)
@@ -410,14 +411,13 @@ import Testing
     try await controller.refresh()
     let restore = Task { try? await controller.disable() }
     #expect(try await stallTolerantWait { controller.busy })
-    #expect(!controller.hasLease && !controller.pendingEnable)
+    #expect(!controller.hasLease && !controller.pendingEnable && !controller.restorationPending)
     var ready: Bool?
     Task {
       ready = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
     }
     #expect(try await stallTolerantWait { model.packageRequestWaiting || ready != nil })
     #expect(ready == nil)
-    transport.restoring = false
     await gate.open()
     await restore.value
     #expect(try await stallTolerantWait { ready != nil })
@@ -475,9 +475,144 @@ import Testing
     #expect(model.message == "Dilated is installing an update. Try again after it reopens.")
   }
 
+  @Test func aClientThatLeavesDuringTheWaitPreparesNothing() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let model = makeModel(directory, migration: gatedMigration(directory, gate))
+    defer { model.shutdown() }
+    model.start(duration: 120)
+    let migration = Task { await model.helperMigration.run() }
+    #expect(try await stallTolerantWait { model.helperMigration.running })
+    let message = model.message
+    var gone = false
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(
+        .update, app: app, waitingUpTo: .seconds(600), clientHasLeft: { gone })
+    }
+    #expect(try await stallTolerantWait { model.packageRequestWaiting })
+    gone = true
+    // The launch check is still running, so only the client leaving can have ended the wait.
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == false)
+    #expect(!model.packageRequestWaiting && !model.isStopped)
+    #expect(model.message == message)
+    #expect(model.engine.holds.count == 1)
+    #expect(throws: (any Error).self) {
+      try PackageHandoffStore(directory: directory).requirePrepared(app: app)
+    }
+    await gate.open()
+    await migration.value
+    #expect(await model.prepareForPackage(.update, app: app))
+  }
+
+  @Test func aClientGoneAsTheBlockerClearsPreparesNothing() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let transport = RestoringTransport()
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    try await controller.refresh()
+    let message = model.message
+    var gone = false
+    var ready: Bool?
+    // Through `control`, which reads what the socket server set for this request.
+    Task {
+      await LocalSocketServer.$clientHasLeft.withValue({ MainActor.assumeIsolated { gone } }) {
+        ready = await model.control(.init(action: .prepareUpdate)).ok
+      }
+    }
+    #expect(try await stallTolerantWait { model.packageRequestWaiting })
+    // No suspension between these, so the request sees both changes at once.
+    gone = true
+    transport.restoring = false
+    try await controller.refresh()
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == false)
+    #expect(model.message == message)
+    #expect(!model.isStopped && !model.packageRequestWaiting)
+    #expect(throws: (any Error).self) {
+      try PackageHandoffStore(directory: directory).requirePrepared(app: app)
+    }
+  }
+
+  @Test func aClientLeavingAfterPreparationStartedDoesNotStopIt() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let model = makeModel(directory, migration: gatedMigration(directory, gate))
+    defer { model.shutdown() }
+    var gone = false
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(.update, app: app, clientHasLeft: { gone })
+    }
+    // Nothing blocks, so it's preparing and held at the migration it runs itself.
+    #expect(try await stallTolerantWait { model.helperMigration.running })
+    gone = true
+    await gate.open()
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == true)
+    #expect(
+      (try? PackageHandoffStore(directory: directory).requirePrepared(app: app))?.intent == .update)
+  }
+
+  @Test func aBusyRestoreServiceIsAskedAgain() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let transport = RestoringTransport()
+    transport.restoring = false
+    transport.busyAnswers = 1
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    // A crash's marker, before the service has reported anything.
+    try leaveMarker(in: directory)
+    #expect(
+      await model.prepareForPackage(.update, app: app, restoringWithin: .seconds(600)))
+    #expect(transport.disables == 2)
+  }
+
+  @Test func aRestoreThatDoesNotAnswerInTimeRemovesNothing() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let transport = RestoringTransport()
+    transport.disableGate = gate
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    model.sleepUntilRestoreDeadline = { _ in }
+    try leaveMarker(in: directory)
+    var removed = false
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(
+        .uninstall, app: app, removeLoginItem: { removed = true },
+        removeCommandLine: { removed = true }, removeAgentHooks: { removed = true })
+    }
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == false)
+    #expect(!removed && !model.isStopped)
+    #expect(
+      model.message
+        == "Couldn't prepare the package. Dilated is staying open: Closed lid didn't respond in time. It will time out on its own."
+    )
+    #expect(throws: (any Error).self) {
+      try PackageHandoffStore(directory: directory).requirePrepared(app: app)
+    }
+    await gate.open()
+  }
+
   private var app: URL { URL(fileURLWithPath: "/Applications/Dilated.app") }
   private func scratch() -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  }
+  private func leaveMarker(in directory: URL) throws {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try Data().write(to: ClosedLidMarkerStore(directory: directory).file)
   }
   /// A launch migration that stays running until the test opens `gate`.
   private func gatedMigration(_ directory: URL, _ gate: HandGate) -> HelperMigration {
@@ -532,17 +667,27 @@ private struct HeldPrompt: PrivilegedScriptRunning {
   var onDisconnect: (() -> Void)?
   var restoring = true
   var disableGate: HandGate?
+  /// How many disables are answered "busy", with sleep still off, before one is carried out.
+  var busyAnswers = 0
+  private(set) var disables = 0
   private var lease: UUID?
   private let generation = UUID()
   func send(_ request: HelperRequest) async throws -> HelperReply {
     if request.action == .enable { lease = UUID() }
+    var busy = false
     if request.action == .disable {
-      await disableGate?.wait()
-      lease = nil
+      disables += 1
+      busy = busyAnswers > 0
+      if busy {
+        busyAnswers -= 1
+      } else {
+        await disableGate?.wait()
+        lease = nil
+      }
     }
-    let disabled = restoring || lease != nil
+    let disabled = busy || restoring || lease != nil
     return HelperReply(
-      ok: true,
+      ok: !busy, code: busy ? "busy" : nil,
       state: HelperState(
         protocolVersion: HelperIdentity.protocolVersion, buildIdentity: "test",
         generation: generation, ready: true, phase: lease == nil ? .off : .on,

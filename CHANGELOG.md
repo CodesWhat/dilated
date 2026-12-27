@@ -11,6 +11,7 @@ All notable changes to Dilated are documented here. The format follows
 - With several timers running, picking a duration that ends no later than the last of them is no longer refused or asked about for the battery limit or Low Power Mode.
 - Claude Code started from Grok Build's terminal keeps your Mac awake. Dilated took it for one of Grok's own turns and ignored it.
 - Preparing an update or removal right after Dilated opens waits for its launch checks instead of refusing, and a refusal says why.
+- Pressing Ctrl-C while `dilated prepare-update` or `prepare-uninstall` is still waiting cancels the request, so Dilated no longer prepares and quits afterwards.
 
 ## [2.5.1] - 2026-12-27
 
