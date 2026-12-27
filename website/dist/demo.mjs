@@ -110,8 +110,16 @@ export function mountMenuDemos(announce) {
     sub.hidden = false;
     row.setAttribute('aria-expanded', 'true');
     delete host.dataset.flip;
+    sub.style.right = '';
     const bounds = host.closest('.menu-demo').getBoundingClientRect();
     if (sub.getBoundingClientRect().right > bounds.right - 4) host.dataset.flip = 'left';
+    // With no room on either side, the flyout overlaps its menu and stays inside the preview.
+    const spill = bounds.left + 4 - sub.getBoundingClientRect().left;
+    if (spill > 0) sub.style.right = `calc(100% + ${4 - spill}px)`;
+    // On a narrow screen the choices open inside the menu, which scrolls to show them.
+    const menu = host.closest('.sample-menu');
+    const hidden = sub.getBoundingClientRect().bottom + 6 - menu.getBoundingClientRect().bottom;
+    if (hidden > 0) menu.scrollTop += hidden;
   }
 
   function closeSub(host) {

@@ -245,6 +245,40 @@ test.describe('menu preview', () => {
     expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
   });
 
+  test('an open menu taller than the preview scrolls inside it at narrow width', async ({ page, open }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open('/');
+    const { demo, menu, trigger, row, submenu } = previewParts(page);
+    const bottom = async locator => {
+      const box = await locator.boundingBox();
+      return box.y + box.height;
+    };
+    await trigger.click();
+    await row('Keep Awake').click();
+    if (await menu.isHidden()) await trigger.click();
+    await row('Keep awake for').click();
+    await expect(submenu('Keep awake for')).toBeVisible();
+    expect(await bottom(menu)).toBeLessThanOrEqual(await bottom(demo));
+    expect(await menu.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+    // The last submenu opens below the fold, so the menu scrolls to show its choices.
+    await row('Keep awake for').click();
+    await row('Support Dilated').dispatchEvent('click');
+    await expect(row('Donate')).toBeVisible();
+    expect(await bottom(row('Donate'))).toBeLessThanOrEqual(await bottom(menu));
+  });
+
+  test('a submenu with no room on either side stays inside the preview', async ({ page, open }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await open('/');
+    const { demo, trigger, row, submenu } = previewParts(page);
+    await trigger.click();
+    await row('Support Dilated').hover();
+    await expect(submenu('Support Dilated')).toBeVisible();
+    const [box, bounds] = await Promise.all([submenu('Support Dilated').boundingBox(), demo.boundingBox()]);
+    expect(box.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+  });
+
   test('keyboard opens the menu, moves focus, and closes submenu then menu on Escape', async ({ page, open }) => {
     await open('/');
     const { menu, trigger, submenu } = previewParts(page);
