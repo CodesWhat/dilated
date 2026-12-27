@@ -109,6 +109,7 @@ struct FirstRunAgentSetup {
     case .codex: home.appendingPathComponent(".codex")
     case .opencode: home.appendingPathComponent(".config/opencode")
     case .gemini: home.appendingPathComponent(".gemini")
+    case .antigravity: home.appendingPathComponent(".gemini/config")
     case .cursor: home.appendingPathComponent(".cursor")
     case .copilot: home.appendingPathComponent(".copilot")
     case .grok: home.appendingPathComponent(".grok")

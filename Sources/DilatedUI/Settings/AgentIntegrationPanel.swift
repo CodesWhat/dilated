@@ -26,16 +26,18 @@ struct AgentIntegrationAdapter {
   @State private var issue: String?
   @State private var showingHelp = false
 
-  private var status: String {
+  func status(_ health: AgentHookInstallation.Health) -> String {
     if let issue { return issue }
-    if active && health != .drifted { return String(localized: "Keeping your Mac awake") }
+    if active && health != .drifted && health != .off {
+      return String(localized: "Keeping your Mac awake")
+    }
     return adapter.detail(health)
   }
 
   var body: some View {
     let name = adapter.tool.title
     VStack(alignment: .leading, spacing: 8) {
-      SettingsRow(.agent(adapter.tool), title: name, detail: status) {
+      SettingsRow(.agent(adapter.tool), title: name, detail: status(health)) {
         Button {
           showingHelp.toggle()
         } label: {
@@ -49,7 +51,7 @@ struct AgentIntegrationAdapter {
           Button("Set up") { change(remove: false) }
             .buttonStyle(.designPrimary).designColumnControl()
             .accessibilityLabel("Set up \(name)")
-        case .drifted:
+        case .drifted, .off:
           Button("Repair") { change(remove: false) }
             .buttonStyle(.designPrimary).designColumnControl()
             .accessibilityLabel("Repair \(name)")
@@ -63,7 +65,7 @@ struct AgentIntegrationAdapter {
         Text(verbatim: adapter.placement).secondaryText()
         HStack(spacing: 8) {
           Button("Check again", action: refresh)
-          if health == .drifted {
+          if health == .drifted || health == .off {
             Button("Remove") { change(remove: true) }.accessibilityLabel("Remove \(name)")
           }
         }

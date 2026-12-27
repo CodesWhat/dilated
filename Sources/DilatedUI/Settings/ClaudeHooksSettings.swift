@@ -65,6 +65,11 @@ typealias ClaudeHooksSettings = AgentHooksSettings
         localized:
           "Keeps your Mac awake during a Claude Code turn. After an interruption, the hold can last up to 70 minutes without more hook activity. Stop pauses automation. Existing Claude settings and hooks are kept; edits get a private backup. Restart existing Claude sessions after changing hooks."
       )
+    case .antigravity:
+      String(
+        localized:
+          "Keeps your Mac awake while Antigravity works, in the CLI, the app and the IDE. Antigravity doesn't report a cancelled turn, so the hold can last up to 40 minutes after the last hook event. Existing hooks are kept and edits get a private backup. Restart Antigravity after changing hooks."
+      )
     default:
       String(
         localized:
@@ -85,6 +90,8 @@ typealias ClaudeHooksSettings = AgentHooksSettings
         ? String(localized: "Needs repair. Its hooks changed or are incomplete.")
         : String(
           localized: "Needs repair. Check for incomplete or disabled hooks in \(tool.title).")
+    case .off:
+      return String(localized: "Off. Dilated's entry is disabled in Antigravity's hooks.json.")
     }
   }
 }

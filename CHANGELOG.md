@@ -6,6 +6,10 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Dilated can keep your Mac awake while Google Antigravity works, in the CLI, the desktop app and the IDE. Set it up on the Agents page and restart Antigravity. A cancelled turn isn't reported, so the hold can last up to 40 minutes after the last hook event, and there's no waiting state.
+
 ### Fixed
 
 - With several timers running, picking a duration that ends no later than the last of them is no longer refused or asked about for the battery limit or Low Power Mode.

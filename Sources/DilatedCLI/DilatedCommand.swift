@@ -238,8 +238,13 @@ import Foundation
       try AgentRenewerSpawner.spawn(
         executable: executable, agent: command.agent, run: command.run, pid: pid)
     }
+    // Mid-turn, an agent hook may not open a closed app.
+    let quietTransport: (ControlRequest) async throws -> ControlResponse = {
+      try LocalSocketClient.send($0, to: endpoint)
+    }
     let lifecycle = AgentLifecycle(
-      stateDirectory: endpoint.stateDirectory, spawnRenewer: spawnRenewer
+      stateDirectory: endpoint.stateDirectory, spawnRenewer: spawnRenewer,
+      quietTransport: quietTransport
     ) { request in
       do {
         return try LocalSocketClient.send(request, to: endpoint)
@@ -387,7 +392,7 @@ import Foundation
     Turn off closed-lid mode before running prepare-uninstall.
     It removes both login items and the owned CLI link, discards holds and quits.
     It tries to remove the integrations Dilated installed for Claude Code,
-    Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI.
+    Codex, OpenCode, Gemini CLI, Antigravity, Copilot CLI, Cursor and Grok Build CLI.
     Check each tool afterward.
     It leaves the sudo rule alone unless you pass --remove-lid-permission,
     which asks for your administrator password.
