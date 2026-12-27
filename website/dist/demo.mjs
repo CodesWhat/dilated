@@ -88,7 +88,9 @@ export function mountMenuDemos(announce) {
   let active = null;
   let signature = '';
   let timer;
+  let pointerAt;
   const actions = new Map();
+  const position = event => `${event.clientX},${event.clientY}`;
 
   const hasTimer = () => state.holds.some(hold => hold.expiry !== null);
 
@@ -97,10 +99,25 @@ export function mountMenuDemos(announce) {
 
   function clearActive(menu) { menu.querySelectorAll('[data-active]').forEach(row => row.removeAttribute('data-active')); }
 
-  function setActive(row) {
+  // The stylesheet decides whether a submenu flies out or, in a narrow preview, lists inside the menu.
+  function isInline(menu) { return getComputedStyle(menu.querySelector('.sample-submenu')).position === 'static'; }
+
+  // Scrolls the menu, never the page, far enough to show a row.
+  function reveal(row) {
+    const menu = row.closest('[data-sample-menu]');
+    const view = menu.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    const above = view.top + 6 - box.top;
+    const below = box.bottom + 6 - view.bottom;
+    if (above > 0) menu.scrollTop -= above;
+    else if (below > 0) menu.scrollTop += below;
+  }
+
+  function setActive(row, { scroll = true } = {}) {
     clearActive(row.closest('[data-sample-menu]'));
     row.setAttribute('data-active', '');
     row.focus({ preventScroll: true });
+    if (scroll) reveal(row);
   }
 
   function openSub(host) {
@@ -109,14 +126,23 @@ export function mountMenuDemos(announce) {
     host.parentElement.querySelectorAll(':scope > .sample-host').forEach(other => { if (other !== host) closeSub(other); });
     sub.hidden = false;
     row.setAttribute('aria-expanded', 'true');
+    place(host);
+  }
+
+  function place(host) {
+    const sub = host.querySelector(':scope > .sample-submenu');
     delete host.dataset.flip;
-    sub.style.right = '';
     const bounds = host.closest('.menu-demo').getBoundingClientRect();
     if (sub.getBoundingClientRect().right > bounds.right - 4) host.dataset.flip = 'left';
-    // With no room on either side, the flyout overlaps its menu and stays inside the preview.
-    const spill = bounds.left + 4 - sub.getBoundingClientRect().left;
-    if (spill > 0) sub.style.right = `calc(100% + ${4 - spill}px)`;
-    // On a narrow screen the choices open inside the menu, which scrolls to show them.
+  }
+
+  // Opening by click or key moves focus to the first choice.
+  function enterSub(host) {
+    openSub(host);
+    const sub = host.querySelector(':scope > .sample-submenu');
+    const first = sub.querySelector('[role^="menuitem"]:not([aria-disabled])');
+    if (first) setActive(first);
+    // In a narrow preview the choices open inside the menu, which scrolls to show them.
     const menu = host.closest('.sample-menu');
     const hidden = sub.getBoundingClientRect().bottom + 6 - menu.getBoundingClientRect().bottom;
     if (hidden > 0) menu.scrollTop += hidden;
@@ -235,25 +261,27 @@ export function mountMenuDemos(announce) {
       if (!row || row.getAttribute('aria-disabled') === 'true') return;
       const host = row.closest('.sample-host');
       if (host && row === host.querySelector(':scope > [role^="menuitem"]')) {
-        openSub(host);
-        const first = host.querySelector('.sample-submenu [role^="menuitem"]:not([aria-disabled])');
-        if (first) setActive(first);
+        if (isInline(menu) && row.getAttribute('aria-expanded') === 'true') { closeSub(host); setActive(row); }
+        else enterSub(host);
         return;
       }
       run(row);
     });
     menu.addEventListener('pointerover', event => {
-      if (event.pointerType !== 'mouse') return;
+      // Scrolling or resizing can slide rows under a still pointer. Only a real move counts as hover.
+      if (event.pointerType !== 'mouse' || position(event) === pointerAt) return;
       const row = event.target.closest('[role^="menuitem"]');
       const host = event.target.closest('.sample-host');
-      if (row && row.getAttribute('aria-disabled') !== 'true') setActive(row);
+      if (row && row.getAttribute('aria-disabled') !== 'true') setActive(row, { scroll: false });
       else if (event.target !== menu && !event.target.closest('.sample-submenu')) clearActive(menu);
+      // Inline lists move the rows under a still pointer, so there hover only highlights.
+      if (isInline(menu)) return;
       if (!host) { if (event.target !== menu) menu.querySelectorAll(':scope > .sample-host').forEach(closeSub); }
       else if (!event.target.closest('.sample-submenu')) openSub(host);
     });
     menu.addEventListener('pointerleave', event => {
-      if (event.pointerType !== 'mouse') return;
-      closeAllSubs(menu);
+      if (event.pointerType !== 'mouse' || position(event) === pointerAt) return;
+      if (!isInline(menu)) closeAllSubs(menu);
       clearActive(menu);
       menu.focus({ preventScroll: true });
     });
@@ -277,11 +305,7 @@ export function mountMenuDemos(announce) {
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
         const owner = host && document.activeElement === host.querySelector(':scope > [role^="menuitem"]') ? host : null;
-        if (owner) {
-          openSub(owner);
-          const first = owner.querySelector('.sample-submenu [role^="menuitem"]:not([aria-disabled])');
-          if (first) setActive(first);
-        }
+        if (owner) enterSub(owner);
       } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         event.preventDefault();
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1
@@ -292,8 +316,19 @@ export function mountMenuDemos(announce) {
     demo.addEventListener('focusout', event => {
       if (active === demo && event.relatedTarget && !demo.contains(event.relatedTarget)) close();
     });
+    // A resize can turn an open flyout into an inline list and back.
+    new ResizeObserver(() => {
+      if (active !== demo) return;
+      menu.querySelectorAll('.sample-host').forEach(host => {
+        if (!host.querySelector(':scope > .sample-submenu').hidden) place(host);
+      });
+      const focused = document.activeElement;
+      if (focused !== menu && menu.contains(focused)) reveal(focused);
+    }).observe(demo);
   });
   document.addEventListener('pointerdown', event => { if (active && !active.contains(event.target)) close(); });
+  // pointerover and pointerleave come before pointermove, so this holds where the pointer was before them.
+  document.addEventListener('pointermove', event => { pointerAt = position(event); }, { passive: true });
   document.addEventListener('visibilitychange', () => {
     clearInterval(timer);
     timer = undefined;

@@ -124,10 +124,15 @@ Stop all & pause automation (⌘ D), Resume automation while paused, and "Keep a
 and "Extend" submenus. "Allow display sleep for" and "Work with lid closed for"
 checkboxes follow the newest hold, followed by "When holds finish". The last group
 is "Why is my Mac awake?", Settings…, "Check for Updates…", About, the "Support
-Dilated" submenu (GitHub Sponsors and Donate) and Quit. It uses the system font and follows the light or dark appearance. Submenus
-open on hover, click or ArrowRight, flip left when they'd leave the preview (overlapping
-the menu when neither side has room), and
-open inline below 520px, where the menu scrolls if it's taller than the preview. Escape or ArrowLeft closes a submenu first, then the menu.
+Dilated" submenu (GitHub Sponsors and Donate) and Quit. It uses the system font and follows the light or dark appearance.
+
+Where the preview is at least 556px wide inside its border, room for the widest
+menu beside the widest submenu, submenus fly out to the left and open on hover,
+click or ArrowRight. In a narrower preview (a container query, whatever the window
+width) they list inside the menu, which scrolls within the preview. Hover only
+highlights there: a list opens or closes by click or Enter and opens with
+ArrowRight. With focus in a submenu, Escape or ArrowLeft closes it. From the main
+menu, Escape closes the menu and ArrowLeft does nothing.
 
 The menu is built from data. `dist/demo-state.mjs` holds the hold list and
 `menuModel`, and `dist/demo.mjs` only renders it, so the labels are covered by
