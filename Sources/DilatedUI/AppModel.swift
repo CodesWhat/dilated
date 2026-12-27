@@ -1254,9 +1254,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
             break
           } catch HelperClientError.busy(let reason) where ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(100))
-            guard ContinuousClock.now < end else { throw HelperClientError.busy(reason) }
             // Its state is mid-operation, and our request dropped the reply that would have ended it.
             try? await closedLid.refresh()
+            guard ContinuousClock.now < end else { throw HelperClientError.busy(reason) }
           }
         }
         continuation.yield(.success(()))
