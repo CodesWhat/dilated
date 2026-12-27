@@ -1454,7 +1454,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
             )
         )
       }
-      // A busy service is asked again. With the wait above, this stays inside the command line's 60 s.
+      // A busy service is asked again. The limit leaves the command line's 60 s room for the rest.
       try await restoreForQuit(within: restoreLimit)
       if intent == .uninstall {
         if removeLidPermission {

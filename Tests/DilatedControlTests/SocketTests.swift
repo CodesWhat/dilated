@@ -305,7 +305,7 @@ struct SocketTests {
     var leaves: Bool { self == .closes || self == .shutsDownWritingThenCloses }
   }
 
-  @Test(arguments: ClientMove.allCases)
+  @Test(.timeLimit(.minutes(1)), arguments: ClientMove.allCases)
   func theHandlerLearnsOnlyOfAClientThatClosed(move: ClientMove) async throws {
     let state = scratch()
     defer { try? FileManager.default.removeItem(at: state) }
