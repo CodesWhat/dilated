@@ -1393,14 +1393,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
   private var packageBlocker: PackageBlocker? {
     if stopped || preparingToQuit { return .quitting }
     if updater.blocksNewWork { return .updating }
-    if engine.desiredState.closedLid || closedLid.hasLease || closedLid.pendingEnable
-      || closedLid.busy
-    {
+    if engine.desiredState.closedLid || closedLid.hasLease || closedLid.pendingEnable {
       return .closedLid
     }
     if closedLidPermission.busy { return .permissionChange }
     if helperMigration.running { return .launchCheck }
-    if closedLid.restorationPending { return .restoringSleep }
+    // Busy without a session or a pending enable is Dilated turning normal sleep back on.
+    if closedLid.busy || closedLid.restorationPending { return .restoringSleep }
     return nil
   }
 

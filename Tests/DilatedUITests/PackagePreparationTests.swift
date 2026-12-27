@@ -398,6 +398,32 @@ import Testing
     #expect(ready == true)
   }
 
+  @Test func aSleepRestoreAlreadyRunningIsWaitedFor() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let transport = RestoringTransport()
+    transport.disableGate = gate
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    try await controller.refresh()
+    let restore = Task { try? await controller.disable() }
+    #expect(try await stallTolerantWait { controller.busy })
+    #expect(!controller.hasLease && !controller.pendingEnable)
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
+    }
+    #expect(try await stallTolerantWait { model.packageRequestWaiting || ready != nil })
+    #expect(ready == nil)
+    transport.restoring = false
+    await gate.open()
+    await restore.value
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == true)
+  }
+
   @Test func aSleepRestoreThatNeverFinishesIsRefusedWithItsReason() async throws {
     let directory = scratch()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -505,11 +531,15 @@ private struct HeldPrompt: PrivilegedScriptRunning {
 @MainActor private final class RestoringTransport: HelperTransporting {
   var onDisconnect: (() -> Void)?
   var restoring = true
+  var disableGate: HandGate?
   private var lease: UUID?
   private let generation = UUID()
   func send(_ request: HelperRequest) async throws -> HelperReply {
     if request.action == .enable { lease = UUID() }
-    if request.action == .disable { lease = nil }
+    if request.action == .disable {
+      await disableGate?.wait()
+      lease = nil
+    }
     let disabled = restoring || lease != nil
     return HelperReply(
       ok: true,
