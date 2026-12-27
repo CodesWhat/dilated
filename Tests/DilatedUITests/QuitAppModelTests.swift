@@ -246,13 +246,14 @@ private func appleEvent(
   private let folders = TestFolders()
 
   private func fixture(
-    runner: FakeSudoRunner, staleMarker: Bool = false
+    runner: FakeSudoRunner, staleMarker: Bool = false,
+    tickInterval: Duration = .milliseconds(5), lockTimeout: Duration = .seconds(5)
   ) -> (GuardedFixture, AppModel, ClosedLidMarkerStore) {
     _ = NSApplication.shared
     let fixture = GuardedFixture(
-      folders: folders, runner: runner, tickInterval: .milliseconds(5),
+      folders: folders, runner: runner, tickInterval: tickInterval,
       backoff: RetryBackoff(initial: .milliseconds(5), cap: .milliseconds(20)),
-      staleMarker: staleMarker)
+      staleMarker: staleMarker, lockTimeout: lockTimeout)
     let model = AppModel(
       endpoint: .init(stateDirectory: fixture.directory), power: { .init() },
       assertions: NoAssertions(), closedLid: fixture.controller,
@@ -380,6 +381,68 @@ private func appleEvent(
     await runner.release()
     #expect(await quitting.value)
     #expect(!store.exists)
+  }
+
+  /// Sleep now during an enable leaves the last normal reading behind while sudo is still turning
+  /// sleep off. A quit waits for the restore that follows, and the sleep still happens.
+  @Test(.timeLimit(.minutes(1)))
+  func aQuitDuringSleepNowAndAnEnableWaitsForTheRestore() async throws {
+    let runner = FakeSudoRunner()
+    // The restore waits on the marker lock for as long as the enable is held.
+    let (fixture, model, store) = fixture(runner: runner, lockTimeout: .seconds(600))
+    defer { model.shutdown() }
+    let controller = fixture.controller
+    await runner.holdNextEnable()
+    let enabling = Task { try? await controller.enable(policy: .init()) }
+    await waitUntil { await runner.holding }
+    let sleeping = Task { await model.sleepNow() }
+    // Sleep now has dropped the pending enable and gone to the service.
+    #expect(try await stallTolerantWait { !controller.pendingEnable })
+    var quit: Bool?
+    let quitting = Task { quit = await model.prepareToQuit(deadline: .seconds(600)) }
+    // Either the service has said it's busy, or the quit has already gone through.
+    #expect(try await stallTolerantWait { controller.state?.phase == .disabling || quit != nil })
+    #expect(quit == nil)
+    #expect(store.exists)
+    await runner.release()
+    await quitting.value
+    #expect(quit == true)
+    #expect(!store.exists)
+    #expect(await runner.readback().confirmedDisabled)
+    await sleeping.value
+    await enabling.value
+    #expect(await runner.calls == [.setSleepDisabled(true), .setSleepDisabled(false), .sleep])
+  }
+
+  /// A leftover marker with a sudo rule that no longer works. Sleep now's restore is still out when
+  /// the quit asks, and its failed answer is dropped, so the quit has to read the service again. It
+  /// goes through only when sleep reads normal.
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func aQuitDuringARefusedSleepNowReadsTheServiceAgain(sleepOff: Bool) async throws {
+    let runner = FakeSudoRunner()
+    await runner.setValue(.init(effectiveDisabled: sleepOff, storedDisabled: sleepOff))
+    await runner.deny()
+    // No retries of the service's own, so the only commands are the ones asked for.
+    let (fixture, model, store) = fixture(
+      runner: runner, staleMarker: true, tickInterval: .seconds(600))
+    defer { model.shutdown() }
+    let controller = fixture.controller
+    try await controller.refresh()
+    #expect(controller.state?.phase == .failed)
+    await runner.holdNextRestore(evenIfRefused: true)
+    let sleeping = Task { await model.sleepNow() }
+    await waitUntil { await runner.holding }
+    var quit: Bool?
+    let quitting = Task { quit = await model.prepareToQuit(deadline: .seconds(600)) }
+    #expect(try await stallTolerantWait { controller.state?.phase == .disabling || quit != nil })
+    #expect(quit == nil)
+    await runner.release()
+    await quitting.value
+    await sleeping.value
+    #expect(quit == !sleepOff)
+    #expect(store.exists)
+    // The startup restore and Sleep now's, then the quit's own only while sleep is still off.
+    #expect(await runner.disableAttempts == (sleepOff ? 3 : 2))
   }
 
   @Test(arguments: [false, true])

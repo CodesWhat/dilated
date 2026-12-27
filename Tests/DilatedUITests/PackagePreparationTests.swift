@@ -740,6 +740,8 @@ private struct HeldPrompt: PrivilegedScriptRunning {
       busy = busyAnswers > 0
       if busy {
         busyAnswers -= 1
+        // Only a service mid-operation answers busy, and it goes on reporting that.
+        phase = .disabling
       } else {
         await disableGate?.wait()
         lease = nil

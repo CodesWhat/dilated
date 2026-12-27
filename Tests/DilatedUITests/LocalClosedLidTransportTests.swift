@@ -519,7 +519,7 @@ final class EnvironmentReads: @unchecked Sendable {
   init(
     folders: TestFolders, runner: FakeSudoRunner, tickInterval: Duration,
     backoff: RetryBackoff = RetryBackoff(),
-    staleMarker: Bool = false
+    staleMarker: Bool = false, lockTimeout: Duration = .seconds(5)
   ) {
     directory = folders.url("lid-guarded-")
     let store = ClosedLidMarkerStore(directory: directory)
@@ -531,7 +531,7 @@ final class EnvironmentReads: @unchecked Sendable {
     }
     let session = ClosedLidSessionGuard(
       power: SerialPowerDriver(runner: runner, readback: { await runner.readback() }),
-      store: store)
+      store: store, lockTimeout: lockTimeout)
     controller = ClosedLidController(
       transport: LocalClosedLidTransport(
         sessionGuard: session, power: session,
@@ -548,16 +548,20 @@ actor FakeSudoRunner: PowerCommandRunning {
   private var value = ClosedLidReadback(effectiveDisabled: false, storedDisabled: false)
   private var denied = false
   private var holdDisable = false
+  private var holdRefused = false
+  private var holdEnable = false
   private(set) var holding = false
   private var waiter: CheckedContinuation<Void, Never>?
 
   func run(_ command: PowerCommand) async throws {
     calls.append(command)
-    if holdDisable, !denied, command == .setSleepDisabled(false) {
+    if holdDisable, holdRefused || !denied, command == .setSleepDisabled(false) {
       holdDisable = false
-      holding = true
-      await withCheckedContinuation { waiter = $0 }
-      holding = false
+      await hold()
+    }
+    if holdEnable, command == .setSleepDisabled(true) {
+      holdEnable = false
+      await hold()
     }
     if command == .setSleepDisabled(false) { disableAttempts += 1 }
     if denied, case .setSleepDisabled = command { throw ClosedLidPowerError.permissionUnavailable }
@@ -569,8 +573,19 @@ actor FakeSudoRunner: PowerCommandRunning {
   func readback() -> ClosedLidReadback { value }
   func deny() { denied = true }
   func allow() { denied = false }
-  /// Makes the next restore wait in the runner until `release()`.
-  func holdNextRestore() { holdDisable = true }
+  /// Makes the next restore wait in the runner until `release()`. A refused one is passed over unless
+  /// `evenIfRefused`.
+  func holdNextRestore(evenIfRefused: Bool = false) {
+    holdDisable = true
+    holdRefused = evenIfRefused
+  }
+  /// Makes the next enable wait in the runner until `release()`.
+  func holdNextEnable() { holdEnable = true }
+  private func hold() async {
+    holding = true
+    await withCheckedContinuation { waiter = $0 }
+    holding = false
+  }
   func release() {
     waiter?.resume()
     waiter = nil
