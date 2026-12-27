@@ -575,6 +575,22 @@ import Testing
     #expect(transport.disables == 2)
   }
 
+  @Test func aNormalReadingFromAServiceStillWorkingIsNotTrusted() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let transport = RestoringTransport()
+    transport.restoring = false
+    transport.phase = .disabling
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    try leaveMarker(in: directory)
+    try await controller.refresh()
+    #expect(!controller.restorationPending && !controller.busy)
+    #expect(await model.prepareForPackage(.update, app: app))
+    #expect(transport.disables == 1)
+  }
+
   @Test func aRestoreThatDoesNotAnswerInTimeRemovesNothing() async throws {
     let directory = scratch()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -670,6 +686,8 @@ private struct HeldPrompt: PrivilegedScriptRunning {
   /// How many disables are answered "busy", with sleep still off, before one is carried out.
   var busyAnswers = 0
   private(set) var disables = 0
+  /// Reported in place of on or off until a disable is carried out.
+  var phase: HelperPhase?
   private var lease: UUID?
   private let generation = UUID()
   func send(_ request: HelperRequest) async throws -> HelperReply {
@@ -683,6 +701,7 @@ private struct HeldPrompt: PrivilegedScriptRunning {
       } else {
         await disableGate?.wait()
         lease = nil
+        phase = nil
       }
     }
     let disabled = busy || restoring || lease != nil
@@ -690,7 +709,7 @@ private struct HeldPrompt: PrivilegedScriptRunning {
       ok: !busy, code: busy ? "busy" : nil,
       state: HelperState(
         protocolVersion: HelperIdentity.protocolVersion, buildIdentity: "test",
-        generation: generation, ready: true, phase: lease == nil ? .off : .on,
+        generation: generation, ready: true, phase: phase ?? (lease == nil ? .off : .on),
         enabled: lease != nil, leaseID: lease,
         readback: ClosedLidReadback(effectiveDisabled: disabled, storedDisabled: disabled),
         environment: .init(powerSource: .ac, thermal: .nominal, lidClosed: false)))

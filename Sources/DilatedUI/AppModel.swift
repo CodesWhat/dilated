@@ -1326,10 +1326,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   /// Sleep must not be left disabled across a quit, update or removal. Reverts through the sudo
   /// path whenever a session is active or ours hasn't read normal, including a marker the service
-  /// hasn't reported on yet.
+  /// hasn't reported on yet or is still working on, when its last reading can be out of date.
   private func ensureClosedLidOff() async throws {
     if closedLid.hasLease || closedLid.pendingEnable || closedLid.restorationPending
-      || (closedLidMarkerExists && closedLid.state?.readback.confirmedDisabled != true)
+      || (closedLidMarkerExists
+        && (closedLid.state?.phase != .off || closedLid.state?.readback.confirmedDisabled != true))
     {
       try await closedLid.disable()
     }
