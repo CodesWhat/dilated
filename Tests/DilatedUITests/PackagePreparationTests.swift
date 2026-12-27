@@ -591,6 +591,22 @@ import Testing
     #expect(transport.disables == 1)
   }
 
+  /// A leftover marker with a sudo rule that no longer works, after sleep came back another way.
+  @Test func aNormalReadingAfterAFailedRestoreIsTrusted() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let transport = RestoringTransport()
+    transport.restoring = false
+    transport.phase = .failed
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    try leaveMarker(in: directory)
+    try await controller.refresh()
+    #expect(await model.prepareForPackage(.update, app: app))
+    #expect(transport.disables == 0)
+  }
+
   @Test func aRestoreThatDoesNotAnswerInTimeRemovesNothing() async throws {
     let directory = scratch()
     defer { try? FileManager.default.removeItem(at: directory) }
