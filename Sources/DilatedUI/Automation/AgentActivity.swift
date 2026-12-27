@@ -50,6 +50,9 @@ struct AgentActivity {
     active = active.filter { ids.contains($0.key) }
   }
 
+  /// Runs that are working or waiting.
+  var activeIDs: Set<UUID> { Set(active.keys) }
+
   func due(at uptime: TimeInterval, minutes: Int) -> [UUID] {
     guard minutes > 0 else { return [] }
     return active.values.compactMap {

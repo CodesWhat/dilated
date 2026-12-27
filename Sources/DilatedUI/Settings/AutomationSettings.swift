@@ -125,6 +125,9 @@ import SwiftUI
           }
         }
       }
+      SettingsGroup(eyebrow: "When the lid closes") {
+        AgentClosedLidControls(model: model)
+      }
       SettingsGroup(eyebrow: "When an agent waits for you") {
         SettingsRow(.releaseWhileWaiting) {
           DesignPopup(
@@ -132,6 +135,47 @@ import SwiftUI
             selection: $model.settings.agentWaitMinutes, choices: waitChoices)
         }
       }
+    }
+  }
+}
+
+/// The switch that lets agent runs hold closed lid, on the Agents page and in the menu.
+@MainActor struct AgentClosedLidControls: View {
+  @Bindable var model: AppModel
+  private var armed: Bool { model.closedLidFollowsAgents }
+  var blocked: Bool {
+    !armed
+      && (model.engine.automationPaused || model.armingClosedLidTrigger != nil
+        || model.armingClosedLidForAgents || model.closedLid.busy
+        || model.closedLidPermission.busy)
+  }
+  func toggle() {
+    let disarm = armed
+    Task {
+      do {
+        if disarm {
+          try await model.disarmClosedLidForAgents()
+        } else {
+          try await model.armClosedLidForAgents()
+        }
+      } catch {
+        model.message = error.localizedDescription
+        model.onChange?()
+      }
+    }
+  }
+  var body: some View {
+    SettingsRow(
+      .agentClosedLid,
+      title: armed
+        ? String(localized: "Closed lid is on for agents")
+        : String(localized: "Closed lid is off for agents")
+    ) {
+      Button(
+        armed
+          ? String(localized: "Turn off closed lid") : String(localized: "Turn on closed lid"),
+        action: toggle
+      ).disabled(blocked).designColumnControl()
     }
   }
 }

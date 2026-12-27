@@ -6,6 +6,12 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Work with lid closed while agents work**, on the Agents page and in the Agent activity menu. Turn it on and hook-driven agent runs hold closed-lid mode, so you can shut the lid. It's off each time Dilated opens, and every closed-lid safety limit applies.
+- When the last run finishes, Dilated waits 60 seconds for another turn, then turns closed-lid mode off. Your Mac sleeps then only if the lid is closed.
+- A run that waits for input for 30 minutes gives up closed-lid mode but keeps its hold. For agents that don't report your reply, a command you approve counts as waiting until it finishes.
+
 ### Fixed
 
 - With several timers running, picking a duration that ends no later than the last of them is no longer refused or asked about for the battery limit or Low Power Mode.

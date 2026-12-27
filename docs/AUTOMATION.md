@@ -763,6 +763,27 @@ OpenCode reports the reply. With the others, a command you approve counts as
 waiting until it finishes, so a limit shorter than the command releases the hold
 while it runs.
 
+**Work with lid closed while agents work** lets hook-driven runs hold closed lid,
+so you can shut the lid and your Mac can sleep after the last run finishes. Turn
+it on from the **Agents** page or, once a run is showing, from the **Agent
+activity** menu. It needs the closed-lid permission and can be on with no agent
+running. It's off each time Dilated opens. Stop, **Sleep now**, changing a
+closed-lid limit, turning closed lid off for one of its runs or a safety stop
+turns it off. Every closed-lid safety limit applies. Turning triggers off leaves
+it on.
+
+Only runs reported by hooks get closed lid. When the last of them finishes,
+Dilated waits 60 seconds before turning closed lid off, so a queued turn can
+start. Your Mac then sleeps only if the lid is closed. A hold that ends another
+way, such as by Stop or expiry, gets no wait.
+
+A run that has waited for input for 30 minutes without a break gives up closed
+lid but keeps its hold, and gets closed lid back when it's working again. If
+nothing else has closed lid on and the lid is shut, your Mac sleeps then.
+OpenCode reports your reply. With the others, a command you approve counts as
+waiting until it finishes, so one that runs past 30 minutes loses closed lid
+while it runs.
+
 ## Claude Code hooks
 
 The Claude Code row on the Agents page sets up, checks,

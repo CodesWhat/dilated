@@ -4769,6 +4769,22 @@
         }
       }
     },
+    "Closed lid is off for agents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus ist für Agenten aus"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid is off for agents"
+          }
+        }
+      }
+    },
     "Closed lid is off for this trigger" : {
       "localizations" : {
         "de" : {
@@ -4797,6 +4813,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed lid is on"
+          }
+        }
+      }
+    },
+    "Closed lid is on for agents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus ist für Agenten an"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid is on for agents"
           }
         }
       }
@@ -4849,6 +4881,22 @@
         }
       }
     },
+    "Closed lid isn't ready. Check the Closed lid page before turning it on for agents." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus ist nicht bereit. Prüfe die Seite „Zugeklappt“, bevor du ihn für Agenten einschaltest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid isn't ready. Check the Closed lid page before turning it on for agents."
+          }
+        }
+      }
+    },
     "Closed lid limits…" : {
       "localizations" : {
         "de" : {
@@ -4865,6 +4913,22 @@
         }
       }
     },
+    "Closed lid turned off for agents: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus für Agenten ausgeschaltet: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid turned off for agents: %@"
+          }
+        }
+      }
+    },
     "Closed lid turned off for triggers: %@" : {
       "localizations" : {
         "de" : {
@@ -4877,6 +4941,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed lid turned off for triggers: %@"
+          }
+        }
+      }
+    },
+    "Closed lid turned off. Turn it on for agents again to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus ausgeschaltet. Schalte ihn für Agenten erneut ein, um fortzufahren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid turned off. Turn it on for agents again to continue."
           }
         }
       }
@@ -8961,6 +9041,22 @@
         }
       }
     },
+    "Finish the current closed-lid permission change before turning it on for agents." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließe die laufende Änderung der Zugeklappt-Berechtigung ab, bevor du den Modus für Agenten einschaltest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish the current closed-lid permission change before turning it on for agents."
+          }
+        }
+      }
+    },
     "Fonts and adapted code." : {
       "localizations" : {
         "de" : {
@@ -10733,6 +10829,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Let the Mac sleep when"
+          }
+        }
+      }
+    },
+    "Lets you close the lid while an agent works. Your Mac sleeps about a minute after the last one finishes. Turns off when Dilated quits or a safety limit stops it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst den Deckel schließen, während ein Agent arbeitet. Etwa eine Minute, nachdem der letzte fertig ist, wechselt dein Mac in den Ruhezustand. Geht aus, wenn Dilated beendet wird oder eine Schutzgrenze greift."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets you close the lid while an agent works. Your Mac sleeps about a minute after the last one finishes. Turns off when Dilated quits or a safety limit stops it."
           }
         }
       }
@@ -19997,6 +20109,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Work with lid closed for %@"
+          }
+        }
+      }
+    },
+    "Work with lid closed while agents work" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt weiterarbeiten, solange Agenten arbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Work with lid closed while agents work"
           }
         }
       }

@@ -513,6 +513,10 @@ public struct WakeEngine: Sendable {
   public mutating func clearClosedLidRequests() {
     for index in holds.indices { holds[index].closedLid = nil }
   }
+  /// True while a power or heat limit would stop a hold that has no battery override.
+  public func limitStops(lowPowerOverride: Bool) -> Bool {
+    (try? checkSafety(lowPowerOverride: lowPowerOverride)) == nil
+  }
   private var batteryBlocked: Bool {
     guard power.onBattery || !batteryFloorIgnoresAC,
       let percent = power.batteryPercent, let floor = batteryFloor
