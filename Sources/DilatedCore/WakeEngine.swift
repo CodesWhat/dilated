@@ -465,33 +465,42 @@ public struct WakeEngine: Sendable {
     recordHistory(hold: holds[index], at: now, kind: .extended)
   }
   /// Sets a timer's length from now, or leaves it open-ended. It stays the same hold, with its start
-  /// time, display and closed-lid choices. A later end, or a timed timer becoming open-ended, is a
-  /// fresh choice: it's checked like `start` and takes the passed overrides. Anything else is never
-  /// refused, and keeps an override only while its limit is blocking.
+  /// time, display and closed-lid choices. The `replacing` holds stop with it. A new end later than
+  /// every one of theirs and its own (open-ended is the latest) is a fresh choice: it's checked like
+  /// `start` and takes the passed overrides, and a refusal changes nothing. Anything else is never
+  /// refused. While a limit is blocking it keeps that override if any of those holds had it, and
+  /// otherwise the override is set as for a shorter pick.
   public mutating func setDuration(
-    id: UUID, to duration: TimeInterval?, lowPowerOverride: Bool = false,
-    batteryOverride: Bool = false, now: Date = Date()
+    id: UUID, to duration: TimeInterval?, replacing: Set<UUID> = [],
+    lowPowerOverride: Bool = false, batteryOverride: Bool = false, now: Date = Date()
   ) throws {
     tick(now: now)
     if let duration { try Self.validate(duration) }
     guard let index = holds.firstIndex(where: { $0.id == id && $0.isTimer }) else {
       throw WakeError.holdNotFound
     }
+    let replaced = holds.filter { $0.id != id && replacing.contains($0.id) }
+    let group = [holds[index]] + replaced
     let expiry = duration.map { now.addingTimeInterval($0) }
-    let longer = holds[index].expiry.map { old in expiry.map { $0 > old } ?? true } ?? false
+    let longer = group.allSatisfy { old in
+      old.expiry.map { end in expiry.map { $0 > end } ?? true } ?? false
+    }
     if longer {
       try checkSafety(lowPowerOverride: lowPowerOverride, batteryOverride: batteryOverride)
       holds[index].lowPowerOverride = lowPowerOverride
       holds[index].batteryOverride = batteryOverride ? true : nil
     } else {
-      if !power.lowPowerMode { holds[index].lowPowerOverride = lowPowerOverride }
-      if !batteryBlocked { holds[index].batteryOverride = nil }
+      holds[index].lowPowerOverride =
+        power.lowPowerMode ? group.contains { $0.lowPowerOverride } : lowPowerOverride
+      holds[index].batteryOverride =
+        batteryBlocked && group.contains { $0.batteryOverride == true } ? true : nil
     }
     holds[index].expiry = expiry
     holds[index].timedFrom = now
     holds[index].label = Hold.timerLabel(timed: duration != nil)
     attention = nil
     recordHistory(hold: holds[index], at: now, kind: longer ? .extended : .retimed)
+    for hold in replaced { stop(id: hold.id, now: now) }
   }
   public mutating func setDisplayAwake(id: UUID, enabled: Bool) {
     guard let index = holds.firstIndex(where: { $0.id == id }) else { return }

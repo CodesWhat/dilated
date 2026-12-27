@@ -142,9 +142,12 @@ struct AdditionalAgentTests {
         environment: environment)
     }
     let claude = ["hook_event_name": "UserPromptSubmit", "session_id": "run"]
-    let grok = ["GROK_SESSION_ID": "run"]
+    let grok = ["GROK_SESSION_ID": "run", "GROK_HOOK_EVENT": "user_prompt_submit"]
     #expect(try parse(.claude, claude, [:]).run == "run")
-    #expect(try parse(.claude, claude, ["GROK_SESSION_ID": ""]).run == "run")
+    #expect(try parse(.claude, claude, ["GROK_HOOK_EVENT": ""]).run == "run")
+    // Claude Code started from Grok's shell, not called by Grok.
+    let shell = ["GROK_SESSION_ID": "other", "GROK_AGENT": "1"]
+    #expect(try parse(.claude, claude, shell).run == "run")
     #expect(throws: (any Error).self) { try parse(.claude, claude, grok) }
     var payload = claude
     payload["hookEventName"] = "user_prompt_submit"

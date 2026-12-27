@@ -240,9 +240,10 @@ public enum AgentHookInput {
     else { throw invalid }
     // Cursor also runs Claude Code hooks; its own hooks already count these turns.
     if tool == .claude, input["cursor_version"] != nil { throw invalid }
-    // Grok Build runs them too, and one turn mustn't start two holds.
+    // Grok Build runs them too, and one turn mustn't start two holds. It marks its hook calls with
+    // these. GROK_SESSION_ID isn't one: a Claude Code run started from Grok's shell inherits it.
     if tool == .claude,
-      input["hookEventName"] != nil || environment["GROK_SESSION_ID"]?.isEmpty == false
+      input["hookEventName"] != nil || environment["GROK_HOOK_EVENT"]?.isEmpty == false
     {
       throw invalid
     }

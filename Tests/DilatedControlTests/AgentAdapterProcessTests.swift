@@ -76,7 +76,7 @@ struct AgentAdapterProcessTests {
     #expect(app.labels == ["Agent codex · decided by: hook"])
     try await invoke("claude", "UserPromptSubmit", extra: ["cursor_version": "1.0"])
     #expect(app.labels == ["Agent codex · decided by: hook"])
-    let grok = ["GROK_SESSION_ID": "shared-run"]
+    let grok = ["GROK_SESSION_ID": "shared-run", "GROK_HOOK_EVENT": "user_prompt_submit"]
     try await invoke("claude", "UserPromptSubmit", environment: grok)
     try await invoke(
       "claude", "UserPromptSubmit", extra: ["hookEventName": "user_prompt_submit"])
@@ -92,7 +92,9 @@ struct AgentAdapterProcessTests {
     #expect(app.labels.count == 2)
     try await invoke("grok", "stop", environment: grok)
     #expect(app.labels == ["Agent codex · decided by: hook"])
-    try await invoke("claude", "UserPromptSubmit")
+    // Claude Code started from Grok's shell inherits its session variable and still counts.
+    try await invoke(
+      "claude", "UserPromptSubmit", environment: ["GROK_SESSION_ID": "other-run"])
     try await invoke("opencode", "UserPromptSubmit")
     #expect(app.labels.count == 3)
     try await invoke("gemini", "BeforeAgent")
