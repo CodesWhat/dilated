@@ -130,36 +130,49 @@ import os
         MainActor.assumeIsolated { owner.model?.refreshPower() }
       }, Unmanaged.passUnretained(self).toOpaque())?.takeRetainedValue()
     if let powerSource { CFRunLoopAddSource(CFRunLoopGetMain(), powerSource, .commonModes) }
-    observe(.NSProcessInfoPowerStateDidChange, center: .default) { model.refreshPower() }
-    observe(.NSSystemClockDidChange, center: .default) { model.tick() }
-    observe(.NSSystemTimeZoneDidChange, center: .default) { model.tick() }
+    observeSystem(model, isolated: isolated)
+    model.begin()
+    AutomationService.shared.bind(model)
+    awakeControlPublisher?.publish(model.engine.snapshot)
+    if !model.settings.onboardingComplete || CommandLine.arguments.contains("--settings") {
+      showSettings()
+    }
+  }
+  func observeSystem(
+    _ model: AppModel, isolated: Bool, app: NotificationCenter = .default,
+    workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
+    distributed: NotificationCenter = DistributedNotificationCenter.default()
+  ) {
+    observe(.NSProcessInfoPowerStateDidChange, center: app) { model.refreshPower() }
+    observe(.NSSystemClockDidChange, center: app) { model.tick() }
+    observe(.NSSystemTimeZoneDidChange, center: app) { model.tick() }
     if !isolated {
-      observe(NSApplication.didBecomeActiveNotification, center: .default) {
+      observe(NSApplication.didBecomeActiveNotification, center: app) {
         model.refreshClosedLidPermission()
       }
     }
-    observe(NSWorkspace.willSleepNotification, center: NSWorkspace.shared.notificationCenter) {
+    observe(NSWorkspace.willSleepNotification, center: workspace) {
       model.handleSystemTransition(.sleep)
     }
     observe(
-      NSWorkspace.sessionDidResignActiveNotification, center: NSWorkspace.shared.notificationCenter
+      NSWorkspace.sessionDidResignActiveNotification, center: workspace
     ) {
       model.handleSystemTransition(.userSwitch)
     }
     observe(
-      NSWorkspace.sessionDidBecomeActiveNotification, center: NSWorkspace.shared.notificationCenter
+      NSWorkspace.sessionDidBecomeActiveNotification, center: workspace
     ) {
       model.handleSystemTransition(.userReturn)
     }
-    observe(.init("com.apple.screenIsLocked"), center: DistributedNotificationCenter.default()) {
+    observe(.init("com.apple.screenIsLocked"), center: distributed) {
       model.handleSystemTransition(.screenLock)
     }
     observe(
-      NSWorkspace.screensDidSleepNotification, center: NSWorkspace.shared.notificationCenter
+      NSWorkspace.screensDidSleepNotification, center: workspace
     ) {
       model.setMouseJiggler(false)
     }
-    observe(NSWorkspace.didWakeNotification, center: NSWorkspace.shared.notificationCenter) {
+    observe(NSWorkspace.didWakeNotification, center: workspace) {
       model.capturePowerHistory(.wake)
       model.resetScreenSaverForWake()
       model.refreshPower()
@@ -170,14 +183,8 @@ import os
     }
     observe(
       NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
-      center: NSWorkspace.shared.notificationCenter
+      center: workspace
     ) { [weak self] in self?.menu?.displayOptionsDidChange() }
-    model.begin()
-    AutomationService.shared.bind(model)
-    awakeControlPublisher?.publish(model.engine.snapshot)
-    if !model.settings.onboardingComplete || CommandLine.arguments.contains("--settings") {
-      showSettings()
-    }
   }
   func installMainMenu() {
     let main = NSMenu()
@@ -230,7 +237,7 @@ import os
       model.message = error
     }
   }
-  private func performShortcut(_ action: ShortcutAction) {
+  func performShortcut(_ action: ShortcutAction) {
     guard let model else { return }
     switch action {
     case .toggle: model.toggle()

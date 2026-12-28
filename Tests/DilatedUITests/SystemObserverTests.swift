@@ -1,0 +1,231 @@
+import AppKit
+import DilatedCore
+import Foundation
+import Testing
+
+@testable import DilatedUI
+
+@MainActor struct SystemObserverTests {
+  @Test func systemSleepStopsHolds() {
+    let rig = Rig { $0.stopOnSystemSleep = true }
+    defer { rig.close() }
+    rig.model.start(duration: 60)
+    rig.postWorkspace(NSWorkspace.willSleepNotification)
+    #expect(rig.model.engine.holds.isEmpty)
+    #expect(rig.model.engine.automationPaused)
+  }
+
+  @Test func userSwitchStopsHolds() {
+    let rig = Rig { $0.stopOnUserSwitch = true }
+    defer { rig.close() }
+    rig.model.start(duration: 60)
+    rig.postWorkspace(NSWorkspace.sessionDidResignActiveNotification)
+    #expect(rig.model.engine.holds.isEmpty)
+    #expect(rig.model.engine.automationPaused)
+  }
+
+  @Test func userReturnRestoresHolds() {
+    let rig = Rig {
+      $0.stopOnUserSwitch = true
+      $0.resumeOnUserReturn = true
+    }
+    defer { rig.close() }
+    rig.model.start(duration: 60)
+    let held = rig.model.engine.holds
+    rig.postWorkspace(NSWorkspace.sessionDidResignActiveNotification)
+    #expect(rig.model.engine.holds.isEmpty)
+    rig.postWorkspace(NSWorkspace.sessionDidBecomeActiveNotification)
+    #expect(rig.model.engine.holds == held)
+    #expect(!rig.model.engine.automationPaused)
+  }
+
+  @Test func screenLockStopsHolds() {
+    let rig = Rig { $0.stopOnScreenLock = true }
+    defer { rig.close() }
+    rig.model.start(duration: 60)
+    rig.distributed.post(name: .init("com.apple.screenIsLocked"), object: nil)
+    #expect(rig.model.engine.holds.isEmpty)
+    #expect(rig.model.engine.automationPaused)
+  }
+
+  @Test func screensSleepingTurnsTheMouseJigglerOff() {
+    let rig = Rig()
+    defer { rig.close() }
+    rig.model.mouseJiggler = MouseJiggler(
+      hasPermission: { true }, idleSeconds: { 0 }, cursor: { nil })
+    rig.model.start(duration: 120)
+    rig.model.setMouseJiggler(true)
+    #expect(rig.model.mouseJigglerEnabled)
+    rig.postWorkspace(NSWorkspace.screensDidSleepNotification)
+    #expect(!rig.model.mouseJigglerEnabled)
+    #expect(rig.model.engine.holds.count == 1)
+  }
+
+  @Test(arguments: [false, true])
+  func wakeRefreshesAndStartsOnlyWhenEnabled(startAfterWake: Bool) {
+    let rig = Rig {
+      $0.startAfterWake = startAfterWake
+      $0.powerHistoryEnabled = true
+    }
+    defer { rig.close() }
+    let reads = rig.powerReads
+    rig.postWorkspace(NSWorkspace.didWakeNotification)
+    #expect(rig.powerReads > reads)
+    #expect(rig.model.history.powerEvents.map(\.kind) == [.wake])
+    #expect(rig.model.engine.holds.map(\.label) == (startAfterWake ? ["After wake"] : []))
+  }
+
+  @Test func powerStateChangesRefreshPower() {
+    let rig = Rig()
+    defer { rig.close() }
+    let reads = rig.powerReads
+    rig.app.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+    #expect(rig.powerReads > reads)
+  }
+
+  @Test(arguments: [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange])
+  func clockChangesTick(name: Notification.Name) {
+    let rig = Rig()
+    defer { rig.close() }
+    var changes = 0
+    rig.model.onChange = { changes += 1 }
+    let before = rig.model.now
+    rig.app.post(name: name, object: nil)
+    #expect(changes > 0)
+    #expect(rig.model.now != before)
+  }
+
+  @Test func becomingActiveRefreshesTheClosedLidPermission() async throws {
+    let rig = Rig()
+    defer { rig.close() }
+    var changes = 0
+    rig.model.onChange = { changes += 1 }
+    rig.app.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    #expect(try await stallTolerantWait { changes > 0 })
+  }
+
+  @Test func anIsolatedRunIgnoresBecomingActive() async throws {
+    let rig = Rig(isolated: true)
+    defer { rig.close() }
+    var changes = 0
+    rig.model.onChange = { changes += 1 }
+    rig.app.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    // A busy Mac can't fail this: it checks that nothing happened.
+    #expect(try await !stallTolerantWait(budget: .milliseconds(500)) { changes > 0 })
+  }
+
+  @Test func nothingIsObservedAfterTerminating() {
+    let rig = Rig { $0.startAfterWake = true }
+    defer { rig.close() }
+    rig.delegate.started = true
+    rig.delegate.applicationWillTerminate(
+      .init(name: NSApplication.willTerminateNotification))
+    // Power is read even by a model that has shut down, so a live observer would show here.
+    let reads = rig.powerReads
+    rig.app.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+    rig.postWorkspace(NSWorkspace.didWakeNotification)
+    #expect(rig.powerReads == reads)
+  }
+
+  @Test func theToggleShortcutStartsThenStops() {
+    let rig = Rig()
+    defer { rig.close() }
+    rig.delegate.performShortcut(.toggle)
+    #expect(rig.model.engine.holds.count == 1)
+    rig.delegate.performShortcut(.toggle)
+    #expect(rig.model.engine.holds.isEmpty)
+  }
+
+  @Test func theStartDefaultShortcutUsesTheDefaultDurationAndNeverStops() throws {
+    let rig = Rig { $0.defaultMinutes = 5 }
+    defer { rig.close() }
+    rig.delegate.performShortcut(.startDefault)
+    let hold = try #require(rig.model.engine.holds.first)
+    #expect(try abs(#require(hold.expiry).timeIntervalSince(hold.createdAt) - 300) < 1)
+    rig.delegate.performShortcut(.startDefault)
+    #expect(!rig.model.engine.holds.isEmpty)
+  }
+
+  @Test func theStopShortcutStopsAllAndPausesAutomation() {
+    let rig = Rig()
+    defer { rig.close() }
+    rig.delegate.performShortcut(.stop)
+    #expect(rig.model.engine.holds.isEmpty)
+    #expect(rig.model.engine.automationPaused)
+    rig.model.start(duration: 60)
+    rig.model.start(duration: 120)
+    rig.delegate.performShortcut(.stop)
+    #expect(rig.model.engine.holds.isEmpty)
+  }
+
+  @Test(arguments: [(ShortcutAction.start15, 900.0), (.start60, 3600.0)])
+  func timedShortcutsStartTheirDuration(action: ShortcutAction, seconds: TimeInterval) throws {
+    let rig = Rig()
+    defer { rig.close() }
+    rig.delegate.performShortcut(action)
+    let hold = try #require(rig.model.engine.holds.first)
+    #expect(rig.model.engine.holds.count == 1)
+    #expect(try abs(#require(hold.expiry).timeIntervalSince(hold.createdAt) - seconds) < 1)
+  }
+
+  @Test func theDisplayShortcutTogglesDisplaySleep() {
+    let rig = Rig()
+    defer { rig.close() }
+    rig.model.start(duration: 60)
+    let awake = rig.model.engine.desiredState.displayAwake
+    rig.delegate.performShortcut(.toggleDisplay)
+    #expect(rig.model.engine.desiredState.displayAwake == !awake)
+    #expect(rig.model.engine.holds.count == 1)
+    rig.delegate.performShortcut(.toggleDisplay)
+    #expect(rig.model.engine.desiredState.displayAwake == awake)
+  }
+}
+
+/// A delegate observing private notification centers on behalf of a model that touches nothing real.
+@MainActor private final class Rig {
+  let delegate = ApplicationDelegate()
+  let app = NotificationCenter()
+  let workspace = NotificationCenter()
+  let distributed = NotificationCenter()
+  let model: AppModel
+  private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+    UUID().uuidString)
+  private let reads = ReadCount()
+  var powerReads: Int { reads.value }
+
+  init(isolated: Bool = false, _ configure: (inout AppSettings) -> Void = { _ in }) {
+    let reads = reads
+    model = AppModel(
+      endpoint: .init(stateDirectory: directory),
+      power: {
+        reads.value += 1
+        return .init()
+      },
+      assertions: QuietAssertions(), closedLid: inertClosedLid(),
+      helperMigration: inertMigration(directory), closedLidPermission: readyPermissionModel(),
+      requestSleep: {}, thermalCenter: NotificationCenter())
+    configure(&model.settings)
+    delegate.model = model
+    delegate.observeSystem(
+      model, isolated: isolated, app: app, workspace: workspace, distributed: distributed)
+  }
+
+  func postWorkspace(_ name: Notification.Name) {
+    workspace.post(name: name, object: nil)
+  }
+
+  func close() {
+    model.shutdown()
+    try? FileManager.default.removeItem(at: directory)
+  }
+}
+
+private final class ReadCount {
+  var value = 0
+}
+
+@MainActor private final class QuietAssertions: AssertionControlling {
+  var activeTypes: Set<String> { [] }
+  func synchronize(holds: [Hold], now: Date) throws {}
+  func releaseAll() {}
+}
