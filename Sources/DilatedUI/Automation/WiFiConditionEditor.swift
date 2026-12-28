@@ -2,8 +2,12 @@ import AppKit
 import SwiftUI
 
 @MainActor struct WiFiConditionEditor: View {
+  #if DEBUG
+    var didAppear: ((Self) -> Void)?
+  #endif
   @Binding var ssid: Data
-  @State private var access = WiFiAccess.shared
+  @State var access = WiFiAccess.shared
+  var readSSIDs: () -> Set<Data>? = { WiFiCatalog.read() }
   @State private var currentSSIDs: Set<Data>?
   @State private var readFailed = false
 
@@ -41,7 +45,7 @@ import SwiftUI
       Button("Get current Wi-Fi network") {
         access.refresh()
         guard access.permission == .allowed else { return }
-        currentSSIDs = WiFiCatalog.read()
+        currentSSIDs = readSSIDs()
         readFailed = currentSSIDs == nil
       }.disabled(access.permission != .allowed)
       if readFailed {
@@ -66,5 +70,8 @@ import SwiftUI
       currentSSIDs = nil
       readFailed = false
     }
+    #if DEBUG
+      .onAppear { didAppear?(self) }
+    #endif
   }
 }

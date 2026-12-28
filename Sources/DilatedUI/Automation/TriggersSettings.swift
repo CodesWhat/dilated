@@ -5,6 +5,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor struct TriggersSettings: View {
+  #if DEBUG
+    var didAppear: ((Self) -> Void)?
+  #endif
   @Bindable var model: AppModel
   @State private var editing: TriggerRule?
   @State private var confirmingRestore = false
@@ -83,6 +86,9 @@ import UniformTypeIdentifiers
     } message: { rule in
       Text(verbatim: rule.name)
     }
+    #if DEBUG
+      .onAppear { didAppear?(self) }
+    #endif
   }
 
   private var automationRow: some View {
