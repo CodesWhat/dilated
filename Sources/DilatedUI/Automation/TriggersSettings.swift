@@ -744,7 +744,7 @@ enum TriggerKind: String, CaseIterable {
           ).frame(width: 100)
         }
         Text(
-          "Quartz session idle time, checked every five seconds. This reads elapsed time without recording input or changing presence."
+          "Time since you last typed, clicked, scrolled or moved the pointer, checked every five seconds. Nothing you type is recorded."
         ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
       case .mediaInUse(let source):
         Picker(

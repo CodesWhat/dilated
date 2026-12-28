@@ -3,7 +3,7 @@
 The app tracks holds from the menu, CLI and URL scheme. Each app-managed hold has a unique
 ID; labels are descriptive and do not merge ownership.
 
-## Control Center (beta.13)
+## Control Center
 
 On macOS 26 or later, add Dilated's **Keep Awake** control through Control Center's
 Edit Controls gallery. Turning it on starts a 15-minute hold if none is active.
@@ -151,7 +151,7 @@ Conflicting Dilated assignments are rejected, and unavailable system registratio
 restore the previously working bindings. A failed save doesn't activate an
 unsaved binding. Shortcuts are stored locally with the other preferences.
 
-Use Dilated → Open Menu Bar Menu to open the same native menu from the keyboard
+Use Dilated → Open menu bar menu to open the same native menu from the keyboard
 or while the Dilated window is visible. A display-sleep shortcut changes current holds;
 it reports when there are no active holds. Starts use manual hold semantics and
 remain available during the durable automation pause.
@@ -273,7 +273,7 @@ In Shortcuts, search for **Dilated** and choose an action.
 | Stop keeping awake | Ends every app-managed hold, confirms closed-lid is off and durably pauses automation |
 | Get awake status | Text containing active IDs/deadlines, pause state, requested closed-lid and last observed closed-lid state |
 | Extend awake hold | Choose a timed hold and set **Minutes to add** (default 15). The time is added to its current deadline. Command and agent holds renew through their own tools. |
-| Set closed-lid mode | Choose an active **Hold** and set **Enable closed-lid**. macOS requires authentication for this action, including when you turn closed-lid mode off. |
+| Set closed-lid mode | Choose an active **Hold** and set **Enable closed lid**. macOS requires authentication for this action, including when you turn closed-lid mode off. |
 
 To use a hold created earlier in the same shortcut, pass the result of **Start
 keeping awake** to **Hold ID** in **Set closed-lid mode**. Leave **Hold** blank
@@ -338,7 +338,7 @@ numbers, invalid types and durations beyond ten years are rejected before replac
 For mixed holds, indefinite non-trigger work takes precedence over trigger, then
 timed work in the remaining-time result. Until-time holds report seconds rather than
 the -2 sentinel other apps use. Trigger display changes affect only the current run, and
-the master switch never chooses Resume automation. Closed-lid without an unambiguous
+the master switch never chooses Resume automation. Closed lid without an unambiguous
 current target returns an error and never saves a future default. Start and closed-lid
 enable respect Stop; manual timers from the app remain available during the pause.
 
@@ -358,7 +358,7 @@ Manual timers remain available while paused.
 **Resume when you return** is a separate opt-in under **Exceptions**.
 Within the same app run, it restores the holds that were running when you
 switched away, with their original deadlines, and re-evaluates triggers from
-current conditions instead of replaying them. Closed-lid is never restored. Main
+current conditions instead of replaying them. Closed lid is never restored. Main
 Stop, Quit, a sleep-policy stop or Resume automation while you're away cancels
 it, and a pause that existed before you switched stays in place. An agent run that
 comes back keeps its working or waiting state, including how long it has waited.
@@ -386,7 +386,7 @@ for future triggers.
 The Triggers page creates named rules. All conditions inside a rule must match;
 each matching rule contributes its own awake reason. Rules can keep the display
 awake and explicitly override Low Power Mode. Other battery and closed-lid safety
-limits still apply. Closed-lid follows the explicit opt-in and permission checks above.
+limits still apply. Closed lid follows the explicit opt-in and permission checks above.
 
 Conditions include a running or frontmost app, an exact process name/path, a
 specific process instance, weekly/overnight schedules, battery/power, display
@@ -620,7 +620,7 @@ starts and renewals fail, with `code: "tooHot"` over the control socket. Turn th
 setting off to override it. Closed-lid has its own thermal limit, which is always
 on.
 Low Power Mode ends holds without an explicit override. Battery guard overrides
-from the app's Start Anyway prompt apply only to the approved hold.
+from the app's Start anyway prompt apply only to the approved hold.
 The ordinary battery limit is ignored on AC by default. Turn off **Ignore the battery
 limit on power** in Settings → Battery and safety to enforce it while connected to power too.
 Changing this choice immediately checks existing holds. Closed-lid safety limits
@@ -776,9 +776,9 @@ waiting until it finishes, so a limit shorter than the command releases the hold
 while it runs.
 
 **Work with lid closed while agents work** lets hook-driven runs hold closed lid,
-so you can shut the lid and your Mac can sleep after the last run finishes. Turn
-it on from the **Agents** page or, once a run is showing, from the **Agent
-activity** menu. It needs the closed-lid permission and can be on with no agent
+so you can shut the lid and your Mac can sleep after the last run finishes. Choose
+**Turn on closed lid** on the **Agents** page or, once a run is showing, check it in
+the **Agent activity** menu. It needs the closed-lid permission and can be on with no agent
 running. Turning it on asks you to review the battery warning if you haven't,
 even on the power adapter, unless closed lid is limited to the adapter. It's off
 each time Dilated opens. Stop, **Sleep now**, resetting preferences, changing a

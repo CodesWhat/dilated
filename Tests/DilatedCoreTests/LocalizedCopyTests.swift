@@ -92,7 +92,10 @@ struct LocalizedCopyTests {
         .lowBattery, "lowBattery",
         "The battery is below your limit, so Dilated can't start or extend that."
       ),
-      (.invalidDuration, "invalidDuration", "Duration must be a positive, finite amount of time."),
+      (
+        .invalidDuration, "invalidDuration",
+        "That duration isn't valid. Use a value such as 90m or 2h."
+      ),
       (.notTimed, "notTimed", "An indefinite hold can't be extended."),
       (
         .tooHot, "tooHot",
@@ -138,29 +141,29 @@ struct LocalizedCopyTests {
       (.disabled, "Closed-lid mode is off."),
       (
         .disconnected,
-        "Closed-lid stopped because the app disconnected. Enable it again to continue."
+        "Closed lid stopped because the app disconnected. Enable it again to continue."
       ),
-      (.noClosedLidHolds, "Closed-lid stopped because its awake holds ended."),
+      (.noClosedLidHolds, "Closed lid stopped because its awake holds ended."),
       (
         .leaseExpired,
-        "Closed-lid stopped because the app stopped responding. Enable it again to continue."
+        "Closed lid stopped because the app stopped responding. Enable it again to continue."
       ),
-      (.invalidClock, "Closed-lid stopped because its safety clock couldn't be verified."),
+      (.invalidClock, "Closed lid stopped because its safety clock couldn't be verified."),
       (
         .lowBattery,
-        "Closed-lid stopped below the battery limit. Enable it again after charging."
+        "Closed lid stopped below the battery limit. Enable it again after charging."
       ),
-      (.lowPowerMode, "Closed-lid stopped for Low Power Mode."),
+      (.lowPowerMode, "Closed lid stopped for Low Power Mode."),
       (
         .thermal,
-        "Closed-lid stopped because the Mac is too hot. Enable it again after it cools."
+        "Closed lid stopped because the Mac is too hot. Enable it again after it cools."
       ),
       (.requiresAC, "Closed-lid mode is set to require a power adapter."),
       (
         .batteryTimeLimit,
-        "Closed-lid stopped at the battery time limit. Enable it again to continue."
+        "Closed lid stopped at the battery time limit. Enable it again to continue."
       ),
-      (.telemetryUnavailable, "Closed-lid stopped because its safety readings are unavailable."),
+      (.telemetryUnavailable, "Closed lid stopped because its safety readings are unavailable."),
     ]
     for (reason, text) in reasons {
       #expect(reason.localizedDescription == text)
@@ -175,7 +178,7 @@ struct LocalizedCopyTests {
       (ClosedLidError.alreadyActive, "Closed lid is already in use."),
       (
         ClosedLidError.missingLease,
-        "That closed-lid session has ended. Enable closed-lid again to continue."
+        "That closed-lid session has ended. Enable closed lid again to continue."
       ),
       (
         ClosedLidError.notLeaseOwner,
@@ -200,7 +203,7 @@ struct LocalizedCopyTests {
       (ClosedLidPowerError.sleepFailed(5000), "macOS couldn't start sleep (5000)."),
       (
         ClosedLidSessionError.revertedWhileUnresponsive,
-        "Closed-lid stopped because Dilated stopped responding. Enable it again to continue."
+        "Closed lid stopped because Dilated stopped responding. Enable it again to continue."
       ),
       (ClosedLidSessionError.lockTimeout, "Closed-lid state is busy. Try again."),
       (

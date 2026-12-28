@@ -21,7 +21,7 @@ import Testing
   @Test func belowTheBatteryFloorDefaultsToCancel() {
     let alert = ApplicationDelegate.belowBatteryFloorAlert("17")
     expect(
-      alert, message: "Start below your battery limit?", buttons: ["Cancel", "Start Anyway"],
+      alert, message: "Start below your battery limit?", buttons: ["Cancel", "Start anyway"],
       safeKey: "\u{1B}")
     #expect(alert.informativeText.contains("Battery is at 17%."))
   }
@@ -30,7 +30,7 @@ import Testing
     let alert = ApplicationDelegate.closedLidBatteryAlert()
     expect(
       alert, message: "Keep working with the lid closed on battery?",
-      buttons: ["Cancel", "Enable Closed-Lid"], safeKey: "\u{1B}")
+      buttons: ["Cancel", "Enable closed lid"], safeKey: "\u{1B}")
     #expect(alert.informativeText.contains("Keep your Mac ventilated."))
   }
 
@@ -46,7 +46,7 @@ import Testing
     let alert = ApplicationDelegate.restoreFailedAlert("The helper did not answer.")
     expect(
       alert, message: "Dilated couldn't turn sleep back on",
-      buttons: ["Restore Normal Sleep", "Not Now"], safeKey: "\r")
+      buttons: ["Restore normal sleep", "Not Now"], safeKey: "\r")
     #expect(alert.informativeText.hasPrefix("The helper did not answer. Dilated keeps retrying."))
   }
 }

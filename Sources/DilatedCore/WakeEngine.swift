@@ -108,7 +108,8 @@ public enum WakeError: String, Error, Codable, Sendable, LocalizedError {
       )
     case .lowBattery:
       String(localized: "The battery is below your limit, so Dilated can't start or extend that.")
-    case .invalidDuration: String(localized: "Duration must be a positive, finite amount of time.")
+    case .invalidDuration:
+      String(localized: "That duration isn't valid. Use a value such as 90m or 2h.")
     case .notTimed: String(localized: "An indefinite hold can't be extended.")
     case .tooHot:
       String(

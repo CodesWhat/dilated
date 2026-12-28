@@ -97,7 +97,7 @@ The **Agents** page sets up coding agents so the Mac stays awake while they work
 
 ![The History page with totals for the last 7 days, a bar for each day and today's sessions.](docs/screenshots/history.png)
 
-**Settings → Battery and safety** sets when to let the Mac sleep: a low battery, the optional heat stop, Low Power Mode and the stop conditions. The **Low Power Mode is on** switch reads as the reverse of an override: on means the Mac may sleep.
+**Settings → Battery and safety** sets when to let the Mac sleep: a low battery, the optional heat stop, Low Power Mode and the stop conditions. When the **Low Power Mode is on** switch is on, the Mac may sleep in Low Power Mode.
 
 ![The Battery and safety settings, with a battery level menu and switches for heat, Low Power Mode, sleep, switching users, screen lock and unplugging.](docs/screenshots/battery-and-safety.png)
 
@@ -116,7 +116,7 @@ The **Agents** page sets up coding agents so the Mac stays awake while they work
 | **Holds and timers** | Timed and indefinite awake holds from the menu. Type `2h30` or `until 5pm` in the menu, CLI or Shortcuts. Downloads can drive a hold too: choose **While a file downloads…** or **While a folder downloads…**, with 5 to 3600 seconds of inactivity before it ends. |
 | **Display sleep** | Choose whether the display may sleep during a hold. |
 | **Mouse jiggler** | During a hold, turn it on in **Settings → Keep awake** to move the pointer one pixel and back after a minute of inactivity. It can delay automatic screen locking. |
-| **Guards** | A battery limit (ignored on AC by default, configurable in **Settings → Battery and safety**) and Low Power Mode guards. **Start Anyway** overrides the limit for one hold. An optional heat stop, off by default, ends every hold at serious thermal pressure and has no override. Closed-lid has its own safety limits. |
+| **Guards** | A battery limit (ignored on AC by default, configurable in **Settings → Battery and safety**) and Low Power Mode guards. **Start anyway** overrides the limit for one hold. An optional heat stop, off by default, ends every hold at serious thermal pressure and has no override. Closed lid has its own safety limits. |
 | **Menu bar** | Four bundled glyphs, or your own static PNG icons (up to 512 × 512 pixels and 2 MB, separate idle image optional). Optional compact, clock or end-time text, with seconds shown or hidden, 12/24-hour choice and small or standard size. Indefinite holds show ∞. |
 | **Triggers** | Named rules that keep the Mac awake while all their conditions match. Conditions: running or frontmost apps, processes, schedules, power, displays, network identity, Wi-Fi SSIDs, mounted volumes, USB and paired Bluetooth devices, selected audio output, camera or microphone in use, audio playing, SSH or Screen Sharing sessions, events on your calendars, CPU load, idle time and aggregate network or disk throughput. Any condition can be flipped to match when it isn't true. Dwell and grace delays. Edit weekly schedules with the grid or precise time fields. |
 | **Agent setup** | Set up, check and remove hooks for Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Copilot CLI, Cursor and Grok Build CLI on the Agents page. Dilated [shows when agents need input](docs/AUTOMATION.md#agent-activity), for agents that report it, and can release a waiting agent’s hold. Stop pauses automation until Resume. Process-and-CPU presets for Claude Code, Codex and OpenCode are a fallback if you don't install their hooks. |
@@ -132,7 +132,7 @@ The **Agents** page sets up coding agents so the Mac stays awake while they work
 
 The [automation reference](docs/AUTOMATION.md) has every command, trigger condition and safety rule.
 
-Since beta.13, macOS 26 Control Center includes a **Keep Awake** toggle. On starts a
+macOS 26 Control Center includes a **Keep Awake** toggle. On starts a
 15-minute hold if none is active. Repeated On requests keep the existing deadline.
 Off stops all app-managed holds and pauses automation. On still works while paused,
 and automation stays paused until you choose **Resume automation** in Dilated.
@@ -160,7 +160,7 @@ History and statistics stay on your Mac. The only network use in the app code is
 
 Build the local app with `bash scripts/build-app.sh`, then open `build/Dilated.app`. This is a development build, not a notarized release. The script uses ad-hoc signing by default, and `DILATED_SIGN_IDENTITY` can select an installed signing identity. Xcode and XcodeGen are required. Real Shortcuts execution needs a developer-signed build on the tested Mac. An ad-hoc build can show up in the action catalog but fail to run.
 
-`bash scripts/build-app.sh debug --verify` stops the running dev copy, rebuilds it, launches it and reports its PID. It refuses alternate output paths and waits for other Dilated copies to be quit first. Add `--logs` to stream app logs for five minutes after launch.
+`bash scripts/build-app.sh debug --verify` stops the running dev copy, rebuilds it, launches it and reports its PID. It refuses alternate output paths and stops with an error if another copy of Dilated is running. Add `--logs` to stream app logs for five minutes after launch.
 
 Set up the commit hooks once per clone:
 
@@ -170,7 +170,7 @@ brew install lefthook gitleaks && lefthook install
 
 Run the checks with `bash scripts/verify.sh`. You need Xcode, XcodeGen, Python 3, Ruby and Node.js 26. It runs Swift tests, release packaging checks (including an isolated app build and launch), website tests, and formatting and syntax checks. CI uses the same entry point. After building the bundle, `python3 scripts/smoke-test.py` runs the bounded app and CLI integration check with disposable state.
 
-The `UI Smoke` workflow builds the app and drives it with XCUITest (`UITests/`): the status item, its menu, the Settings window and Quit. It runs on `macos-26` for pull requests to `main` and `dev/m2` and for manual runs. When this repository promotes `dev/m2` to `main`, the workflow also builds and tests the app on `xcode-27`. UI smoke isn't a required check. The tests launch `build/Dilated.app` with a disposable `DILATED_STATE_DIR` and onboarding marked complete, so they don't reach the closed-lid permission, login-item or update prompts. They take over the menu bar, so they run in CI only. To run them by hand on a machine you aren't using, build the app, then:
+The `UI Smoke` workflow builds the app and drives it with XCUITest (`UITests/`): the status item, its menu, the Settings window and Quit. It runs on `macos-26` for pull requests to `main` and `dev/m2` that change the app, and for manual runs. When this repository promotes `dev/m2` to `main`, the workflow also builds and tests the app on `xcode-27`. UI smoke isn't a required check. The tests launch `build/Dilated.app` with a disposable `DILATED_STATE_DIR` and onboarding marked complete, so they don't reach the closed-lid permission, login-item or update prompts. They take over the menu bar, so they run in CI only. To run them by hand on a machine you aren't using, build the app, then:
 
 ```sh
 xcodegen generate --spec UITests/project.yml --project /tmp/dilated-ui-smoke

@@ -132,7 +132,9 @@ struct CLICommandProcessTests {
       #expect(result.output.hasPrefix("Usage: dilated status"))
       #expect(result.output.contains("dilated package-check"))
       for command in ["prepare-update", "prepare-uninstall"] {
-        #expect(result.output.contains("Turn off closed-lid mode before running \(command)."))
+        #expect(
+          result.output.contains(
+            "Turn off closed-lid mode before running \(command), unless only agents hold it."))
       }
       #expect(
         result.output.contains(
@@ -152,7 +154,7 @@ struct CLICommandProcessTests {
       (["bogus"], "dilated: Unknown command: bogus. Use dilated --help.\n"),
       (["on", "--for"], "dilated: Missing value for --for.\n"),
       (["release"], "dilated: release requires --id or --label.\n"),
-      (["hold"], "dilated: hold requires --ttl, for example --ttl 10m.\n"),
+      (["hold"], "dilated: hold requires --ttl or --for, for example --ttl 10m.\n"),
       (["run"], "dilated: Use dilated run -- command arguments.\n"),
       (["package-check", "extra"], "dilated: Use dilated package-check.\n"),
     ]
@@ -184,7 +186,7 @@ struct CLICommandProcessTests {
     ]
     try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(
       to: contents.appendingPathComponent("Info.plist"))
-    try Data(#""Duration must be a positive, finite amount of time." = "En français.";"#.utf8)
+    try Data(#""That duration isn't valid. Use a value such as 90m or 2h." = "En français.";"#.utf8)
       .write(to: french.appendingPathComponent("Localizable.strings"))
     #expect(Bundle(url: app)?.localizations.contains("fr") == true)
 
@@ -194,7 +196,7 @@ struct CLICommandProcessTests {
       ["on", "--for", "bogus", "-AppleLanguages", "(fr)"], executable: executable)
 
     #expect(result.status == 1)
-    #expect(result.errors == "dilated: Duration must be a positive, finite amount of time.\n")
+    #expect(result.errors == "dilated: That duration isn't valid. Use a value such as 90m or 2h.\n")
   }
 
   @Test func statusWithoutTheAppFailsInsteadOfLaunchingIt() async throws {

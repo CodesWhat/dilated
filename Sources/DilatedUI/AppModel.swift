@@ -1037,7 +1037,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard pendingLidRequest == nil, !closedLid.busy, !packageRequestWaiting else {
       Self.log.info("closed-lid request vetoed: another change is in progress")
       throw HelperClientError.rejected(
-        String(localized: "Closed-lid is already changing. Wait for it to finish."))
+        String(localized: "Closed lid is already changing. Wait for it to finish."))
     }
     do {
       if try await confirmClosedLidBatteryWarning(allowPrompt: allowPrompt) {
@@ -1111,7 +1111,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard mayUseBattery && !settings.closedLidBatteryWarningAccepted else { return false }
     guard !batteryWarningOpen else {
       throw HelperClientError.rejected(
-        String(localized: "Closed-lid is already changing. Wait for it to finish."))
+        String(localized: "Closed lid is already changing. Wait for it to finish."))
     }
     var accepted = false
     if allowPrompt, let ask = onClosedLidBatteryWarning {
@@ -1121,7 +1121,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     guard accepted else {
       throw HelperClientError.rejected(
-        String(localized: "Enable closed-lid from the menu once to review the battery warning."))
+        String(localized: "Enable closed lid from the menu once to review the battery warning."))
     }
     var value = settings
     value.closedLidBatteryWarningAccepted = true
@@ -1299,7 +1299,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       failureMessage =
         String(
           localized:
-            "Couldn't confirm closed-lid is off. Dilated is staying open: \(error.localizedDescription)"
+            "Couldn't confirm closed lid is off. Dilated is staying open: \(error.localizedDescription)"
         )
       return false
     }
@@ -1378,7 +1378,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   private func beginUpdatePreparation() -> Bool {
     guard !preparingToQuit, updateActivity == .idle else {
       message = String(
-        localized: "Turn off closed-lid and finish permission changes before updating.")
+        localized: "Turn off closed lid and finish permission changes before updating.")
       onChange?()
       return false
     }
@@ -1806,7 +1806,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return ControlResponse(
         ok: false,
         message: String(
-          localized: "Renewals can't enable closed-lid. Start a new hold or use the menu."),
+          localized: "Renewals can't enable closed lid. Start a new hold or use the menu."),
         code: "invalidRequest")
     }
     applyPower(readPower())
@@ -1933,7 +1933,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       case .done:
         return reply(
           ok: true,
-          message: String(localized: "Closed-lid is off and the permission has been removed."))
+          message: String(localized: "Closed lid is off and the permission has been removed."))
       }
     default:
       await closedLidPermission.refresh()
@@ -2502,7 +2502,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     throw InputError(
       String(
         localized:
-          "Closed-lid needs an AppleScript hold or exactly one active hold. Supply a hold ID in Shortcuts when several holds are active."
+          "Closed lid needs an AppleScript hold or exactly one active hold. Supply a hold ID in Shortcuts when several holds are active."
       )
     )
   }
@@ -3032,7 +3032,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         hold.closedLid == true
         ? String(localized: "closed lid on")
         : armedClosedLidTriggers.contains(rule.id)
-          ? String(localized: "closed-lid waiting")
+          ? String(localized: "closed lid waiting")
           : String(localized: "turn on closed lid to use it")
       triggerStatuses[rule.id] = "\(base); \(lid)"
     }

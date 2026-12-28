@@ -460,7 +460,7 @@ import Testing
     await #expect {
       try await model.setClosedLid(id: id, enabled: true)
     } throws: {
-      $0.localizedDescription == "Closed-lid is already changing. Wait for it to finish."
+      $0.localizedDescription == "Closed lid is already changing. Wait for it to finish."
     }
     #expect(!controller.hasLease && model.engine.holds[0].closedLid != true)
     transport.restoring = false

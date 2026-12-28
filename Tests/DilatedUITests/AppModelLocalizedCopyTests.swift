@@ -167,10 +167,10 @@ import Testing
   }
 
   @Test(arguments: [
-    (HelperClientError.disconnected, "Closed-lid stopped. Enable closed-lid again to continue."),
+    (HelperClientError.disconnected, "Closed lid stopped. Enable closed lid again to continue."),
     (.timedOut, "Closed lid didn't respond in time. It will time out on its own."),
-    (.invalidReply, "Closed-lid returned an invalid reply."),
-    (.helperUpdate, "Closed-lid needs an update. Restart Dilated."),
+    (.invalidReply, "Closed lid returned an invalid reply."),
+    (.helperUpdate, "Closed lid needs an update. Restart Dilated."),
     (.rejected("Refused."), "Refused."),
   ])
   func closedLidErrorCopyIsUnchanged(error: HelperClientError, copy: String) {
@@ -185,7 +185,7 @@ import Testing
     let menus = try #require(app.mainMenu).items.compactMap(\.submenu)
     var expected = ["About Dilated", "Settings…"]
     expected.append("Check for Updates…")
-    expected += ["Open Menu Bar Menu", "", "Quit Dilated"]
+    expected += ["Open menu bar menu", "", "Quit Dilated"]
     #expect(menus.first?.items.map(\.title) == expected)
     #expect(menus.last?.title == "Edit")
     #expect(menus.last?.items.map(\.title) == ["Undo", "Cut", "Copy", "Paste", "Select All"])

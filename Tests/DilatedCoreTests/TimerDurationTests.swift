@@ -42,7 +42,7 @@ struct TimerDurationTests {
 
   private let low = PowerState(onBattery: true, batteryPercent: 15)
 
-  /// A closed-lid timer started with Start Anyway on a low battery.
+  /// A closed-lid timer started with Start anyway on a low battery.
   private func startedLow(_ duration: TimeInterval?) throws -> (WakeEngine, Hold) {
     var engine = WakeEngine(now: now, power: low, batteryFloor: 30)
     let hold = try engine.start(

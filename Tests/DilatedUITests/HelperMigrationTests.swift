@@ -137,7 +137,7 @@ private struct UnregisterFailure: LocalizedError {
     // 1 initial read + 3 confirmation polls.
     #expect(world.jobReads == 4)
     #expect(migration.record?.outcome == .failed)
-    #expect(migration.record?.message.contains("launchd still lists the job") == true)
+    #expect(migration.record?.message.contains("macOS still lists it") == true)
     #expect(world.reverts == 0)
   }
 
@@ -201,7 +201,7 @@ private struct UnregisterFailure: LocalizedError {
     let migration = makeMigration(service, world, directory, attempts: 4)
     await migration.run()
     #expect(migration.record?.outcome == .failed)
-    #expect(migration.record?.message.contains("launchd still lists the job") == true)
+    #expect(migration.record?.message.contains("macOS still lists it") == true)
   }
 
   @Test func sleepLeftOffByTheHelperIsRevertedThroughTheSudoPath() async {
@@ -379,7 +379,7 @@ private struct UnregisterFailure: LocalizedError {
       ),
       (
         .failed, false,
-        "Dilated couldn't remove its old background helper (launchd still lists the job.). Turn off Dilated under Login Items & Extensions in System Settings."
+        "Dilated couldn't remove its old background helper (macOS still lists it). Turn off Dilated under Login Items & Extensions in System Settings."
       ),
     ])
   func theDisplayTextComesFromTheSavedFacts(

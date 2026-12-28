@@ -272,7 +272,7 @@ struct FeedbackNotice: Sendable {
     if playSound && settings.endSound { play(settings.endChoice) }
     post(
       .init(
-        kind: .ended, title: String(localized: "Closed-lid stopped"),
+        kind: .ended, title: String(localized: "Closed lid stopped"),
         body: String(reason.prefix(1000))))
   }
   func preview(_ sound: FeedbackSound) {
