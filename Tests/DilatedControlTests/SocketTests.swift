@@ -298,6 +298,16 @@ struct SocketTests {
     return try WireJSON.decode(ControlResponse.self, from: reply)
   }
 
+  /// Blocking socket calls stay off Swift's shared threads: a few on a small Mac would leave none for
+  /// the server's reply.
+  private func offPool<Value: Sendable>(
+    _ work: @escaping @Sendable () throws -> Value
+  ) async throws -> Value {
+    try await withCheckedThrowingContinuation { continuation in
+      DispatchQueue.global().async { continuation.resume(with: Result(catching: work)) }
+    }
+  }
+
   /// What a client does while its request is being handled.
   enum ClientMove: CaseIterable {
     case waits, shutsDownWriting, closes, shutsDownWritingThenCloses
@@ -345,7 +355,10 @@ struct SocketTests {
       break
     }
     #expect(seen == [false, move.leaves, move.leaves])
-    if !move.leaves { #expect(try readReply(fd).message == "answered") }
+    if !move.leaves {
+      let reply = try await offPool { try readReply(fd) }
+      #expect(reply.message == "answered")
+    }
     #expect(!LocalSocketServer.clientHasLeft())
   }
 
@@ -391,10 +404,14 @@ struct SocketTests {
         try await Task.sleep(for: .milliseconds(10))
       }
     } else {
-      #expect(try readReply(fd).id == id)
+      let reply = try await offPool { try readReply(fd) }
+      #expect(reply.id == id)
       // The server closes only when it's done with the request, so nothing can follow this.
-      var byte: UInt8 = 0
-      #expect(recv(fd, &byte, 1, 0) == 0)
+      let extra = try await offPool {
+        var byte: UInt8 = 0
+        return recv(fd, &byte, 1, 0)
+      }
+      #expect(extra == 0)
     }
     let seen = requests.withLock { $0 }
     #expect(seen.map(\.action) == (released ? [action, .release] : [action]))
