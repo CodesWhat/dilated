@@ -4,6 +4,7 @@ import Foundation
 import SwiftUI
 import Testing
 import ViewInspector
+
 @testable import DilatedUI
 
 @MainActor struct ClaudeHooksSettingsTests {
@@ -52,6 +53,52 @@ import ViewInspector
     #expect(try hooks.health() == .missing)
     #expect(setup.install(setup.detected()).contains(tool.title))
     #expect(try hooks.health() == .installed)
+  }
+
+  @Test func antigravitySetupIsSuggestedRemovedAndShownOff() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let executable = URL(fileURLWithPath: "/usr/bin/true")
+    let setup = FirstRunAgentSetup(home: home, executable: executable)
+    let config = home.appendingPathComponent(".gemini/config")
+    let hooks = AgentHookInstallation(
+      settingsURL: config.appendingPathComponent("hooks.json"), executable: executable,
+      tool: .antigravity)
+    try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+    // The folder sits inside Gemini CLI's, so both are suggested.
+    #expect(setup.detected() == [.gemini, .antigravity])
+    var message = ""
+    let view = AgentHooksSettings(report: { message = $0 }, installation: hooks)
+    try view.inspect().find(button: "Set up").tap()
+    #expect(try hooks.health() == .installed)
+    #expect(message == "Installed Antigravity hooks. Restart Antigravity to load them.")
+    AppModel.removeAgentIntegrations(home: home, executable: executable)
+    #expect(try hooks.health() == .missing)
+    #expect(setup.install([.antigravity]).contains("Antigravity"))
+    #expect(try hooks.health() == .installed)
+    let running = AgentHooksSettings(report: { _ in }, installation: hooks, active: true)
+    let panel = try running.inspect().find(AgentIntegrationPanel.self).actualView()
+    #expect(panel.status(.installed) == "Keeping your Mac awake")
+    #expect(panel.status(.off) == "Off. Turn on Dilated's entry in Antigravity's hooks.json.")
+  }
+
+  @Test(arguments: ["config", "antigravity", "antigravity-cli", "antigravity-ide"])
+  func antigravityIsSuggestedFromAnyOfItsFolders(_ name: String) throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let gemini = home.appendingPathComponent(".gemini")
+    let setup = FirstRunAgentSetup(home: home, executable: URL(fileURLWithPath: "/usr/bin/true"))
+    try FileManager.default.createDirectory(at: gemini, withIntermediateDirectories: true)
+    #expect(setup.detected() == [.gemini])
+    // A file of that name isn't the agent's folder.
+    try Data().write(to: gemini.appendingPathComponent(name))
+    #expect(setup.detected() == [.gemini])
+    try FileManager.default.removeItem(at: gemini.appendingPathComponent(name))
+    try FileManager.default.createDirectory(
+      at: gemini.appendingPathComponent(name), withIntermediateDirectories: false)
+    #expect(setup.detected() == [.gemini, .antigravity])
+    #expect(setup.install([.antigravity]).contains("Antigravity"))
+    #expect(FileManager.default.fileExists(atPath: gemini.path + "/config/hooks.json"))
   }
 
   @Test func codexAndOpenCodeButtonsWriteOnlyFixtureConfiguration() throws {

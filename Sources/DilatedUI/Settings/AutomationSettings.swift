@@ -110,7 +110,10 @@ import SwiftUI
           "Check Agent activity in the menu bar. For banners, turn on Show notifications and Include agent and script activity in Notifications."
       ) {
         ForEach(
-          [AgentHookTool.claude, .codex, .opencode, .gemini, .cursor, .copilot, .grok], id: \.self
+          [
+            AgentHookTool.claude, .codex, .opencode, .gemini, .antigravity, .cursor, .copilot,
+            .grok,
+          ], id: \.self
         ) { tool in
           let active = model.engine.holds.contains {
             $0.source == .lease && AgentHold.tool(label: $0.label) == tool
