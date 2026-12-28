@@ -530,11 +530,27 @@ struct AntigravityHookTests {
     try await rig.hook("PreInvocation", number: 0)
     if !running { try rig.crash() }
     try await rig.end()
+    #expect(rig.record()?.ended == true)
     rig.running = true
     try await rig.restOfTurn()
     await rig.renewerTick()
     #expect(rig.holds == 0)
     try await rig.hook("PreInvocation", number: 0)
+    #expect(rig.holds == 1)
+  }
+
+  /// Away longer than the lease: the hold ran out, which isn't a stop.
+  @Test func aSetAsideHoldThatRanOutLetsTheTurnStartAgain() async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    rig.engine.suspendForUserSwitch(capture: true, now: rig.now)
+    rig.now += 700
+    await rig.renewerTick()
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.record()?.ended == nil)
+    _ = rig.engine.resumeAfterUserReturn(now: rig.now)
+    #expect(rig.holds == 0)
+    try await rig.hook("PreInvocation", number: 2)
     #expect(rig.holds == 1)
   }
 

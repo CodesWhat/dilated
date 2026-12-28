@@ -1812,6 +1812,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     var response = ControlRouter.handle(effective, engine: &engine, origin: origin)
     var transitionID: UUID?
     var transition: AgentActivity.Run?
+    // The renewal of a set-aside hold is refused, but what the hook reported still happened.
+    if response.setAside == true, let id = request.id, let phase = request.agentPhase {
+      _ = agents.transition(id: id, phase: phase, holds: engine.holds, uptime: leavingClock())
+    }
     if response.ok, let phase = request.agentPhase {
       switch (request.action, phase) {
       case (.lease, .working), (.renew, .working), (.renew, .waiting):

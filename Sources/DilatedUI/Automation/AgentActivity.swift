@@ -30,6 +30,18 @@ struct AgentActivity {
   mutating func transition(id: UUID, phase: AgentPhase, holds: [Hold], uptime: TimeInterval)
     -> Run?
   {
+    // A run set aside takes the new phase with it, and shows nothing until its hold is back.
+    if let parked = aside[id] {
+      if phase == .finished {
+        aside[id] = nil
+      } else if parked.phase != phase {
+        aside[id] = Run(
+          id: id, label: parked.label, phase: phase, since: uptime, heard: uptime)
+      } else {
+        aside[id]?.heard = uptime
+      }
+      return nil
+    }
     active[id]?.heard = uptime
     guard active[id]?.phase != phase else { return nil }
     if phase == .finished {

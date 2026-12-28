@@ -141,8 +141,9 @@ struct AgentHooksTests {
     try installer.install()
     let ours = try #require(try commands(in: file).first)
     #expect(try commands(in: file).allSatisfy { $0 == ours })
-    let user = ours.hasPrefix("exec ") ? "exec '/usr/local/bin/notify'" : "'/usr/local/bin/notify'"
-    let joined = [user + " && " + ours, user + " 'done' && " + ours]
+    // Commands of the user's that return, so Dilated's always runs after them.
+    let user = "'/usr/local/bin/notify'"
+    let joined = [user + "; " + ours, user + " --done\n" + ours]
     var text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
     func encoded(_ value: String) throws -> String {
       String(
@@ -190,6 +191,67 @@ struct AgentHooksTests {
     try installer.install()
     #expect(try installer.health() == .installed)
     #expect(try commands(in: file).count == tool.events.count)
+  }
+
+  private typealias Repaired = (
+    ours: String, theirs: String, commands: [String], health: ClaudeHookInstallation.Health
+  )
+
+  private func repaired(_ tool: AgentHookTool, joining: (String) -> String) throws -> Repaired {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "reached-hooks-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appendingPathComponent("settings.json")
+    let installer = AgentHookInstallation(
+      settingsURL: file,
+      executable: URL(fileURLWithPath: "/Applications/Dilated.app/Contents/MacOS/dilated"),
+      tool: tool)
+    try installer.install()
+    let ours = try #require(try commands(in: file).first)
+    let theirs = joining(ours)
+    var root = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    var events = try #require(root["hooks"] as? [String: [[String: Any]]])
+    var handlers = try #require(events["SessionEnd"]?.first?["hooks"] as? [[String: Any]])
+    handlers[0]["command"] = theirs
+    events["SessionEnd"]?[0]["hooks"] = handlers
+    root["hooks"] = events
+    try JSONSerialization.data(withJSONObject: root).write(to: file)
+    try installer.install()
+    return (ours, theirs, try commands(in: file), try installer.health())
+  }
+
+  /// Dilated's own hook stays out only when the user's entry is sure to run it.
+  @Test(
+    arguments: [
+      #"test -f "$HOME/.workmode" && "#, "/usr/bin/false && ", "/usr/bin/true || ",
+      "/bin/cat | ", "exec '/usr/local/bin/notify'; ", "exit 0; ", "return\n",
+      "if /usr/bin/false; then ", "while /usr/bin/false; do ", "case x in y) ", "notify() { ",
+      "( ", "/usr/bin/false &&\n", "# note; ", "cat <<EOF\n", "echo 'a; ", "set -e; false; ",
+      "trap 'exit' 0; ", ". /tmp/profile; ",
+    ])
+  func repairAddsItsOwnHookBesideOneThatMightNotRun(_ prefix: String) throws {
+    for tool in [AgentHookTool.claude, .gemini] {
+      let result = try repaired(tool) { prefix + $0 }
+      #expect(result.commands.contains(result.theirs), "\(tool)")
+      // One for each event, SessionEnd's included, and theirs.
+      #expect(result.commands.filter { $0 == result.ours }.count == tool.events.count, "\(tool)")
+      #expect(result.health == .installed, "\(tool)")
+    }
+  }
+
+  @Test(
+    arguments: [
+      "", "'/usr/local/bin/notify'; ", "/usr/bin/true;", "/usr/bin/true\n",
+      "/usr/bin/true & ", "/usr/bin/true && /usr/bin/true; ",
+    ])
+  func repairAddsNothingBesideOneThatAlwaysRuns(_ prefix: String) throws {
+    for tool in [AgentHookTool.claude, .gemini] {
+      let result = try repaired(tool) { prefix + $0 + "; /usr/bin/true" }
+      #expect(result.commands.contains(result.theirs), "\(tool)")
+      #expect(result.commands.count == tool.events.count, "\(tool)")
+      #expect(result.health == .installed, "\(tool)")
+    }
   }
 
   private func commands(in file: URL) throws -> [String] {

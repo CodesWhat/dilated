@@ -114,15 +114,47 @@ public struct AgentHookInstallation {
       let text = handler[tool.commandField] as? String,
       let found = text.range(of: quotedExecutable + marker + pidArgument)
     else { return false }
-    // At the start of a command, not inside another one's arguments.
-    func trimmed(_ part: Substring) -> Substring {
+    return alwaysReaches(after: text[..<found.lowerBound])
+  }
+
+  /// Words that can end the shell, skip what follows them or end it on their own errors.
+  private static let branchingWords: Set<Substring> = [
+    ".", ":", "break", "case", "continue", "do", "done", "elif", "else", "esac", "eval", "exec",
+    "exit", "export", "fi", "for", "function", "if", "kill", "logout", "readonly", "return",
+    "select", "set", "shift", "source", "then", "times", "trap", "unset", "until", "while",
+  ]
+
+  /// True when the shell is sure to get to a command written after `prefix`. Anything unsure is
+  /// false: running Dilated twice does no harm, and not running it does.
+  private func alwaysReaches(after prefix: Substring) -> Bool {
+    func isBlank(_ character: Character) -> Bool { character == " " || character == "\t" }
+    func trimmed(_ part: Substring, _ drop: (Character) -> Bool) -> Substring {
       var part = part
-      while part.last == " " || part.last == "\t" { part = part.dropLast() }
+      while let last = part.last, drop(last) { part = part.dropLast() }
       return part
     }
-    var before = trimmed(text[..<found.lowerBound])
-    if before.hasSuffix("exec") { before = trimmed(before.dropLast(4)) }
-    return before.isEmpty || [";", "&", "|", "\n"].contains { before.hasSuffix($0) }
+    var head = trimmed(prefix, isBlank)
+    // The `exec` of Dilated's own command ends the shell only once it gets there.
+    if head.hasSuffix("exec"), head.dropLast(4).last.map({ " \t\n;&|".contains($0) }) != false {
+      head = head.dropLast(4)
+    }
+    if head.allSatisfy(\.isWhitespace) { return true }
+    // A quoted path is one plain word. Other quoting can hide what the shell does.
+    let plain = String(head).replacing(/'\/[^']*'|"\/[^"$`\\]*"/, with: "/quoted")
+    guard
+      plain.allSatisfy({
+        $0.isASCII && ($0.isLetter || $0.isNumber) || " \t\n/._-=,:+%@;&|>".contains($0)
+      }),
+      !plain.split(whereSeparator: { " \t\n;&|>".contains($0) })
+        .contains(where: Self.branchingWords.contains)
+    else { return false }
+    let core = trimmed(plain[...], \.isWhitespace)
+    if ["&&", "|", ">"].contains(where: core.hasSuffix) { return false }
+    if let last = core.last, last == ";" || last == "&" {
+      let rest = trimmed(core.dropLast(), \.isWhitespace)
+      return rest.last.map { !";&|>".contains($0) } == true
+    }
+    return plain[core.endIndex...].contains("\n")
   }
 
   private func hooksDisabled(in root: [String: Any]) -> Bool {
@@ -409,7 +441,6 @@ public enum AgentHookInput {
     if tool == .grok {
       command.stopsTurn = event == "Stop"
       command.resumesTurn = event == "PostToolUse" || event == "PostToolUseFailure"
-      command.endsSession = event == "SessionEnd" || (event == "Notification" && verb == .end)
     }
     return command
   }

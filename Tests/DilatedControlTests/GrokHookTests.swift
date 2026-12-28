@@ -281,6 +281,8 @@ struct GrokHookTests {
     try await send(
       event, turn: turn, kind: event == "notification" ? "idle_prompt" : nil, to: lifecycle)
     if event == "user_prompt_submit" {
+      let file = lifecycle.directory.appendingPathComponent("grok.run.stopped")
+      #expect(!FileManager.default.fileExists(atPath: file.path))
       try await send("stop_cancelled", turn: turn, to: lifecycle)
     }
     try await send("post_tool_use", turn: "one", to: lifecycle)
@@ -293,6 +295,7 @@ struct GrokHookTests {
     try await send("user_prompt_submit", turn: "one", to: lifecycle)
     try await send("stop", turn: "one", to: lifecycle)
     try await send("post_tool_use", turn: "one", to: lifecycle)
+    #expect(app.engine.holds.count == 1)
     try await send(event, turn: "one", to: lifecycle)
     try await send("post_tool_use", turn: "one", to: lifecycle)
     #expect(app.engine.holds.isEmpty)
@@ -310,6 +313,34 @@ struct GrokHookTests {
     #expect(app.engine.holds.isEmpty)
     try await send("post_tool_use", turn: "one", to: lifecycle)
     #expect(app.engine.holds.count == 1)
+  }
+
+  @Test(arguments: ["session_end", "notification"])
+  func aLateEndOfAnOlderTurnKeepsTheStoppedTurn(_ event: String) async throws {
+    let (app, lifecycle) = rig()
+    try await send("user_prompt_submit", turn: "one", to: lifecycle)
+    try await send("stop", turn: "one", to: lifecycle)
+    try await send(
+      event, turn: "zero", kind: event == "notification" ? "idle_prompt" : nil, to: lifecycle)
+    try await send("post_tool_use", turn: "one", to: lifecycle)
+    #expect(app.engine.holds.count == 1)
+  }
+
+  /// A file replaced between the listing and the lock is read again, not judged by the listing.
+  @Test(arguments: ["grok.run.stopped", "grok.run.json"])
+  func pruningReadsTheAgeAgainInsideTheLock(_ name: String) async throws {
+    var (_, lifecycle) = rig()
+    try FileManager.default.createDirectory(
+      at: lifecycle.directory, withIntermediateDirectories: true)
+    let file = lifecycle.directory.appendingPathComponent(name)
+    let data = try WireJSON.encode(
+      AgentRunRecord(holdID: UUID(), lastRenew: Date(timeIntervalSince1970: 1000)))
+    try data.write(to: file)
+    try FileManager.default.setAttributes(
+      [.modificationDate: Date(timeIntervalSince1970: 1000)], ofItemAtPath: file.path)
+    lifecycle.beforePruneLock = { try? data.write(to: $0) }
+    lifecycle.pruneStale()
+    #expect(FileManager.default.fileExists(atPath: file.path))
   }
 
   @Test(arguments: [true, false])

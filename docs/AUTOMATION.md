@@ -362,6 +362,7 @@ current conditions instead of replaying them. Closed-lid is never restored. Main
 Stop, Quit, a sleep-policy stop or Resume automation while you're away cancels
 it, and a pause that existed before you switched stays in place. An agent run that
 comes back keeps its working or waiting state, including how long it has waited.
+A prompt answered while you're away counts when the run comes back.
 An agent's background renewer keeps running while you're away and renews as soon
 as the hold is back. A hold whose time ran out while you were away stays ended.
 
@@ -695,7 +696,8 @@ closed-lid to be off, and turn it off themselves when it's on only for
 and do not resume it. Errors keep the app open and prevent package preparation.
 While a preparation or quit is still under way, and can still be cancelled or
 fail, renewing and releasing a hold by ID keep working. New holds and every other
-request are refused.
+request are refused. An update being installed from inside the app is different:
+it still refuses renewals.
 
 The CLI requests termination only from the app process that acknowledged the
 preparation. Homebrew's read-only `dilated package-check` rejects a running app,
@@ -727,8 +729,8 @@ directory that isn't owned by the current user with mode 0700, and the CLI
 checks the same before connecting and sends nothing unless the listener runs as
 the current user. An app lock prevents a second instance from replacing a live
 socket. Messages are one JSON object per line, limited to 64 KiB, with bounded
-socket reads/writes. A reply to a new hold that would be longer leaves out the
-`snapshot` and still carries the `id`. A minimal status request is `{"action":"status"}`.
+socket reads/writes. A reply to a new hold, a renewal or a release that would be
+longer leaves out the `snapshot` and keeps the rest. A minimal status request is `{"action":"status"}`.
 
 `DILATED_STATE_DIR` selects an isolated state directory for development/testing.
 Use an absolute path when running CLI commands from different directories.
@@ -854,8 +856,11 @@ remaining ten-minute lease.
 | [Grok Build CLI](https://docs.grok.com/build/features/hooks) | `~/.grok/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse or PostToolUseFailure renews it. Stop, StopFailure, StopCancelled (Ctrl+C, a declined permission or the turn limit) or SessionEnd ends it, and so does the idle notification that follows about a minute after a session settles. Permission requests and questions report the run as waiting for input. A subagent's turn is covered by the main turn's hold. If another tool's Stop hook keeps a turn going, its next tool result starts the hold again. Late tool and notification events from an earlier turn are ignored. If you set `GROK_HOME`, copy this file into that folder's `hooks` directory yourself. Grok Build also runs Claude Code hooks, but Dilated's Claude Code hooks ignore its turns, so install these too. Claude Code started from Grok's terminal is counted as its own run. |
 
 Install/repair preserves existing hooks and private backups. If you've joined your
-own command to Dilated's in one hook entry, repair leaves that entry as it is and
-doesn't add a second one for that event. Removal deletes only
+own command to Dilated's in one hook entry, repair leaves that entry as it is. It
+doesn't add a second one for that event when Dilated's command there is sure to
+run: at the start, or after `;`, a new line or `&` with nothing before it that
+could skip it. Otherwise, such as after `&&`, `||` or `|`, it adds Dilated's own
+beside yours, so Dilated may run twice. Removal deletes only
 Dilated's entries or owned plugin. These controls target the default user paths;
 custom configuration locations need the equivalent integration in that location.
 They do not change Codex trust, managed policy or feature flags. Hooks require a

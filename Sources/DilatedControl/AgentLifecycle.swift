@@ -24,8 +24,6 @@ public struct AgentCommand: Equatable, Sendable {
   var stopsTurn = false
   /// A Grok tool result, which shows a turn Stop just ended is still going.
   var resumesTurn = false
-  /// Grok's session end or idle notification, after which no turn continues.
-  var endsSession = false
 
   public static func hookLabel(for agent: String) -> String {
     Hold.agentHookLabel(agent)
@@ -158,6 +156,9 @@ public struct AgentLifecycle {
   public let pids: AgentPIDs
   /// Starts a detached renewer for a run and returns its pid. Nil means `--pid` starts nothing.
   public let spawnRenewer: (@Sendable (AgentCommand, Int32) throws -> Int32)?
+
+  /// Test seam: runs between the stale check and taking the lock.
+  var beforePruneLock: (@Sendable (URL) -> Void)?
 
   public init(
     stateDirectory: URL, pids: AgentPIDs = .system,
@@ -397,17 +398,15 @@ public struct AgentLifecycle {
   /// holds it. `keeping` is the current run's files. Best effort: failures leave files behind.
   public func pruneStale(now: Date = Date(), keeping: AgentCommand? = nil) {
     let fm = FileManager.default
-    guard
-      let urls = try? fm.contentsOfDirectory(
-        at: directory, includingPropertiesForKeys: [.contentModificationDateKey])
+    guard let urls = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
     else { return }
     let keep = Set(
       keeping.map { [file($0).lastPathComponent, file($0, suffix: "lock").lastPathComponent] }
         ?? [])
+    // Read from disk each time: a URL keeps the values it was first asked for.
     func age(_ url: URL) -> TimeInterval {
       let date =
-        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
-        .contentModificationDate ?? now
+        (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date ?? now
       return now.timeIntervalSince(date)
     }
     /// True when the record at `url` is old, unrenewed and has no live renewer.
@@ -447,12 +446,14 @@ public struct AgentLifecycle {
         // its lock (never blocking: two begins pruning each other's records must not deadlock)
         // and check again before removing.
         let lock = url.deletingPathExtension().appendingPathExtension("lock")
+        beforePruneLock?(url)
         tryLocked(lock, create: true) {
           if staleRecord(url) { try? fm.removeItem(at: url) }
         }
       case "stopped":
         guard age(url) > Self.staleSeconds else { continue }
         let lock = url.deletingPathExtension().appendingPathExtension("lock")
+        beforePruneLock?(url)
         tryLocked(lock, create: true) {
           if age(url) > Self.staleSeconds { try? fm.removeItem(at: url) }
         }
@@ -508,9 +509,7 @@ public struct AgentLifecycle {
       case .end:
         guard let record = load(command) else {
           // A repeated Stop keeps the stopped turn, and so does a late end of an older one.
-          if !command.stopsTurn,
-            command.endsSession || command.turn == nil || command.turn == stoppedTurn(command)
-          {
+          if !command.stopsTurn, command.turn == nil || command.turn == stoppedTurn(command) {
             forgetStoppedTurn(command)
           }
           // not localized: only dilated agent shows it

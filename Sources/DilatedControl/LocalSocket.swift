@@ -112,12 +112,12 @@ private func configure(_ fd: Int32, receiveSeconds: Int = 3) {
 
 private let maxMessageBytes = 65536
 
-/// The reply on the wire. A new hold's ID matters more than the optional snapshot, and the client
-/// rejects a reply that is too long as a whole.
+/// The reply on the wire. The client rejects one that is too long as a whole, and a hold's ID or
+/// why it couldn't be renewed matters more than the optional snapshot.
 private func encodedReply(_ response: ControlResponse, to action: ControlAction) throws -> Data {
   let data = try WireJSON.encode(response)
-  guard data.count > maxMessageBytes, response.id != nil,
-    [.lease, .runner, .start, .toggle].contains(action)
+  guard data.count > maxMessageBytes,
+    [.lease, .runner, .start, .toggle, .renew, .release].contains(action)
   else { return data }
   var short = response
   short.snapshot = nil

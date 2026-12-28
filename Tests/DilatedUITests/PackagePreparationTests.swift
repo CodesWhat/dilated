@@ -853,9 +853,14 @@ extension PackagePreparationTests {
         restoringWithin: .seconds(600))
     }
     #expect(try await stallTolerantWait { transport.disables == 1 })
-    #expect(await model.control(.init(action: .release, id: timer)).ok)
+    // A restore is pending, which a release at any other time would ask for itself.
+    try await controller.refresh()
+    #expect(controller.restorationPending)
+    var released: Bool?
+    Task { released = await model.control(.init(action: .release, id: timer)).ok }
+    _ = try await stallTolerantWait { released != nil || transport.disables > 1 }
     // The preparation's restore is the only one asked for.
-    #expect(transport.disables == 1)
+    #expect(released == true && transport.disables == 1)
     transport.restoring = false
     await gate.open()
     #expect(try await stallTolerantWait { ready != nil })

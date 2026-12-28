@@ -169,6 +169,10 @@ private final class RenewerRig: @unchecked Sendable {
     _ = await settle { self.app.attempts > attempts }
   }
 
+  func waitForTimer(_ interval: Duration) async -> Bool {
+    await settle { self.world.registered && self.world.tickInterval == interval }
+  }
+
   func tickAndWait(renewals expected: Int) async -> Bool {
     app.advance(120)
     world.tick()
@@ -348,6 +352,7 @@ struct AgentRenewerTests {
     #expect(await rig.tickAndWait(renewals: 1))
     rig.app.switchUser()
     #expect(await rig.tickAndWait(renewals: 2))
+    #expect(await rig.waitForTimer(AgentRenewer.setAsideInterval))
     // A wrongly ended renewer has no timer left, so don't wait on it.
     while rig.world.registered,
       rig.app.now.addingTimeInterval(
@@ -378,12 +383,34 @@ struct AgentRenewerTests {
     let task = await rig.start()
     rig.app.switchUser()
     #expect(await rig.tickAndWait(renewals: 1))
+    // It waits for the return: another renewal follows on the short timer.
+    #expect(await rig.waitForTimer(AgentRenewer.setAsideInterval))
+    await rig.tickOnInterval()
+    #expect(rig.app.renewCount == 2)
     switch gone {
     case .discarded: rig.app.discardReturn()
     case .stopped: rig.app.stopHolds()
     }
-    rig.app.advance(120)
+    await rig.tickOnInterval()
+    #expect(rig.app.renewCount == 3)
+    #expect(await task.value == .holdEnded)
+  }
+
+  /// Past its own end a set-aside hold can't come back, so there's nothing left to wait for.
+  @Test(arguments: ["claude", "antigravity"])
+  func theRenewerExitsOnceASetAsideHoldHasRunOut(_ agent: String) async throws {
+    let rig = RenewerRig(folders: folders)
+    rig.agent = agent
+    _ = try await rig.lifecycle().run(rig.command(.begin), now: rig.app.now)
+    let task = await rig.start()
+    rig.app.switchUser()
+    #expect(await rig.tickAndWait(renewals: 1))
+    #expect(await rig.waitForTimer(AgentRenewer.setAsideInterval))
+    rig.app.advance(AgentLifecycle.leaseSeconds)
     rig.world.tick()
+    #expect(await settle { !rig.world.registered })
+    // Ends a renewer that wrongly carried on, so the test fails instead of hanging.
+    rig.world.kill(rig.agentPID)
     #expect(await task.value == .holdEnded)
   }
 

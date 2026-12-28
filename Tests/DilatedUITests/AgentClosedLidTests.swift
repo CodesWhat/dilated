@@ -397,17 +397,58 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     #expect(model.agentMenuTitles == ["Claude Code finished"])
   }
 
-  @Test func aRunStoppedWhileTheUserWasAwayDoesNotComeBack() async throws {
+  @Test(arguments: [AgentPhase.working, .finished])
+  func aPromptAnsweredWhileTheUserIsAwayCountsOnReturn(_ phase: AgentPhase) async throws {
     let fixture = await AgentLidFixture()
     defer { fixture.close() }
     let model = fixture.model!
     model.settings.stopOnUserSwitch = true
     model.settings.resumeOnUserReturn = true
+    model.settings.agentWaitMinutes = 5
     let run = try await fixture.begin()
+    await fixture.renew(run, .waiting)
+    await fixture.pass(200)
     model.handleSystemTransition(.userSwitch)
-    model.stop(id: run)
+    var request = ControlRequest(
+      action: phase == .finished ? .release : .renew, id: run, duration: 600)
+    request.agentPhase = phase
+    let response = await model.control(request)
+    // A renewal is still refused: the lease is neither extended nor brought back.
+    #expect(response.ok == (phase == .finished) && model.engine.holds.isEmpty)
+    #expect(model.agentMenuTitles.isEmpty)
     model.handleSystemTransition(.userReturn)
-    #expect(model.engine.holds.isEmpty && model.agentMenuTitles.isEmpty)
+    await fixture.pass(100)
+    model.tick()
+    if phase == .finished {
+      #expect(model.engine.holds.isEmpty && model.agentMenuTitles.isEmpty)
+    } else {
+      #expect(model.engine.holds.map(\.id) == [run])
+      #expect(model.agentMenuTitles == ["Claude Code is working"])
+    }
+  }
+
+  @Test func aParkedRunComesBackOnlyWhileItsHoldIsStillSetAside() throws {
+    var engine = WakeEngine()
+    let hold = try engine.start(
+      source: .lease, label: AgentCommand.hookLabel(for: "claude"), duration: 600)
+    var activity = AgentActivity()
+    func parked() {
+      _ = activity.transition(id: hold.id, phase: .working, holds: [hold], uptime: 0)
+      activity.retain([], setAside: [hold.id])
+      #expect(activity.menuTitles(at: 0).isEmpty)
+    }
+    func back() -> [String] {
+      activity.retain([hold.id], setAside: [])
+      return activity.menuTitles(at: 0)
+    }
+    parked()
+    #expect(back() == ["Claude Code is working"])
+    parked()
+    activity.retain([], setAside: [])
+    #expect(back().isEmpty)
+    parked()
+    _ = activity.transition(id: hold.id, phase: .finished, holds: [], uptime: 0)
+    #expect(back().isEmpty)
   }
 
   @Test func aResetThatCannotTurnSleepBackOnIsRefused() async throws {
