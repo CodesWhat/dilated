@@ -1,2 +1,3 @@
 You can now close the lid while a coding agent works. Turn on "Work with lid closed while agents work" on the Agents page. Your Mac sleeps about a minute after the last agent finishes, or after 30 minutes with no word from it. It's off each time Dilated opens.
 Dilated also works with Google Antigravity. Set it up on the Agents page, then restart Antigravity.
+Agent activity, the agent finished event and releasing a waiting agent work again. They hadn't worked with real agents since 2.4.0.
