@@ -41,6 +41,55 @@ import os
     return LoginRecovery()
   }
 
+  func observeSystem(
+    _ model: AppModel, isolated: Bool, app: NotificationCenter = .default,
+    workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
+    distributed: NotificationCenter = DistributedNotificationCenter.default()
+  ) {
+    observe(.NSProcessInfoPowerStateDidChange, center: app) { model.refreshPower() }
+    observe(.NSSystemClockDidChange, center: app) { model.tick() }
+    observe(.NSSystemTimeZoneDidChange, center: app) { model.tick() }
+    if !isolated {
+      observe(NSApplication.didBecomeActiveNotification, center: app) {
+        model.refreshClosedLidPermission()
+      }
+    }
+    observe(NSWorkspace.willSleepNotification, center: workspace) {
+      model.handleSystemTransition(.sleep)
+    }
+    observe(
+      NSWorkspace.sessionDidResignActiveNotification, center: workspace
+    ) {
+      model.handleSystemTransition(.userSwitch)
+    }
+    observe(
+      NSWorkspace.sessionDidBecomeActiveNotification, center: workspace
+    ) {
+      model.handleSystemTransition(.userReturn)
+    }
+    observe(.init("com.apple.screenIsLocked"), center: distributed) {
+      model.handleSystemTransition(.screenLock)
+    }
+    observe(
+      NSWorkspace.screensDidSleepNotification, center: workspace
+    ) {
+      model.setMouseJiggler(false)
+    }
+    observe(NSWorkspace.didWakeNotification, center: workspace) {
+      model.capturePowerHistory(.wake)
+      model.resetScreenSaverForWake()
+      model.refreshPower()
+      model.systemDidWake()
+      model.tick()
+      // not localized: saved, matched hold label
+      if model.settings.startAfterWake { model.automaticStart(label: "After wake") }
+    }
+    observe(
+      NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+      center: workspace
+    ) { [weak self] in self?.menu?.displayOptionsDidChange() }
+  }
+
   public func applicationDidFinishLaunching(_ notification: Notification) {
     installMainMenu()
     FontRegistry.registerBundledFonts()
@@ -137,54 +186,6 @@ import os
     if !model.settings.onboardingComplete || CommandLine.arguments.contains("--settings") {
       showSettings()
     }
-  }
-  func observeSystem(
-    _ model: AppModel, isolated: Bool, app: NotificationCenter = .default,
-    workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
-    distributed: NotificationCenter = DistributedNotificationCenter.default()
-  ) {
-    observe(.NSProcessInfoPowerStateDidChange, center: app) { model.refreshPower() }
-    observe(.NSSystemClockDidChange, center: app) { model.tick() }
-    observe(.NSSystemTimeZoneDidChange, center: app) { model.tick() }
-    if !isolated {
-      observe(NSApplication.didBecomeActiveNotification, center: app) {
-        model.refreshClosedLidPermission()
-      }
-    }
-    observe(NSWorkspace.willSleepNotification, center: workspace) {
-      model.handleSystemTransition(.sleep)
-    }
-    observe(
-      NSWorkspace.sessionDidResignActiveNotification, center: workspace
-    ) {
-      model.handleSystemTransition(.userSwitch)
-    }
-    observe(
-      NSWorkspace.sessionDidBecomeActiveNotification, center: workspace
-    ) {
-      model.handleSystemTransition(.userReturn)
-    }
-    observe(.init("com.apple.screenIsLocked"), center: distributed) {
-      model.handleSystemTransition(.screenLock)
-    }
-    observe(
-      NSWorkspace.screensDidSleepNotification, center: workspace
-    ) {
-      model.setMouseJiggler(false)
-    }
-    observe(NSWorkspace.didWakeNotification, center: workspace) {
-      model.capturePowerHistory(.wake)
-      model.resetScreenSaverForWake()
-      model.refreshPower()
-      model.systemDidWake()
-      model.tick()
-      // not localized: saved, matched hold label
-      if model.settings.startAfterWake { model.automaticStart(label: "After wake") }
-    }
-    observe(
-      NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
-      center: workspace
-    ) { [weak self] in self?.menu?.displayOptionsDidChange() }
   }
   func installMainMenu() {
     let main = NSMenu()
