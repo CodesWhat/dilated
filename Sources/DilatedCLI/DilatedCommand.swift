@@ -387,9 +387,9 @@ import Foundation
     allowedByOtherRule (another app's sudo rule already covers closed-lid).
     lid-permission install and remove ask for your administrator password in the app.
     The helper commands are deprecated aliases of lid-permission and go away in a later release.
-    Turn off closed-lid mode before running prepare-update.
+    Turn off closed-lid mode before running prepare-update, unless only agents hold it.
     It quits Dilated and keeps only unexpired timers.
-    Turn off closed-lid mode before running prepare-uninstall.
+    Turn off closed-lid mode before running prepare-uninstall, unless only agents hold it.
     It removes both login items and the owned CLI link, discards holds and quits.
     It tries to remove the integrations Dilated installed for Claude Code,
     Codex, OpenCode, Gemini CLI, Antigravity, Copilot CLI, Cursor and Grok Build CLI.

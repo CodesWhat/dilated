@@ -7,7 +7,8 @@ https://dilated.app/download/file, or run
 cask. Running `brew info` or `brew fetch` on the bare tap may ask for
 `brew trust --cask codeswhat/tap/dilated`. The GitHub release at
 https://github.com/CodesWhat/dilated/releases carries the DMG,
-ZIP, source tarball, sha256 files and `release-manifest.json`.
+ZIP, their sha256 files and `release-manifest.json`. The source tarball is at
+https://dilated.app/source.
 
 ## Local builds and first launch
 

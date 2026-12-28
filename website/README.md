@@ -95,7 +95,7 @@ Browser checks run the page in Chromium, Firefox and WebKit with Playwright. Run
 `bash scripts/verify-website-browsers.sh` from the repo root. It installs the pinned
 dependencies and browsers, serves `dist/` with the CSP from `vercel.json`, and fails on
 console errors, CSP violations, layout overflow or menu regressions. It runs in the
-required `verify` CI job, and the tooling lives in `website/` outside `dist/`, so it
+`website` CI job, and the tooling lives in `website/` outside `dist/`, so it
 isn't published.
 
 The earlier page passed CUA Chrome checks on desktop and at 390px. All nine
@@ -115,8 +115,7 @@ removed. The phrase strip scrolls a seamless repeated group, pauses on hover or
 focus, has an explicit pause/resume control, and stays still with reduced motion.
 The release section presents the yellow icon on a dark Dock tray. The interactive
 preview uses the exact lidded menu bar frame while stopped, and open eyes while
-awake. Its closed/open state was exercised in local Chrome; seven Node checks
-and JavaScript syntax checks pass. The replacement menu was checked at 390×844 and 320×844 in local Chrome. Current progress and outstanding work are in the private roadmap.
+awake. Its closed/open state was exercised in local Chrome. The replacement menu was checked at 390×844 and 320×844 in local Chrome. Current progress and outstanding work are in the private roadmap.
 
 The preview menu now copies the app's real menu (`AwakeMenu.make`) instead of a
 branded card: a status header, "Automation paused" when it applies, Keep Awake or

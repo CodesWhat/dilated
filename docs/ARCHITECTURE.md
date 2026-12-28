@@ -482,7 +482,7 @@ declared.
 
 `DilatedControls.appex` has no manifest. Its code reads the awake state JSON with `Data(contentsOf:)` and calls no listed
 API. Its binary still references `lstat`, `fstat` and the modification date key from parts of `DilatedCore` that it links
-and never calls. Sparkle 2.11.0's framework ships no manifest of its own. The SwiftPM resource bundle has no executable.
+and never calls. Sparkle 2.11.1's framework ships no manifest of its own. The SwiftPM resource bundle has no executable.
 
 ## Localization
 

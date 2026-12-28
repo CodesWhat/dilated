@@ -3,7 +3,7 @@
 The app tracks holds from the menu, CLI and URL scheme. Each app-managed hold has a unique
 ID; labels are descriptive and do not merge ownership.
 
-## Control Center (beta.13)
+## Control Center
 
 On macOS 26 or later, add Dilated's **Keep Awake** control through Control Center's
 Edit Controls gallery. Turning it on starts a 15-minute hold if none is active.
@@ -776,9 +776,9 @@ waiting until it finishes, so a limit shorter than the command releases the hold
 while it runs.
 
 **Work with lid closed while agents work** lets hook-driven runs hold closed lid,
-so you can shut the lid and your Mac can sleep after the last run finishes. Turn
-it on from the **Agents** page or, once a run is showing, from the **Agent
-activity** menu. It needs the closed-lid permission and can be on with no agent
+so you can shut the lid and your Mac can sleep after the last run finishes. Choose
+**Turn on closed lid** on the **Agents** page or, once a run is showing, check it in
+the **Agent activity** menu. It needs the closed-lid permission and can be on with no agent
 running. Turning it on asks you to review the battery warning if you haven't,
 even on the power adapter, unless closed lid is limited to the adapter. It's off
 each time Dilated opens. Stop, **Sleep now**, resetting preferences, changing a
