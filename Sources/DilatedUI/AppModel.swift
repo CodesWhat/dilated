@@ -211,7 +211,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       || old.closedLidACOnly != value.closedLidACOnly
       || old.overrideLowPower != value.overrideLowPower
     {
-      resetTriggerLidArming()
+      resetClosedLidArming()
       engine.clearClosedLidRequests()
     }
     if old.historyEnabled != value.historyEnabled
@@ -249,7 +249,25 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public private(set) var armedClosedLidTriggers: Set<UUID> = []
   public private(set) var armingClosedLidTrigger: UUID?
   @ObservationIgnored private var triggerLidRevision = UUID()
-  @ObservationIgnored private var triggerLidTask: Task<Void, Never>?
+  /// Turned on by hand: agent runs that report through hooks then hold closed lid. Never saved.
+  public private(set) var closedLidFollowsAgents = false
+  public private(set) var armingClosedLidForAgents = false
+  @ObservationIgnored private var agentLidRevision = UUID()
+  /// Holds the agents switch gave closed lid to. Only these are its to change.
+  @ObservationIgnored private var agentLidHoldIDs: Set<UUID> = []
+  /// When the last agent run holding closed lid finished, while its lease waits for another turn.
+  @ObservationIgnored private var agentLidGraceStart: TimeInterval? {
+    didSet { keepTimerPrompt(agentLidGraceStart != nil) }
+  }
+  /// Keeps App Nap from delaying the end of that wait. It doesn't keep the Mac awake.
+  @ObservationIgnored private(set) var agentLidGraceActivity: (any NSObjectProtocol)?
+  static let agentLidGraceSeconds: TimeInterval = 60
+  /// A run gives up closed lid after waiting for input this long, since nobody can answer with the
+  /// lid shut, or after this long with no word from its hooks, since not every interrupted turn is
+  /// reported.
+  static let agentLidQuietMinutes = 30
+  /// Gives closed lid to what armed triggers and the agents switch cover, one hold at a time.
+  @ObservationIgnored private(set) var automaticLidTask: Task<Void, Never>?
   @ObservationIgnored private var triggerEvaluator = TriggerEvaluator()
   @ObservationIgnored private var triggerMonitor: TriggerMonitor?
   @ObservationIgnored private var lastTriggerInputs = TriggerInputs()
@@ -370,7 +388,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   @ObservationIgnored private var historyShutdownReason = HoldEndReason.quit
   @ObservationIgnored private var lidChange: Task<Void, any Error>?
   @ObservationIgnored private var pendingLidRequest:
-    (operation: UUID, id: UUID, policy: ClosedLidPolicy, automated: Bool)?
+    (operation: UUID, id: UUID, policy: ClosedLidPolicy, automated: Bool, forAgents: Bool)?
   private var settingsFile: URL { endpoint.stateDirectory.appendingPathComponent("settings.json") }
   public private(set) var customGlyphIssue: String?
   private(set) var customGlyphCleanupIssue: String?
@@ -591,7 +609,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     self.closedLid.onEnded = { [weak self] reason in
       guard let self, !self.stopped else { return }
       Self.log.info("closed-lid ended: \(reason, privacy: .public)")
-      self.resetTriggerLidArming()
+      self.resetClosedLidArming()
       self.engine.clearClosedLidRequests()
       self.message = reason
       self.commit()
@@ -967,6 +985,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func setClosedLid(
     id: UUID, enabled: Bool, allowPrompt: Bool = true, requireAutomation: Bool = false
   ) async throws {
+    try await changeClosedLid(
+      id: id, enabled: enabled, allowPrompt: allowPrompt, requireAutomation: requireAutomation,
+      forAgents: false)
+  }
+  private func changeClosedLid(
+    id: UUID, enabled: Bool, allowPrompt: Bool, requireAutomation: Bool, forAgents: Bool
+  ) async throws {
     let migrationRunning = helperMigration.running
     guard !stopped, !preparingToQuit, !updater.blocksNewWork, !closedLidPermission.busy,
       !migrationRunning
@@ -983,6 +1008,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if !enabled {
       Self.log.info("closed-lid disabled for hold \(id.uuidString, privacy: .public)")
       if let ruleID = triggerRuleID(for: id) { resetTriggerLidArming(ids: [ruleID]) }
+      // Any run's hold, or the switch would turn closed lid straight back on for it.
+      if closedLidFollowsAgents && agents.activeIDs.contains(id) { endClosedLidForAgents() }
+      // Someone asked for it off, so don't sit out the wait for another agent turn.
+      agentLidGraceStart = nil
       if pendingLidRequest?.id == id { pendingLidRequest = nil }
       engine.setClosedLid(id: id, enabled: false)
       let committed = commit()
@@ -1012,10 +1041,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     let operation = UUID()
     let policy = closedLidPolicy
-    pendingLidRequest = (operation, id, policy, requireAutomation)
+    pendingLidRequest = (operation, id, policy, requireAutomation, forAgents)
     defer {
       if pendingLidRequest?.operation == operation { pendingLidRequest = nil }
-      queueTriggerClosedLid()
+      queueAutomaticClosedLid()
     }
     do {
       if closedLid.hasLease {
@@ -1029,10 +1058,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
         throw CancellationError()
       }
       engine.setClosedLid(id: id, enabled: true)
+      // Before the commit, so anything it turns off takes this hold with it.
+      if forAgents { agentLidHoldIDs.insert(id) }
       message = nil
       if !commit() {
         let issue = message ?? String(localized: "Couldn't save closed-lid state.")
         engine.setClosedLid(id: id, enabled: false)
+        agentLidHoldIDs.remove(id)
         throw InputError(issue)
       }
       if let warning = loginRecovery?.registerIfNeeded() {
@@ -1055,8 +1087,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
   }
   /// Returns true when the warning was shown, so the caller has been suspended.
-  private func confirmClosedLidBatteryWarning(allowPrompt: Bool) async throws -> Bool {
-    guard readPower().onBattery && !settings.closedLidBatteryWarningAccepted else { return false }
+  /// `forLater` is for closed lid that comes on by itself afterwards, maybe on battery, when nobody
+  /// can be asked.
+  private func confirmClosedLidBatteryWarning(allowPrompt: Bool, forLater: Bool = false)
+    async throws -> Bool
+  {
+    // Limited to the adapter, it never runs on battery, and the service says so when asked.
+    let mayUseBattery = !settings.closedLidACOnly && (forLater || readPower().onBattery)
+    guard mayUseBattery && !settings.closedLidBatteryWarningAccepted else { return false }
     guard !batteryWarningOpen else {
       throw HelperClientError.rejected(
         String(localized: "Closed-lid is already changing. Wait for it to finish."))
@@ -1079,22 +1117,27 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func synchronizeClosedLid() async throws {
     queueClosedLidReset()
     try await lidChange?.value
-    if !engine.desiredState.closedLid, closedLid.restorationPending {
+    // A lease waiting for another agent turn reads as sleep still to restore, and so does one coming
+    // on for another hold.
+    if !engine.desiredState.closedLid, !validPendingLidRequest, closedLid.restorationPending,
+      !(closedLid.hasLease && holdingForNextAgentTurn())
+    {
       try await closedLid.disable()
     }
   }
   private func queueClosedLidReset() {
     guard !engine.desiredState.closedLid, !validPendingLidRequest, lidChange == nil,
-      closedLid.hasLease || closedLid.pendingEnable
+      closedLid.hasLease || closedLid.pendingEnable,
+      !(closedLid.hasLease && holdingForNextAgentTurn())
     else { return }
     lidChange = Task { [weak self] in
       guard let self else { return }
       defer {
         self.lidChange = nil
-        self.queueTriggerClosedLid()
+        self.queueAutomaticClosedLid()
       }
       do { try await self.closedLid.disable() } catch {
-        self.resetTriggerLidArming()
+        self.resetClosedLidArming()
         if !self.stopped {
           self.message = error.localizedDescription
           self.onChange?()
@@ -1110,7 +1153,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       || triggerRuleID(for: request.id).map {
         armedClosedLidTriggers.contains($0)
       } ?? true
-    return triggerAllowed && !stopped && !preparingToQuit && !updater.blocksNewWork
+    let agentAllowed = !request.forAgents || agentLidRuns.contains(request.id)
+    return triggerAllowed && agentAllowed && !stopped && !preparingToQuit && !updater.blocksNewWork
       && request.policy == closedLidPolicy
       && (!request.automated || !engine.automationPaused)
       && engine.holds.contains {
@@ -1118,7 +1162,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
   }
   public func sleepNow() async {
-    resetTriggerLidArming()
+    resetClosedLidArming()
     engine.stopAll(reason: .sleep)
     commit(resetClosedLid: false)
     do {
@@ -1202,7 +1246,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   private func discardWorkForQuit() {
     engine.cancelLeaving()
-    resetTriggerLidArming()
+    resetClosedLidArming()
     engine.clearClosedLidRequests()
     commit()
   }
@@ -1272,6 +1316,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public func prepareToUpdate(deadline: Duration = .seconds(5)) async -> Bool {
     guard !stopped else { return true }
+    if closedLidOnlyForAgents {
+      resetClosedLidArming()
+      commit()
+      // The checks below need the restore confirmed first.
+      do { try await restoreForQuit(within: deadline) } catch {
+        message = Self.updatePreparationFailure(error)
+        onChange?()
+        return false
+      }
+    }
     guard beginUpdatePreparation() else { return false }
     var failureMessage: String?
     defer { finishShutdownPreparation(failureMessage: failureMessage) }
@@ -1289,6 +1343,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   func prepareToUpdateNow() -> Bool? {
     guard !stopped else { return true }
     guard updateActivity != .idle || !quitNeedsRestore else { return nil }
+    guard !closedLidOnlyForAgents else { return nil }
     guard beginUpdatePreparation() else { return false }
     var failureMessage: String?
     defer { finishShutdownPreparation(failureMessage: failureMessage) }
@@ -1309,7 +1364,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     preparingToQuit = true
     engine.cancelLeaving()
-    resetTriggerLidArming()
+    resetClosedLidArming()
     return true
   }
   private func shutDownForUpdate() throws {
@@ -1431,6 +1486,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     // A second request is refused while one waits, so two preparations never run.
     guard !packageRequestWaiting else { return refusePackage(.quitting) }
     packageRequestWaiting = true
+    // Closed lid that's only on for agents is turned off here instead of refusing the request.
+    if closedLidOnlyForAgents {
+      resetClosedLidArming()
+      commit()
+      // A restore that isn't confirmed is refused below, with its reason.
+      try? await restoreForQuit(within: restoreLimit)
+    }
     let end = ContinuousClock.now.advanced(by: limit)
     while !clientHasLeft(), packageBlocker?.finishesByItself == true, ContinuousClock.now < end {
       do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
@@ -1442,7 +1504,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if let blocker = packageBlocker { return refusePackage(blocker) }
     preparingToQuit = true
     engine.cancelLeaving()
-    resetTriggerLidArming()
+    resetClosedLidArming()
     var failureMessage: String?
     defer { finishShutdownPreparation(failureMessage: failureMessage) }
     let handoff = PackageHandoffStore(directory: endpoint.stateDirectory)
@@ -1563,6 +1625,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     let previous = engine.holds
     engine.tick(now: now)
     releaseWaitingAgents(now: now)
+    dropClosedLidFromStalledAgents()
     for monitor in Array(downloads.values) { monitor.tick() }
     feedback.tick(uptime: ProcessInfo.processInfo.systemUptime, now: now)
     if engine.holds != previous {
@@ -1583,7 +1646,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
           localized: "Mouse jiggler stopped. Check Dilated’s Accessibility permission.")
       }
     }
-    if engine.leavingSleepReady(uptime: leavingClock()) { queueLeavingAction() }
+    if agentLidGraceStart != nil, !holdingForNextAgentTurn() { queueClosedLidReset() }
+    // Sleep is still off while closed lid waits for another agent turn, so leaving waits too.
+    if engine.leavingSleepReady(uptime: leavingClock()), !holdingForNextAgentTurn() {
+      queueLeavingAction()
+    }
     onChange?()
     rescheduleTick()
   }
@@ -1598,7 +1665,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// (live statistics and remaining times), and a failed assertion sync (retried every tick).
   func nextTickInterval() -> TimeInterval {
     if engine.holds.contains(where: { $0.expiry != nil }) || !downloads.isEmpty
-      || engine.leavingPending || settingsWindowOpen
+      || engine.leavingPending || settingsWindowOpen || agentLidGraceStart != nil
     {
       return 1
     }
@@ -1612,7 +1679,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// Schedules the next tick for `nextTickInterval()`. A timer that will fire sooner is kept, since an
   /// early tick only recomputes; one that would fire too late is replaced.
   private func rescheduleTick() {
-    guard !stopped, !engine.holds.isEmpty || engine.leavingPending else {
+    guard !stopped,
+      !engine.holds.isEmpty || engine.leavingPending || agentLidGraceStart != nil
+    else {
       timer?.invalidate()
       timer = nil
       scheduledTickInterval = nil
@@ -1699,6 +1768,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     applyPower(readPower())
     if request.action == .renew { releaseWaitingAgents(now: Date()) }
+    // Read before the request takes a finished run's hold away.
+    let hadClosedLid = engine.holds.contains { $0.id == request.id && $0.closedLid == true }
     var effective = request
     effective.closedLid = false
     effective.lowPowerOverride = request.lowPowerOverride || settings.overrideLowPower
@@ -1717,6 +1788,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         transition = agents.transition(
           id: id, phase: phase, holds: engine.holds, uptime: leavingClock())
         transitionID = transition?.id
+        // Before the commit, which would otherwise turn closed lid off.
+        if transition?.phase == .finished && hadClosedLid { waitForNextAgentTurn() }
       }
     }
     if !commit(agentTransition: transitionID) {
@@ -1824,7 +1897,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public func removeClosedLidPermission() async -> ClosedLidPermissionModel.Result {
     guard allowNewWork(allowSettingsRecovery: true) else { return .failed }
-    resetTriggerLidArming()
+    resetClosedLidArming()
     // An enable still in flight must fail its post-enable check and re-synchronize, not re-arm.
     pendingLidRequest = nil
     engine.clearClosedLidRequests()
@@ -1908,8 +1981,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     configureThermalObserver()
     leavingTask?.cancel()
     leavingTask = nil
-    resetTriggerLidArming()
-    triggerLidTask?.cancel()
+    resetClosedLidArming()
+    automaticLidTask?.cancel()
     triggerMonitor?.stop()
     triggerMonitor = nil
     timer?.invalidate()
@@ -1978,13 +2051,24 @@ public struct AppSettings: Codable, Equatable, Sendable {
     agentTransition: UUID? = nil, reportSaveFailure: Bool = false
   ) -> Bool {
     now = Date()
-    if engine.automationPaused || !settings.triggersEnabled {
+    if engine.automationPaused {
+      if closedLidArmedForAnything { resetClosedLidArming() }
+    } else if !settings.triggersEnabled {
       if !armedClosedLidTriggers.isEmpty || armingClosedLidTrigger != nil {
         resetTriggerLidArming()
       }
     }
+    // With no hold left to stop while waiting for another turn, the limits are checked here.
+    if agentLidGraceStart != nil,
+      engine.limitStops(lowPowerOverride: settings.overrideLowPower)
+    {
+      resetClosedLidArming()
+    }
+    // Closed lid that's wanted again ends the wait, so it can't outlast that hold.
+    if engine.desiredState.closedLid { agentLidGraceStart = nil }
     let activeIDs = Set(engine.holds.map(\.id))
     agents.retain(activeIDs)
+    agentLidHoldIDs.formIntersection(activeIDs)
     for id in Array(downloads.keys) where !activeIDs.contains(id) {
       downloads.removeValue(forKey: id)?.stop()
     }
@@ -2014,7 +2098,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     if resetClosedLid { queueClosedLidReset() }
     rescheduleTick()
     updateTriggerLidStatuses()
-    if saved && applied { queueTriggerClosedLid() }
+    if saved && applied { queueAutomaticClosedLid() }
     onChange?()
     if !saved && reportSaveFailure { feedback.reportUnsavedAction() }
     return saved && applied
@@ -2116,9 +2200,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     let guardReasons: [HoldEndReason] = [.lowBattery, .lowPowerMode, .tooHot]
     if events.contains(where: { $0.endReason.map(guardReasons.contains) == true }),
-      !armedClosedLidTriggers.isEmpty || armingClosedLidTrigger != nil
+      closedLidArmedForAnything
     {
-      resetTriggerLidArming()
+      resetClosedLidArming()
       for hold in engine.holds where hold.source == .trigger {
         engine.setClosedLid(id: hold.id, enabled: false)
       }
@@ -2200,8 +2284,27 @@ public struct AppSettings: Codable, Equatable, Sendable {
   private var closedLidInEffect: Bool {
     closedLid.active || closedLid.state?.readback.effectiveDisabled == true
   }
-  /// True while any hold has closed-lid mode on. A full reset turns it off, so the confirmation says so.
-  var resetEndsClosedLid: Bool { engine.holds.contains { $0.closedLid == true } }
+  /// True while closed-lid mode is on or coming on, so a full reset would turn it off.
+  var resetEndsClosedLid: Bool {
+    engine.desiredState.closedLid || agentLidGraceStart != nil || pendingLidRequest != nil
+      || closedLid.pendingEnable
+  }
+  /// What the reset confirmation says about closed lid. Empty when a reset doesn't change it.
+  var resetClosedLidNote: String {
+    if resetEndsClosedLid {
+      return engine.holds.isEmpty
+        ? String(
+          localized:
+            "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. "
+        )
+        : String(
+          localized:
+            "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. The session keeps running. "
+        )
+    }
+    return closedLidArmedForAnything
+      ? String(localized: "Resetting also turns off closed lid for agents and triggers. ") : ""
+  }
   /// Backs up the current settings, then writes defaults. Running holds, triggers and history are
   /// left alone, and the trigger switch and onboarding flag keep their values so a reset can't
   /// start a hold by itself or bring the welcome card back. Closed-lid is the one exception: the
@@ -2221,6 +2324,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
         FileManager.default.fileExists(atPath: settingsFile.path)
         ? try Data(contentsOf: settingsFile) : try JSONEncoder().encode(preferences)
       backup = try backUpSettings(current)
+      // What's set to turn closed lid on by itself isn't a saved setting, but it goes off too: the
+      // reset clears the battery warning it was turned on with. So does closed lid that's still
+      // coming on, which mustn't arrive after the reset.
+      if closedLidArmedForAnything || pendingLidRequest != nil {
+        resetClosedLidArming()
+        pendingLidRequest = nil
+        commit()
+        try await synchronizeClosedLid()
+      }
       for id in engine.holds.filter({ $0.closedLid == true }).map(\.id) {
         try await setClosedLid(id: id, enabled: false)
       }
@@ -2579,15 +2691,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
   }
   public func armClosedLidTrigger(id: UUID) async throws {
-    guard allowNewWork(), armingClosedLidTrigger == nil, !closedLidPermission.busy,
-      !closedLid.busy, pendingLidRequest == nil
-    else {
-      throw InputError(
-        String(
-          localized:
-            "Finish the current closed-lid permission change before turning it on for a trigger."))
-    }
-    guard !engine.automationPaused else { throw WakeError.automationPaused }
+    try requireFreeToArmClosedLid(
+      busy: String(
+        localized:
+          "Finish the current closed-lid permission change before turning it on for a trigger."))
     guard settings.triggersEnabled,
       let rule = triggerRules.first(where: { $0.id == id }), rule.enabled, rule.closedLid,
       rule.pausedUntil.map({ $0 > Date() }) != true
@@ -2600,33 +2707,84 @@ public struct AppSettings: Codable, Equatable, Sendable {
       armingClosedLidTrigger = nil
       onChange?()
     }
-    try await requireClosedLidSetup()
-    try requireCurrentTriggerArm(id: id, rule: rule, revision: revision)
-    _ = try await confirmClosedLidBatteryWarning(allowPrompt: true)
-    try requireCurrentTriggerArm(id: id, rule: rule, revision: revision)
-    try await closedLid.refresh()
-    try requireCurrentTriggerArm(id: id, rule: rule, revision: revision)
-    guard closedLid.state?.ready == true else {
-      throw InputError(
-        String(
-          localized:
-            "Closed lid isn't ready. Check the Closed lid page before turning it on for a trigger.")
-      )
-    }
-    guard commit() else {
-      throw InputError(message ?? String(localized: "Couldn't save awake state."))
-    }
+    try await prepareToArmClosedLid(
+      notReady: String(
+        localized:
+          "Closed lid isn't ready. Check the Closed lid page before turning it on for a trigger.")
+    ) { try requireCurrentTriggerArm(id: id, rule: rule, revision: revision) }
     armedClosedLidTriggers.insert(id)
     message = nil
     updateTriggerLidStatuses()
-    queueTriggerClosedLid()
+    queueAutomaticClosedLid()
     onChange?()
-    await triggerLidTask?.value
+    await automaticLidTask?.value
     guard armedClosedLidTriggers.contains(id) else {
       throw InputError(
         message
           ?? String(
             localized: "Closed lid turned off. Turn it on for this trigger again to continue."))
+    }
+  }
+  /// Turns the agents switch on. It may be on with no agent running.
+  public func armClosedLidForAgents() async throws {
+    guard !closedLidFollowsAgents else { return }
+    try requireFreeToArmClosedLid(
+      busy: String(
+        localized:
+          "Finish the current closed-lid permission change before turning it on for agents."))
+    armingClosedLidForAgents = true
+    let revision = agentLidRevision
+    defer {
+      armingClosedLidForAgents = false
+      onChange?()
+    }
+    try await prepareToArmClosedLid(
+      notReady: String(
+        localized:
+          "Closed lid isn't ready. Check the Closed lid page before turning it on for agents.")
+    ) {
+      guard !Task.isCancelled, revision == agentLidRevision, !stopped, !preparingToQuit,
+        !updater.blocksNewWork, !engine.automationPaused
+      else { throw CancellationError() }
+    }
+    closedLidFollowsAgents = true
+    message = nil
+    queueAutomaticClosedLid()
+    onChange?()
+    await automaticLidTask?.value
+    guard closedLidFollowsAgents else {
+      throw InputError(
+        message
+          ?? String(localized: "Closed lid turned off. Turn it on for agents again to continue."))
+    }
+  }
+  public func disarmClosedLidForAgents() async throws {
+    endClosedLidForAgents()
+    let committed = commit()
+    try await synchronizeClosedLid()
+    if !committed {
+      throw InputError(message ?? String(localized: "Couldn't save closed-lid state."))
+    }
+  }
+  private func requireFreeToArmClosedLid(busy: String) throws {
+    guard allowNewWork(), armingClosedLidTrigger == nil, !armingClosedLidForAgents,
+      !closedLidPermission.busy, !closedLid.busy, pendingLidRequest == nil
+    else { throw InputError(busy) }
+    guard !engine.automationPaused else { throw WakeError.automationPaused }
+  }
+  /// The permission, the battery warning and a service that's ready, before closed lid is turned on
+  /// for something that will use it later. `stillWanted` runs after each wait.
+  private func prepareToArmClosedLid(notReady: String, stillWanted: () throws -> Void) async throws
+  {
+    try await requireClosedLidSetup()
+    try stillWanted()
+    _ = try await confirmClosedLidBatteryWarning(allowPrompt: true, forLater: true)
+    try stillWanted()
+    try await closedLid.refresh()
+    try stillWanted()
+    guard closedLid.state?.ready == true else { throw InputError(notReady) }
+    guard commit() else {
+      throw InputError(message ?? String(localized: "Couldn't save awake state."))
     }
   }
   private func requireCurrentTriggerArm(id: UUID, rule: TriggerRule, revision: UUID) throws {
@@ -2659,6 +2817,71 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     triggerLidRevision = UUID()
   }
+  /// Turns off everything that was set to turn closed lid on by itself: triggers and agents.
+  private func resetClosedLidArming() {
+    resetTriggerLidArming()
+    endClosedLidForAgents()
+  }
+  private var closedLidArmedForAnything: Bool {
+    !armedClosedLidTriggers.isEmpty || armingClosedLidTrigger != nil || closedLidFollowsAgents
+      || armingClosedLidForAgents
+  }
+  /// Turns the agents switch off and takes closed lid off only the holds it gave it to.
+  private func endClosedLidForAgents() {
+    closedLidFollowsAgents = false
+    agentLidRevision = UUID()
+    agentLidGraceStart = nil
+    for id in agentLidHoldIDs { engine.setClosedLid(id: id, enabled: false) }
+    agentLidHoldIDs.removeAll()
+  }
+  /// Agent runs that have waited for input, or gone without word from their hooks, too long.
+  private var stalledAgentRuns: Set<UUID> {
+    let uptime = leavingClock()
+    return Set(agents.due(at: uptime, minutes: Self.agentLidQuietMinutes))
+      .union(agents.quiet(at: uptime, minutes: Self.agentLidQuietMinutes))
+  }
+  /// Agent runs that may hold closed lid now.
+  private var agentLidRuns: Set<UUID> {
+    guard closedLidFollowsAgents else { return [] }
+    return agents.activeIDs.subtracting(stalledAgentRuns)
+  }
+  private func dropClosedLidFromStalledAgents() {
+    for id in stalledAgentRuns where agentLidHoldIDs.remove(id) != nil {
+      engine.setClosedLid(id: id, enabled: false)
+    }
+  }
+  /// Keeps the lease a while when the last run holding closed lid finishes, so a queued turn can
+  /// begin before the Mac sleeps. Who turned that run's closed lid on doesn't matter.
+  private func waitForNextAgentTurn() {
+    guard closedLidFollowsAgents, !engine.desiredState.closedLid, closedLid.hasLease else { return }
+    agentLidGraceStart = leavingClock()
+  }
+  private func keepTimerPrompt(_ needed: Bool) {
+    if needed, agentLidGraceActivity == nil {
+      agentLidGraceActivity = ProcessInfo.processInfo.beginActivity(
+        options: .userInitiatedAllowingIdleSystemSleep,
+        reason: "Turning closed lid off after the last agent run")
+    } else if !needed, let activity = agentLidGraceActivity {
+      ProcessInfo.processInfo.endActivity(activity)
+      agentLidGraceActivity = nil
+    }
+  }
+  /// Whether closed lid is still waiting for another agent turn. A wait that has run out, or that
+  /// the clock went back on, is dropped for good.
+  private func holdingForNextAgentTurn() -> Bool {
+    guard let start = agentLidGraceStart else { return false }
+    let elapsed = leavingClock() - start
+    if elapsed >= 0 && elapsed < Self.agentLidGraceSeconds { return true }
+    agentLidGraceStart = nil
+    return false
+  }
+  /// Closed lid is on, or coming on, for the agents switch alone. A preparation ends that instead of
+  /// refusing, since nobody turned it on for a particular hold.
+  private var closedLidOnlyForAgents: Bool {
+    closedLidFollowsAgents && (closedLid.hasLease || closedLid.pendingEnable)
+      && pendingLidRequest?.forAgents != false
+      && engine.holds.allSatisfy { $0.closedLid != true || agentLidHoldIDs.contains($0.id) }
+  }
   private func triggerRuleID(for holdID: UUID) -> UUID? {
     triggerEvaluator.activeHoldIDs.first { $0.value == holdID }?.key
   }
@@ -2674,33 +2897,58 @@ public struct AppSettings: Codable, Equatable, Sendable {
         return id
       }
   }
-  private func queueTriggerClosedLid() {
-    guard triggerLidTask == nil, lidChange == nil, !closedLid.busy, !closedLidPermission.busy,
-      pendingLidRequest == nil, !triggerLidCandidates.isEmpty
+  private var agentLidCandidates: [UUID] {
+    guard !stopped, !preparingToQuit, !updater.blocksNewWork, !engine.automationPaused else {
+      return []
+    }
+    let runs = agentLidRuns
+    return engine.holds.filter {
+      $0.closedLid != true && runs.contains($0.id) && ($0.expiry.map { $0 > Date() } ?? true)
+    }.map(\.id)
+  }
+  private func queueAutomaticClosedLid() {
+    guard automaticLidTask == nil, lidChange == nil, !closedLid.busy, !closedLidPermission.busy,
+      pendingLidRequest == nil
     else { return }
-    let candidates = triggerLidCandidates
-    triggerLidTask = Task { [weak self] in
+    let candidates = triggerLidCandidates + agentLidCandidates
+    guard !candidates.isEmpty else { return }
+    automaticLidTask = Task { [weak self] in
       guard let self else { return }
       defer {
-        self.triggerLidTask = nil
+        self.automaticLidTask = nil
         self.updateTriggerLidStatuses()
         self.onChange?()
-        self.queueTriggerClosedLid()
+        self.queueAutomaticClosedLid()
       }
       for id in candidates {
         guard !Task.isCancelled, self.lidChange == nil, !self.closedLid.busy,
           !self.closedLidPermission.busy, self.pendingLidRequest == nil
         else { return }
-        guard self.triggerLidCandidates.contains(id) else { continue }
+        let forAgents = self.agentLidCandidates.contains(id)
+        guard forAgents || self.triggerLidCandidates.contains(id) else { continue }
         do {
-          try await self.setClosedLid(
-            id: id, enabled: true, allowPrompt: false, requireAutomation: true)
+          try await self.changeClosedLid(
+            id: id, enabled: true, allowPrompt: false, requireAutomation: true,
+            forAgents: forAgents)
         } catch {
-          if !self.triggerLidCandidates.contains(id) { continue }
-          self.resetTriggerLidArming()
-          self.engine.clearClosedLidRequests()
-          self.message = String(
-            localized: "Closed lid turned off for triggers: \(error.localizedDescription)")
+          let stillWanted = forAgents ? self.agentLidCandidates : self.triggerLidCandidates
+          if !stillWanted.contains(id) { continue }
+          // Something else ended the request. That's not a failure, so it's queued again.
+          if error is CancellationError { return }
+          if forAgents {
+            // Only what the switch turned on goes off. A hold turned on by hand or an armed
+            // trigger keeps its own, and a service that failed has already ended everything.
+            self.endClosedLidForAgents()
+          } else {
+            self.resetClosedLidArming()
+            self.engine.clearClosedLidRequests()
+          }
+          self.message =
+            forAgents
+            ? String(
+              localized: "Closed lid turned off for agents: \(error.localizedDescription)")
+            : String(
+              localized: "Closed lid turned off for triggers: \(error.localizedDescription)")
           self.commit()
           return
         }

@@ -201,8 +201,9 @@ the last hold ends. From the command line, run `dilated leaving [--action NAME]`
 | Start screen saver | `screen-saver` | Starts the screen saver, unless it's already running |
 
 Existing holds continue, including agent renewals. Once the last hold ends,
-Dilated waits five seconds and runs the action once. An indefinite hold keeps it
-waiting. The menu and `dilated status` name the armed action.
+Dilated waits five seconds and runs the action once. If that was an agent run
+with [closed lid on for agents](#agent-activity), it waits 60 seconds instead. An
+indefinite hold keeps it waiting. The menu and `dilated status` name the armed action.
 
 New holds, Stop, quitting and any system sleep cancel the request. Use the menu's
 cancel item (**Cancel sleep when idle**, or the one naming your action) or
@@ -372,7 +373,8 @@ window; selecting a grid block uses whole hours.
 
 A trigger's saved **Work with the lid closed** choice requires **Turn on closed lid**
 on the Triggers page for the current app run. Saving a rule or launching Dilated cannot
-turn it on. Stop, safety stops, rule edits, permission changes and relaunch revoke that
+turn it on. Turning it on asks you to review the battery warning if you haven't, even on
+the power adapter, unless closed lid is limited to the adapter. Stop, safety stops, rule edits, permission changes and relaunch revoke that
 permission. CLI/AppleScript/Shortcuts closed-lid requests still target their
 specified current holds through their existing gates; they don't turn closed lid on
 for future triggers.
@@ -685,7 +687,8 @@ the app, keeping only unexpired timed holds at their original deadlines.
 items, the owned CLI link and the hooks and plugin Dilated added to your coding tools, discards saved holds and quits. It leaves the closed-lid
 sudo rule alone unless you pass `--remove-lid-permission`, which asks for an
 administrator password; `brew uninstall --zap` removes it too. Both require
-closed-lid to be off. They remain available while automation is paused
+closed-lid to be off, and turn it off themselves when it's on only for
+[Work with lid closed while agents work](#agent-activity). They remain available while automation is paused
 and do not resume it. Errors keep the app open and prevent package preparation.
 
 The CLI requests termination only from the app process that acknowledged the
@@ -763,6 +766,41 @@ OpenCode reports the reply. With the others, a command you approve counts as
 waiting until it finishes, so a limit shorter than the command releases the hold
 while it runs.
 
+**Work with lid closed while agents work** lets hook-driven runs hold closed lid,
+so you can shut the lid and your Mac can sleep after the last run finishes. Turn
+it on from the **Agents** page or, once a run is showing, from the **Agent
+activity** menu. It needs the closed-lid permission and can be on with no agent
+running. Turning it on asks you to review the battery warning if you haven't,
+even on the power adapter, unless closed lid is limited to the adapter. It's off
+each time Dilated opens. Stop, **Sleep now**, resetting preferences, changing a
+closed-lid limit, turning closed lid off for one of its runs or a safety stop
+turns it off. Every closed-lid safety limit applies. Turning triggers off leaves
+it on.
+
+If it can't turn closed lid on for a run, it turns itself off. Closed lid you
+turned on by hand and your armed triggers stay, unless the closed-lid service
+itself failed, which ends all of them.
+
+Only runs reported by hooks get closed lid. When the last run that has it
+finishes, Dilated waits 60 seconds before turning closed lid off, so a queued
+turn can start. Your Mac then sleeps only if the lid is closed. **When holds
+finish** waits for those 60 seconds too. A hold that ends another way, such as by
+Stop or expiry, gets no wait. An agent that's killed reports nothing, so its
+hold, and closed lid with it, can last up to 10 more minutes.
+
+A run gives up closed lid, but keeps its hold, after 30 minutes with no hook
+event, because not every agent reports an interrupted turn. The same happens
+after 30 minutes of waiting for input without a break. It gets closed lid back at
+its next hook event, unless it's still waiting. If nothing else has closed lid on
+and the lid is shut, your Mac sleeps as soon as the run gives it up, with no
+60-second wait. The cost is that a single step that runs longer than 30 minutes
+without a hook event loses closed lid while it runs. OpenCode reports your reply.
+With the others, a command you approve counts as waiting until it finishes.
+Closed lid you turned on by hand isn't affected.
+
+Preparing for an update or removal turns closed lid off by itself when only
+agents hold it.
+
 ## Claude Code hooks
 
 The Claude Code row on the Agents page sets up, checks,
@@ -835,8 +873,9 @@ failed.
 If you end the hold, pause automation or quit Dilated during a turn, the rest of
 that turn leaves it ended and doesn't reopen the app. A new subagent, or work
 Antigravity picks up by itself after a background command finishes, counts as a
-new turn. A hold that ran out, because the Mac slept or no events arrived, starts
-again at the next model call if Dilated is running.
+new turn. So does a turn that another tool's Stop hook keeps going. A hold that
+ran out, because the Mac slept or no events arrived, starts again at the next
+model call if Dilated is running.
 
 A cancelled turn isn't reported. The hold can last up to 40 minutes after the
 last hook event: Dilated stops renewing after 30 minutes without one, and the

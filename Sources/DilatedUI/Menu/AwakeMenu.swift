@@ -51,12 +51,20 @@ func minutesTitle(_ minutes: Int) -> String {
     menu.autoenablesItems = false
     menu.addItem(.sectionHeader(title: model.statusText))
     let agents = model.agentMenuTitles
-    if !agents.isEmpty {
+    // Shown with nothing running too while the closed-lid switch is on, so it can be turned off.
+    if !agents.isEmpty || model.closedLidFollowsAgents {
       let item = NSMenuItem(
         title: String(localized: "Agent activity"), action: nil, keyEquivalent: "")
       let activity = NSMenu()
       activity.autoenablesItems = false
       for title in agents { activity.addItem(information(title)) }
+      if !agents.isEmpty { activity.addItem(.separator()) }
+      let controls = AgentClosedLidControls(model: model)
+      let lid = action(
+        String(localized: "Work with lid closed while agents work"),
+        state: model.closedLidFollowsAgents, body: controls.toggle)
+      lid.isEnabled = !controls.blocked
+      activity.addItem(lid)
       item.submenu = activity
       menu.addItem(item)
     }
