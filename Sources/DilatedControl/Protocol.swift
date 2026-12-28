@@ -179,7 +179,7 @@ public enum ControlRouter {
         released: lost && request.id.map { engine.wasReleased(id: $0, now: now) } == true
           ? true : nil)
       if lost, request.id.map({ engine.wasStopped(id: $0) }) == true { response.stopped = true }
-      if request.action == .renew, request.id.map({ engine.isSetAside(id: $0) }) == true {
+      if request.action == .renew, request.id.map({ engine.isSetAside(id: $0, now: now) }) == true {
         response.setAside = true
       }
       return response

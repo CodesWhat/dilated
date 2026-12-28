@@ -17,6 +17,8 @@ private final class AntigravityApp: @unchecked Sendable {
 private final class TurnRig: @unchecked Sendable {
   var engine = WakeEngine()
   var running = true
+  /// Releases take effect but are answered as if sleep couldn't be turned back on.
+  var sleepRestoreFails = false
   private(set) var launches = 0
   /// Requests handed to the transport that may open the app.
   private(set) var openingCalls = 0
@@ -44,7 +46,12 @@ private final class TurnRig: @unchecked Sendable {
 
   private func send(_ request: ControlRequest) throws -> ControlResponse {
     guard running else { throw AppConnectionUnavailable(text: "Start the app first") }
-    return ControlRouter.handle(request, engine: &engine, now: now)
+    var response = ControlRouter.handle(request, engine: &engine, now: now)
+    if sleepRestoreFails && request.action == .release {
+      response.ok = false
+      response.code = "helperFailure"
+    }
+    return response
   }
 
   private func lifecycle(for command: AgentCommand) -> AgentLifecycle {
@@ -85,6 +92,13 @@ private final class TurnRig: @unchecked Sendable {
     let command = AgentCommand(
       verb: .renew, agent: "antigravity", run: conversation, json: false)
     return lifecycle(for: command).currentRecord(for: command)
+  }
+
+  /// `dilated agent end` typed by hand.
+  func end(_ conversation: String = "c1") async throws {
+    let command = AgentCommand(
+      verb: .end, agent: "antigravity", run: conversation, json: false)
+    _ = try await lifecycle(for: command).run(command, now: now)
   }
 
   /// Every later call a turn can make.
@@ -517,6 +531,50 @@ struct AntigravityHookTests {
     #expect(rig.record()?.ended == true)
   }
 
+  @Test(arguments: [true, false])
+  func agentEndStopsTheRestOfTheTurn(running: Bool) async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    if !running { try rig.crash() }
+    try await rig.end()
+    #expect(rig.record()?.ended == true)
+    rig.running = true
+    try await rig.restOfTurn()
+    await rig.renewerTick()
+    #expect(rig.holds == 0)
+    try await rig.hook("PreInvocation", number: 0)
+    #expect(rig.holds == 1)
+  }
+
+  /// Away longer than the lease: the hold ran out, which isn't a stop.
+  @Test func aSetAsideHoldThatRanOutLetsTheTurnStartAgain() async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    rig.engine.suspendForUserSwitch(capture: true, now: rig.now)
+    rig.now += 700
+    await rig.renewerTick()
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.record()?.ended == nil)
+    _ = rig.engine.resumeAfterUserReturn(now: rig.now)
+    #expect(rig.holds == 0)
+    try await rig.hook("PreInvocation", number: 2)
+    #expect(rig.holds == 1)
+  }
+
+  /// The app remembers more stops than can happen between two of one run's events.
+  @Test func manyLaterStopsDontTurnAStopIntoALapse() async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    rig.engine.stop(id: try #require(rig.engine.holds.first?.id), now: rig.now)
+    for _ in 0..<200 {
+      let other = try rig.engine.start(source: .manual, label: "other", now: rig.now)
+      rig.engine.stop(id: other.id, now: rig.now)
+    }
+    rig.now += 700
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.holds == 0)
+  }
+
   /// A user switch ends the hold and brings the same one back, so it can lapse like any other.
   @Test func aHoldRestoredAfterAUserSwitchCanStillLapse() async throws {
     let rig = turnRig()
@@ -723,6 +781,16 @@ struct AntigravityHookTests {
   func aCallWithNoRecordBegins(_ number: Int?) async throws {
     let rig = turnRig()
     try await rig.hook("PreInvocation", number: number)
+    #expect(rig.holds == 1)
+  }
+
+  @Test func aStopWhoseSleepRestoreFailedDoesNotEndTheTurnsLaterHolds() async throws {
+    let rig = TurnRig(directory: folders.url("antigravity-restore-"))
+    try await rig.hook("PreInvocation", number: 0)
+    rig.sleepRestoreFails = true
+    try await rig.hook("Stop")
+    #expect(rig.holds == 0 && rig.record() == nil)
+    try await rig.hook("PreInvocation", number: 1)
     #expect(rig.holds == 1)
   }
 

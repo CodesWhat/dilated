@@ -360,7 +360,11 @@ Within the same app run, it restores the holds that were running when you
 switched away, with their original deadlines, and re-evaluates triggers from
 current conditions instead of replaying them. Closed-lid is never restored. Main
 Stop, Quit, a sleep-policy stop or Resume automation while you're away cancels
-it, and a pause that existed before you switched stays in place.
+it, and a pause that existed before you switched stays in place. An agent run that
+comes back keeps its working or waiting state, including how long it has waited.
+A prompt answered while you're away counts when the run comes back.
+An agent's background renewer keeps running while you're away and renews as soon
+as the hold is back. A hold whose time ran out while you were away stays ended.
 
 ## Conditions and triggers
 
@@ -535,7 +539,7 @@ No command makes a model or network call. `--json` prints the usual response.
 |---|---|
 | `dilated agent begin --agent NAME --run ID [--pid N]` | Start a 10-minute hold for the run and print its hold ID. A repeat for the same run renews and prints the same ID. If the saved hold already ended, starts a fresh one, unless automation is paused |
 | `dilated agent renew --agent NAME --run ID` | Renew the run's hold for another 10 minutes. Never creates one: with no saved hold, an ended hold or paused automation it fails and creates nothing |
-| `dilated agent end --agent NAME --run ID` | Release only this run's hold and delete its record. Safe to repeat, and a run with no record succeeds |
+| `dilated agent end --agent NAME --run ID` | Release only this run's hold and delete its record (`antigravity` keeps it, marked ended, so the rest of the turn can't start another). Safe to repeat, and a run with no record succeeds |
 
 Exit status is 0 on success, 4 when automation is paused and 1 for an ended hold or
 any other error. An ended-ID reply deletes the run's record (`antigravity` keeps it),
@@ -690,6 +694,10 @@ administrator password; `brew uninstall --zap` removes it too. Both require
 closed-lid to be off, and turn it off themselves when it's on only for
 [Work with lid closed while agents work](#agent-activity). They remain available while automation is paused
 and do not resume it. Errors keep the app open and prevent package preparation.
+While a preparation or quit is still under way, and can still be cancelled or
+fail, renewing and releasing a hold by ID keep working. New holds and every other
+request are refused. An update being installed from inside the app is different:
+it still refuses renewals.
 
 The CLI requests termination only from the app process that acknowledged the
 preparation. Homebrew's read-only `dilated package-check` rejects a running app,
@@ -721,7 +729,8 @@ directory that isn't owned by the current user with mode 0700, and the CLI
 checks the same before connecting and sends nothing unless the listener runs as
 the current user. An app lock prevents a second instance from replacing a live
 socket. Messages are one JSON object per line, limited to 64 KiB, with bounded
-socket reads/writes. A minimal status request is `{"action":"status"}`.
+socket reads/writes. A reply to a new hold, a renewal or a release that would be
+longer leaves out the `snapshot` and keeps the rest. A minimal status request is `{"action":"status"}`.
 
 `DILATED_STATE_DIR` selects an isolated state directory for development/testing.
 Use an absolute path when running CLI commands from different directories.
@@ -844,9 +853,13 @@ remaining ten-minute lease.
 | Antigravity (CLI, app and IDE) | `~/.gemini/config/hooks.json` | PreInvocation starts or renews the conversation's hold. PostInvocation and PostToolUse renew it. Stop ends it, unless background work is still running. See [Antigravity](#antigravity). |
 | [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference) | `~/.copilot/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse renews it. Stop or SessionEnd ends it. |
 | [Cursor desktop, now Grok Build](https://docs.grok.com/build/agents-window/hooks) | `~/.cursor/hooks.json` | beforeSubmitPrompt starts the hold for the conversation. postToolUse renews it. stop or sessionEnd ends it. Cursor hooks report no waiting state to Dilated. Dilated's Claude Code hooks ignore turns from Cursor and Grok Build, so install the hooks for those tools. |
-| [Grok Build CLI](https://docs.grok.com/build/features/hooks) | `~/.grok/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse or PostToolUseFailure renews it. Stop, StopFailure, StopCancelled (Ctrl+C, a declined permission or the turn limit) or SessionEnd ends it, and so does the idle notification that follows about a minute after a session settles. Permission requests and questions report the run as waiting for input. A subagent's turn is covered by the main turn's hold. If you set `GROK_HOME`, copy this file into that folder's `hooks` directory yourself. Grok Build also runs Claude Code hooks, but Dilated's Claude Code hooks ignore its turns, so install these too. Claude Code started from Grok's terminal is counted as its own run. |
+| [Grok Build CLI](https://docs.grok.com/build/features/hooks) | `~/.grok/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse or PostToolUseFailure renews it. Stop, StopFailure, StopCancelled (Ctrl+C, a declined permission or the turn limit) or SessionEnd ends it, and so does the idle notification that follows about a minute after a session settles. Permission requests and questions report the run as waiting for input. A subagent's turn is covered by the main turn's hold. If another tool's Stop hook keeps a turn going, its next tool result starts the hold again. Late tool and notification events from an earlier turn are ignored. If you set `GROK_HOME`, copy this file into that folder's `hooks` directory yourself. Grok Build also runs Claude Code hooks, but Dilated's Claude Code hooks ignore its turns, so install these too. Claude Code started from Grok's terminal is counted as its own run. |
 
-Install/repair preserves existing hooks and private backups. Removal deletes only
+Install/repair preserves existing hooks and private backups. If you've joined your
+own command to Dilated's in one hook entry, repair leaves that entry as it is. It
+doesn't add a second one for that event when the entry starts with Dilated's
+command and yours follows after `;`, a new line, `&&` or `||`. Otherwise it adds
+Dilated's own beside yours, so Dilated may run twice. Removal deletes only
 Dilated's entries or owned plugin. These controls target the default user paths;
 custom configuration locations need the equivalent integration in that location.
 They do not change Codex trust, managed policy or feature flags. Hooks require a
@@ -870,8 +883,9 @@ Each conversation and each subagent has its own hold. A Stop that says
 background work is still running keeps the hold, unless the turn was cancelled or
 failed.
 
-If you end the hold, pause automation or quit Dilated during a turn, the rest of
-that turn leaves it ended and doesn't reopen the app. A new subagent, or work
+If you end the hold, pause automation, run `dilated agent end` or quit Dilated
+during a turn, the rest of that turn leaves it ended and doesn't
+reopen the app. A new subagent, or work
 Antigravity picks up by itself after a background command finishes, counts as a
 new turn. So does a turn that another tool's Stop hook keeps going. A hold that
 ran out, because the Mac slept or no events arrived, starts again at the next

@@ -215,6 +215,26 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     #expect(!fixture.lid(run) && !fixture.power.disabled)
   }
 
+  @Test(arguments: [false, true])
+  func closedLidAskedForByHandOutlastsWhatTheSwitchGave(quiet: Bool) async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    try await model.armClosedLidForAgents()
+    let run = try await fixture.begin()
+    #expect(fixture.lid(run))
+    try await model.setClosedLid(id: run, enabled: true)
+    if quiet {
+      await fixture.pass(TimeInterval(AppModel.agentLidQuietMinutes * 60))
+      model.tick()
+      try await fixture.settle()
+      await fixture.drain()
+    } else {
+      try await model.disarmClosedLidForAgents()
+    }
+    #expect(fixture.lid(run) && fixture.power.disabled)
+  }
+
   @Test func turningItOffLeavesClosedLidThatWasTurnedOnFromTheMenu() async throws {
     let fixture = await AgentLidFixture()
     defer { fixture.close() }
@@ -342,6 +362,113 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     try await model.resetAllSettings()
     #expect(!model.closedLidFollowsAgents && !model.resetEndsClosedLid)
     try await fixture.waitForOff()
+  }
+
+  @Test func aResetWhileAutomationChecksThePermissionLeavesClosedLidOff() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.settings.closedLidBatteryMinutes = 5
+    model.start(duration: 3600)
+    let id = try #require(model.engine.holds.first?.id)
+    var waiting: CheckedContinuation<Void, Never>?
+    fixture.duringPermissionRefresh = { [weak fixture] in
+      fixture?.duringPermissionRefresh = nil
+      await withCheckedContinuation { waiting = $0 }
+    }
+    let enabling = Task { try await model.setAutomationClosedLid(id: id, enabled: true) }
+    #expect(try await stallTolerantWait { waiting != nil })
+    try await model.resetAllSettings()
+    waiting?.resume()
+    await #expect(throws: (any Error).self) { try await enabling.value }
+    #expect(!fixture.lid(id) && fixture.transport.enables == 0)
+  }
+
+  /// A user switch sets the hold aside, and the run comes back with it.
+  @Test func aRunKeepsItsWaitingTimeAcrossAUserSwitch() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.settings.stopOnUserSwitch = true
+    model.settings.resumeOnUserReturn = true
+    model.settings.agentWaitMinutes = 5
+    let run = try await fixture.begin()
+    await fixture.renew(run, .waiting)
+    await fixture.pass(200)
+    model.handleSystemTransition(.userSwitch)
+    model.handleSystemTransition(.userReturn)
+    #expect(model.agentMenuTitles == ["Claude Code is waiting for input"])
+    await fixture.pass(100)
+    model.tick()
+    #expect(model.engine.holds.isEmpty)
+  }
+
+  @Test func aRunThatFinishesAfterAUserSwitchSaysSo() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.settings.stopOnUserSwitch = true
+    model.settings.resumeOnUserReturn = true
+    let run = try await fixture.begin()
+    model.handleSystemTransition(.userSwitch)
+    #expect(model.agentMenuTitles.isEmpty)
+    model.handleSystemTransition(.userReturn)
+    await fixture.finish(run)
+    #expect(model.agentMenuTitles == ["Claude Code finished"])
+  }
+
+  @Test(arguments: [AgentPhase.working, .finished])
+  func aPromptAnsweredWhileTheUserIsAwayCountsOnReturn(_ phase: AgentPhase) async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.settings.stopOnUserSwitch = true
+    model.settings.resumeOnUserReturn = true
+    model.settings.agentWaitMinutes = 5
+    let run = try await fixture.begin()
+    await fixture.renew(run, .waiting)
+    await fixture.pass(200)
+    model.handleSystemTransition(.userSwitch)
+    var request = ControlRequest(
+      action: phase == .finished ? .release : .renew, id: run, duration: 600)
+    request.agentPhase = phase
+    let response = await model.control(request)
+    // A renewal is still refused: the lease is neither extended nor brought back.
+    #expect(response.ok == (phase == .finished) && model.engine.holds.isEmpty)
+    #expect(model.agentMenuTitles.isEmpty)
+    model.handleSystemTransition(.userReturn)
+    await fixture.pass(100)
+    model.tick()
+    if phase == .finished {
+      #expect(model.engine.holds.isEmpty && model.agentMenuTitles.isEmpty)
+    } else {
+      #expect(model.engine.holds.map(\.id) == [run])
+      #expect(model.agentMenuTitles == ["Claude Code is working"])
+    }
+  }
+
+  @Test func aParkedRunComesBackOnlyWhileItsHoldIsStillSetAside() throws {
+    var engine = WakeEngine()
+    let hold = try engine.start(
+      source: .lease, label: AgentCommand.hookLabel(for: "claude"), duration: 600)
+    var activity = AgentActivity()
+    func parked() {
+      _ = activity.transition(id: hold.id, phase: .working, holds: [hold], uptime: 0)
+      activity.retain([], setAside: [hold.id])
+      #expect(activity.menuTitles(at: 0).isEmpty)
+    }
+    func back() -> [String] {
+      activity.retain([hold.id], setAside: [])
+      return activity.menuTitles(at: 0)
+    }
+    parked()
+    #expect(back() == ["Claude Code is working"])
+    parked()
+    activity.retain([], setAside: [])
+    #expect(back().isEmpty)
+    parked()
+    _ = activity.transition(id: hold.id, phase: .finished, holds: [], uptime: 0)
+    #expect(back().isEmpty)
   }
 
   @Test func aResetThatCannotTurnSleepBackOnIsRefused() async throws {
@@ -810,34 +937,39 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     #expect(fixture.power.sleeps == 1)
   }
 
-  /// A safety stop can turn the switch off while the menu or the page still shows it on.
-  @Test(arguments: [false, true])
-  func aClickDoesWhatWasShownWhenItWasDrawn(shownOn: Bool) async throws {
+  /// A safety stop can turn the switch off while the menu or the page still shows it on. One stale
+  /// click each, so a wrong toggle can't be undone by a second one.
+  @Test(arguments: [false, true], [false, true])
+  func aClickDoesWhatWasShownWhenItWasDrawn(shownOn: Bool, fromMenu: Bool) async throws {
     _ = NSApplication.shared
     let fixture = await AgentLidFixture()
     defer { fixture.close() }
     let model = fixture.model!
     _ = try await fixture.begin()
     if shownOn { try await model.armClosedLidForAgents() }
-    let item = try #require(
-      AwakeMenu.make(model: model, openSettings: {}).item(withTitle: "Agent activity")?.submenu?
-        .item(withTitle: "Work with lid closed while agents work"))
-    let click = AgentClosedLidControls(model: model).click()
-    #expect(item.state == (shownOn ? .on : .off))
+    let click: () -> Void
+    if fromMenu {
+      let item = try #require(
+        AwakeMenu.make(model: model, openSettings: {}).item(withTitle: "Agent activity")?.submenu?
+          .item(withTitle: "Work with lid closed while agents work"))
+      #expect(item.state == (shownOn ? .on : .off))
+      click = { NSApp.sendAction(item.action!, to: item.target, from: item) }
+    } else {
+      click = AgentClosedLidControls(model: model).click()
+    }
     if shownOn {
       try await model.disarmClosedLidForAgents()
     } else {
       try await model.armClosedLidForAgents()
     }
-    NSApp.sendAction(try #require(item.action), to: item.target, from: item)
+    var done = 0
+    model.onAgentClosedLidClickDone = { done += 1 }
     click()
-    try await Task.sleep(for: .milliseconds(200))
+    _ = try await stallTolerantWait { done == 1 }
     #expect(model.closedLidFollowsAgents == !shownOn)
     // Drawn again, the same control does change it.
     AgentClosedLidControls(model: model).click()()
-    for _ in 0..<200 where model.closedLidFollowsAgents != shownOn {
-      try await Task.sleep(for: .milliseconds(10))
-    }
+    _ = try await stallTolerantWait { done == 2 }
     #expect(model.closedLidFollowsAgents == shownOn)
   }
 
@@ -1254,6 +1386,8 @@ private struct QueuedTurn {
   let assertions = AgentLidAssertions()
   let runner = FakeEventRunner()
   var model: AppModel!
+  /// Runs inside the next permission refresh.
+  var duringPermissionRefresh: (@MainActor () async -> Void)?
 
   init(lidClosed: Bool = true) async {
     let inputs = AgentLidInputs(lidClosed: lidClosed)
@@ -1273,7 +1407,11 @@ private struct QueuedTurn {
       power: { [weak self] in self?.appPower ?? .init() },
       assertions: assertions,
       closedLid: ClosedLidController(transport: transport, expectedBuild: { "test-build" }),
-      helperMigration: inertMigration(directory), closedLidPermission: readyPermissionModel(),
+      helperMigration: inertMigration(directory),
+      closedLidPermission: readyPermissionModel(recovery: { [weak self] in
+        await self?.duringPermissionRefresh?()
+        return .notChecked
+      }),
       updater: AppUpdater(driver: nil, activity: { .starting }),
       leavingClock: { [weak self] in self?.clock ?? 0 },
       requestSleep: { [weak self] in self?.sleepRequests += 1 },

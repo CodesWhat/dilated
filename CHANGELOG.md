@@ -6,6 +6,20 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Commands and agents keep their holds, and can finish them, while an update or removal is being prepared and can still be cancelled. An update being installed from inside the app still refuses renewals.
+- Grok Build stays awake when another tool's Stop hook keeps the same turn going, and late events from an earlier Grok turn no longer change the new one.
+- Agent runs keep their waiting time and finish notice when you switch users and come back, and every agent's hold is renewed when you return.
+- Repair no longer makes Dilated run twice for a hook entry that starts with Dilated's command and has yours after it.
+- Starting, renewing or ending a hold gets an answer even with many long-named holds active.
+- Resetting settings cancels closed lid that an automation asked for and that hasn't turned on yet.
+- `dilated agent end` ends the rest of an Antigravity turn too.
+- An Antigravity hold you stopped stays stopped after many other stops.
+- An agent can hold again later in the same turn after a finish where turning normal sleep back on failed.
+- Closed lid you turn on yourself for an agent's hold stays on when you turn off the agents switch or the run goes quiet.
+- Closed lid can't be turned on while an update or removal is waiting to start, which would have turned it straight off again.
+
 ## [2.6.0] - 2026-12-28
 
 ### Added

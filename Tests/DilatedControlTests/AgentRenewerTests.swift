@@ -11,9 +11,10 @@ private final class RenewerApp: @unchecked Sendable {
   private var clock = Date(timeIntervalSince1970: 1_800_000_000)
   private var log: [ControlRequest] = []
   var unavailable = false
-  private(set) var attempts = 0
+  private var tries = 0
 
   var now: Date { lock.withLock { clock } }
+  var attempts: Int { lock.withLock { tries } }
   var requests: [ControlRequest] { lock.withLock { log } }
   var renewCount: Int { requests.filter { $0.action == .renew }.count }
   var holdCount: Int {
@@ -24,13 +25,20 @@ private final class RenewerApp: @unchecked Sendable {
   }
   func advance(_ seconds: TimeInterval) { lock.withLock { clock.addTimeInterval(seconds) } }
   func stopAll() { lock.withLock { engine.stopAll(now: clock) } }
+  func stopHolds() {
+    lock.withLock {
+      for hold in engine.userReturnRestoration?.holds ?? [] {
+        engine.stop(id: hold.id, now: clock)
+      }
+    }
+  }
   func switchUser() { lock.withLock { engine.suspendForUserSwitch(capture: true, now: clock) } }
   func userReturns() { lock.withLock { _ = engine.resumeAfterUserReturn(now: clock) } }
   func discardReturn() { lock.withLock { engine.discardUserReturnRestoration() } }
 
   func send(_ request: ControlRequest) throws -> ControlResponse {
     try lock.withLock {
-      attempts += 1
+      tries += 1
       if unavailable { throw AppConnectionUnavailable(text: "Start the app first") }
       log.append(request)
       return ControlRouter.handle(request, engine: &engine, now: clock)
@@ -44,7 +52,8 @@ private final class RenewerWorld: @unchecked Sendable {
   private var alive: Set<Int32> = []
   private var exitHandler: (@Sendable () -> Void)?
   private var tickHandler: (@Sendable () -> Void)?
-  private(set) var tickInterval: Duration?
+  private var interval: Duration?
+  var tickInterval: Duration? { lock.withLock { interval } }
   var uid: uid_t = 501
   var owners: [Int32: uid_t] = [:]
 
@@ -70,7 +79,7 @@ private final class RenewerWorld: @unchecked Sendable {
   {
     { interval, handler in
       self.lock.withLock {
-        self.tickInterval = interval
+        self.interval = interval
         self.tickHandler = handler
       }
       return { self.lock.withLock { self.tickHandler = nil } }
@@ -152,6 +161,18 @@ private final class RenewerRig: @unchecked Sendable {
     let task = Task { await self.renewer().run() }
     _ = await settle { self.world.registered }
     return task
+  }
+
+  /// The next tick, however long the renewer's timer is set to.
+  func tickOnInterval() async {
+    app.advance(TimeInterval(world.tickInterval?.components.seconds ?? 0))
+    let attempts = app.attempts
+    world.tick()
+    _ = await settle { self.app.attempts > attempts }
+  }
+
+  func waitForTimer(_ interval: Duration) async -> Bool {
+    await settle { self.world.registered && self.world.tickInterval == interval }
   }
 
   func tickAndWait(renewals expected: Int) async -> Bool {
@@ -317,43 +338,81 @@ struct AgentRenewerTests {
     #expect(rig.app.renewCount == 0)
   }
 
-  /// The user may be back before the lease ends, with the turn still in one long step.
-  @Test func antigravityKeepsRenewingAHoldSetAsideForTheUsersReturn() async throws {
+  enum Gone: CaseIterable { case discarded, stopped }
+
+  /// The user may be back just before the lease ends, with the turn still in one long step.
+  @Test(arguments: ["claude", "antigravity"])
+  func theRenewerSavesAHoldThatComesBackNearItsDeadline(_ agent: String) async throws {
     let rig = RenewerRig(folders: folders)
-    rig.agent = "antigravity"
+    rig.agent = agent
     var begin = rig.command(.begin)
     begin.decidedByHook = true
-    _ = try await rig.lifecycle().run(begin, now: rig.app.now)
+    let start = rig.app.now
+    _ = try await rig.lifecycle().run(begin, now: start)
     let task = await rig.start()
+    // The lease now ends 720 seconds in.
     #expect(await rig.tickAndWait(renewals: 1))
     rig.app.switchUser()
     #expect(await rig.tickAndWait(renewals: 2))
-    #expect(await rig.tickAndWait(renewals: 3))
+    #expect(await rig.waitForTimer(AgentRenewer.setAsideInterval))
+    // A wrongly ended renewer has no timer left, so don't wait on it.
+    while rig.world.registered,
+      rig.app.now.addingTimeInterval(
+        TimeInterval(rig.world.tickInterval?.components.seconds ?? 0))
+        <= start.addingTimeInterval(690)
+    {
+      await rig.tickOnInterval()
+    }
     #expect(rig.app.holdCount == 0)
     rig.app.userReturns()
+    #expect(rig.app.holdCount == 1)
+    await rig.tickOnInterval()
+    #expect(await settle { rig.world.tickInterval == AgentRenewer.interval })
     // Past the end the lease had when the user left.
-    for expected in 4...7 {
-      #expect(await rig.tickAndWait(renewals: expected))
-    }
+    for _ in 1...3 { await rig.tickOnInterval() }
     #expect(rig.app.holdCount == 1)
     rig.world.kill(rig.agentPID)
     #expect(await task.value == .agentExited)
   }
 
-  @Test(arguments: ["claude", "antigravity"])
-  func theRenewerStopsAtAUserSwitchThatWontBringItsHoldBack(_ agent: String) async throws {
+  @Test(arguments: ["claude", "antigravity"], Gone.allCases)
+  func theRenewerStopsAtAUserSwitchThatWontBringItsHoldBack(
+    _ agent: String, _ gone: Gone
+  ) async throws {
     let rig = RenewerRig(folders: folders)
     rig.agent = agent
     _ = try await rig.lifecycle().run(rig.command(.begin), now: rig.app.now)
     let task = await rig.start()
     rig.app.switchUser()
-    // Only Antigravity waits for the return.
-    if agent == "antigravity" {
-      #expect(await rig.tickAndWait(renewals: 1))
-      rig.app.discardReturn()
+    #expect(await rig.tickAndWait(renewals: 1))
+    // It waits for the return: another renewal follows on the short timer.
+    #expect(await rig.waitForTimer(AgentRenewer.setAsideInterval))
+    await rig.tickOnInterval()
+    #expect(rig.app.renewCount == 2)
+    switch gone {
+    case .discarded: rig.app.discardReturn()
+    case .stopped: rig.app.stopHolds()
     }
-    rig.app.advance(120)
+    await rig.tickOnInterval()
+    #expect(rig.app.renewCount == 3)
+    #expect(await task.value == .holdEnded)
+  }
+
+  /// Past its own end a set-aside hold can't come back, so there's nothing left to wait for.
+  @Test(arguments: ["claude", "antigravity"])
+  func theRenewerExitsOnceASetAsideHoldHasRunOut(_ agent: String) async throws {
+    let rig = RenewerRig(folders: folders)
+    rig.agent = agent
+    _ = try await rig.lifecycle().run(rig.command(.begin), now: rig.app.now)
+    let task = await rig.start()
+    rig.app.switchUser()
+    #expect(await rig.tickAndWait(renewals: 1))
+    #expect(await rig.waitForTimer(AgentRenewer.setAsideInterval))
+    rig.app.advance(AgentLifecycle.leaseSeconds)
     rig.world.tick()
+    #expect(await settle { !rig.world.registered })
+    // Ends a renewer that wrongly carried on, so the test fails instead of hanging.
+    rig.world.kill(rig.agentPID)
     #expect(await task.value == .holdEnded)
   }
 

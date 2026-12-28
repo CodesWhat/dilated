@@ -141,8 +141,9 @@ struct AgentHooksTests {
     try installer.install()
     let ours = try #require(try commands(in: file).first)
     #expect(try commands(in: file).allSatisfy { $0 == ours })
-    let user = ours.hasPrefix("exec ") ? "exec '/usr/local/bin/notify'" : "'/usr/local/bin/notify'"
-    let joined = [user + " && " + ours, user + " 'done' && " + ours]
+    // The user's own command comes after Dilated's, so Dilated always runs.
+    let user = "'/usr/local/bin/notify'"
+    let joined = [ours + "; " + user, ours + "\n" + user + " --done"]
     var text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
     func encoded(_ value: String) throws -> String {
       String(
@@ -156,8 +157,109 @@ struct AgentHooksTests {
       text.replaceSubrange(found, with: try encoded(command))
     }
     try Data(text.utf8).write(to: file)
+    // Repair leaves the joined entries alone and adds nothing beside them.
+    try installer.install()
+    #expect(try installer.health() == .installed)
+    let repaired = try commands(in: file)
+    #expect(repaired.count == tool.events.count)
+    #expect(repaired.filter { joined.contains($0) }.sorted() == joined.sorted())
     try installer.remove()
     #expect(try commands(in: file).sorted() == joined.sorted())
+    #expect(try installer.health() == .missing)
+    // A second copy that an earlier repair added goes away.
+    try installer.install()
+    var root = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    var events = try #require(root[tool.hooksKey] as? [String: Any])
+    for (event, value) in events {
+      guard var groups = value as? [[String: Any]], var copy = groups.first,
+        String(describing: copy).contains("notify")
+      else { continue }
+      if tool.listsHandlers(for: event) {
+        copy[tool.commandField] = ours
+      } else {
+        var handlers = try #require(copy["hooks"] as? [[String: Any]])
+        handlers[0][tool.commandField] = ours
+        copy["hooks"] = handlers
+      }
+      groups.append(copy)
+      events[event] = groups
+    }
+    root[tool.hooksKey] = events
+    try JSONSerialization.data(withJSONObject: root).write(to: file)
+    #expect(try installer.health() == .drifted)
+    try installer.install()
+    #expect(try installer.health() == .installed)
+    #expect(try commands(in: file).count == tool.events.count)
+  }
+
+  private typealias Repaired = (
+    ours: String, theirs: String, commands: [String], health: ClaudeHookInstallation.Health
+  )
+
+  private func repaired(_ tool: AgentHookTool, joining: (String) -> String) throws -> Repaired {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "reached-hooks-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appendingPathComponent("settings.json")
+    let installer = AgentHookInstallation(
+      settingsURL: file,
+      executable: URL(fileURLWithPath: "/Applications/Dilated.app/Contents/MacOS/dilated"),
+      tool: tool)
+    try installer.install()
+    let ours = try #require(try commands(in: file).first)
+    let theirs = joining(ours)
+    var root = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    var events = try #require(root["hooks"] as? [String: [[String: Any]]])
+    var handlers = try #require(events["SessionEnd"]?.first?["hooks"] as? [[String: Any]])
+    handlers[0]["command"] = theirs
+    events["SessionEnd"]?[0]["hooks"] = handlers
+    root["hooks"] = events
+    try JSONSerialization.data(withJSONObject: root).write(to: file)
+    try installer.install()
+    return (ours, theirs, try commands(in: file), try installer.health())
+  }
+
+  /// Dilated's own hook stays out only when the user's entry is sure to run it.
+  @Test(
+    arguments: [
+      #"test -f "$HOME/.workmode" && "#, "/usr/bin/false && ", "/usr/bin/true || ",
+      "/bin/cat | ", "exec '/usr/local/bin/notify'; ", "exit 0; ", "return\n",
+      "if /usr/bin/false; then ", "while /usr/bin/false; do ", "case x in y) ", "notify() { ",
+      "( ", "/usr/bin/false &&\n", "# note; ", "cat <<EOF\n", "echo 'a; ", "set -e; false; ",
+      "trap 'exit' 0; ", ". /tmp/profile; ", "shopt -s -o errexit; false; ",
+      "cat >/dev/null; ", "'/usr/local/bin/notify'; ", "/usr/bin/true\n", "/usr/bin/true & ",
+    ])
+  func repairAddsItsOwnHookBesideOneThatMightNotRun(_ prefix: String) throws {
+    for tool in [AgentHookTool.claude, .gemini] {
+      let result = try repaired(tool) { prefix + $0 }
+      #expect(result.commands.contains(result.theirs), "\(tool)")
+      // One for each event, SessionEnd's included, and theirs.
+      #expect(result.commands.filter { $0 == result.ours }.count == tool.events.count, "\(tool)")
+      #expect(result.health == .installed, "\(tool)")
+    }
+  }
+
+  /// Extra arguments are refused, and a pipe or a background job changes what Dilated gets.
+  @Test(arguments: [" --json", " --json; /usr/bin/true", " | /bin/cat", " & /usr/bin/true", "x"])
+  func repairAddsItsOwnHookBesideOneThatChangesDilateds(_ suffix: String) throws {
+    for tool in [AgentHookTool.claude, .gemini] {
+      let result = try repaired(tool) { $0 + suffix }
+      #expect(result.commands.contains(result.theirs), "\(tool)")
+      #expect(result.commands.filter { $0 == result.ours }.count == tool.events.count, "\(tool)")
+      #expect(result.health == .installed, "\(tool)")
+    }
+  }
+
+  @Test(arguments: ["; /usr/bin/true", "\n/usr/bin/true", " && /usr/bin/true", " || /usr/bin/true"])
+  func repairAddsNothingBesideOneThatStartsWithDilateds(_ suffix: String) throws {
+    for tool in [AgentHookTool.claude, .gemini] {
+      let result = try repaired(tool) { $0 + suffix }
+      #expect(result.commands.contains(result.theirs), "\(tool)")
+      #expect(result.commands.count == tool.events.count, "\(tool)")
+      #expect(result.health == .installed, "\(tool)")
+    }
   }
 
   private func commands(in file: URL) throws -> [String] {

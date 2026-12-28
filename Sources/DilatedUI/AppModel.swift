@@ -252,7 +252,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
   /// Turned on by hand: agent runs that report through hooks then hold closed lid. Never saved.
   public private(set) var closedLidFollowsAgents = false
   public private(set) var armingClosedLidForAgents = false
+  /// Runs when a click on the agents closed-lid switch has done its work, for tests.
+  @ObservationIgnored var onAgentClosedLidClickDone: (() -> Void)?
   @ObservationIgnored private var agentLidRevision = UUID()
+  @ObservationIgnored private var settingsResets = 0
   /// Holds the agents switch gave closed lid to. Only these are its to change.
   @ObservationIgnored private var agentLidHoldIDs: Set<UUID> = []
   /// When the last agent run holding closed lid finished, while its lease waits for another turn.
@@ -1030,7 +1033,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
       return
     }
-    guard pendingLidRequest == nil, !closedLid.busy else {
+    // A waiting package request may be turning closed lid off, and would take a new enable with it.
+    guard pendingLidRequest == nil, !closedLid.busy, !packageRequestWaiting else {
       Self.log.info("closed-lid request vetoed: another change is in progress")
       throw HelperClientError.rejected(
         String(localized: "Closed-lid is already changing. Wait for it to finish."))
@@ -1039,7 +1043,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       if try await confirmClosedLidBatteryWarning(allowPrompt: allowPrompt) {
         // The alert was up while other work ran.
         guard !stopped, !preparingToQuit, !updater.blocksNewWork, !closedLidPermission.busy,
-          pendingLidRequest == nil, !closedLid.busy,
+          pendingLidRequest == nil, !closedLid.busy, !packageRequestWaiting,
           !(requireAutomation && engine.automationPaused)
         else { throw CancellationError() }
         guard engine.holds.contains(where: { $0.id == id }) else { throw WakeError.holdNotFound }
@@ -1068,7 +1072,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
       engine.setClosedLid(id: id, enabled: true)
       // Before the commit, so anything it turns off takes this hold with it.
-      if forAgents { agentLidHoldIDs.insert(id) }
+      // One asked for by hand, or by a trigger, isn't the agents switch's to take back.
+      if forAgents { agentLidHoldIDs.insert(id) } else { agentLidHoldIDs.remove(id) }
       message = nil
       if !commit() {
         let issue = message ?? String(localized: "Couldn't save closed-lid state.")
@@ -1513,10 +1518,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
       do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
     }
     packageRequestWaiting = false
+    // A refusal leaves armed triggers and agents to get the closed lid that waited for it.
     // No await from these checks to `preparingToQuit = true`, so nothing changes in between.
     // Nobody is waiting for an answer from a client that has gone, so there's no message either.
-    if clientHasLeft() { return false }
-    if let blocker = packageBlocker { return refusePackage(blocker) }
+    if clientHasLeft() {
+      queueAutomaticClosedLid()
+      return false
+    }
+    if let blocker = packageBlocker {
+      queueAutomaticClosedLid()
+      return refusePackage(blocker)
+    }
     preparingToQuit = true
     engine.cancelLeaving()
     resetClosedLidArming()
@@ -1742,7 +1754,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func control(
     _ request: ControlRequest, origin: ControlOrigin = .commandLine
   ) async -> ControlResponse {
-    guard !stopped, !preparingToQuit else {
+    // A preparation can still be cancelled, so work already held may renew and finish by ID.
+    let heldWork = [.renew, .release].contains(request.action) && request.id != nil
+    guard !stopped, !preparingToQuit || heldWork else {
       return ControlResponse(
         ok: false, message: String(localized: "Dilated is quitting."), code: "unavailable")
     }
@@ -1809,6 +1823,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     var response = ControlRouter.handle(effective, engine: &engine, origin: origin)
     var transitionID: UUID?
     var transition: AgentActivity.Run?
+    // The renewal of a set-aside hold is refused, but what the hook reported still happened.
+    if response.setAside == true, let id = request.id, let phase = request.agentPhase {
+      _ = agents.transition(id: id, phase: phase, holds: engine.holds, uptime: leavingClock())
+    }
     if response.ok, let phase = request.agentPhase {
       switch (request.action, phase) {
       case (.lease, .working), (.renew, .working), (.renew, .waiting):
@@ -1849,7 +1867,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         response.code = "helperFailure"
       }
     }
-    if response.ok, [.stopAll, .release, .toggle].contains(request.action) {
+    // A preparation restores sleep itself.
+    if response.ok, !preparingToQuit, [.stopAll, .release, .toggle].contains(request.action) {
       do { try await synchronizeClosedLid() } catch {
         response.ok = false
         response.message = error.localizedDescription
@@ -2103,7 +2122,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     // Closed lid that's wanted again ends the wait, so it can't outlast that hold.
     if engine.desiredState.closedLid { agentLidGraceStart = nil }
     let activeIDs = Set(engine.holds.map(\.id))
-    agents.retain(activeIDs)
+    agents.retain(activeIDs, setAside: Set(engine.userReturnRestoration?.holds.map(\.id) ?? []))
     agentLidHoldIDs.formIntersection(activeIDs)
     for id in Array(downloads.keys) where !activeIDs.contains(id) {
       downloads.removeValue(forKey: id)?.stop()
@@ -2361,6 +2380,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         FileManager.default.fileExists(atPath: settingsFile.path)
         ? try Data(contentsOf: settingsFile) : try JSONEncoder().encode(preferences)
       backup = try backUpSettings(current)
+      settingsResets += 1
       // What's set to turn closed lid on by itself isn't a saved setting, but it goes off too: the
       // reset clears the battery warning it was turned on with. So does closed lid that's still
       // coming on, which mustn't arrive after the reset. A sleep restore that an earlier try left
@@ -2497,7 +2517,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     commit()
     if enabled {
       if engine.automationPaused { throw WakeError.automationPaused }
+      let resets = settingsResets
       try await requireClosedLidSetup()
+      // A reset meanwhile turns closed lid off and puts its limits back.
+      guard resets == settingsResets else {
+        throw InputError(
+          String(localized: "Settings were reset, so closed lid stayed off. Try again."))
+      }
     }
     try await setClosedLid(id: id, enabled: enabled, allowPrompt: false, requireAutomation: true)
   }
@@ -2947,7 +2973,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   private func queueAutomaticClosedLid() {
     guard automaticLidTask == nil, lidChange == nil, !closedLid.busy, !closedLidPermission.busy,
-      pendingLidRequest == nil
+      pendingLidRequest == nil, !packageRequestWaiting
     else { return }
     let candidates = triggerLidCandidates + agentLidCandidates
     guard !candidates.isEmpty else { return }
@@ -2961,7 +2987,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
       for id in candidates {
         guard !Task.isCancelled, self.lidChange == nil, !self.closedLid.busy,
-          !self.closedLidPermission.busy, self.pendingLidRequest == nil
+          !self.closedLidPermission.busy, self.pendingLidRequest == nil,
+          !self.packageRequestWaiting
         else { return }
         let forAgents = self.agentLidCandidates.contains(id)
         guard forAgents || self.triggerLidCandidates.contains(id) else { continue }

@@ -99,6 +99,27 @@ struct AgentLifecycleTests {
     #expect(rig.app.requests.filter { $0.action == .lease }.count == 1)
   }
 
+  /// The app's reply when it released the hold but couldn't turn sleep back on, and when it
+  /// refused the release.
+  @Test(arguments: [true, false])
+  func aReleaseThatFailedForgetsTheRunOnlyIfTheHoldEnded(released: Bool) async throws {
+    let rig = Rig()
+    _ = try await rig.run(.begin, run: "r1")
+    let app = rig.app
+    let failing = AgentLifecycle(stateDirectory: rig.directory) { request in
+      var response =
+        released ? app.send(request) : ControlResponse(ok: false, snapshot: app.engine.snapshot)
+      response.ok = false
+      response.code = released ? "helperFailure" : "unavailable"
+      return response
+    }
+    let command = AgentCommand(verb: .end, agent: "claude", run: "r1", json: false)
+    let ended = try await failing.run(command, now: app.clock)
+    #expect(!ended.ok && ended.code == (released ? "helperFailure" : "unavailable"))
+    #expect(rig.stateFiles().isEmpty == released)
+    #expect(app.engine.holds.isEmpty == released)
+  }
+
   @Test func endWithTheAppClosedClearsTheRecordAndSucceeds() async throws {
     let rig = Rig()
     let started = try await rig.run(.begin, run: "r1")

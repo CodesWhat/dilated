@@ -140,6 +140,8 @@ public struct WakeEngine: Sendable {
   /// forced kill records none.
   private var quitHolds: [ReleasedHold] = []
   static let releasedLimit = 64
+  /// Far more than are stopped between two events of one agent run, which would read as a lapse.
+  static let stoppedLimit = 1024
   public static let releasedMaxAge: TimeInterval = 24 * 3600
   public private(set) var automationPaused = false
   /// The armed "When holds finish" action, or nil when none is.
@@ -163,8 +165,10 @@ public struct WakeEngine: Sendable {
       holds: holds, automationPaused: automationPaused,
       released: releasedHolds, quitHolds: quitHolds)
   }
-  private static func prunedReleased(_ list: [ReleasedHold], now: Date) -> [ReleasedHold] {
-    Array(list.filter { now.timeIntervalSince($0.at) < releasedMaxAge }.suffix(releasedLimit))
+  private static func prunedReleased(
+    _ list: [ReleasedHold], now: Date, limit: Int = releasedLimit
+  ) -> [ReleasedHold] {
+    Array(list.filter { now.timeIntervalSince($0.at) < releasedMaxAge }.suffix(limit))
   }
 
   public init(
@@ -291,15 +295,18 @@ public struct WakeEngine: Sendable {
   }
   private mutating func recordStopped(ids: [UUID], at now: Date) {
     let added = ids.map { ReleasedHold(id: $0, at: now) }
-    stoppedHolds = Self.prunedReleased(stoppedHolds + added, now: now)
+    stoppedHolds = Self.prunedReleased(stoppedHolds + added, now: now, limit: Self.stoppedLimit)
   }
   /// True when this engine ended the hold itself, for any reason but expiry, or the user quit on it.
   public func wasStopped(id: UUID) -> Bool {
     stoppedHolds.contains { $0.id == id } || quitHolds.contains { $0.id == id }
   }
   /// True while a user switch keeps the hold aside to bring back when the user returns.
-  public func isSetAside(id: UUID) -> Bool {
-    userReturnRestoration?.holds.contains { $0.id == id } == true
+  /// Past its own end it can't come back, so it no longer counts.
+  public func isSetAside(id: UUID, now: Date = Date()) -> Bool {
+    userReturnRestoration?.holds.contains {
+      $0.id == id && ($0.expiry.map { $0 > now } ?? true)
+    } == true
   }
   /// True when this engine ended the hold because the user stopped it (not expiry or a restart).
   public func wasReleased(id: UUID, now: Date = Date()) -> Bool {
@@ -488,6 +495,13 @@ public struct WakeEngine: Sendable {
   }
   public mutating func renew(id: UUID, duration: TimeInterval, now: Date = Date()) throws {
     tick(now: now)
+    // A set-aside hold that ran out is a lapse, not one the switch or its pause ended.
+    if !isSetAside(id: id, now: now),
+      userReturnRestoration?.holds.contains(where: { $0.id == id }) == true
+    {
+      stoppedHolds.removeAll { $0.id == id }
+      throw WakeError.holdNotFound
+    }
     if automationPaused { throw WakeError.automationPaused }
     try Self.validate(duration)
     guard let index = holds.firstIndex(where: { $0.id == id }) else { throw WakeError.holdNotFound }
