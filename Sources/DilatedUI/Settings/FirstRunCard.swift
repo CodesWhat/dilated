@@ -275,7 +275,7 @@ struct FirstRunCard: View {
       SettingsRow(
         data: String(localized: "Keep working with the lid closed"), detail: closedLidDetail
       ) {
-        Button("Set up closed-lid…") { navigation.show(.closedLid) }
+        Button("Set up closed lid…") { navigation.show(.closedLid) }
       }
     }
   }

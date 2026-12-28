@@ -357,7 +357,7 @@ extension HoldEndReason {
     case .quit: String(localized: "ended when Dilated quit")
     case .update: String(localized: "ended for an app update")
     case .packageRemoval: String(localized: "ended to prepare for removal")
-    case .helperFailure: String(localized: "ended because closed-lid couldn't start")
+    case .helperFailure: String(localized: "ended because closed lid couldn't start")
     case .interrupted: String(localized: "interrupted, saved up to the last check")
     case .recordingDisabled: String(localized: "ended when history saving was turned off")
     case .unrecognized: String(localized: "ended")

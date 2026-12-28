@@ -365,11 +365,11 @@ import Foundation
   private static let help = """
     Usage: dilated status [--json] [--assertions]
            dilated leaving [--action sleep|lock|display-off|screen-saver] [--cancel] [--json]
-           dilated on [--for 2h | --until 17:00] [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid]
-           dilated off [--id ID | --label NAME]
-           dilated hold --ttl 10m | --for "until 5pm" [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid]
-           dilated hold --id ID --ttl 10m | --for "until 5pm"   (renews; keeps the hold's display and power settings)
-           dilated release --id ID
+           dilated on [--for 2h | --until 17:00] [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid] [--json]
+           dilated off [--id ID | --label NAME] [--json]
+           dilated hold --ttl 10m | --for "until 5pm" [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid] [--json]
+           dilated hold --id ID --ttl 10m | --for "until 5pm" [--json]   (renews; keeps the hold's display and power settings)
+           dilated release --id ID | --label NAME [--json]
            dilated agent begin|renew|end --agent NAME --run ID [--pid N] [--json]
            dilated run [--label NAME] [--lid] -- command arguments
            dilated lid-permission status|install|remove [--json]
@@ -379,6 +379,8 @@ import Foundation
            dilated package-check
 
     leaving runs one action after the last hold ends: sleep unless --action says otherwise.
+    package-check is for package installers. It checks that Dilated has quit after preparing,
+    its old helper is gone and sleep is back on.
     status --assertions lists every process's power assertions (read-only); Dilated's are starred.
     Starts allow display sleep unless --display-awake is supplied.
     --override-low-power explicitly allows a new hold in Low Power Mode.

@@ -33,7 +33,7 @@ public struct HelperMigrationRecord: Codable, Equatable, Sendable {
   /// English, so an older build can still read the file. Show `displayText`.
   public var message: String
   public var date: Date
-  /// The unregister error of a `failed` outcome, nil when launchd still lists the job.
+  /// The unregister error of a `failed` outcome, nil when macOS still lists it.
   public var detail: String?
   /// Whether "Restore normal sleep" is what turned sleep back on. Nil only in a file written
   /// without these fields.
@@ -57,7 +57,7 @@ public struct HelperMigrationRecord: Codable, Equatable, Sendable {
           "Removed the old background helper, but it left sleep turned off. Use Restore normal sleep."
       )
     case .failed:
-      let reason = detail ?? String(localized: "launchd still lists the job.")
+      let reason = detail ?? String(localized: "macOS still lists it")
       return String(
         localized:
           "Dilated couldn't remove its old background helper (\(reason)). Turn off Dilated under Login Items & Extensions in System Settings."
@@ -169,7 +169,7 @@ public struct HelperMigrationRecord: Codable, Equatable, Sendable {
     let gone = await confirmJobGone()
     guard gone else {
       // not localized: saved in helper-migration.json
-      let detail = failure ?? "launchd still lists the job."
+      let detail = failure ?? "macOS still lists it"
       Logger(subsystem: HelperIdentity.appID, category: "HelperMigration").error(
         "Helper still present after unregister: \(detail, privacy: .public)")
       save(

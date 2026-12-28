@@ -98,8 +98,8 @@ import Observation
     case .notInstalled: String(localized: "Closed-lid permission isn't set up")
     case .needsRepair: String(localized: "Closed-lid permission needs repair")
     case .blocked: String(localized: "macOS isn't honoring the permission")
-    case .notAdmin: String(localized: "Closed-lid needs an administrator account")
-    case .allowedByOtherRule: String(localized: "Another app's sudo rule allows closed-lid")
+    case .notAdmin: String(localized: "Closed lid needs an administrator account")
+    case .allowedByOtherRule: String(localized: "Another app's sudo rule allows closed lid")
     }
   }
 
@@ -130,14 +130,14 @@ import Observation
     case .allowedByOtherRule:
       String(
         localized:
-          "Another app's sudo rule already allows this, so closed-lid works now. Set Up adds Dilated's own rule so it doesn't depend on that app."
+          "Another app's sudo rule already allows this, so closed lid works now. Set up adds Dilated's own rule so it doesn't depend on that app."
       )
     }
   }
 
   public var setUpTitle: String? {
     switch state {
-    case .notInstalled, .allowedByOtherRule: String(localized: "Set Up")
+    case .notInstalled, .allowedByOtherRule: String(localized: "Set up")
     case .needsRepair, .blocked: String(localized: "Repair")
     default: nil
     }
@@ -158,8 +158,8 @@ import Observation
     case .needsRepair: String(localized: "Closed-lid permission needs repair.")
     case .blocked:
       String(localized: "Closed-lid permission is in place, but macOS isn't honoring it.")
-    case .notAdmin: String(localized: "Closed-lid needs an administrator account.")
-    case .allowedByOtherRule: String(localized: "Closed-lid works through another app's sudo rule.")
+    case .notAdmin: String(localized: "Closed lid needs an administrator account.")
+    case .allowedByOtherRule: String(localized: "Closed lid works through another app's sudo rule.")
     case nil: String(localized: "Closed-lid permission hasn't been checked.")
     }
   }

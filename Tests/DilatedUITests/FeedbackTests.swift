@@ -163,7 +163,7 @@ import Testing
     let titles = Set(contents.map(\.title)).subtracting(["Dilated"])
     #expect(
       titles == [
-        "Keeping awake", "Awake hold ending soon", "Still keeping awake", "Closed-lid stopped",
+        "Keeping awake", "Awake hold ending soon", "Still keeping awake", "Closed lid stopped",
         "Awake changes weren’t saved", "Awake hold ended",
       ])
     titles.forEach(expectGerman)
@@ -477,9 +477,9 @@ import Testing
     model.begin()
     model.start(duration: 3600)
     let id = try #require(model.engine.holds.first?.id)
-    model.closedLid.onEnded?("Closed-lid stopped: battery 19%.")
+    model.closedLid.onEnded?("Closed lid stopped: battery 19%.")
     await fixture.drain()
-    #expect(fixture.notices.last?.title == "Closed-lid stopped")
+    #expect(fixture.notices.last?.title == "Closed lid stopped")
     #expect(fixture.notices.last?.body.contains("19%") == true)
     #expect(fixture.played == [.rest])
     #expect(model.engine.holds.map(\.id) == [id] && !model.engine.desiredState.closedLid)

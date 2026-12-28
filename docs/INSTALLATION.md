@@ -29,7 +29,7 @@ saves the original file privately under Application Support/Dilated/recovery,
 persists the pause, then writes defaults. Review Settings → Battery and safety before starting
 another hold. Automation still requires an explicit Resume automation afterward.
 
-For closed-lid setup, use a signed, notarized candidate copied to
+For closed-lid setup, use a signed, notarized copy of Dilated installed at
 `/Applications/Dilated.app`. Launch that copy rather than the app on a mounted
 disk image.
 
@@ -64,7 +64,7 @@ user can use it to toggle sleep, and you accept that when you install it.
 If you used the separate Closed-Lid Setup app, see
 [how to remove it](#remove-the-old-closed-lid-setup-app).
 
-To set it up, open Closed lid and choose Set Up in the Permission group, or run `dilated lid-permission install`. macOS asks for an
+To set it up, open Closed lid and choose Set up in the Permission group, or run `dilated lid-permission install`. macOS asks for an
 administrator password once. Dilated writes the file, checks it with `visudo -c`
 and removes it again if the check fails. An installed rule isn't a lid session:
 closed-lid still has to be enabled explicitly for an awake hold.
@@ -125,8 +125,8 @@ under System Settings → General → Login Items & Extensions.
 
 ## Updates
 
-Local candidates do not contact a production update feed. Release builds,
-including the beta, carry the Sparkle feed at
+Builds you make yourself don't check for updates. Released builds, betas
+included, use the Sparkle feed at
 https://dilated.app/updates/appcast.xml with updates enabled. The feed
 and update archives are signed. Builds from 1.1.0 ask on the second
 launch whether to check for updates automatically (1.0.1 has automatic checks off
@@ -205,7 +205,7 @@ doesn't need it. To remove it:
    unable to sleep.
 2. Open Dilated Closed-Lid Setup, choose **Remove**, then delete it.
 3. If you're keeping Dilated, open Closed lid. If it asks for permission, choose
-   **Set Up**. The setup app also removes the sudo rule if it installed it.
+   **Set up**. The setup app also removes the sudo rule if it installed it.
 
 ### If you already deleted Dilated
 
@@ -230,8 +230,9 @@ verify that sleep-disable was cleared.
 
 Keep the app installed if macOS cannot confirm normal sleep.
 
-Accepted release staging also generates `dilated.rb` with the exact version and
-DMG digest as a versioned release asset. It does not publish the Homebrew tap.
+Each release's `dilated.rb` Homebrew cask, with its exact version and DMG digest,
+is published at `https://dilated.app/releases/<version>/dilated.rb`. The Homebrew
+tap is updated separately.
 
 Before downgrading to an older beta, quit Dilated and back up the entire
 `~/Library/Application Support/Dilated` folder, including both `triggers.json`

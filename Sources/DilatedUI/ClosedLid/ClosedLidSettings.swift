@@ -132,7 +132,7 @@ import SwiftUI
     SettingsGroup(
       eyebrow: "Permission",
       footer:
-        "Dilated checks battery and temperature on its own. If it quits or crashes, it turns normal sleep back on the next time it opens."
+        "Dilated checks battery and temperature on its own. It turns normal sleep back on when it quits, and within seconds if it crashes."
     ) {
       SettingsRow(
         .closedLidPermission,

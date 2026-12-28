@@ -19,7 +19,7 @@ import DilatedControl
     guard Thread.isMainThread else {
       scriptErrorNumber = -1708
       scriptErrorString = String(
-        localized: "Dilated scripting commands must be delivered on the application thread.")
+        localized: "Dilated couldn't run that script command. Run the script again.")
       return nil
     }
     let receiver = MainThreadScriptReceiver(command: self)

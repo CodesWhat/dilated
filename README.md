@@ -97,7 +97,7 @@ The **Agents** page sets up coding agents so the Mac stays awake while they work
 
 ![The History page with totals for the last 7 days, a bar for each day and today's sessions.](docs/screenshots/history.png)
 
-**Settings → Battery and safety** sets when to let the Mac sleep: a low battery, the optional heat stop, Low Power Mode and the stop conditions. The **Low Power Mode is on** switch reads as the reverse of an override: on means the Mac may sleep.
+**Settings → Battery and safety** sets when to let the Mac sleep: a low battery, the optional heat stop, Low Power Mode and the stop conditions. When the **Low Power Mode is on** switch is on, the Mac may sleep in Low Power Mode.
 
 ![The Battery and safety settings, with a battery level menu and switches for heat, Low Power Mode, sleep, switching users, screen lock and unplugging.](docs/screenshots/battery-and-safety.png)
 
@@ -116,7 +116,7 @@ The **Agents** page sets up coding agents so the Mac stays awake while they work
 | **Holds and timers** | Timed and indefinite awake holds from the menu. Type `2h30` or `until 5pm` in the menu, CLI or Shortcuts. Downloads can drive a hold too: choose **While a file downloads…** or **While a folder downloads…**, with 5 to 3600 seconds of inactivity before it ends. |
 | **Display sleep** | Choose whether the display may sleep during a hold. |
 | **Mouse jiggler** | During a hold, turn it on in **Settings → Keep awake** to move the pointer one pixel and back after a minute of inactivity. It can delay automatic screen locking. |
-| **Guards** | A battery limit (ignored on AC by default, configurable in **Settings → Battery and safety**) and Low Power Mode guards. **Start Anyway** overrides the limit for one hold. An optional heat stop, off by default, ends every hold at serious thermal pressure and has no override. Closed-lid has its own safety limits. |
+| **Guards** | A battery limit (ignored on AC by default, configurable in **Settings → Battery and safety**) and Low Power Mode guards. **Start anyway** overrides the limit for one hold. An optional heat stop, off by default, ends every hold at serious thermal pressure and has no override. Closed lid has its own safety limits. |
 | **Menu bar** | Four bundled glyphs, or your own static PNG icons (up to 512 × 512 pixels and 2 MB, separate idle image optional). Optional compact, clock or end-time text, with seconds shown or hidden, 12/24-hour choice and small or standard size. Indefinite holds show ∞. |
 | **Triggers** | Named rules that keep the Mac awake while all their conditions match. Conditions: running or frontmost apps, processes, schedules, power, displays, network identity, Wi-Fi SSIDs, mounted volumes, USB and paired Bluetooth devices, selected audio output, camera or microphone in use, audio playing, SSH or Screen Sharing sessions, events on your calendars, CPU load, idle time and aggregate network or disk throughput. Any condition can be flipped to match when it isn't true. Dwell and grace delays. Edit weekly schedules with the grid or precise time fields. |
 | **Agent setup** | Set up, check and remove hooks for Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Copilot CLI, Cursor and Grok Build CLI on the Agents page. Dilated [shows when agents need input](docs/AUTOMATION.md#agent-activity), for agents that report it, and can release a waiting agent’s hold. Stop pauses automation until Resume. Process-and-CPU presets for Claude Code, Codex and OpenCode are a fallback if you don't install their hooks. |

@@ -194,7 +194,7 @@ import os
         self?.model?.updater.checkForUpdates()
       })
     appMenu.addItem(
-      AwakeMenu.action(String(localized: "Open Menu Bar Menu")) { [weak self] in
+      AwakeMenu.action(String(localized: "Open menu bar menu")) { [weak self] in
         self?.menu?.showMenu()
       })
     appMenu.addItem(.separator())
@@ -318,10 +318,10 @@ import os
     alert.informativeText =
       String(
         localized:
-          "Battery is at \(percent)%. Start Anyway overrides the battery limit for this hold only."
+          "Battery is at \(percent)%. Start anyway overrides the battery limit for this hold only."
       )
     alert.addButton(withTitle: String(localized: "Cancel"))
-    alert.addButton(withTitle: String(localized: "Start Anyway"))
+    alert.addButton(withTitle: String(localized: "Start anyway"))
     return alert
   }
 
@@ -334,7 +334,7 @@ import os
           "Keep your Mac ventilated. Don't put it in a bag while it's working. Closed-lid mode replaces macOS sleep protections with Dilated's battery, temperature and time limits."
       )
     alert.addButton(withTitle: String(localized: "Cancel"))
-    alert.addButton(withTitle: String(localized: "Enable Closed-Lid"))
+    alert.addButton(withTitle: String(localized: "Enable closed lid"))
     return alert
   }
 
@@ -359,7 +359,7 @@ import os
         localized:
           "\(reason) Dilated keeps retrying. Restore normal sleep asks for your password. Updates stay blocked until sleep is confirmed normal."
       )
-    alert.addButton(withTitle: String(localized: "Restore Normal Sleep"))
+    alert.addButton(withTitle: String(localized: "Restore normal sleep"))
     alert.addButton(withTitle: String(localized: "Not Now"))
     return alert
   }

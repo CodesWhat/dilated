@@ -49,7 +49,7 @@ enum UpdateLaunchPolicy {
       return String(localized: "Waiting for closed-lid mode and permission changes to finish.")
     }
     if currentActivity != .idle {
-      return String(localized: "Turn off closed-lid and finish permission changes before updating.")
+      return String(localized: "Turn off closed lid and finish permission changes before updating.")
     }
     if let errorMessage { return errorMessage }
     if hasUpdate {
@@ -137,7 +137,7 @@ enum UpdateLaunchPolicy {
         domain: "DilatedUpdates", code: 1,
         userInfo: [
           NSLocalizedDescriptionKey: String(
-            localized: "Turn off closed-lid and finish permission changes before updating.")
+            localized: "Turn off closed lid and finish permission changes before updating.")
         ])
     }
   }

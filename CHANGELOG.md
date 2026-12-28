@@ -8,6 +8,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Fixed
 
+- The Closed lid page now says normal sleep comes back when Dilated quits, and within seconds if it crashes.
 - Commands and agents keep their holds, and can finish them, while an update or removal is being prepared and can still be cancelled. An update being installed from inside the app still refuses renewals.
 - Grok Build stays awake when another tool's Stop hook keeps the same turn going, and late events from an earlier Grok turn no longer change the new one.
 - Agent runs keep their waiting time and finish notice when you switch users and come back, and every agent's hold is renewed when you return.
@@ -23,6 +24,8 @@ All notable changes to Dilated are documented here. The format follows
 ### Changed
 
 - Updated Sparkle to 2.11.1, which hardens how it applies updates.
+- Button, setting and error text is plainer, uses one casing per action and says "closed lid" as a noun. Copy version no longer adds "Direct".
+- `dilated --help` lists `--json`, `release --label` and what `package-check` does, and the `hold` and duration errors show what to type.
 
 ## [2.6.0] - 2026-12-28
 

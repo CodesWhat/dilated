@@ -123,7 +123,7 @@ public enum ClosedLidSessionError: Error, Equatable, Sendable, LocalizedError {
     case .revertedWhileUnresponsive:
       String(
         localized:
-          "Closed-lid stopped because Dilated stopped responding. Enable it again to continue.")
+          "Closed lid stopped because Dilated stopped responding. Enable it again to continue.")
     case .lockTimeout: String(localized: "Closed-lid state is busy. Try again.")
     case .startTimeUnreadable:
       String(localized: "Dilated couldn't read its own start time, so it won't disable sleep.")

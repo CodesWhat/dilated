@@ -33,10 +33,10 @@
       <cocoa class="DilatedScriptCommand"/>
       <result type="boolean"/>
     </command>
-    <command name="enable closed lid mode" code="DilAECDM" description="Enable closed-lid for the AppleScript hold, or exactly one active hold if none is owned by AppleScript. Requires the closed-lid permission to be set up already, and any battery warning review. Never saves a future default.">
+    <command name="enable closed lid mode" code="DilAECDM" description="Enable closed lid for the AppleScript hold, or exactly one active hold if none is owned by AppleScript. Requires the closed-lid permission to be set up already, and any battery warning review. Never saves a future default.">
       <cocoa class="DilatedScriptCommand"/>
     </command>
-    <command name="disable closed lid mode" code="DilADCDM" description="Disable closed-lid for the AppleScript hold, or exactly one active hold if none is owned by AppleScript. Other holds are preserved.">
+    <command name="disable closed lid mode" code="DilADCDM" description="Disable closed lid for the AppleScript hold, or exactly one active hold if none is owned by AppleScript. Other holds are preserved.">
       <cocoa class="DilatedScriptCommand"/>
     </command>
     <command name="session is Trigger" code="DilASisT" description="Whether any active hold was started by a trigger.">

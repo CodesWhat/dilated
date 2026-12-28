@@ -175,7 +175,9 @@ private final class Calls: @unchecked Sendable {
   @Test func lockingReportsAMissingCallOrARefusal() throws {
     try ScreenLockCall.lock({ 0 })
     let refused = #expect(throws: InputError.self) { try ScreenLockCall.lock({ 5 }) }
-    #expect(refused?.text == "macOS refused to lock the screen (5).")
+    #expect(
+      refused?.text
+        == "Dilated couldn't lock the screen (error 5). Press Control-Command-Q to lock it.")
     #expect(throws: InputError.self) { try ScreenLockCall.lock(nil) }
   }
 

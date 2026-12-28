@@ -111,7 +111,7 @@ struct ExtendAwakeIntent: AppIntent {
 struct SetClosedLidIntent: AppIntent {
   static let title: LocalizedStringResource = "Set closed-lid mode"
   static let description = IntentDescription(
-    "Change closed-lid for a specific active hold. Requires closed-lid permission and battery warning review. Never changes future defaults."
+    "Change closed lid for a specific active hold. Requires closed-lid permission and battery warning review. Never changes future defaults."
   )
   static var supportedModes: IntentModes { .background }
   static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
@@ -119,9 +119,9 @@ struct SetClosedLidIntent: AppIntent {
   @Parameter(title: "Hold") var hold: AwakeHoldEntity?
   @Parameter(title: "Hold ID", description: "Or use the ID returned by Start keeping awake.")
   var holdID: String?
-  @Parameter(title: "Enable closed-lid", default: true) var enabled: Bool
+  @Parameter(title: "Enable closed lid", default: true) var enabled: Bool
   static var parameterSummary: some ParameterSummary {
-    Summary("Set closed-lid for \(\.$hold)") {
+    Summary("Set closed lid for \(\.$hold)") {
       \.$enabled
       \.$holdID
     }
@@ -162,7 +162,7 @@ struct DilatedShortcuts: AppShortcutsProvider {
       intent: ExtendAwakeIntent(), phrases: ["Extend my awake hold with \(.applicationName)"],
       shortTitle: "Extend awake hold", systemImageName: "timer")
     AppShortcut(
-      intent: SetClosedLidIntent(), phrases: ["Set closed-lid with \(.applicationName)"],
-      shortTitle: "Set closed-lid", systemImageName: "laptopcomputer")
+      intent: SetClosedLidIntent(), phrases: ["Set closed lid with \(.applicationName)"],
+      shortTitle: "Set closed lid", systemImageName: "laptopcomputer")
   }
 }

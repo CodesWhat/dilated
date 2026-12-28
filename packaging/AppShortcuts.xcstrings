@@ -49,7 +49,7 @@
         }
       }
     },
-    "Set closed-lid with ${applicationName}" : {
+    "Set closed lid with ${applicationName}" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -60,7 +60,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set closed-lid with ${applicationName}"
+            "value" : "Set closed lid with ${applicationName}"
           }
         }
       }

@@ -35,7 +35,7 @@ SIL Open Font License. Their notices are bundled alongside the font files in
 `Sources/DilatedUI/Resources/Fonts/` and copied into the app's resource bundle.
 
 KeepingYouAwake and its Amphetamine-style fork are behavior references. No KYA
-source has been copied into this M1 implementation.
+source has been copied into Dilated.
 
 Sparkle 2.11.1 (https://sparkle-project.org/) provides app updates under its MIT
 license, with additional bundled component notices. The complete distribution

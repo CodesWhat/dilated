@@ -56,7 +56,7 @@ import Observation
   public func enable(policy: ClosedLidPolicy) async throws {
     guard !busy, leaseID == nil else {
       throw HelperClientError.rejected(
-        String(localized: "Closed-lid is already active or changing."))
+        String(localized: "Closed lid is already active or changing."))
     }
     busy = true
     pendingEnable = true
@@ -97,7 +97,7 @@ import Observation
 
   public func heartbeat() async throws {
     guard let leaseID else {
-      throw HelperClientError.rejected(String(localized: "Enable closed-lid again to continue."))
+      throw HelperClientError.rejected(String(localized: "Enable closed lid again to continue."))
     }
     do {
       _ = try await send(.init(action: .heartbeat, leaseID: leaseID))
@@ -153,7 +153,7 @@ import Observation
           || (result.readback.confirmedDisabled && result.leaseID == nil && result.phase == .off)
       else {
         throw HelperClientError.rejected(
-          result.message ?? String(localized: "macOS hasn't confirmed closed-lid is off."))
+          result.message ?? String(localized: "macOS hasn't confirmed closed lid is off."))
       }
       lastError = nil
     } catch {
@@ -216,7 +216,7 @@ import Observation
       monitoring = nil
       onEnded?(
         value.stopReason?.localizedDescription
-          ?? String(localized: "Closed-lid ended. Enable it again to continue."))
+          ?? String(localized: "Closed lid ended. Enable it again to continue."))
     }
     onChange?()
     return true
