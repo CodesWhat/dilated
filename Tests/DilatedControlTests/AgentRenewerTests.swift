@@ -24,6 +24,9 @@ private final class RenewerApp: @unchecked Sendable {
   }
   func advance(_ seconds: TimeInterval) { lock.withLock { clock.addTimeInterval(seconds) } }
   func stopAll() { lock.withLock { engine.stopAll(now: clock) } }
+  func switchUser() { lock.withLock { engine.suspendForUserSwitch(capture: true, now: clock) } }
+  func userReturns() { lock.withLock { _ = engine.resumeAfterUserReturn(now: clock) } }
+  func discardReturn() { lock.withLock { engine.discardUserReturnRestoration() } }
 
   func send(_ request: ControlRequest) throws -> ControlResponse {
     try lock.withLock {
@@ -312,6 +315,46 @@ struct AgentRenewerTests {
     rig.world.tick()
     #expect(await task.value == .agentExited)
     #expect(rig.app.renewCount == 0)
+  }
+
+  /// The user may be back before the lease ends, with the turn still in one long step.
+  @Test func antigravityKeepsRenewingAHoldSetAsideForTheUsersReturn() async throws {
+    let rig = RenewerRig(folders: folders)
+    rig.agent = "antigravity"
+    var begin = rig.command(.begin)
+    begin.decidedByHook = true
+    _ = try await rig.lifecycle().run(begin, now: rig.app.now)
+    let task = await rig.start()
+    #expect(await rig.tickAndWait(renewals: 1))
+    rig.app.switchUser()
+    #expect(await rig.tickAndWait(renewals: 2))
+    #expect(await rig.tickAndWait(renewals: 3))
+    #expect(rig.app.holdCount == 0)
+    rig.app.userReturns()
+    // Past the end the lease had when the user left.
+    for expected in 4...7 {
+      #expect(await rig.tickAndWait(renewals: expected))
+    }
+    #expect(rig.app.holdCount == 1)
+    rig.world.kill(rig.agentPID)
+    #expect(await task.value == .agentExited)
+  }
+
+  @Test(arguments: ["claude", "antigravity"])
+  func theRenewerStopsAtAUserSwitchThatWontBringItsHoldBack(_ agent: String) async throws {
+    let rig = RenewerRig(folders: folders)
+    rig.agent = agent
+    _ = try await rig.lifecycle().run(rig.command(.begin), now: rig.app.now)
+    let task = await rig.start()
+    rig.app.switchUser()
+    // Only Antigravity waits for the return.
+    if agent == "antigravity" {
+      #expect(await rig.tickAndWait(renewals: 1))
+      rig.app.discardReturn()
+    }
+    rig.app.advance(120)
+    rig.world.tick()
+    #expect(await task.value == .holdEnded)
   }
 
   @Test func exitsWhenTheHoldIsNotFound() async throws {

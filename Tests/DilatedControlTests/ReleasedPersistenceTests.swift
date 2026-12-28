@@ -61,4 +61,75 @@ struct ReleasedPersistenceTests {
     let out = try JSONEncoder().encode(snap)
     #expect(!String(decoding: out, as: UTF8.self).contains("released"))
   }
+
+  private func lease(
+    _ engine: inout WakeEngine, source: HoldSource = .lease, seconds: TimeInterval = 600,
+    at now: Date
+  ) throws -> UUID {
+    try engine.start(source: source, label: "a", duration: seconds, now: now).id
+  }
+
+  @Test func onlyLiveLeasesAreSavedAsQuitOn() throws {
+    let now = Date()
+    var engine = WakeEngine(now: now)
+    let live = try lease(&engine, at: now)
+    _ = try lease(&engine, seconds: 30, at: now)
+    _ = try lease(&engine, source: .runner, at: now)
+    _ = try lease(&engine, source: .manual, at: now)
+    engine.quit(now: now.addingTimeInterval(60))
+    #expect(engine.snapshot.quitHolds.map(\.id) == [live])
+    #expect(engine.snapshot.released.isEmpty)
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "quit-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = StateStore(directory: dir)
+    try store.save(engine.snapshot)
+    let restored = WakeEngine(snapshot: try store.load(), now: now.addingTimeInterval(120))
+    #expect(restored.wasStopped(id: live))
+    #expect(!restored.wasReleased(id: live, now: now))
+    #expect(restored.snapshot.quitHolds.map(\.id) == [live])
+  }
+
+  @Test(arguments: [HoldEndReason.update, .packageRemoval])
+  func otherShutdownsSaveNoQuitHolds(_ reason: HoldEndReason) throws {
+    let now = Date()
+    var engine = WakeEngine(now: now)
+    let id = try lease(&engine, at: now)
+    engine.quit(reason: reason, now: now)
+    #expect(engine.snapshot.quitHolds.isEmpty)
+    #expect(!engine.wasStopped(id: id))
+  }
+
+  @Test func quitHoldsKeepTheNewest64ForADay() throws {
+    let now = Date()
+    var engine = WakeEngine(now: now)
+    var ids: [UUID] = []
+    for _ in 0..<70 { ids.append(try lease(&engine, at: now)) }
+    engine.quit(now: now)
+    #expect(engine.snapshot.quitHolds.map(\.id) == Array(ids.suffix(64)))
+    let later = now.addingTimeInterval(WakeEngine.releasedMaxAge + 1)
+    #expect(WakeEngine(snapshot: engine.snapshot, now: later).snapshot.quitHolds.isEmpty)
+  }
+
+  /// The older app's reader: it asks only for the keys it knows.
+  private struct OlderSnapshot: Decodable {
+    var holds: [Hold]
+    var automationPaused: Bool
+    var released: [ReleasedHold]?
+  }
+
+  @Test func savedStateWithQuitHoldsReadsBothWays() throws {
+    let old = Data(#"{"holds":[],"automationPaused":false,"released":[]}"#.utf8)
+    let snapshot = try JSONDecoder().decode(EngineSnapshot.self, from: old)
+    #expect(snapshot.quitHolds.isEmpty)
+    let plain = try JSONEncoder().encode(snapshot)
+    #expect(!String(decoding: plain, as: UTF8.self).contains("quitHolds"))
+    let id = UUID()
+    let new = try JSONEncoder().encode(
+      EngineSnapshot(automationPaused: true, quitHolds: [ReleasedHold(id: id, at: Date())]))
+    #expect(
+      try JSONDecoder().decode(EngineSnapshot.self, from: new).quitHolds.map(\.id) == [id])
+    let older = try JSONDecoder().decode(OlderSnapshot.self, from: new)
+    #expect(older.automationPaused && older.holds.isEmpty)
+  }
 }

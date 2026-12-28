@@ -877,6 +877,10 @@ new turn. So does a turn that another tool's Stop hook keeps going. A hold that
 ran out, because the Mac slept or no events arrived, starts again at the next
 model call if Dilated is running.
 
+A user switch that stops holds does not end the turn's hold when **Resume when
+you return** is on. The hold comes back with you. If its lease ran out while you
+were away, the next model call starts a new one.
+
 A cancelled turn isn't reported. The hold can last up to 40 minutes after the
 last hook event: Dilated stops renewing after 30 minutes without one, and the
 last 10-minute lease can run on after that. Use Dilated's Stop to release it at
