@@ -202,6 +202,16 @@ import ViewInspector
       #expect(try editor.save() == [criterion])
     }
 
+    @Test func aUSBConditionWithoutADeviceDoesNotDescribeAMatch() throws {
+      let editor = try Editor(.usb(device: .init(vendorID: 0, productID: 0), name: ""))
+      defer { editor.close() }
+      _ = try editor.picker("USB device").find(text: "Choose a USB device")
+      for start in ["Without a serial number", "Matches this device"] {
+        #expect(
+          (try? editor.condition().find(textWhere: { text, _ in text.hasPrefix(start) })) == nil)
+      }
+    }
+
     private struct SaveFailure: LocalizedError {
       var errorDescription: String? { "The disk is full." }
     }
