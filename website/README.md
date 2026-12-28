@@ -98,24 +98,13 @@ console errors, CSP violations, layout overflow or menu regressions. It runs in 
 `website` CI job, and the tooling lives in `website/` outside `dist/`, so it
 isn't published.
 
-The earlier page passed CUA Chrome checks on desktop and at 390px. All nine
-layout/typeface combinations fit at 390px without horizontal overflow. Timer
-start/stop, CLI copy feedback, expandable notes, study controls, and the icon SVG
-target were exercised. In-memory HTTP fixtures verified that accepted release
-data reveals all three download links, version, build, requirements, and checksum;
-bad data preserves the testing state. No release metadata fixture is stored in
-`dist/`, and no actual app download was tested in this pass.
-Reduced motion disables transitions and the tilted package hover.
+## Page behavior
 
-
-## Current local review
-
-The utility/hero labels, section numbers, sketchbook and its footer link were
-removed. The phrase strip scrolls a seamless repeated group, pauses on hover or
-focus, has an explicit pause/resume control, and stays still with reduced motion.
-The release section presents the yellow icon on a dark Dock tray. The interactive
-preview uses the exact lidded menu bar frame while stopped, and open eyes while
-awake. Its closed/open state was exercised in local Chrome. The replacement menu was checked at 390×844 and 320×844 in local Chrome. Current progress and outstanding work are in the private roadmap.
+The phrase strip scrolls a seamless repeated group, pauses on hover or focus, has
+an explicit pause/resume control, and stays still with reduced motion. Reduced
+motion also disables transitions and the tilted package hover. The release section
+presents the yellow icon on a dark Dock tray. The interactive preview uses the
+exact lidded menu bar frame while stopped, and open eyes while awake.
 
 The preview menu now copies the app's real menu (`AwakeMenu.make`) instead of a
 branded card: a status header, "Automation paused" when it applies, Keep Awake or
