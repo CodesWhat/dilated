@@ -138,7 +138,7 @@ struct CLICommandProcessTests {
         result.output.contains(
           """
           It tries to remove the integrations Dilated installed for Claude Code,
-          Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI.
+          Codex, OpenCode, Gemini CLI, Antigravity, Copilot CLI, Cursor and Grok Build CLI.
           Check each tool afterward.
           """))
       #expect(result.errors.isEmpty)
@@ -609,6 +609,19 @@ struct CLIRunCommandProcessTests {
       with: ControlResponse(ok: false, message: "Low Power Mode is on.", code: "lowPowerMode"))
     let result = try await workspace.run(["on"])
     #expect(result.status == 1)
+    #expect(result.errors == "dilated: Low Power Mode is on. Or pass --override-low-power.\n")
+  }
+
+  @Test func aLowPowerRefusalFromTheAppDuringRunNamesTheOverrideFlagOnce() async throws {
+    // The setting lets the CLI's own check pass, so the refusal is the app's.
+    let workspace = try CLIWorkspace.make(settings: #"{"overrideLowPower":true}"#)
+    defer { workspace.finish() }
+    try #require(workspace.app).answer(
+      .runner,
+      with: ControlResponse(ok: false, message: "Low Power Mode is on.", code: "lowPowerMode"))
+    let result = try await workspace.run(["run", "--", "echo", "never"])
+    #expect(result.status == 1)
+    #expect(result.output.isEmpty)
     #expect(result.errors == "dilated: Low Power Mode is on. Or pass --override-low-power.\n")
   }
 

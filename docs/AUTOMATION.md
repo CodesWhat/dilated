@@ -160,8 +160,8 @@ remain available during the durable automation pause.
 
 **Export** under Preferences file in Settings → General saves a JSON file for moving timer and appearance
 choices to another Mac. It includes the default duration, presets, display-sleep
-default, built-in menu bar icon, motion, countdown choices, menu clicks, idle
-opacity and Dock mode. Import shows the current and proposed values before
+default, screen saver choice and its idle time, built-in menu bar icon, motion,
+countdown choices, menu clicks, idle opacity and Dock mode. Import shows the current and proposed values before
 **Apply preferences** saves them. Cancel leaves preferences as they were.
 
 Safety limits, startup behavior, triggers, hotkeys, permissions, local PNGs and
@@ -201,8 +201,9 @@ the last hold ends. From the command line, run `dilated leaving [--action NAME]`
 | Start screen saver | `screen-saver` | Starts the screen saver, unless it's already running |
 
 Existing holds continue, including agent renewals. Once the last hold ends,
-Dilated waits five seconds and runs the action once. An indefinite hold keeps it
-waiting. The menu and `dilated status` name the armed action.
+Dilated waits five seconds and runs the action once. If that was an agent run
+with [closed lid on for agents](#agent-activity), it waits 60 seconds instead. An
+indefinite hold keeps it waiting. The menu and `dilated status` name the armed action.
 
 New holds, Stop, quitting and any system sleep cancel the request. Use the menu's
 cancel item (**Cancel sleep when idle**, or the one naming your action) or
@@ -372,7 +373,8 @@ window; selecting a grid block uses whole hours.
 
 A trigger's saved **Work with the lid closed** choice requires **Turn on closed lid**
 on the Triggers page for the current app run. Saving a rule or launching Dilated cannot
-turn it on. Stop, safety stops, rule edits, permission changes and relaunch revoke that
+turn it on. Turning it on asks you to review the battery warning if you haven't, even on
+the power adapter, unless closed lid is limited to the adapter. Stop, safety stops, rule edits, permission changes and relaunch revoke that
 permission. CLI/AppleScript/Shortcuts closed-lid requests still target their
 specified current holds through their existing gates; they don't turn closed lid on
 for future triggers.
@@ -536,8 +538,8 @@ No command makes a model or network call. `--json` prints the usual response.
 | `dilated agent end --agent NAME --run ID` | Release only this run's hold and delete its record. Safe to repeat, and a run with no record succeeds |
 
 Exit status is 0 on success, 4 when automation is paused and 1 for an ended hold or
-any other error. An ended-ID reply deletes the run's record, so later renewals fail the
-same way. Only an explicit `begin` starts a new hold after that. If the app isn't
+any other error. An ended-ID reply deletes the run's record (`antigravity` keeps it),
+so later renewals fail the same way. Only an explicit `begin` starts a new hold after that. If the app isn't
 running, `begin` and `renew` launch it like `hold` does, while `end` doesn't.
 
 ### Keeping a quiet turn alive with `--pid`
@@ -620,8 +622,10 @@ limit on power** in Settings → Battery and safety to enforce it while connecte
 Changing this choice immediately checks existing holds. Closed-lid safety limits
 remain separate, and Stop still requires explicit Resume automation.
 
-CLI errors use stderr. Exit status 4 means automation is paused, 1 means another
-request or connection error, and `run` returns its child command's status. With
+CLI errors use stderr. Exit status 4 means automation is paused, and 1 means another
+request or connection error. `run` returns its child command's status. If the hold
+can't start, including while automation is paused, `run` exits 1 without starting
+the command. With
 `--json`, app responses include `ok`, optional `id`, `snapshot`, and optional
 `code`/`message`; timestamps are Unix seconds. A false `ok` is a failure even when
 the response also includes diagnostic state.
@@ -680,10 +684,11 @@ launch. Preparing for uninstall removes the registration.
 `dilated prepare-update [--json]` prepares an external package upgrade and quits
 the app, keeping only unexpired timed holds at their original deadlines.
 `dilated prepare-uninstall [--remove-lid-permission] [--json]` removes both login
-items, the owned CLI link and the hooks and plugin Dilated added to your coding tools, discards saved holds and quits. It leaves the closed-lid
+items, the owned CLI link and the hooks and plugin Dilated added to your coding tools, discards saved holds and quits. Removing the hooks is best effort, so an entry can be left behind if a settings file can't be read or written. It leaves the closed-lid
 sudo rule alone unless you pass `--remove-lid-permission`, which asks for an
 administrator password; `brew uninstall --zap` removes it too. Both require
-closed-lid to be off. They remain available while automation is paused
+closed-lid to be off, and turn it off themselves when it's on only for
+[Work with lid closed while agents work](#agent-activity). They remain available while automation is paused
 and do not resume it. Errors keep the app open and prevent package preparation.
 
 The CLI requests termination only from the app process that acknowledged the
@@ -692,8 +697,7 @@ missing/expired preparation, unconfirmed off power readings, or a remaining
 old helper job/process. Fixed read-only system checks are bounded; unknown state
 refuses replacement. The cask invokes this check through declarative steps. Preparation lasts ten minutes
 and is cleared at the next app start. Reopen Dilated after upgrading. See
-[installation](INSTALLATION.md#updates) for the full sequence and remaining
-real-package checks.
+[installation](INSTALLATION.md#updates) for the full sequence.
 
 ## Automation links
 
@@ -762,12 +766,47 @@ OpenCode reports the reply. With the others, a command you approve counts as
 waiting until it finishes, so a limit shorter than the command releases the hold
 while it runs.
 
+**Work with lid closed while agents work** lets hook-driven runs hold closed lid,
+so you can shut the lid and your Mac can sleep after the last run finishes. Turn
+it on from the **Agents** page or, once a run is showing, from the **Agent
+activity** menu. It needs the closed-lid permission and can be on with no agent
+running. Turning it on asks you to review the battery warning if you haven't,
+even on the power adapter, unless closed lid is limited to the adapter. It's off
+each time Dilated opens. Stop, **Sleep now**, resetting preferences, changing a
+closed-lid limit, turning closed lid off for one of its runs or a safety stop
+turns it off. Every closed-lid safety limit applies. Turning triggers off leaves
+it on.
+
+If it can't turn closed lid on for a run, it turns itself off. Closed lid you
+turned on by hand and your armed triggers stay, unless the closed-lid service
+itself failed, which ends all of them.
+
+Only runs reported by hooks get closed lid. When the last run that has it
+finishes, Dilated waits 60 seconds before turning closed lid off, so a queued
+turn can start. Your Mac then sleeps only if the lid is closed. **When holds
+finish** waits for those 60 seconds too. A hold that ends another way, such as by
+Stop or expiry, gets no wait. An agent that's killed reports nothing, so its
+hold, and closed lid with it, can last up to 10 more minutes.
+
+A run gives up closed lid, but keeps its hold, after 30 minutes with no hook
+event, because not every agent reports an interrupted turn. The same happens
+after 30 minutes of waiting for input without a break. It gets closed lid back at
+its next hook event, unless it's still waiting. If nothing else has closed lid on
+and the lid is shut, your Mac sleeps as soon as the run gives it up, with no
+60-second wait. The cost is that a single step that runs longer than 30 minutes
+without a hook event loses closed lid while it runs. OpenCode reports your reply.
+With the others, a command you approve counts as waiting until it finishes.
+Closed lid you turned on by hand isn't affected.
+
+Preparing for an update or removal turns closed lid off by itself when only
+agents hold it.
+
 ## Claude Code hooks
 
 The Claude Code row on the Agents page sets up, checks,
 repairs or removes Dilated's hooks in `~/.claude/settings.json`. Existing settings
 and unrelated hooks are preserved. Each edit of an existing file saves a private
-`dilated-settings-<ID>.backup` beside it. Invalid JSON is refused without changing
+`dilated-settings-<ID>.backup` beside it and keeps the newest five. Invalid JSON is refused without changing
 the file. Restart existing Claude sessions after changing hooks.
 
 The row reads Not set up, Ready or Needs repair. Needs repair includes partial
@@ -782,7 +821,8 @@ SessionEnd release it. Claude does not send Stop after a user interruption, so
 an interrupted turn can retain the hold until that one-hour renewal window ends
 and the remaining ten-minute lease expires. No hook activity means at most
 70 minutes of awake time; use Dilated's Stop to release it immediately. Quiet
-turns longer than an hour need an explicit timed hold. The menu and history label reads `decided by: hook`.
+turns longer than an hour need an explicit timed hold. The menu labels the hold
+`decided by: hook`. The Awake and History pages show the tool's name.
 Dilated's Stop pauses automation, so later hooks cannot recreate an awake hold
 until Resume automation. Hook errors stay quiet and never block Claude.
 
@@ -793,16 +833,18 @@ The hook protocol follows [Claude Code's hook reference](https://code.claude.com
 On the Agents page, choose **Set up** for your tool, including
 OpenCode. Restart the tool to load the changes. All adapters use separate run identities, stay quiet on errors and respect
 Dilated's Stop pause. Automatic quiet-turn renewal is bounded to one hour since
-actual hook activity, followed by at most the remaining ten-minute lease.
+actual hook activity, 30 minutes for Antigravity, followed by at most the
+remaining ten-minute lease.
 
 | Tool | Default file | Lifecycle and activation |
 | --- | --- | --- |
 | Codex | `~/.codex/hooks.json` | Prompt begins; tool hooks renew; Stop, Interrupt and SessionEnd release. Review and trust the new hooks in Codex `/hooks` or Settings > Hooks. Configured does not mean trusted or enabled by policy. |
 | OpenCode | `~/.config/opencode/plugins/dilated.js` | Busy starts; tools renew; idle, error, deletion and plugin disposal release. Restart OpenCode after changing plugins. Other plugin files are untouched; an unrelated file at this exact path is never overwritten or removed. |
 | [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `~/.gemini/settings.json` | BeforeAgent starts the hold. AfterTool renews it. AfterAgent or SessionEnd ends it. Gemini CLI skips all hooks, including your own, in folders you haven't trusted. |
+| Antigravity (CLI, app and IDE) | `~/.gemini/config/hooks.json` | PreInvocation starts or renews the conversation's hold. PostInvocation and PostToolUse renew it. Stop ends it, unless background work is still running. See [Antigravity](#antigravity). |
 | [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference) | `~/.copilot/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse renews it. Stop or SessionEnd ends it. |
 | [Cursor desktop, now Grok Build](https://docs.grok.com/build/agents-window/hooks) | `~/.cursor/hooks.json` | beforeSubmitPrompt starts the hold for the conversation. postToolUse renews it. stop or sessionEnd ends it. Cursor hooks report no waiting state to Dilated. Dilated's Claude Code hooks ignore turns from Cursor and Grok Build, so install the hooks for those tools. |
-| [Grok Build CLI](https://docs.grok.com/build/features/hooks) | `~/.grok/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse or PostToolUseFailure renews it. Stop, StopFailure, StopCancelled (Ctrl+C, a declined permission or the turn limit) or SessionEnd ends it, and so does the idle notification that follows about a minute after a session settles. Permission requests and questions report the run as waiting for input. A subagent's turn is covered by the main turn's hold. If you set `GROK_HOME`, copy this file into that folder's `hooks` directory yourself. Grok Build also runs Claude Code hooks, but Dilated's Claude Code hooks ignore its turns, so install these too. |
+| [Grok Build CLI](https://docs.grok.com/build/features/hooks) | `~/.grok/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse or PostToolUseFailure renews it. Stop, StopFailure, StopCancelled (Ctrl+C, a declined permission or the turn limit) or SessionEnd ends it, and so does the idle notification that follows about a minute after a session settles. Permission requests and questions report the run as waiting for input. A subagent's turn is covered by the main turn's hold. If you set `GROK_HOME`, copy this file into that folder's `hooks` directory yourself. Grok Build also runs Claude Code hooks, but Dilated's Claude Code hooks ignore its turns, so install these too. Claude Code started from Grok's terminal is counted as its own run. |
 
 Install/repair preserves existing hooks and private backups. Removal deletes only
 Dilated's entries or owned plugin. These controls target the default user paths;
@@ -815,6 +857,42 @@ Contracts: [Codex hooks](https://learn.chatgpt.com/docs/hooks),
 [OpenCode 1.19.5 session status schema](https://github.com/anomalyco/opencode/blob/v1.19.5/packages/schema/src/session-status-event.ts).
 Fixture configuration, actual CLI/socket isolation and generated plugin execution
 are tested; these tests use recorded event shapes without running a live model turn.
+
+### Antigravity
+
+Antigravity setup works for the CLI (`agy`), the desktop app and the IDE, which
+all read `~/.gemini/config/hooks.json`. The Gemini CLI setup doesn't cover
+Antigravity, which doesn't read hooks from `~/.gemini/settings.json`. Dilated
+adds one entry named `dilated` and keeps the file's other entries. If that entry
+has `"enabled": false`, the row says it's off. Turn it back on in the file first.
+
+Each conversation and each subagent has its own hold. A Stop that says
+background work is still running keeps the hold, unless the turn was cancelled or
+failed.
+
+If you end the hold, pause automation or quit Dilated during a turn, the rest of
+that turn leaves it ended and doesn't reopen the app. A new subagent, or work
+Antigravity picks up by itself after a background command finishes, counts as a
+new turn. So does a turn that another tool's Stop hook keeps going. A hold that
+ran out, because the Mac slept or no events arrived, starts again at the next
+model call if Dilated is running.
+
+A user switch that stops holds does not end the turn's hold when **Resume when
+you return** is on. The hold comes back with you. If its lease ran out while you
+were away, the next model call starts a new one.
+
+A cancelled turn isn't reported. The hold can last up to 40 minutes after the
+last hook event: Dilated stops renewing after 30 minutes without one, and the
+last 10-minute lease can run on after that. Use Dilated's Stop to release it at
+once. A finished turn whose background process keeps running, such as a dev
+server, can hold for up to 40 minutes too. One tool call that runs longer than 30
+minutes sends no events either, so the hold can end while the call is still
+running, within 40 minutes of the event before it. The next model call starts a
+new hold. Use a timer for commands that long.
+
+Antigravity has no waiting state in Dilated, because it has no approval or input
+event. Its event shapes come from Google's hook documentation and are tested with
+fixtures, not with a running Antigravity.
 
 ### CPU fallback presets
 

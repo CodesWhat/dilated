@@ -75,12 +75,46 @@ private final class ManualTicks: @unchecked Sendable {
   func fire() { lock.withLock { handler }?() }
 }
 
+/// The heartbeat as the watchdog last read it, so a test can wait for one it hasn't seen.
+private final class LastRead: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value: String?
+  var text: String? { lock.withLock { value } }
+  func record(_ read: String?) -> String? {
+    lock.withLock { value = read }
+    return read
+  }
+}
+
+/// The number on a fully written line, or nil for a missing or half written one.
+private func beatNumber(_ line: String?) -> Int? {
+  guard let line, line.hasSuffix("\n") else { return nil }
+  return Int(line.dropLast())
+}
+
+private func isStopped(_ pid: Int32) -> Bool {
+  var info = proc_bsdinfo()
+  let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+  return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size && info.pbi_status == SSTOP
+}
+
+/// Waits until `condition` holds. The limit only bounds a broken run, so it's far longer than a
+/// busy Mac needs.
+private func eventually(_ what: Comment, _ condition: () -> Bool) async throws {
+  let deadline = ContinuousClock.now.advanced(by: .seconds(90))
+  while !condition() {
+    try #require(ContinuousClock.now < deadline, what)
+    try await Task.sleep(for: .milliseconds(10))
+  }
+}
+
 private func watchdog(
   _ generation: UUID, store: ClosedLidMarkerStore, power: FakePower, pid: Int32, start: Int64,
   timeout: Duration = .milliseconds(300), pollInterval: Duration = .milliseconds(20),
   monotonic: @escaping @Sendable () -> Duration = ClosedLidWatchdog.suspendingNow,
   ticker: @escaping @Sendable (Duration, @escaping @Sendable () -> Void) -> @Sendable () -> Void =
-    ClosedLidWatchdog.timerTicker
+    ClosedLidWatchdog.timerTicker,
+  readHeartbeat: (@Sendable () -> String?)? = nil
 ) -> ClosedLidWatchdog {
   ClosedLidWatchdog(
     generation: generation, pollInterval: pollInterval,
@@ -89,7 +123,7 @@ private func watchdog(
       ProcessExit.register(pid: pid, startMicros: start, handler: handler)
     },
     power: power, clearMarker: { store.clear(generation: generation) },
-    readHeartbeat: { store.readHeartbeat() }, heartbeatTimeout: timeout,
+    readHeartbeat: readHeartbeat ?? { store.readHeartbeat() }, heartbeatTimeout: timeout,
     monotonic: monotonic, ticker: ticker)
 }
 
@@ -273,14 +307,44 @@ struct ClosedLidHeartbeatTests {
     let start = try #require(ProcessStartTime.micros(pid: pid))
     try store.write(marker(generation, pid: pid, start: start))
     let power = FakePower()
+    let clock = ManualMonotonic()
+    let ticks = ManualTicks()
+    let seen = LastRead()
+    // The timeout runs on the manual clock, so a child starved of CPU can't look stalled.
     let dog = watchdog(
       generation, store: store, power: power, pid: pid, start: start,
-      timeout: .seconds(5), pollInterval: .milliseconds(100))
-    let outcome = Task { await dog.run() }
-    // Well under the timeout, so a slow runner can't make the live loop look stalled.
-    try await Task.sleep(for: .seconds(2))
+      timeout: .seconds(5), monotonic: { clock.now }, ticker: ticks.ticker,
+      readHeartbeat: { seen.record(store.readHeartbeat()) })
+    let finished = Tally()
+    let outcome = Task {
+      let result = await dog.run()
+      finished.add()
+      return result
+    }
+    defer { outcome.cancel() }
+    await ticks.waitUntilArmed()
+    // Twelve seconds in all, well past the timeout: only the new beats keep it alive.
+    for _ in 1...4 {
+      try await eventually("the child never wrote a new heartbeat") {
+        guard let beat = beatNumber(store.readHeartbeat()) else { return false }
+        return beat != beatNumber(seen.text)
+      }
+      clock.advance(.seconds(3))
+      ticks.fire()
+    }
+    // A poll only queues its verdict, so give a wrong one real time to be acted on. A busy Mac
+    // can't fail this: it checks that nothing happened.
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(finished.count == 0)
     #expect(await power.calls.isEmpty)
+    #expect(store.read() != nil)
     kill(pid, SIGSTOP)
+    try await eventually("the child never stopped") { isStopped(pid) }
+    // Takes in whatever the child wrote before it stopped.
+    ticks.fire()
+    clock.advance(.seconds(6))
+    ticks.fire()
+    try await eventually("the watchdog never reverted") { finished.count == 1 }
     #expect(await outcome.value == .reverted)
     #expect(await power.calls == [false])
     #expect(store.read() == nil)

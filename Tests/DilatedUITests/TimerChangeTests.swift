@@ -246,6 +246,91 @@ private actor RecordingLidPower: ClosedLidPowerControlling {
     #expect(await power.changes == enabled + [false])
   }
 
+  @Test(
+    arguments: [(28_800, 900), (900, 28_800), (nil, 900), (900, nil)] as [(Double?, Double?)],
+    [false, true])
+  func aPickShorterThanTheLongestTimerIsNeverRefused(
+    lengths: (TimeInterval?, TimeInterval?), lowPower: Bool
+  ) throws {
+    let directory = stateDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var power = PowerState()
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { power })
+    defer { model.shutdown() }
+    model.settings.batteryFloor = 30
+    model.settings.overrideLowPower = true
+    var offers = 0
+    model.onBatteryOverrideNeeded = { _ in offers += 1 }
+    power = lowPower ? .init(lowPowerMode: true) : .init(onBattery: true, batteryPercent: 15)
+    model.start(duration: lengths.0, batteryOverride: true)
+    model.start(duration: lengths.1, batteryOverride: true)
+    let newest = try #require(model.engine.holds.last?.id)
+    try #require(model.engine.holds.count == 2)
+    model.settings.overrideLowPower = false
+
+    // Later than every timer: asked or refused, and both are left alone.
+    if lengths.0 != nil && lengths.1 != nil {
+      let running = model.engine.holds
+      model.replaceTimer(duration: 36_000)
+      let refusal: WakeError = lowPower ? .lowPowerMode : .lowBattery
+      #expect(model.message == refusal.localizedDescription)
+      #expect(offers == (lowPower ? 0 : 1) && model.engine.holds == running)
+      model.message = nil
+      offers = 0
+    }
+
+    model.replaceTimer(duration: 3600)
+    #expect(model.message == nil && offers == 0)
+    #expect(model.engine.holds.map(\.id) == [newest])
+    let changed = try #require(model.engine.holds.first)
+    #expect(changed.expiry.map { $0.timeIntervalSinceNow <= 3600 } == true)
+    #expect(lowPower ? changed.lowPowerOverride : changed.batteryOverride == true)
+  }
+
+  @Test(arguments: [false, true])
+  func aShorterPickKeepsClosedLidOnAndEndsItWithTheNewTime(longTimerHasLid: Bool) async throws {
+    let directory = stateDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let power = RecordingLidPower()
+    let transport = LocalClosedLidTransport(
+      power: power,
+      environment: {
+        .init(powerSource: .ac, batteryPercent: 100, thermal: .nominal, lidClosed: false)
+      },
+      tickInterval: .seconds(3600))
+    var onBattery = false
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory),
+      power: { .init(onBattery: onBattery, batteryPercent: 15) },
+      closedLid: ClosedLidController(transport: transport),
+      closedLidPermission: readyPermissionModel())
+    defer { model.shutdown() }
+    model.settings.batteryFloor = 30
+    model.onBatteryOverrideNeeded = { _ in Issue.record("asked about the battery") }
+    model.start(duration: 28_800, batteryOverride: true)
+    model.start(duration: 900, batteryOverride: true)
+    let lidHold = model.engine.holds.map(\.id)[longTimerHasLid ? 0 : 1]
+    try await model.setClosedLid(id: lidHold, enabled: true)
+    let enabled = await power.changes
+    try #require(enabled.last == true)
+    onBattery = true
+    model.refreshPower()
+    try #require(model.engine.holds.count == 2)
+
+    model.replaceTimer(duration: 3600)
+    try await model.synchronizeClosedLid()
+    #expect(model.engine.holds.map(\.id) == [lidHold])
+    #expect(model.engine.holds.first?.closedLid == true && model.closedLid.active)
+    #expect(await power.changes == enabled)
+
+    model.replaceTimer(duration: 0.05)
+    try await Task.sleep(for: .milliseconds(80))
+    model.tick()
+    try await model.synchronizeClosedLid()
+    #expect(model.engine.holds.isEmpty && !model.closedLid.active)
+    #expect(await power.changes == enabled + [false])
+  }
+
   @Test func withoutAClosedLidTimerTheNewestIsChanged() throws {
     let directory = stateDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }

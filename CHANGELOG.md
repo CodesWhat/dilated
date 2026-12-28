@@ -6,6 +6,33 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-28
+
+### Added
+
+- **Work with lid closed while agents work**, on the Agents page and in the Agent activity menu. Turn it on and hook-driven agent runs hold closed-lid mode, so you can shut the lid. It's off each time Dilated opens, and every closed-lid safety limit applies.
+- When the last run finishes, Dilated waits 60 seconds for another turn, then turns closed-lid mode off. Your Mac sleeps then only if the lid is closed. An action set for when holds finish waits for those 60 seconds.
+- A run gives up closed-lid mode, but keeps its hold, after 30 minutes with no hook event or 30 minutes of waiting for input, because not every agent reports an interrupted turn. It gets closed-lid mode back at its next event, unless it's still waiting. A single step longer than 30 minutes without an event loses closed-lid mode while it runs.
+- Preparing an update or removal turns closed-lid mode off by itself when only agents hold it.
+- Dilated can keep your Mac awake while Google Antigravity works, in the CLI, the desktop app and the IDE. Set it up on the Agents page and restart Antigravity. A cancelled turn isn't reported, so the hold can last up to 40 minutes after the last hook event, and there's no waiting state.
+
+### Changed
+
+- Turning on closed lid for a trigger or for agents asks for the battery warning even on the power adapter, so a later start on battery isn't refused. It doesn't ask when closed lid is limited to the adapter.
+
+### Fixed
+
+- With several timers running, picking a duration that ends no later than the last of them is no longer refused or asked about for the battery limit or Low Power Mode.
+- Claude Code started from Grok Build's terminal keeps your Mac awake. Dilated took it for one of Grok's own turns and ignored it.
+- Preparing an update or removal right after Dilated opens waits for its launch checks instead of refusing, and a refusal says why. Ctrl-C during that wait cancels the request.
+- Agent activity, the agent finished event and releasing a waiting agent work with real agent hooks. They haven't since 2.4.0.
+- A hook that gave up waiting for a busy app no longer leaves a hold running.
+- Ctrl-C while an update or removal is being prepared now cancels it, as long as nothing has been removed yet.
+- Timers saved for an update are no longer lost when something else happens while Dilated is quitting.
+- If you edit a coding tool's settings while Dilated is changing its hooks, your edit is much less likely to be overwritten.
+- Removing or repairing hooks keeps a command of yours that's joined to Dilated's with `&&`.
+- Resetting all settings a second time no longer goes through while normal sleep still isn't turned back on.
+
 ## [2.5.1] - 2026-12-27
 
 ### Changed
@@ -303,7 +330,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.5.1...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/CodesWhat/dilated/compare/v2.5.1...v2.6.0
 [2.5.1]: https://github.com/CodesWhat/dilated/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/CodesWhat/dilated/compare/v2.4.2...v2.5.0
 [2.4.2]: https://github.com/CodesWhat/dilated/compare/v2.4.1...v2.4.2

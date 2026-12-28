@@ -92,6 +92,87 @@ struct AgentHooksTests {
     try installer.install()
     #expect(try installer.health() == .installed)
   }
+  /// The check finds the finished backup already there, so nothing but the replace follows it.
+  @Test func theBackupIsWrittenBeforeTheConcurrentEditCheck() throws {
+    var (directory, installer) = try rig()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    for index in 0..<ClaudeHookInstallation.backupsToKeep {
+      let old = directory.appendingPathComponent("dilated-settings-old\(index).backup")
+      try Data("old\(index)".utf8).write(to: old)
+      try FileManager.default.setAttributes(
+        [.modificationDate: Date(timeIntervalSince1970: 1000)], ofItemAtPath: old.path)
+    }
+    let original = Data(#"{"model":"test"}"#.utf8)
+    try original.write(to: installer.settingsURL)
+    let edited = Data(#"{"model":"edited elsewhere"}"#.utf8)
+    let url = installer.settingsURL
+    let folder = directory
+    @Sendable func backups() throws -> [Data] {
+      try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "backup" }.map { try Data(contentsOf: $0) }
+    }
+    var atCheck: [Data] = []
+    installer.beforeWriteCheck = {
+      atCheck = try backups()
+      try edited.write(to: url)
+    }
+    #expect(throws: InputError.self) { try installer.install() }
+    // The new backup is there, and no old one has been pruned for it yet.
+    #expect(atCheck.count == ClaudeHookInstallation.backupsToKeep + 1)
+    #expect(atCheck.contains(original))
+    // Refused: the edit stays, and so do exactly the old backups.
+    #expect(try Data(contentsOf: url) == edited)
+    #expect(try backups().count == ClaudeHookInstallation.backupsToKeep)
+    #expect(try !backups().contains(original))
+  }
+
+  /// Repair and removal take only a command that is all Dilated's.
+  @Test(arguments: AgentHookTool.allCases.filter { $0.settingsPath != nil })
+  func aUsersCommandJoinedToDilatedsIsTheirs(tool: AgentHookTool) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "joined-hooks-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let file = directory.appendingPathComponent("settings.json")
+    let installer = AgentHookInstallation(
+      settingsURL: file,
+      executable: URL(fileURLWithPath: "/Applications/Dilated's App.app/Contents/MacOS/dilated"),
+      tool: tool)
+    try installer.install()
+    let ours = try #require(try commands(in: file).first)
+    #expect(try commands(in: file).allSatisfy { $0 == ours })
+    let user = ours.hasPrefix("exec ") ? "exec '/usr/local/bin/notify'" : "'/usr/local/bin/notify'"
+    let joined = [user + " && " + ours, user + " 'done' && " + ours]
+    var text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+    func encoded(_ value: String) throws -> String {
+      String(
+        decoding: try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]),
+        as: UTF8.self)
+    }
+    // Two of Dilated's handlers in the file become the user's.
+    for command in joined {
+      // With its quotes, so a command already joined to ours doesn't match.
+      let found = try #require(text.range(of: try encoded(ours)))
+      text.replaceSubrange(found, with: try encoded(command))
+    }
+    try Data(text.utf8).write(to: file)
+    try installer.remove()
+    #expect(try commands(in: file).sorted() == joined.sorted())
+  }
+
+  private func commands(in file: URL) throws -> [String] {
+    func strings(_ value: Any) -> [String] {
+      if let object = value as? [String: Any] {
+        return object.flatMap { key, value -> [String] in
+          if ["command", "bash"].contains(key), let command = value as? String { return [command] }
+          return strings(value)
+        }
+      }
+      return (value as? [Any] ?? []).flatMap(strings)
+    }
+    return strings(try JSONSerialization.jsonObject(with: Data(contentsOf: file)))
+  }
+
   @Test func markerInsideUserCommandsIsPreserved() throws {
     let (directory, installer) = try rig()
     defer { try? FileManager.default.removeItem(at: directory) }

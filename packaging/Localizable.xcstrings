@@ -1393,6 +1393,22 @@
         }
       }
     },
+    "A closed-lid permission change is still open. Finish or cancel it, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Änderung der Zugeklappt-Berechtigung ist noch offen. Schließe sie ab oder brich sie ab und versuche es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A closed-lid permission change is still open. Finish or cancel it, then try again."
+          }
+        }
+      }
+    },
     "A closed-lid safety policy is required." : {
       "localizations" : {
         "de" : {
@@ -4753,6 +4769,22 @@
         }
       }
     },
+    "Closed lid is off for agents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus ist für Agenten aus"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid is off for agents"
+          }
+        }
+      }
+    },
     "Closed lid is off for this trigger" : {
       "localizations" : {
         "de" : {
@@ -4781,6 +4813,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed lid is on"
+          }
+        }
+      }
+    },
+    "Closed lid is on for agents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus ist für Agenten an"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid is on for agents"
           }
         }
       }
@@ -4817,6 +4865,22 @@
         }
       }
     },
+    "Closed lid is still on, turning off shortly" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus ist noch an und wird gleich ausgeschaltet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid is still on, turning off shortly"
+          }
+        }
+      }
+    },
     "Closed lid isn't ready. Check the Closed lid page before turning it on for a trigger." : {
       "localizations" : {
         "de" : {
@@ -4829,6 +4893,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed lid isn't ready. Check the Closed lid page before turning it on for a trigger."
+          }
+        }
+      }
+    },
+    "Closed lid isn't ready. Check the Closed lid page before turning it on for agents." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus ist nicht bereit. Prüfe die Seite „Zugeklappt“, bevor du ihn für Agenten einschaltest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid isn't ready. Check the Closed lid page before turning it on for agents."
           }
         }
       }
@@ -4849,6 +4929,22 @@
         }
       }
     },
+    "Closed lid turned off for agents: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus für Agenten ausgeschaltet: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid turned off for agents: %@"
+          }
+        }
+      }
+    },
     "Closed lid turned off for triggers: %@" : {
       "localizations" : {
         "de" : {
@@ -4861,6 +4957,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed lid turned off for triggers: %@"
+          }
+        }
+      }
+    },
+    "Closed lid turned off. Turn it on for agents again to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus ausgeschaltet. Schalte ihn für Agenten erneut ein, um fortzufahren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid turned off. Turn it on for agents again to continue."
           }
         }
       }
@@ -5005,6 +5117,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed-lid mode is off."
+          }
+        }
+      }
+    },
+    "Closed-lid mode is on or changing. Turn it off, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus ist aktiv oder wird gerade geändert. Schalte ihn aus und versuche es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid mode is on or changing. Turn it off, then try again."
+          }
+        }
+      }
+    },
+    "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. " : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus ist aktiv. Beim Zurücksetzen wird er deaktiviert, und der Mac wechselt beim Zuklappen in den Ruhezustand. "
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. "
           }
         }
       }
@@ -7377,6 +7521,22 @@
         }
       }
     },
+    "Dilated is already preparing or quitting. If it stays open, try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated trifft bereits Vorbereitungen oder wird beendet. Wenn die App geöffnet bleibt, versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is already preparing or quitting. If it stays open, try again."
+          }
+        }
+      }
+    },
     "Dilated is already running for this state directory." : {
       "localizations" : {
         "de" : {
@@ -7457,6 +7617,22 @@
         }
       }
     },
+    "Dilated is installing an update. Try again after it reopens." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated installiert gerade ein Update. Versuche es erneut, wenn die App wieder geöffnet ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is installing an update. Try again after it reopens."
+          }
+        }
+      }
+    },
     "Dilated is keeping your Mac awake." : {
       "localizations" : {
         "de" : {
@@ -7485,6 +7661,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dilated is quitting."
+          }
+        }
+      }
+    },
+    "Dilated is still finishing its launch check. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated schließt noch die Prüfung beim Start ab. Versuche es gleich erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is still finishing its launch check. Try again in a moment."
+          }
+        }
+      }
+    },
+    "Dilated is still turning normal sleep back on. Try again in a moment. If this keeps happening, check the Closed lid page." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated stellt den normalen Ruhezustand noch wieder her. Versuche es gleich erneut. Wenn das so bleibt, prüfe die Seite „Zugeklappt“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated is still turning normal sleep back on. Try again in a moment. If this keeps happening, check the Closed lid page."
           }
         }
       }
@@ -8861,6 +9069,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finish the current closed-lid permission change before turning it on for a trigger."
+          }
+        }
+      }
+    },
+    "Finish the current closed-lid permission change before turning it on for agents." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließe die laufende Änderung der Zugeklappt-Berechtigung ab, bevor du den Modus für Agenten einschaltest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish the current closed-lid permission change before turning it on for agents."
           }
         }
       }
@@ -10561,6 +10785,22 @@
         }
       }
     },
+    "Keeps your Mac awake while Antigravity works, in the CLI, the app and the IDE. Antigravity doesn't report a cancelled turn, so the hold can last up to 40 minutes after the last hook event. Existing hooks are kept and edits get a private backup. Restart Antigravity after changing hooks." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hält deinen Mac wach, während Antigravity arbeitet, in der CLI, der App und der IDE. Antigravity meldet einen abgebrochenen Durchlauf nicht, daher kann die Sitzung nach dem letzten Hook-Ereignis noch bis zu 40 Minuten bestehen bleiben. Vorhandene Hooks bleiben erhalten, und vor Änderungen wird ein privates Backup angelegt. Starte Antigravity neu, nachdem du Hooks geändert hast."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps your Mac awake while Antigravity works, in the CLI, the app and the IDE. Antigravity doesn't report a cancelled turn, so the hold can last up to 40 minutes after the last hook event. Existing hooks are kept and edits get a private backup. Restart Antigravity after changing hooks."
+          }
+        }
+      }
+    },
     "Keyboard shortcut" : {
       "localizations" : {
         "de" : {
@@ -10637,6 +10877,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Let the Mac sleep when"
+          }
+        }
+      }
+    },
+    "Lets you close the lid while an agent works. If it's still closed, your Mac sleeps about a minute after the last one finishes. Turns off when Dilated quits or a safety limit stops it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst den Deckel schließen, während ein Agent arbeitet. Ist er dann noch zu, wechselt dein Mac etwa eine Minute, nachdem der letzte fertig ist, in den Ruhezustand. Geht aus, wenn Dilated beendet wird oder eine Schutzgrenze greift."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets you close the lid while an agent works. If it's still closed, your Mac sleeps about a minute after the last one finishes. Turns off when Dilated quits or a safety limit stops it."
           }
         }
       }
@@ -12333,6 +12589,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Off, confirmed"
+          }
+        }
+      }
+    },
+    "Off. Turn on Dilated's entry in Antigravity's hooks.json." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus. Aktiviere den Eintrag von Dilated in der hooks.json von Antigravity."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off. Turn on Dilated's entry in Antigravity's hooks.json."
           }
         }
       }
@@ -14477,6 +14749,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reset unreadable settings…"
+          }
+        }
+      }
+    },
+    "Resetting also turns off closed lid for agents and triggers. " : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Zurücksetzen wird auch der Zugeklappt-Modus für Agenten und Auslöser ausgeschaltet. "
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resetting also turns off closed lid for agents and triggers. "
           }
         }
       }
@@ -18353,22 +18641,6 @@
         }
       }
     },
-    "Turn off closed-lid and finish permission changes before preparing the package." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schalte vor der Paketvorbereitung den Zugeklappt-Modus aus und schließe Änderungen an der Berechtigung ab."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn off closed-lid and finish permission changes before preparing the package."
-          }
-        }
-      }
-    },
     "Turn off closed-lid and finish permission changes before updating." : {
       "localizations" : {
         "de" : {
@@ -19917,6 +20189,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Work with lid closed for %@"
+          }
+        }
+      }
+    },
+    "Work with lid closed while agents work" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt weiterarbeiten, solange Agenten arbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Work with lid closed while agents work"
           }
         }
       }

@@ -1,4 +1,5 @@
 import AppKit
+import DilatedControl
 import DilatedCore
 import Observation
 import SwiftUI
@@ -173,6 +174,56 @@ import ViewInspector
   private func descendants(of root: NSView) -> [NSView] {
     [root] + root.subviews.flatMap { descendants(of: $0) }
   }
+
+  #if DEBUG
+    /// Repair can't turn a switched-off entry back on, so only a drifted one offers it.
+    @Test(arguments: [true, false])
+    func anOffAntigravityRowHasNoRepairButton(off: Bool) throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let installation = AgentHookInstallation(
+        settingsURL: directory.appendingPathComponent("hooks.json"),
+        executable: URL(fileURLWithPath: "/usr/bin/true"), tool: .antigravity)
+      try installation.install()
+      var root = try #require(
+        JSONSerialization.jsonObject(with: Data(contentsOf: installation.settingsURL))
+          as? [String: Any])
+      var entry = try #require(root["dilated"] as? [String: Any])
+      if off { entry["enabled"] = false } else { entry["Stop"] = nil }
+      root["dilated"] = entry
+      try JSONSerialization.data(withJSONObject: root).write(to: installation.settingsURL)
+      var panel = try AgentHooksSettings(report: { _ in }, installation: installation).inspect()
+        .find(AgentIntegrationPanel.self).actualView()
+      var mounted: AgentIntegrationPanel?
+      panel.didAppear = { mounted = $0 }
+      let host = NSHostingView(rootView: panel.frame(width: 620))
+      defer { mounted = nil }
+      try render(host)
+      let view = try #require(mounted)
+      // The row lays its controls out more than once, so compare names, not counts.
+      func titles() throws -> Set<String> {
+        Set(
+          try view.inspect().findAll(ViewType.Button.self).compactMap {
+            try? $0.labelView().text().string()
+          })
+      }
+      #expect(try titles() == (off ? [] : ["Repair"]))
+      // The question mark opens the help, which keeps Check again and Remove.
+      try view.inspect().find(ViewType.Button.self).tap()
+      try render(host)
+      #expect(
+        try titles() == (off ? ["Check again", "Remove"] : ["Repair", "Check again", "Remove"]))
+      if off {
+        _ = try view.inspect().find(
+          text: "Off. Turn on Dilated's entry in Antigravity's hooks.json.")
+        try view.inspect().find(button: "Remove").tap()
+        #expect(try installation.health() == .missing)
+      }
+    }
+  #endif
 
   private func render(_ view: NSView) throws {
     view.setFrameSize(view.fittingSize)

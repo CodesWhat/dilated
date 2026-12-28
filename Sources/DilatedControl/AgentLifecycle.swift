@@ -16,6 +16,8 @@ public struct AgentCommand: Equatable, Sendable {
   public var pid: Int32?
   public var decidedByHook: Bool
   public var waiting = false
+  /// A begin from a later model call of a turn already under way, not from its start.
+  public var continuesTurn = false
   /// The agent's own ID for the turn, when its hooks report one.
   public var turn: String?
 
@@ -119,6 +121,8 @@ public struct AgentRunRecord: Codable, Equatable, Sendable {
   public var hookRenewUntil: Date?
   /// The turn that last began this run. An end that names another turn leaves the hold alone.
   public var turn: String?
+  /// Set when the hold was ended rather than left to lapse, so the turn can't start another.
+  public var ended: Bool?
 
   public init(
     holdID: UUID, lastRenew: Date, renewerPID: Int32? = nil, renewerStartMicros: Int64? = nil,
@@ -136,9 +140,15 @@ public struct AgentRunRecord: Codable, Equatable, Sendable {
 public struct AgentLifecycle {
   public static let leaseSeconds: TimeInterval = 600
   public static let hookQuietSeconds: TimeInterval = 3600
+  /// Antigravity reports nothing when a turn is cancelled, so its quiet runs end sooner.
+  public static func hookQuietSeconds(for agent: String) -> TimeInterval {
+    agent == AgentHookTool.antigravity.rawValue ? 1800 : hookQuietSeconds
+  }
   public let directory: URL
   /// Sends one request to the app, launching it first when the caller wants that.
   public let transport: (ControlRequest) async throws -> ControlResponse
+  /// The same, without opening a closed app. Every request of a continuing turn goes through it.
+  public let quietTransport: (ControlRequest) async throws -> ControlResponse
   public let pids: AgentPIDs
   /// Starts a detached renewer for a run and returns its pid. Nil means `--pid` starts nothing.
   public let spawnRenewer: (@Sendable (AgentCommand, Int32) throws -> Int32)?
@@ -146,11 +156,13 @@ public struct AgentLifecycle {
   public init(
     stateDirectory: URL, pids: AgentPIDs = .system,
     spawnRenewer: (@Sendable (AgentCommand, Int32) throws -> Int32)? = nil,
+    quietTransport: ((ControlRequest) async throws -> ControlResponse)? = nil,
     transport: @escaping (ControlRequest) async throws -> ControlResponse
   ) {
     self.directory = stateDirectory.appendingPathComponent("agents", isDirectory: true)
     self.pids = pids
     self.spawnRenewer = spawnRenewer
+    self.quietTransport = quietTransport ?? transport
     self.transport = transport
   }
 
@@ -224,7 +236,68 @@ public struct AgentLifecycle {
         ? AgentCommand.hookLabel(for: command.agent) : Hold.agentLabel(command.agent)
     }
     if command.decidedByHook { request.agentPhase = command.waiting ? .waiting : .working }
-    return try await transport(request)
+    // Only a turn's start may open a closed app.
+    return try await (command.continuesTurn ? quietTransport : transport)(request)
+  }
+
+  /// Antigravity begins on every model call, so a missing record means begin. A failed renew keeps
+  /// its record, to remember a hold that was ended.
+  func remembersEnds(_ command: AgentCommand) -> Bool {
+    command.agent == AgentHookTool.antigravity.rawValue
+  }
+
+  /// Marks the run unless its hold only ran out. Paused automation, a hold the app says it ended and
+  /// one gone before its lease was up were all ended. A lease outlived is a sleep or a lost renewer.
+  private func noteEnd(
+    _ command: AgentCommand, code: String?, saidEnded: Bool = false, now: Date
+  ) throws {
+    guard var record = load(command), record.ended != true else { return }
+    let ranOut = now >= record.lastRenew.addingTimeInterval(Self.leaseSeconds)
+    guard
+      code == WakeError.automationPaused.rawValue
+        || (code == WakeError.holdNotFound.rawValue && (saidEnded || !ranOut))
+    else { return }
+    record.ended = true
+    try save(record, for: command)
+  }
+
+  /// Renews the recorded hold and saves what came of it. Never creates one.
+  private nonisolated(nonsending) func renew(
+    _ record: AgentRunRecord, for command: AgentCommand, now: Date
+  ) async throws -> ControlResponse {
+    let renewed: ControlResponse
+    do {
+      renewed = try await lease(command, id: record.holdID)
+    } catch let error as AppConnectionUnavailable {
+      // A closed app holds nothing, and opening it again doesn't restore an agent's hold.
+      if remembersEnds(command) {
+        try noteEnd(command, code: WakeError.holdNotFound.rawValue, now: now)
+      }
+      throw error
+    }
+    guard renewed.ok else {
+      if remembersEnds(command) {
+        // A hold set aside for the user's return isn't over yet.
+        if renewed.setAside != true {
+          try noteEnd(
+            command, code: renewed.code,
+            saidEnded: renewed.released == true || renewed.stopped == true, now: now)
+        }
+      } else if renewed.code == WakeError.holdNotFound.rawValue {
+        clear(command)
+      }
+      return renewed
+    }
+    var updated = record
+    updated.lastRenew = now
+    updated.ended = nil
+    if command.decidedByHook {
+      updated.hookRenewUntil = now.addingTimeInterval(
+        Self.hookQuietSeconds(for: command.agent))
+    }
+    try save(updated, for: command)
+    ensureRenewer(command)
+    return ControlResponse(ok: true, id: record.holdID)
   }
 
   private static let ended = ControlResponse(
@@ -327,35 +400,40 @@ public struct AgentLifecycle {
       switch command.verb {
       case .begin:
         if var record = load(command) {
-          // Saved before asking the app: the turn has started even if the renew fails.
-          if record.turn != command.turn {
-            record.turn = command.turn
-            try save(record, for: command)
-          }
-          let renewed = try await lease(command, id: record.holdID)
-          if renewed.ok {
-            var updated = record
-            updated.lastRenew = now
-            if command.decidedByHook {
-              updated.hookRenewUntil = now.addingTimeInterval(Self.hookQuietSeconds)
+          if command.continuesTurn {
+            // Mid-turn, an ended hold stays ended. One that ran out starts again, and its record
+            // stays until the new hold replaces it.
+            let renewed = try await renew(record, for: command, now: now)
+            guard renewed.code == WakeError.holdNotFound.rawValue, load(command)?.ended != true
+            else { return renewed }
+          } else {
+            // Saved before asking the app: the turn has started even if the renew fails.
+            if record.turn != command.turn || record.ended != nil {
+              record.turn = command.turn
+              record.ended = nil
+              try save(record, for: command)
             }
-            try save(updated, for: command)
-            ensureRenewer(command)
-            return ControlResponse(ok: true, id: record.holdID)
+            let renewed = try await renew(record, for: command, now: now)
+            // Paused or any other refusal leaves things alone. Only an ended ID starts a new hold.
+            guard renewed.code == WakeError.holdNotFound.rawValue else { return renewed }
+            clear(command)
           }
-          // Paused or any other refusal leaves things alone. Only an ended ID starts a new hold.
-          guard renewed.code == WakeError.holdNotFound.rawValue else { return renewed }
-          clear(command)
         }
         let started = try await lease(command, id: nil)
         guard started.ok, let id = started.id else { return started }
-        try save(
-          AgentRunRecord(
-            holdID: id, lastRenew: now,
-            hookRenewUntil: command.decidedByHook
-              ? now.addingTimeInterval(Self.hookQuietSeconds) : nil,
-            turn: command.turn),
-          for: command)
+        do {
+          try save(
+            AgentRunRecord(
+              holdID: id, lastRenew: now,
+              hookRenewUntil: command.decidedByHook
+                ? now.addingTimeInterval(Self.hookQuietSeconds(for: command.agent)) : nil,
+              turn: command.turn),
+            for: command)
+        } catch {
+          // Without the record no later event can end the new hold.
+          _ = try? await quietTransport(ControlRequest(action: .release, id: id))
+          throw error
+        }
         ensureRenewer(command)
         return ControlResponse(ok: true, id: id)
       case .renew:
@@ -363,19 +441,7 @@ public struct AgentLifecycle {
         if !command.decidedByHook, let deadline = record.hookRenewUntil, now >= deadline {
           return Self.ended
         }
-        let renewed = try await lease(command, id: record.holdID)
-        if renewed.ok {
-          var updated = record
-          updated.lastRenew = now
-          if command.decidedByHook {
-            updated.hookRenewUntil = now.addingTimeInterval(Self.hookQuietSeconds)
-          }
-          try save(updated, for: command)
-          ensureRenewer(command)
-          return ControlResponse(ok: true, id: record.holdID)
-        }
-        if renewed.code == WakeError.holdNotFound.rawValue { clear(command) }
-        return renewed
+        return try await renew(record, for: command, now: now)
       case .end:
         guard let record = load(command) else {
           // not localized: only dilated agent shows it

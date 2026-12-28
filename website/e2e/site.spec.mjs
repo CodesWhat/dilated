@@ -216,9 +216,12 @@ test.describe('menu preview', () => {
     await row('Keep awake for').hover();
     await expect(submenu('Keep awake for')).toBeVisible();
     await expect(row('Keep awake for')).toHaveAttribute('aria-expanded', 'true');
-    const [box, bounds] = await Promise.all([submenu('Keep awake for').boundingBox(), demo.boundingBox()]);
+    await expect(submenu('Keep awake for')).toHaveCSS('position', 'absolute');
+    const [box, bounds, owner] = await Promise.all(
+      [submenu('Keep awake for'), demo, row('Keep awake for')].map(locator => locator.boundingBox()));
     expect(box.x).toBeGreaterThanOrEqual(bounds.x);
-    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+    expect(box.x + box.width).toBeLessThanOrEqual(owner.x);
+    expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height);
   });
 
   test('click opens a submenu and moves focus into it', async ({ page, open }) => {
@@ -244,6 +247,307 @@ test.describe('menu preview', () => {
     expect(box.x).toBeGreaterThanOrEqual(bounds.x);
     expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
   });
+
+  // Visibility is judged from the boxes, since Playwright scrolls to whatever it acts on.
+  async function expectInside(inner, outer) {
+    await expect(async () => {
+      const [box, bounds] = await Promise.all([inner.boundingBox(), outer.boundingBox()]);
+      expect(box.y).toBeGreaterThanOrEqual(bounds.y - 0.5);
+      expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height + 0.5);
+      expect(box.x).toBeGreaterThanOrEqual(bounds.x - 0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width + 0.5);
+    }).toPass({ timeout: 2000 });
+  }
+
+  // Mouse coordinates are only good inside the window, so the whole preview has to be on screen.
+  const centre = demo => demo.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+
+  // Boundary events a scroll sets off arrive after the key press has returned.
+  const settle = page => page.waitForTimeout(250);
+
+  const middle = async locator => {
+    const box = await locator.boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+
+  for (const width of [768, 800]) {
+    test(`at ${width}px a submenu lists inside the menu, leaving its row under the pointer`, async ({ page, open }) => {
+      await page.setViewportSize({ width, height: 1024 });
+      await open('/');
+      const { demo, menu, trigger, row, submenu } = previewParts(page);
+      await trigger.click();
+      await centre(demo);
+      const owner = row('Keep awake for');
+      const point = await middle(owner);
+      await page.mouse.move(point.x, point.y);
+      const under = () => owner.evaluate((node, { x, y }) => node.contains(document.elementFromPoint(x, y)), point);
+      expect(await under()).toBe(true);
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(submenu('Keep awake for')).toBeVisible();
+      await expectInside(submenu('Keep awake for'), demo);
+      await expect(demo).toHaveAttribute('data-awake', 'false');
+      await expect(menu).toBeVisible();
+    });
+  }
+
+  test('an inline list opens and closes by click or key, not by hover', async ({ page, open }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open('/');
+    const { menu, trigger, row, submenu } = previewParts(page);
+    await trigger.click();
+    await row('Keep awake for').click();
+    await expect(submenu('Keep awake for')).toBeVisible();
+    await row('Keep Awake').hover();
+    await expect(row('Keep Awake')).toHaveAttribute('data-active', '');
+    await expect(submenu('Keep awake for')).toBeVisible();
+
+    await row('Keep awake for').click();
+    await expect(submenu('Keep awake for')).toBeHidden();
+    await expect(row('Keep awake for')).toHaveAttribute('aria-expanded', 'false');
+    await expectFocus(page, 'duration');
+    await page.keyboard.press('Enter');
+    await expect(submenu('Keep awake for')).toBeVisible();
+    await expectFocus(page, 'preset-15');
+    await page.keyboard.press('ArrowLeft');
+    await expect(submenu('Keep awake for')).toBeHidden();
+    await expect(menu).toBeVisible();
+  });
+
+  test('an inline list stays open while a still pointer scrolls the menu', async ({ page, open }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open('/');
+    const { demo, menu, trigger, row, submenu } = previewParts(page);
+    await trigger.click();
+    await row('Keep awake for').click();
+    await centre(demo);
+    const bounds = await menu.boundingBox();
+    const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height - 20 };
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.wheel(0, 600);
+    // A row from below the list has slid under the pointer.
+    await expect.poll(() => menu.evaluate((node, { x, y }) => {
+      const hit = document.elementFromPoint(x, y)?.closest('[role^="menuitem"]');
+      return Boolean(hit) && node.contains(hit) && !hit.closest('.sample-submenu');
+    }, point)).toBe(true);
+    await expect(submenu('Keep awake for')).toBeVisible();
+    await expect(row('Keep awake for')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('keys scroll an inline menu to the focused row, not the page', async ({ page, open }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open('/');
+    const { demo, menu, trigger, row, submenu } = previewParts(page);
+    await trigger.click();
+    await row('Keep awake for').click();
+    await expectInside(menu, demo);
+    await expect(menu).toHaveCSS('overscroll-behavior-y', 'contain');
+    await expect(menu).toHaveCSS('color-scheme', 'light dark');
+    // The pointer rests on the menu, where the scroll slides other rows under it.
+    await row('Keep Awake').hover();
+    const scrolled = await page.evaluate(() => scrollY);
+    await page.keyboard.press('End');
+    await settle(page);
+    await expectInside(row('Quit Dilated'), menu);
+    await expectFocus(page, 'quit');
+    await page.keyboard.press('Home');
+    await settle(page);
+    await expectInside(row('Keep Awake'), menu);
+    await expectFocus(page, 'toggle');
+    await expect(submenu('Keep awake for')).toBeVisible();
+    expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+  });
+
+  test('at 320px opening a submenu scrolls the menu to show its choices', async ({ page, open }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await open('/');
+    const { demo, menu, trigger, row, submenu } = previewParts(page);
+    const choose = async (...names) => {
+      await trigger.click();
+      for (const name of names) await row(name).click();
+    };
+    await choose('Keep Awake');
+    await choose('Stop all & pause automation');
+    await choose('Keep awake for', '15 minutes');
+    await choose('Keep awake for', '30 minutes');
+    await choose('Keep awake for');
+    await expectInside(menu, demo);
+    await expectInside(submenu('Keep awake for'), menu);
+    expect(await menu.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    // Support Dilated is next to last, so its choices need the menu to move too.
+    await row('Keep awake for').click();
+    await row('Support Dilated').click();
+    await expectInside(submenu('Support Dilated'), menu);
+  });
+
+  test('resizing with a submenu open switches between the inline list and the flyout', async ({ page, open }) => {
+    await page.setViewportSize({ width: 768, height: 900 });
+    await open('/');
+    const { demo, menu, trigger, row, submenu } = previewParts(page);
+    const list = submenu('Keep awake for');
+    await trigger.click();
+    await row('Keep awake for').click();
+    await expect(list).toHaveCSS('position', 'static');
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(list).toHaveCSS('position', 'absolute');
+    await expectInside(list, demo);
+    const [box, owner] = await Promise.all([list.boundingBox(), row('Keep awake for').boundingBox()]);
+    expect(box.x + box.width).toBeLessThanOrEqual(owner.x);
+
+    // Back the other way, with the last row focused below the open list.
+    await row('Keep Awake').hover();
+    await row('Keep awake for').hover();
+    await page.keyboard.press('End');
+    await expectFocus(page, 'quit');
+    await page.setViewportSize({ width: 768, height: 900 });
+    await expect(list).toHaveCSS('position', 'static');
+    await expectInside(menu, demo);
+    await expectInside(row('Quit Dilated'), menu);
+  });
+
+  // Opens the preview with the mouse and hovers a submenu row, leaving the pointer on it.
+  async function hoverFlyout(page, { demo, trigger, row, submenu }) {
+    await trigger.click();
+    await centre(demo);
+    const point = await middle(row('Keep awake for'));
+    await page.mouse.move(point.x, point.y);
+    await expect(submenu('Keep awake for')).toHaveCSS('position', 'absolute');
+    return point;
+  }
+
+  const overMenu = (menu, point) => menu.evaluate((node, { x, y }) => node.contains(document.elementFromPoint(x, y)), point);
+
+  // Playwright's WebKit can drop a wheel sent straight after a scripted scroll, so it is sent until the menu has left.
+  const scrollAway = (page, menu, point) => expect(async () => {
+    await page.mouse.wheel(0, 700);
+    await expect.poll(() => overMenu(menu, point), { timeout: 1000 }).toBe(false);
+  }).toPass({ timeout: 8000 });
+
+  test('a hover flyout closes when the page scrolls the menu from under the pointer', async ({ page, open }) => {
+    await open('/');
+    const parts = previewParts(page);
+    const { menu, row, submenu } = parts;
+    const point = await hoverFlyout(page, parts);
+    await expectFocus(page, 'duration');
+    await scrollAway(page, menu, point);
+    await expect(submenu('Keep awake for')).toBeHidden();
+    await expect(row('Keep awake for')).toHaveAttribute('aria-expanded', 'false');
+    await expect(row('Keep awake for')).not.toHaveAttribute('data-active');
+    await expect(menu).toBeVisible();
+    await expectFocus(page, 'duration');
+  });
+
+  for (const how of ['the keyboard', 'a click']) {
+    test(`a flyout opened by ${how} stays open through scrolling and mouse moves`, async ({ page, open }) => {
+      await open('/');
+      const parts = previewParts(page);
+      const { demo, menu, trigger, row, submenu } = parts;
+      let point;
+      if (how === 'a click') {
+        point = await hoverFlyout(page, parts);
+        await page.mouse.down();
+        await page.mouse.up();
+      } else {
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+        await centre(demo);
+        point = await middle(row('Keep Awake'));
+        await page.mouse.move(point.x, point.y);
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowRight');
+      }
+      await expectFocus(page, 'preset-15');
+      await page.mouse.move(5, 5);
+      await settle(page);
+      await expect(submenu('Keep awake for')).toBeVisible();
+      await expectFocus(page, 'preset-15');
+      // Back onto the menu's own padding, where hovering changes nothing, then scroll the menu away.
+      const bounds = await menu.boundingBox();
+      point = { x: bounds.x + 3, y: bounds.y + bounds.height / 2 };
+      await page.mouse.move(point.x, point.y);
+      await scrollAway(page, menu, point);
+      await settle(page);
+      await expect(submenu('Keep awake for')).toBeVisible();
+      await expectFocus(page, 'preset-15');
+    });
+  }
+
+  test('keys that do not move inside a hover flyout let it close with the mouse', async ({ page, open }) => {
+    await open('/');
+    const parts = previewParts(page);
+    for (const key of ['Shift', 'ArrowDown']) {
+      await hoverFlyout(page, parts);
+      await page.keyboard.press(key);
+      await page.mouse.move(5, 5);
+      await expect(parts.submenu('Keep awake for')).toBeHidden();
+      await page.keyboard.press('Escape');
+      await expect(parts.menu).toBeHidden();
+    }
+  });
+
+  test('arrow keys inside a hover flyout keep it open when the mouse leaves', async ({ page, open }) => {
+    await open('/');
+    const parts = previewParts(page);
+    await hoverFlyout(page, parts);
+    const choice = await middle(parts.submenu('Keep awake for').locator('[data-key="preset-15"]'));
+    await page.mouse.move(choice.x, choice.y);
+    await expectFocus(page, 'preset-15');
+    await page.keyboard.press('ArrowDown');
+    await page.mouse.move(5, 5);
+    await settle(page);
+    await expect(parts.submenu('Keep awake for')).toBeVisible();
+  });
+
+  test('a flyout opened by a click stays open when a timer runs out behind it', async ({ page, open }) => {
+    await page.clock.install();
+    await open('/');
+    const { demo, menu, trigger, row, submenu } = previewParts(page);
+    await trigger.click();
+    await row('Keep awake for').click();
+    await submenu('Keep awake for').locator('[data-key="preset-15"]').click();
+    if (await menu.isHidden()) await trigger.click();
+    await centre(demo);
+    await row('Keep awake for').click();
+    await expect(submenu('Keep awake for')).toBeVisible();
+    const before = await menu.innerText();
+    await page.clock.runFor('16:00');
+    await expect.poll(() => menu.innerText()).not.toBe(before);
+    await page.mouse.move(5, 5);
+    await expect(submenu('Keep awake for')).toBeVisible();
+  });
+
+  // The preview's container width is its content box, inside a 1px border.
+  for (const [concept, window] of [['gas-station', 1280], ['field', 600]]) {
+    test(`${concept} at ${window}px: submenus list inline below 556px and fly out inside the frame from 556px`, async ({ page, open }) => {
+      await page.setViewportSize({ width: window, height: 900 });
+      await open(`/?concept=${concept}`);
+      await page.evaluate(() => document.fonts.ready);
+      const { demo, menu, trigger, row, submenu } = previewParts(page);
+      const natural = await demo.evaluate(node => node.clientWidth);
+      expect(natural).toBeGreaterThanOrEqual(556);
+      for (const width of [natural, 555, 556]) {
+        await demo.evaluate((node, px) => { node.style.width = `${px + 2}px`; }, width);
+        expect(await demo.evaluate(node => node.clientWidth)).toBe(width);
+        for (const name of ['Keep awake for', 'Support Dilated']) {
+          await trigger.click();
+          await row(name).click();
+          const list = submenu(name);
+          if (width < 556) {
+            await expect(list).toHaveCSS('position', 'static');
+            await expectInside(list, menu);
+          } else {
+            await expect(list).toHaveCSS('position', 'absolute');
+            await expectInside(list, demo);
+            const [box, owner] = await Promise.all([list.boundingBox(), row(name).boundingBox()]);
+            expect(box.x + box.width <= owner.x || box.x >= owner.x + owner.width).toBe(true);
+          }
+          await trigger.click();
+          await expect(menu).toBeHidden();
+        }
+      }
+    });
+  }
 
   test('keyboard opens the menu, moves focus, and closes submenu then menu on Escape', async ({ page, open }) => {
     await open('/');

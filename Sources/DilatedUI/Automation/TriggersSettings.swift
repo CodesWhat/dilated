@@ -219,7 +219,8 @@ import UniformTypeIdentifiers
     !armed
       && (!rule.enabled || !model.settings.triggersEnabled
         || model.engine.automationPaused || model.armingClosedLidTrigger != nil
-        || model.closedLid.busy || model.closedLidPermission.busy)
+        || model.armingClosedLidForAgents || model.closedLid.busy
+        || model.closedLidPermission.busy)
   }
   func toggle() {
     let disarm = armed

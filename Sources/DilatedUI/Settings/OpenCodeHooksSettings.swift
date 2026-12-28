@@ -36,7 +36,9 @@ import SwiftUI
     switch health {
     case .missing: return String(localized: "Not set up")
     case .installed: return String(localized: "Set up. Restart OpenCode to load the plugin.")
-    case .drifted: return String(localized: "Changed. Repair only replaces Dilated's plugin.")
+    // Only Antigravity's hooks can be switched off in place.
+    case .drifted, .off:
+      return String(localized: "Changed. Repair only replaces Dilated's plugin.")
     }
   }
 }

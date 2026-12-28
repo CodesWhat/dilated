@@ -11,7 +11,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 </div>
 
 <p align="center">
-  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.5.1-2ea44f" alt="Version 2.5.1"></a>
+  <a href="https://dilated.app/download/file"><img src="https://img.shields.io/badge/version-2.6.0-2ea44f" alt="Version 2.6.0"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&amp;logoColor=white" alt="macOS 26 or later"></a>
   <a href="https://dilated.app/"><img src="https://img.shields.io/badge/Apple_Silicon-arm64-000000?logo=apple&amp;logoColor=white" alt="Apple Silicon"></a>
   <a href="https://github.com/CodesWhat/dilated/releases"><img src="https://img.shields.io/github/v/release/CodesWhat/dilated?include_prereleases" alt="Latest release"></a>
@@ -54,7 +54,7 @@ Timed holds, triggers, a CLI for agents, and an opt-in closed-lid mode.
 
 <h2 align="center" id="quick-start">Quick Start</h2>
 
-Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.5.1.
+Dilated needs **macOS 26 or later on Apple Silicon**. The current release is 2.6.0.
 
 1. Download the signed, notarized DMG from [dilated.app](https://dilated.app/download/file).
 2. Open the DMG, drag Dilated to Applications and open it.
@@ -119,14 +119,14 @@ The **Agents** page sets up coding agents so the Mac stays awake while they work
 | **Guards** | A battery limit (ignored on AC by default, configurable in **Settings → Battery and safety**) and Low Power Mode guards. **Start Anyway** overrides the limit for one hold. An optional heat stop, off by default, ends every hold at serious thermal pressure and has no override. Closed-lid has its own safety limits. |
 | **Menu bar** | Four bundled glyphs, or your own static PNG icons (up to 512 × 512 pixels and 2 MB, separate idle image optional). Optional compact, clock or end-time text, with seconds shown or hidden, 12/24-hour choice and small or standard size. Indefinite holds show ∞. |
 | **Triggers** | Named rules that keep the Mac awake while all their conditions match. Conditions: running or frontmost apps, processes, schedules, power, displays, network identity, Wi-Fi SSIDs, mounted volumes, USB and paired Bluetooth devices, selected audio output, camera or microphone in use, audio playing, SSH or Screen Sharing sessions, events on your calendars, CPU load, idle time and aggregate network or disk throughput. Any condition can be flipped to match when it isn't true. Dwell and grace delays. Edit weekly schedules with the grid or precise time fields. |
-| **Agent setup** | Set up, check and remove hooks for Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI on the Agents page. Dilated [shows when agents need input](docs/AUTOMATION.md#agent-activity) and can release a waiting agent’s hold. Stop pauses automation until Resume. Process-and-CPU presets for Claude Code, Codex and OpenCode are a fallback if you don't install their hooks. |
+| **Agent setup** | Set up, check and remove hooks for Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Copilot CLI, Cursor and Grok Build CLI on the Agents page. Dilated [shows when agents need input](docs/AUTOMATION.md#agent-activity), for agents that report it, and can release a waiting agent’s hold. Stop pauses automation until Resume. Process-and-CPU presets for Claude Code, Codex and OpenCode are a fallback if you don't install their hooks. |
 | **Preferences file** | Export timer and appearance choices, then preview them before applying on another Mac. Local safety policy, automation, files, active holds and Stop state stay unchanged. |
 | **Why is my Mac awake?** | Shows Dilated’s awake reasons and the processes asking macOS to stay awake. Refreshes on open or when you choose Refresh. Other apps’ assertions are read-only. |
 | **Automation** | URL scheme, AppleScript, [Shortcuts actions](docs/AUTOMATION.md#shortcuts-actions) to start, extend or stop holds, check status and set closed-lid mode and a `dilated` CLI. The CLI covers `on`, `off`, `status`, `run -- <command>` and renewable agent holds (`hold`, `release`). Configurable global shortcuts. |
 | **When holds finish** | Once the last hold ends, sleep, turn off the display, start the screen saver or [lock the screen](docs/AUTOMATION.md#when-holds-finish). |
 | **Event actions** | [Run a Shortcut or your own script](docs/AUTOMATION.md#event-actions) when a hold starts or ends, closed-lid mode stops or an agent finishes. |
 | **Keep drives awake** | Opt-in, in **Settings → Drives**. Writes a small hidden file to selected volumes at an interval you choose (30 to 3600 seconds) so they don't idle. It doesn't wake a sleeping Mac. |
-| **Closed-lid mode** | Keeps the Mac running with the lid closed, through a sudo rule that lets Dilated run only `pmset -a disablesleep 0` and `1`. Admin accounts only. Dilated checks for interrupted sessions at login. A closed-lid trigger has to be turned on again each app run. It can also start the screen saver when the lid closes. |
+| **Closed-lid mode** | Keeps the Mac running with the lid closed, through a sudo rule that lets Dilated run only `pmset -a disablesleep 0` and `1`. Admin accounts only. Dilated checks for interrupted sessions at login. A closed-lid trigger has to be turned on again each app run. So does [**Work with lid closed while agents work**](docs/AUTOMATION.md#agent-activity), which keeps closed lid on for hook-driven agent runs and turns it off about a minute after the last one finishes. It can also start the screen saver when the lid closes. |
 | **Feedback** | Optional banners and sounds are off by default. [Expiry warnings](docs/AUTOMATION.md#expiry-warnings) let you add 15 minutes or an hour, or end the timer. Local history and statistics. Turn on **Record sleep and wake** on the History page to see what Dilated was keeping awake and why macOS slept or woke. |
 | **Languages** | English and German. Dilated follows your Mac's language, or pick one for it in **System Settings → General → Language & Region**. The CLI and AppleScript descriptions are English only. |
 

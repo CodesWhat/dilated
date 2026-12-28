@@ -31,7 +31,7 @@ enum SettingRow: Hashable, Sendable {
   case version, aboutUpdates
   case link(Int)
   // Agents
-  case releaseWhileWaiting
+  case releaseWhileWaiting, agentClosedLid
   case agent(AgentHookTool)
   // Closed lid
   case closedLidPermission, checkPermission, sleepRecovery, oldHelper, powerSetting, lid
@@ -65,7 +65,7 @@ enum SettingRow: Hashable, Sendable {
       .lockDelay,
     ]
     let agents: [SettingRow] =
-      [.releaseWhileWaiting] + AgentHookTool.allCases.map { .agent($0) }
+      [.releaseWhileWaiting, .agentClosedLid] + AgentHookTool.allCases.map { .agent($0) }
     let safety: [SettingRow] = [
       .batteryFloor, .ignoreFloorOnAC, .heatStop, .overrideLowPower, .stopOnSleep,
       .stopOnUserSwitch, .resumeOnReturn, .stopOnScreenLock, .stopOnBattery,
@@ -114,7 +114,7 @@ enum SettingRow: Hashable, Sendable {
       .resetPreferences:
       .advanced
     case .version, .aboutUpdates, .link: .about
-    case .releaseWhileWaiting, .agent: .agents
+    case .releaseWhileWaiting, .agentClosedLid, .agent: .agents
     case .closedLidPermission, .checkPermission, .sleepRecovery, .oldHelper, .powerSetting, .lid,
       .closedLidFloor, .closedLidMinutes, .closedLidACOnly, .closedLidSound, .lidScreenSaver,
       .lockDelay, .lidLinks:
@@ -193,6 +193,7 @@ enum SettingRow: Hashable, Sendable {
     case .version: String(localized: "Copy Version")
     case .link(let index): AboutInfo.links[index].title
     case .releaseWhileWaiting: String(localized: "Release while waiting for input")
+    case .agentClosedLid: String(localized: "Closed lid is off for agents")
     case .agent(let tool):
       tool == .opencode
         ? String(localized: "OpenCode plugin") : String(localized: "\(tool.title) hooks")
@@ -292,6 +293,9 @@ enum SettingRow: Hashable, Sendable {
     case .releaseWhileWaiting:
       text =
         "End only the waiting agent’s hold. A new prompt starts another hold. Most agents don’t report your answer, so set this longer than your longest command."
+    case .agentClosedLid:
+      text =
+        "Lets you close the lid while an agent works. If it's still closed, your Mac sleeps about a minute after the last one finishes. Turns off when Dilated quits or a safety limit stops it."
     case .closedLidFloor: text = "Never lower than 10%"
     case .closedLidMinutes:
       text =

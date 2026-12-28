@@ -143,13 +143,8 @@ import Foundation
       }
       guard response.ok else {
         if !input.json {
-          var message = response.message ?? "Dilated rejected the request."
-          if response.code == WakeError.lowPowerMode.rawValue,
-            [.start, .lease, .runner].contains(request.action)
-          {
-            message += " \(lowPowerHint)"
-          }
-          writeError(message)
+          writeError(
+            refusal(response, to: request.action, fallback: "Dilated rejected the request."))
         }
         exit(response.code == "automationPaused" ? 4 : 1)
       }
@@ -164,6 +159,16 @@ import Foundation
   }
 
   private static let lowPowerHint = "Or pass --override-low-power."
+
+  private static func refusal(
+    _ response: ControlResponse, to action: ControlAction, fallback: String
+  ) -> String {
+    let message = response.message ?? fallback
+    guard response.code == WakeError.lowPowerMode.rawValue,
+      [.start, .lease, .runner].contains(action)
+    else { return message }
+    return "\(message) \(lowPowerHint)"
+  }
 
   /// Scripts read this tool's output, so it stays English. It ships inside Dilated.app, which makes
   /// Bundle.main the app and its catalog apply here too. Overriding the language in the volatile
@@ -233,8 +238,13 @@ import Foundation
       try AgentRenewerSpawner.spawn(
         executable: executable, agent: command.agent, run: command.run, pid: pid)
     }
+    // Mid-turn, an agent hook may not open a closed app.
+    let quietTransport: (ControlRequest) async throws -> ControlResponse = {
+      try LocalSocketClient.send($0, to: endpoint)
+    }
     let lifecycle = AgentLifecycle(
-      stateDirectory: endpoint.stateDirectory, spawnRenewer: spawnRenewer
+      stateDirectory: endpoint.stateDirectory, spawnRenewer: spawnRenewer,
+      quietTransport: quietTransport
     ) { request in
       do {
         return try LocalSocketClient.send(request, to: endpoint)
@@ -289,7 +299,8 @@ import Foundation
         closedLid: options.closedLid), to: endpoint)
     {
       guard response.ok else {
-        throw InputError(response.message ?? "Couldn't keep awake for this command.")
+        throw InputError(
+          refusal(response, to: .runner, fallback: "Couldn't keep awake for this command."))
       }
       managedID = response.id
     } else {
@@ -381,7 +392,7 @@ import Foundation
     Turn off closed-lid mode before running prepare-uninstall.
     It removes both login items and the owned CLI link, discards holds and quits.
     It tries to remove the integrations Dilated installed for Claude Code,
-    Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI.
+    Codex, OpenCode, Gemini CLI, Antigravity, Copilot CLI, Cursor and Grok Build CLI.
     Check each tool afterward.
     It leaves the sudo rule alone unless you pass --remove-lid-permission,
     which asks for your administrator password.

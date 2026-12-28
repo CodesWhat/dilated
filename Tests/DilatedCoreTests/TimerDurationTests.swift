@@ -118,6 +118,66 @@ struct TimerDurationTests {
     }
   }
 
+  /// The ends of the other timer, the kept one and the pick. The pick is later than the kept
+  /// timer's end each time, and only the last two are later than both.
+  @Test(
+    arguments: [
+      (28_800, 900, 3600, false), (nil, 900, 3600, false), (nil, 900, nil, false),
+      (3600, 900, 3600, false), (1800, 900, 3600, true), (28_800, 900, nil, true),
+    ] as [(Double?, Double?, Double?, Bool)])
+  func aPickIsJudgedAgainstEveryTimerItReplaces(
+    other: TimeInterval?, kept: TimeInterval?, pick: TimeInterval?, longer: Bool
+  ) throws {
+    for lowPower in [false, true] {
+      var engine = WakeEngine(now: now, batteryFloor: 30)
+      var timers: [Hold] = []
+      for duration in [other, kept] {
+        timers.append(
+          try engine.start(
+            source: .manual, label: Hold.timerLabel(timed: duration != nil), duration: duration,
+            lowPowerOverride: lowPower, batteryOverride: !lowPower, closedLid: true, now: now))
+      }
+      engine.updatePower(lowPower ? .init(lowPowerMode: true) : low, now: now)
+      _ = engine.takeHistoryEvents()
+      let ids = Set(timers.map(\.id))
+      if longer {
+        #expect(throws: lowPower ? WakeError.lowPowerMode : .lowBattery) {
+          try engine.setDuration(id: timers[1].id, to: pick, replacing: ids, now: now)
+        }
+        #expect(engine.holds == timers)
+        #expect(engine.takeHistoryEvents().isEmpty)
+      } else {
+        try engine.setDuration(id: timers[1].id, to: pick, replacing: ids, now: now)
+        let changed = try #require(engine.holds.first)
+        #expect(engine.holds.map(\.id) == [timers[1].id])
+        #expect(changed.expiry == pick.map { now.addingTimeInterval($0) })
+        #expect(changed.lowPowerOverride == lowPower && changed.closedLid == true)
+        #expect(changed.batteryOverride == (lowPower ? nil : true))
+        let events = engine.takeHistoryEvents()
+        #expect(events.map(\.kind) == [.retimed, .ended])
+        #expect(events.map(\.hold.id) == [timers[1].id, timers[0].id])
+      }
+    }
+  }
+
+  @Test func theKeptTimerTakesABlockingOverrideFromAReplacedOne() throws {
+    var engine = WakeEngine(now: now)
+    let kept = try engine.start(
+      source: .manual, label: "Manual timer", duration: 900, now: now)
+    let other = try engine.start(
+      source: .manual, label: "Manual timer", duration: 7200, lowPowerOverride: true,
+      batteryOverride: true, now: now)
+    // A power update would end a blocked timer, so raise the limit after it.
+    engine.batteryFloor = 30
+    engine.updatePower(.init(onBattery: true, batteryPercent: 80), now: now)
+    #expect(engine.holds.count == 2)
+    engine.batteryFloor = 90
+    try engine.setDuration(id: kept.id, to: 3600, replacing: [other.id], now: now)
+    #expect(engine.holds.map(\.id) == [kept.id])
+    #expect(engine.holds.first?.batteryOverride == true)
+    #expect(engine.holds.first?.lowPowerOverride == false)
+  }
+
   @Test(arguments: [900, 7200, nil] as [Double?])
   func anActionForWhenHoldsFinishStaysSet(duration: TimeInterval?) throws {
     var (engine, old) = try started(3600)

@@ -39,8 +39,8 @@ import Testing
       "App updates", "Check automatically", "Mouse jiggler", "Command line tool",
       "Release while waiting for input", "Old helper removed",
       "Start screen saver when the lid closes", "Lock delay", "Claude Code hooks",
-      "Codex hooks", "OpenCode plugin", "Gemini CLI hooks", "Copilot CLI hooks",
-      "Cursor hooks", "Grok Build CLI hooks",
+      "Codex hooks", "OpenCode plugin", "Gemini CLI hooks", "Antigravity hooks",
+      "Copilot CLI hooks", "Cursor hooks", "Grok Build CLI hooks",
     ]
     return titles
   }

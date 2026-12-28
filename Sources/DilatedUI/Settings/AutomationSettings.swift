@@ -110,7 +110,10 @@ import SwiftUI
           "Check Agent activity in the menu bar. For banners, turn on Show notifications and Include agent and script activity in Notifications."
       ) {
         ForEach(
-          [AgentHookTool.claude, .codex, .opencode, .gemini, .cursor, .copilot, .grok], id: \.self
+          [
+            AgentHookTool.claude, .codex, .opencode, .gemini, .antigravity, .cursor, .copilot,
+            .grok,
+          ], id: \.self
         ) { tool in
           let active = model.engine.holds.contains {
             $0.source == .lease && AgentHold.tool(label: $0.label) == tool
@@ -125,6 +128,9 @@ import SwiftUI
           }
         }
       }
+      SettingsGroup(eyebrow: "When the lid closes") {
+        AgentClosedLidControls(model: model)
+      }
       SettingsGroup(eyebrow: "When an agent waits for you") {
         SettingsRow(.releaseWhileWaiting) {
           DesignPopup(
@@ -132,6 +138,52 @@ import SwiftUI
             selection: $model.settings.agentWaitMinutes, choices: waitChoices)
         }
       }
+    }
+  }
+}
+
+/// The switch that lets agent runs hold closed lid, on the Agents page and in the menu.
+@MainActor struct AgentClosedLidControls: View {
+  @Bindable var model: AppModel
+  private var armed: Bool { model.closedLidFollowsAgents }
+  var blocked: Bool {
+    !armed
+      && (model.engine.automationPaused || model.armingClosedLidTrigger != nil
+        || model.armingClosedLidForAgents || model.closedLid.busy
+        || model.closedLidPermission.busy)
+  }
+  /// The click for the switch as it's drawn now. A safety stop can turn it off while it still shows
+  /// on, and that click mustn't turn it back on.
+  func click() -> () -> Void {
+    let disarm = armed
+    let model = model
+    return {
+      Task {
+        do {
+          if disarm {
+            try await model.disarmClosedLidForAgents()
+          } else {
+            try await model.armClosedLidForAgents()
+          }
+        } catch {
+          model.message = error.localizedDescription
+          model.onChange?()
+        }
+      }
+    }
+  }
+  var body: some View {
+    SettingsRow(
+      .agentClosedLid,
+      title: armed
+        ? String(localized: "Closed lid is on for agents")
+        : String(localized: "Closed lid is off for agents")
+    ) {
+      Button(
+        armed
+          ? String(localized: "Turn off closed lid") : String(localized: "Turn on closed lid"),
+        action: click()
+      ).disabled(blocked).designColumnControl()
     }
   }
 }

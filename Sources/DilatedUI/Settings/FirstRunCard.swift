@@ -103,23 +103,34 @@ struct FirstRunAgentSetup {
   var home = FileManager.default.homeDirectoryForCurrentUser
   var executable = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/dilated")
 
-  private func folder(for tool: AgentHookTool) -> URL {
-    switch tool {
-    case .claude: home.appendingPathComponent(".claude")
-    case .codex: home.appendingPathComponent(".codex")
-    case .opencode: home.appendingPathComponent(".config/opencode")
-    case .gemini: home.appendingPathComponent(".gemini")
-    case .cursor: home.appendingPathComponent(".cursor")
-    case .copilot: home.appendingPathComponent(".copilot")
-    case .grok: home.appendingPathComponent(".grok")
-    }
+  /// Any one of these folders means the agent is there.
+  private func folders(for tool: AgentHookTool) -> [URL] {
+    let paths =
+      switch tool {
+      case .claude: [".claude"]
+      case .codex: [".codex"]
+      case .opencode: [".config/opencode"]
+      case .gemini: [".gemini"]
+      // The app, the CLI and the IDE each make their own.
+      case .antigravity:
+        [
+          ".gemini/config", ".gemini/antigravity", ".gemini/antigravity-cli",
+          ".gemini/antigravity-ide",
+        ]
+      case .cursor: [".cursor"]
+      case .copilot: [".copilot"]
+      case .grok: [".grok"]
+      }
+    return paths.map { home.appendingPathComponent($0) }
   }
 
   func detected() -> [AgentHookTool] {
-    AgentHookTool.allCases.filter {
-      var isDirectory: ObjCBool = false
-      return FileManager.default.fileExists(
-        atPath: folder(for: $0).path, isDirectory: &isDirectory) && isDirectory.boolValue
+    AgentHookTool.allCases.filter { tool in
+      folders(for: tool).contains {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDirectory)
+          && isDirectory.boolValue
+      }
     }
   }
 

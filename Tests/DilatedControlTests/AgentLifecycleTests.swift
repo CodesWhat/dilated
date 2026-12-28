@@ -184,6 +184,18 @@ struct AgentLifecycleTests {
     #expect(mode == 0o600)
   }
 
+  /// Without a record no later hook could release the hold.
+  @Test func aNewHoldWhoseRecordCannotBeSavedIsReleased() async throws {
+    let rig = Rig()
+    // A folder with something in it where the record goes can't be replaced.
+    try FileManager.default.createDirectory(
+      at: rig.directory.appendingPathComponent("agents/claude.r1.json/taken"),
+      withIntermediateDirectories: true)
+    await #expect(throws: (any Error).self) { try await rig.run(.begin, run: "r1") }
+    #expect(rig.app.requests.map(\.action) == [.lease, .release])
+    #expect(rig.app.engine.holds.isEmpty)
+  }
+
   @Test func concurrentBeginsForOneRunShareOneHold() async throws {
     let rig = Rig()
     let ids = try await withThrowingTaskGroup(of: UUID?.self) { group in
