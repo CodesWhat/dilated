@@ -42,30 +42,15 @@ import Foundation
         return
       }
       if input.packageCheck {
-        let executable =
-          (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
-          .resolvingSymlinksInPath()
-        let app = executable.deletingLastPathComponent().deletingLastPathComponent()
-          .deletingLastPathComponent()
-        guard app.pathExtension == "app" else {
-          throw InputError("Use the command line tool inside the installed Dilated app.")
-        }
-        guard
-          NSRunningApplication.runningApplications(withBundleIdentifier: "com.codeswhat.dilated")
-            .isEmpty
-        else {
-          throw InputError(
-            "Dilated is still running. Use prepare-update or prepare-uninstall first.")
-        }
-        try await PackageHelperCheck.verifyAbsent(
-          appExecutable: app.appendingPathComponent("Contents/MacOS/DilatedApp"))
-        _ = try PackageHandoffStore(directory: SocketEndpoint.current.stateDirectory)
-          .requirePrepared(app: app)
-        guard NativeClosedLidPower.readback().confirmedDisabled else {
-          throw InputError(
-            "macOS hasn't confirmed sleep-disable is off. Run dilated lid-permission status, then restore normal sleep from Dilated's Settings."
-          )
-        }
+        let app = try PackageCheck.app(
+          containing: Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
+        try await PackageCheck(
+          stateDirectory: SocketEndpoint.current.stateDirectory,
+          isAppRunning: {
+            !NSRunningApplication.runningApplications(withBundleIdentifier: "com.codeswhat.dilated")
+              .isEmpty
+          }
+        ).verify(app: app)
         print("Package preparation verified.")
         return
       }
