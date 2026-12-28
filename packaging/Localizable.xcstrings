@@ -5121,6 +5121,22 @@
         }
       }
     },
+    "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. " : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus ist aktiv. Beim Zurücksetzen wird er deaktiviert, und der Mac wechselt beim Zuklappen in den Ruhezustand. "
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. "
+          }
+        }
+      }
+    },
     "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. The session keeps running. " : {
       "localizations" : {
         "de" : {
@@ -14717,6 +14733,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reset unreadable settings…"
+          }
+        }
+      }
+    },
+    "Resetting also turns off closed lid for agents and triggers. " : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Zurücksetzen wird auch der Zugeklappt-Modus für Agenten und Auslöser ausgeschaltet. "
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resetting also turns off closed lid for agents and triggers. "
           }
         }
       }

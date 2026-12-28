@@ -1117,8 +1117,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func synchronizeClosedLid() async throws {
     queueClosedLidReset()
     try await lidChange?.value
-    // A lease waiting for another agent turn reads as sleep still to restore.
-    if !engine.desiredState.closedLid, closedLid.restorationPending,
+    // A lease waiting for another agent turn reads as sleep still to restore, and so does one coming
+    // on for another hold.
+    if !engine.desiredState.closedLid, !validPendingLidRequest, closedLid.restorationPending,
       !(closedLid.hasLease && holdingForNextAgentTurn())
     {
       try await closedLid.disable()
@@ -2283,11 +2284,26 @@ public struct AppSettings: Codable, Equatable, Sendable {
   private var closedLidInEffect: Bool {
     closedLid.active || closedLid.state?.readback.effectiveDisabled == true
   }
-  /// True while a full reset would turn closed-lid mode off, so the confirmation says so: a hold has
-  /// it on, it's coming on, or agent runs can turn it on.
+  /// True while closed-lid mode is on or coming on, so a full reset would turn it off.
   var resetEndsClosedLid: Bool {
-    engine.holds.contains { $0.closedLid == true } || closedLidFollowsAgents
-      || pendingLidRequest != nil || closedLid.pendingEnable
+    engine.desiredState.closedLid || agentLidGraceStart != nil || pendingLidRequest != nil
+      || closedLid.pendingEnable
+  }
+  /// What the reset confirmation says about closed lid. Empty when a reset doesn't change it.
+  var resetClosedLidNote: String {
+    if resetEndsClosedLid {
+      return engine.holds.isEmpty
+        ? String(
+          localized:
+            "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. "
+        )
+        : String(
+          localized:
+            "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. The session keeps running. "
+        )
+    }
+    return closedLidArmedForAnything
+      ? String(localized: "Resetting also turns off closed lid for agents and triggers. ") : ""
   }
   /// Backs up the current settings, then writes defaults. Running holds, triggers and history are
   /// left alone, and the trigger switch and onboarding flag keep their values so a reset can't
@@ -2917,6 +2933,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         } catch {
           let stillWanted = forAgents ? self.agentLidCandidates : self.triggerLidCandidates
           if !stillWanted.contains(id) { continue }
+          // Something else ended the request. That's not a failure, so it's queued again.
+          if error is CancellationError { return }
           if forAgents {
             // Only what the switch turned on goes off. A hold turned on by hand or an armed
             // trigger keeps its own, and a service that failed has already ended everything.

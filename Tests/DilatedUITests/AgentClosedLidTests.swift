@@ -356,9 +356,11 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     let model = fixture.model!
     #expect(!model.resetEndsClosedLid)
     try await model.armClosedLidForAgents()
-    #expect(model.resetEndsClosedLid)
+    #expect(!model.resetEndsClosedLid)
+    #expect(
+      model.resetClosedLidNote == "Resetting also turns off closed lid for agents and triggers. ")
     try await model.resetAllSettings()
-    #expect(!model.closedLidFollowsAgents)
+    #expect(!model.closedLidFollowsAgents && model.resetClosedLidNote.isEmpty)
     let run = try await fixture.begin()
     #expect(!fixture.lid(run) && fixture.transport.enables == 0)
   }
@@ -563,6 +565,8 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     try model.setTriggersEnabled(true)
     try await model.armClosedLidTrigger(id: rule.id)
     #expect(model.armedClosedLidTriggers == [rule.id])
+    #expect(
+      model.resetClosedLidNote == "Resetting also turns off closed lid for agents and triggers. ")
     try await model.resetAllSettings()
     #expect(model.armedClosedLidTriggers.isEmpty && model.triggerRules.count == 1)
   }
@@ -623,6 +627,47 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     await fixture.renew(run, .working)
     try await fixture.settle()
     #expect(fixture.lid(run) && fixture.power.disabled)
+  }
+
+  @Test func anotherRunFinishingDoesNotCancelClosedLidThatIsComingOn() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.start(duration: 3600)
+    let manual = try #require(model.engine.holds.first?.id)
+    try await model.setClosedLid(id: manual, enabled: true)
+    try await model.armClosedLidForAgents()
+    fixture.transport.delayHeartbeatReply = true
+    let working = await fixture.start("working")
+    await fixture.transport.waitForEnableReply()
+    let other = await fixture.start("other")
+    #expect(await model.control(.init(action: .release, id: manual)).ok)
+    await fixture.finish(other)
+    fixture.transport.releaseReply()
+    try await fixture.settle()
+    #expect(model.closedLidFollowsAgents && fixture.lid(working) && fixture.power.disabled)
+    #expect(!fixture.transport.actions.contains(.disable) && model.message == nil)
+  }
+
+  @Test func aHookEventWhileClosedLidIsBeingUndoneTurnsItOnAgain() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    try await model.armClosedLidForAgents()
+    fixture.transport.delayEnableReply = true
+    let run = await fixture.start("run")
+    await fixture.transport.waitForEnableReply()
+    fixture.clock += 1801
+    fixture.transport.duringDisable = {
+      await fixture.renew(run, .working)
+      fixture.transport.releaseReply()
+    }
+    await fixture.renewInBackground(run)
+    _ = try await stallTolerantWait(poll: .milliseconds(5)) {
+      fixture.lid(run) || !model.closedLidFollowsAgents
+    }
+    #expect(fixture.transport.actions.contains(.disable))
+    #expect(model.closedLidFollowsAgents && fixture.lid(run) && fixture.power.disabled)
   }
 
   @Test func eachHookEventStartsTheHalfHourAgain() async throws {
@@ -903,6 +948,9 @@ private final class AgentLidPower: ClosedLidPowerControlling, @unchecked Sendabl
   var failHeartbeat = false
   var failDisable = false
   var delayEnableReply = false
+  var delayHeartbeatReply = false
+  /// Runs once, while the request to turn closed lid off is out.
+  var duringDisable: (() async -> Void)?
   /// Delivers a held enable reply while the request to turn closed lid off is out.
   var releaseOnDisable = false
   var replyHeld: Bool { pending != nil }
@@ -920,9 +968,15 @@ private final class AgentLidPower: ClosedLidPowerControlling, @unchecked Sendabl
     }
     if failDisable && request.action == .disable { throw HelperClientError.rejected("refused") }
     if releaseOnDisable && request.action == .disable { releaseReply() }
+    if request.action == .disable, let run = duringDisable {
+      duringDisable = nil
+      await run()
+    }
     let response = await service.handle(request, owner: owner)
-    if request.action == .enable && delayEnableReply {
-      delayEnableReply = false
+    if (request.action == .enable && delayEnableReply)
+      || (request.action == .heartbeat && delayHeartbeatReply)
+    {
+      if request.action == .enable { delayEnableReply = false } else { delayHeartbeatReply = false }
       return await withCheckedContinuation { continuation in
         pending = (response, continuation)
         waiting?.resume()

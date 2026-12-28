@@ -613,17 +613,11 @@ private enum SidebarItem: Hashable {
             }
             Button("Cancel", role: .cancel) {}
           } message: {
-            let closedLid =
-              model.resetEndsClosedLid
-              ? String(
-                localized:
-                  "Closed-lid mode is on. Resetting turns it off, so closing the lid will sleep the Mac. The session keeps running. "
-              ) : ""
             let saved = String(
               localized:
                 "Your current settings are saved privately first. Running holds, triggers and history are kept. Review Battery and safety afterwards."
             )
-            Text(verbatim: closedLid + saved)
+            Text(verbatim: model.resetClosedLidNote + saved)
           }
       }
       if let advancedNote {

@@ -201,8 +201,9 @@ the last hold ends. From the command line, run `dilated leaving [--action NAME]`
 | Start screen saver | `screen-saver` | Starts the screen saver, unless it's already running |
 
 Existing holds continue, including agent renewals. Once the last hold ends,
-Dilated waits five seconds and runs the action once. An indefinite hold keeps it
-waiting. The menu and `dilated status` name the armed action.
+Dilated waits five seconds and runs the action once. If that was an agent run
+with [closed lid on for agents](#agent-activity), it waits 60 seconds instead. An
+indefinite hold keeps it waiting. The menu and `dilated status` name the armed action.
 
 New holds, Stop, quitting and any system sleep cancel the request. Use the menu's
 cancel item (**Cancel sleep when idle**, or the one naming your action) or
@@ -872,8 +873,9 @@ failed.
 If you end the hold, pause automation or quit Dilated during a turn, the rest of
 that turn leaves it ended and doesn't reopen the app. A new subagent, or work
 Antigravity picks up by itself after a background command finishes, counts as a
-new turn. A hold that ran out, because the Mac slept or no events arrived, starts
-again at the next model call if Dilated is running.
+new turn. So does a turn that another tool's Stop hook keeps going. A hold that
+ran out, because the Mac slept or no events arrived, starts again at the next
+model call if Dilated is running.
 
 A cancelled turn isn't reported. The hold can last up to 40 minutes after the
 last hook event: Dilated stops renewing after 30 minutes without one, and the
