@@ -141,9 +141,9 @@ struct AgentHooksTests {
     try installer.install()
     let ours = try #require(try commands(in: file).first)
     #expect(try commands(in: file).allSatisfy { $0 == ours })
-    // Commands of the user's that return, so Dilated's always runs after them.
+    // The user's own command comes after Dilated's, so Dilated always runs.
     let user = "'/usr/local/bin/notify'"
-    let joined = [user + "; " + ours, user + " --done\n" + ours]
+    let joined = [ours + "; " + user, ours + "\n" + user + " --done"]
     var text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
     func encoded(_ value: String) throws -> String {
       String(
@@ -228,7 +228,8 @@ struct AgentHooksTests {
       "/bin/cat | ", "exec '/usr/local/bin/notify'; ", "exit 0; ", "return\n",
       "if /usr/bin/false; then ", "while /usr/bin/false; do ", "case x in y) ", "notify() { ",
       "( ", "/usr/bin/false &&\n", "# note; ", "cat <<EOF\n", "echo 'a; ", "set -e; false; ",
-      "trap 'exit' 0; ", ". /tmp/profile; ",
+      "trap 'exit' 0; ", ". /tmp/profile; ", "shopt -s -o errexit; false; ",
+      "cat >/dev/null; ", "'/usr/local/bin/notify'; ", "/usr/bin/true\n", "/usr/bin/true & ",
     ])
   func repairAddsItsOwnHookBesideOneThatMightNotRun(_ prefix: String) throws {
     for tool in [AgentHookTool.claude, .gemini] {
@@ -240,14 +241,21 @@ struct AgentHooksTests {
     }
   }
 
-  @Test(
-    arguments: [
-      "", "'/usr/local/bin/notify'; ", "/usr/bin/true;", "/usr/bin/true\n",
-      "/usr/bin/true & ", "/usr/bin/true && /usr/bin/true; ",
-    ])
-  func repairAddsNothingBesideOneThatAlwaysRuns(_ prefix: String) throws {
+  /// Extra arguments are refused, and a pipe or a background job changes what Dilated gets.
+  @Test(arguments: [" --json", " --json; /usr/bin/true", " | /bin/cat", " & /usr/bin/true", "x"])
+  func repairAddsItsOwnHookBesideOneThatChangesDilateds(_ suffix: String) throws {
     for tool in [AgentHookTool.claude, .gemini] {
-      let result = try repaired(tool) { prefix + $0 + "; /usr/bin/true" }
+      let result = try repaired(tool) { $0 + suffix }
+      #expect(result.commands.contains(result.theirs), "\(tool)")
+      #expect(result.commands.filter { $0 == result.ours }.count == tool.events.count, "\(tool)")
+      #expect(result.health == .installed, "\(tool)")
+    }
+  }
+
+  @Test(arguments: ["; /usr/bin/true", "\n/usr/bin/true", " && /usr/bin/true", " || /usr/bin/true"])
+  func repairAddsNothingBesideOneThatStartsWithDilateds(_ suffix: String) throws {
+    for tool in [AgentHookTool.claude, .gemini] {
+      let result = try repaired(tool) { $0 + suffix }
       #expect(result.commands.contains(result.theirs), "\(tool)")
       #expect(result.commands.count == tool.events.count, "\(tool)")
       #expect(result.health == .installed, "\(tool)")

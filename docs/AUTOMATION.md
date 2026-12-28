@@ -857,10 +857,9 @@ remaining ten-minute lease.
 
 Install/repair preserves existing hooks and private backups. If you've joined your
 own command to Dilated's in one hook entry, repair leaves that entry as it is. It
-doesn't add a second one for that event when Dilated's command there is sure to
-run: at the start, or after `;`, a new line or `&` with nothing before it that
-could skip it. Otherwise, such as after `&&`, `||` or `|`, it adds Dilated's own
-beside yours, so Dilated may run twice. Removal deletes only
+doesn't add a second one for that event when the entry starts with Dilated's
+command and yours follows after `;`, a new line, `&&` or `||`. Otherwise it adds
+Dilated's own beside yours, so Dilated may run twice. Removal deletes only
 Dilated's entries or owned plugin. These controls target the default user paths;
 custom configuration locations need the equivalent integration in that location.
 They do not change Codex trust, managed policy or feature flags. Hooks require a

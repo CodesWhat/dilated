@@ -103,8 +103,9 @@ public struct AgentHookInstallation {
       && !text.dropFirst().dropLast().replacingOccurrences(of: "'\"'\"'", with: "").contains("'")
   }
 
-  /// A hook of the user's own that also runs this Dilated command. It's theirs to keep, and one of
-  /// Dilated's beside it would run Dilated twice for the event.
+  /// A hook of the user's own that starts with this Dilated command. It's theirs to keep, and one of
+  /// Dilated's beside it would run Dilated twice for the event. Anything written before Dilated could
+  /// skip it or read its input. Running twice does no harm and not running does, so then both stay.
   private func alsoRuns(_ handler: [String: Any], in group: [String: Any], for event: String)
     -> Bool
   {
@@ -112,49 +113,11 @@ public struct AgentHookInstallation {
       handler["type"] as? String == "command" || (tool == .cursor && handler["type"] == nil),
       handler["async"] as? Bool != true, hasExpectedMatcher(group["matcher"], for: event),
       let text = handler[tool.commandField] as? String,
-      let found = text.range(of: quotedExecutable + marker + pidArgument)
+      let start = [command, String(command.trimmingPrefix("exec "))].first(where: text.hasPrefix)
     else { return false }
-    return alwaysReaches(after: text[..<found.lowerBound])
-  }
-
-  /// Words that can end the shell, skip what follows them or end it on their own errors.
-  private static let branchingWords: Set<Substring> = [
-    ".", ":", "break", "case", "continue", "do", "done", "elif", "else", "esac", "eval", "exec",
-    "exit", "export", "fi", "for", "function", "if", "kill", "logout", "readonly", "return",
-    "select", "set", "shift", "source", "then", "times", "trap", "unset", "until", "while",
-  ]
-
-  /// True when the shell is sure to get to a command written after `prefix`. Anything unsure is
-  /// false: running Dilated twice does no harm, and not running it does.
-  private func alwaysReaches(after prefix: Substring) -> Bool {
-    func isBlank(_ character: Character) -> Bool { character == " " || character == "\t" }
-    func trimmed(_ part: Substring, _ drop: (Character) -> Bool) -> Substring {
-      var part = part
-      while let last = part.last, drop(last) { part = part.dropLast() }
-      return part
-    }
-    var head = trimmed(prefix, isBlank)
-    // The `exec` of Dilated's own command ends the shell only once it gets there.
-    if head.hasSuffix("exec"), head.dropLast(4).last.map({ " \t\n;&|".contains($0) }) != false {
-      head = head.dropLast(4)
-    }
-    if head.allSatisfy(\.isWhitespace) { return true }
-    // A quoted path is one plain word. Other quoting can hide what the shell does.
-    let plain = String(head).replacing(/'\/[^']*'|"\/[^"$`\\]*"/, with: "/quoted")
-    guard
-      plain.allSatisfy({
-        $0.isASCII && ($0.isLetter || $0.isNumber) || " \t\n/._-=,:+%@;&|>".contains($0)
-      }),
-      !plain.split(whereSeparator: { " \t\n;&|>".contains($0) })
-        .contains(where: Self.branchingWords.contains)
-    else { return false }
-    let core = trimmed(plain[...], \.isWhitespace)
-    if ["&&", "|", ">"].contains(where: core.hasSuffix) { return false }
-    if let last = core.last, last == ";" || last == "&" {
-      let rest = trimmed(core.dropLast(), \.isWhitespace)
-      return rest.last.map { !";&|>".contains($0) } == true
-    }
-    return plain[core.endIndex...].contains("\n")
+    // More arguments would be refused, and a pipe or a background job changes what Dilated gets.
+    let rest = text.dropFirst(start.count).drop { $0 == " " || $0 == "\t" }
+    return [";", "\n", "&&", "||"].contains(where: rest.hasPrefix)
   }
 
   private func hooksDisabled(in root: [String: Any]) -> Bool {

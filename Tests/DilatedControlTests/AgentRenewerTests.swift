@@ -11,9 +11,10 @@ private final class RenewerApp: @unchecked Sendable {
   private var clock = Date(timeIntervalSince1970: 1_800_000_000)
   private var log: [ControlRequest] = []
   var unavailable = false
-  private(set) var attempts = 0
+  private var tries = 0
 
   var now: Date { lock.withLock { clock } }
+  var attempts: Int { lock.withLock { tries } }
   var requests: [ControlRequest] { lock.withLock { log } }
   var renewCount: Int { requests.filter { $0.action == .renew }.count }
   var holdCount: Int {
@@ -37,7 +38,7 @@ private final class RenewerApp: @unchecked Sendable {
 
   func send(_ request: ControlRequest) throws -> ControlResponse {
     try lock.withLock {
-      attempts += 1
+      tries += 1
       if unavailable { throw AppConnectionUnavailable(text: "Start the app first") }
       log.append(request)
       return ControlRouter.handle(request, engine: &engine, now: clock)
@@ -51,7 +52,8 @@ private final class RenewerWorld: @unchecked Sendable {
   private var alive: Set<Int32> = []
   private var exitHandler: (@Sendable () -> Void)?
   private var tickHandler: (@Sendable () -> Void)?
-  private(set) var tickInterval: Duration?
+  private var interval: Duration?
+  var tickInterval: Duration? { lock.withLock { interval } }
   var uid: uid_t = 501
   var owners: [Int32: uid_t] = [:]
 
@@ -77,7 +79,7 @@ private final class RenewerWorld: @unchecked Sendable {
   {
     { interval, handler in
       self.lock.withLock {
-        self.tickInterval = interval
+        self.interval = interval
         self.tickHandler = handler
       }
       return { self.lock.withLock { self.tickHandler = nil } }
