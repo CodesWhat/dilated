@@ -20,7 +20,7 @@ All notable changes to Dilated are documented here. The format follows
 - Closed lid you turn on yourself for an agent's hold stays on when you turn off the agents switch or the run goes quiet.
 - Closed lid can't be turned on while an update or removal is waiting to start, which would have turned it straight off again.
 
-## [2.6.0] - 2026-12-27
+## [2.6.0] - 2026-12-28
 
 ### Added
 
