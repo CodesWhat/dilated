@@ -26,7 +26,7 @@ jobs:
       - name: Gate pull requests on build inputs
         id: gate
         if: github.event_name == 'pull_request'
-        uses: CodesWhat/.github/actions/changes-gate@684a6b931e7802f1985e2cb4f6ea0c95861988e3
+        uses: CodesWhat/.github/actions/changes-gate@9b49f002479b945204b61cc62c184f318b5de40c
         with:
           patterns: |
             Sources/**
