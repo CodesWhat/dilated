@@ -12,7 +12,7 @@ let package = Package(
     .executable(name: "dilated", targets: ["DilatedCLI"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
+    .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.1"),
     .package(url: "https://github.com/nalexn/ViewInspector", exact: "0.10.5"),
   ],
   targets: [
