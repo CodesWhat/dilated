@@ -536,14 +536,18 @@ public struct AgentLifecycle {
           // not localized: only dilated agent shows it
           return ControlResponse(ok: true, message: "Released.")
         }
-        guard released.ok || released.code == WakeError.holdNotFound.rawValue else {
-          return released
-        }
+        let missing = released.code == WakeError.holdNotFound.rawValue
+        // Turning sleep back on or saving can fail after the hold has gone. The app's own list of
+        // holds tells that apart from a refused release.
+        let gone =
+          released.snapshot.map { !$0.holds.contains { $0.id == record.holdID } } ?? false
+        guard released.ok || missing || gone else { return released }
         // Only for a hold that was still there: one the user stopped isn't held again.
-        if released.ok, command.stopsTurn, let turn = command.turn {
+        if !missing, command.stopsTurn, let turn = command.turn {
           try PrivateFile.write(Data(turn.utf8), to: file(command, suffix: "stopped"))
         }
         try finishRecord()
+        guard released.ok || missing else { return released }
         // not localized: only dilated agent shows it
         return ControlResponse(ok: true, message: "Released.")
       }

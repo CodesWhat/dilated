@@ -444,8 +444,8 @@ import Testing
   @Test func closedLidTurnedOnDuringTheWaitIsRefused() async throws {
     let directory = scratch()
     defer { try? FileManager.default.removeItem(at: directory) }
-    let controller = ClosedLidController(
-      transport: RestoringTransport(), expectedBuild: { "test" })
+    let transport = RestoringTransport()
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
     let model = makeModel(directory, closedLid: controller)
     defer { model.shutdown() }
     model.start(duration: 120)
@@ -455,13 +455,71 @@ import Testing
       ready = await model.prepareForPackage(.update, app: app, waitingUpTo: .seconds(600))
     }
     #expect(try await stallTolerantWait { model.packageRequestWaiting })
-    try await model.setClosedLid(id: model.engine.holds[0].id, enabled: true)
+    // Allowed, it could be turned off again by a restore the request is still retrying.
+    let id = model.engine.holds[0].id
+    await #expect {
+      try await model.setClosedLid(id: id, enabled: true)
+    } throws: {
+      $0.localizedDescription == "Closed-lid is already changing. Wait for it to finish."
+    }
+    #expect(!controller.hasLease && model.engine.holds[0].closedLid != true)
+    transport.restoring = false
+    try await controller.refresh()
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == true)
+  }
+
+  /// A request that waits and is then refused mustn't have cost an armed trigger or the agents
+  /// switch their closed lid.
+  @Test(arguments: [false, true])
+  func automaticClosedLidWaitsOutAPackageRequest(forAgents: Bool) async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let transport = RestoringTransport()
+    transport.restoring = false
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, permission: readyPermissionModel(), closedLid: controller)
+    defer { model.shutdown() }
+    model.onClosedLidBatteryWarning = { true }
+    var rule = TriggerRule(name: "Build", criteria: [.process(name: "build")])
+    rule.closedLid = true
+    if forAgents {
+      try await model.armClosedLidForAgents()
+    } else {
+      try model.saveTrigger(rule)
+      try model.setTriggersEnabled(true)
+      try await model.armClosedLidTrigger(id: rule.id)
+    }
+    transport.restoring = true
+    try await controller.refresh()
+    var gone = false
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(
+        .update, app: app, waitingUpTo: .seconds(600), clientHasLeft: { gone })
+    }
+    #expect(try await stallTolerantWait { model.packageRequestWaiting })
+    if forAgents {
+      var request = ControlRequest(
+        action: .lease, label: AgentCommand.hookLabel(for: "claude"), duration: 600)
+      request.agentPhase = .working
+      #expect(await model.control(request).ok)
+    } else {
+      var inputs = TriggerInputs()
+      inputs.processesAvailable = true
+      inputs.processNames = ["build"]
+      model.reconcileTriggers(inputs)
+    }
+    #expect(model.engine.holds.count == 1)
+    #expect(model.automaticLidTask == nil && !controller.hasLease)
+    // No suspension between these, so the request is dropped with the restore already over.
+    gone = true
+    transport.restoring = false
+    try await controller.refresh()
     #expect(try await stallTolerantWait { ready != nil })
     #expect(ready == false)
-    #expect(model.message == "Closed-lid mode is on or changing. Turn it off, then try again.")
-    #expect(throws: (any Error).self) {
-      try PackageHandoffStore(directory: directory).requirePrepared(app: app)
-    }
+    #expect(try await stallTolerantWait { model.engine.holds.first?.closedLid == true })
+    #expect(forAgents ? model.closedLidFollowsAgents : model.armedClosedLidTriggers == [rule.id])
   }
 
   @Test func anUpdateBeingInstalledIsRefusedWithItsReason() async throws {

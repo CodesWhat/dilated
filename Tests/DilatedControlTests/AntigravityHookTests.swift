@@ -17,6 +17,8 @@ private final class AntigravityApp: @unchecked Sendable {
 private final class TurnRig: @unchecked Sendable {
   var engine = WakeEngine()
   var running = true
+  /// Releases take effect but are answered as if sleep couldn't be turned back on.
+  var sleepRestoreFails = false
   private(set) var launches = 0
   /// Requests handed to the transport that may open the app.
   private(set) var openingCalls = 0
@@ -44,7 +46,12 @@ private final class TurnRig: @unchecked Sendable {
 
   private func send(_ request: ControlRequest) throws -> ControlResponse {
     guard running else { throw AppConnectionUnavailable(text: "Start the app first") }
-    return ControlRouter.handle(request, engine: &engine, now: now)
+    var response = ControlRouter.handle(request, engine: &engine, now: now)
+    if sleepRestoreFails && request.action == .release {
+      response.ok = false
+      response.code = "helperFailure"
+    }
+    return response
   }
 
   private func lifecycle(for command: AgentCommand) -> AgentLifecycle {
@@ -774,6 +781,16 @@ struct AntigravityHookTests {
   func aCallWithNoRecordBegins(_ number: Int?) async throws {
     let rig = turnRig()
     try await rig.hook("PreInvocation", number: number)
+    #expect(rig.holds == 1)
+  }
+
+  @Test func aStopWhoseSleepRestoreFailedDoesNotEndTheTurnsLaterHolds() async throws {
+    let rig = TurnRig(directory: folders.url("antigravity-restore-"))
+    try await rig.hook("PreInvocation", number: 0)
+    rig.sleepRestoreFails = true
+    try await rig.hook("Stop")
+    #expect(rig.holds == 0 && rig.record() == nil)
+    try await rig.hook("PreInvocation", number: 1)
     #expect(rig.holds == 1)
   }
 

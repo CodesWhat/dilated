@@ -215,6 +215,26 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     #expect(!fixture.lid(run) && !fixture.power.disabled)
   }
 
+  @Test(arguments: [false, true])
+  func closedLidAskedForByHandOutlastsWhatTheSwitchGave(quiet: Bool) async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    try await model.armClosedLidForAgents()
+    let run = try await fixture.begin()
+    #expect(fixture.lid(run))
+    try await model.setClosedLid(id: run, enabled: true)
+    if quiet {
+      await fixture.pass(TimeInterval(AppModel.agentLidQuietMinutes * 60))
+      model.tick()
+      try await fixture.settle()
+      await fixture.drain()
+    } else {
+      try await model.disarmClosedLidForAgents()
+    }
+    #expect(fixture.lid(run) && fixture.power.disabled)
+  }
+
   @Test func turningItOffLeavesClosedLidThatWasTurnedOnFromTheMenu() async throws {
     let fixture = await AgentLidFixture()
     defer { fixture.close() }
@@ -917,34 +937,39 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     #expect(fixture.power.sleeps == 1)
   }
 
-  /// A safety stop can turn the switch off while the menu or the page still shows it on.
-  @Test(arguments: [false, true])
-  func aClickDoesWhatWasShownWhenItWasDrawn(shownOn: Bool) async throws {
+  /// A safety stop can turn the switch off while the menu or the page still shows it on. One stale
+  /// click each, so a wrong toggle can't be undone by a second one.
+  @Test(arguments: [false, true], [false, true])
+  func aClickDoesWhatWasShownWhenItWasDrawn(shownOn: Bool, fromMenu: Bool) async throws {
     _ = NSApplication.shared
     let fixture = await AgentLidFixture()
     defer { fixture.close() }
     let model = fixture.model!
     _ = try await fixture.begin()
     if shownOn { try await model.armClosedLidForAgents() }
-    let item = try #require(
-      AwakeMenu.make(model: model, openSettings: {}).item(withTitle: "Agent activity")?.submenu?
-        .item(withTitle: "Work with lid closed while agents work"))
-    let click = AgentClosedLidControls(model: model).click()
-    #expect(item.state == (shownOn ? .on : .off))
+    let click: () -> Void
+    if fromMenu {
+      let item = try #require(
+        AwakeMenu.make(model: model, openSettings: {}).item(withTitle: "Agent activity")?.submenu?
+          .item(withTitle: "Work with lid closed while agents work"))
+      #expect(item.state == (shownOn ? .on : .off))
+      click = { NSApp.sendAction(item.action!, to: item.target, from: item) }
+    } else {
+      click = AgentClosedLidControls(model: model).click()
+    }
     if shownOn {
       try await model.disarmClosedLidForAgents()
     } else {
       try await model.armClosedLidForAgents()
     }
-    NSApp.sendAction(try #require(item.action), to: item.target, from: item)
+    var done = 0
+    model.onAgentClosedLidClickDone = { done += 1 }
     click()
-    try await Task.sleep(for: .milliseconds(200))
+    _ = try await stallTolerantWait { done == 1 }
     #expect(model.closedLidFollowsAgents == !shownOn)
     // Drawn again, the same control does change it.
     AgentClosedLidControls(model: model).click()()
-    for _ in 0..<200 where model.closedLidFollowsAgents != shownOn {
-      try await Task.sleep(for: .milliseconds(10))
-    }
+    _ = try await stallTolerantWait { done == 2 }
     #expect(model.closedLidFollowsAgents == shownOn)
   }
 
