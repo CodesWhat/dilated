@@ -41,6 +41,55 @@ import os
     return LoginRecovery()
   }
 
+  func observeSystem(
+    _ model: AppModel, isolated: Bool, app: NotificationCenter = .default,
+    workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
+    distributed: NotificationCenter = DistributedNotificationCenter.default()
+  ) {
+    observe(.NSProcessInfoPowerStateDidChange, center: app) { model.refreshPower() }
+    observe(.NSSystemClockDidChange, center: app) { model.tick() }
+    observe(.NSSystemTimeZoneDidChange, center: app) { model.tick() }
+    if !isolated {
+      observe(NSApplication.didBecomeActiveNotification, center: app) {
+        model.refreshClosedLidPermission()
+      }
+    }
+    observe(NSWorkspace.willSleepNotification, center: workspace) {
+      model.handleSystemTransition(.sleep)
+    }
+    observe(
+      NSWorkspace.sessionDidResignActiveNotification, center: workspace
+    ) {
+      model.handleSystemTransition(.userSwitch)
+    }
+    observe(
+      NSWorkspace.sessionDidBecomeActiveNotification, center: workspace
+    ) {
+      model.handleSystemTransition(.userReturn)
+    }
+    observe(.init("com.apple.screenIsLocked"), center: distributed) {
+      model.handleSystemTransition(.screenLock)
+    }
+    observe(
+      NSWorkspace.screensDidSleepNotification, center: workspace
+    ) {
+      model.setMouseJiggler(false)
+    }
+    observe(NSWorkspace.didWakeNotification, center: workspace) {
+      model.capturePowerHistory(.wake)
+      model.resetScreenSaverForWake()
+      model.refreshPower()
+      model.systemDidWake()
+      model.tick()
+      // not localized: saved, matched hold label
+      if model.settings.startAfterWake { model.automaticStart(label: "After wake") }
+    }
+    observe(
+      NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+      center: workspace
+    ) { [weak self] in self?.menu?.displayOptionsDidChange() }
+  }
+
   public func applicationDidFinishLaunching(_ notification: Notification) {
     installMainMenu()
     FontRegistry.registerBundledFonts()
@@ -130,48 +179,7 @@ import os
         MainActor.assumeIsolated { owner.model?.refreshPower() }
       }, Unmanaged.passUnretained(self).toOpaque())?.takeRetainedValue()
     if let powerSource { CFRunLoopAddSource(CFRunLoopGetMain(), powerSource, .commonModes) }
-    observe(.NSProcessInfoPowerStateDidChange, center: .default) { model.refreshPower() }
-    observe(.NSSystemClockDidChange, center: .default) { model.tick() }
-    observe(.NSSystemTimeZoneDidChange, center: .default) { model.tick() }
-    if !isolated {
-      observe(NSApplication.didBecomeActiveNotification, center: .default) {
-        model.refreshClosedLidPermission()
-      }
-    }
-    observe(NSWorkspace.willSleepNotification, center: NSWorkspace.shared.notificationCenter) {
-      model.handleSystemTransition(.sleep)
-    }
-    observe(
-      NSWorkspace.sessionDidResignActiveNotification, center: NSWorkspace.shared.notificationCenter
-    ) {
-      model.handleSystemTransition(.userSwitch)
-    }
-    observe(
-      NSWorkspace.sessionDidBecomeActiveNotification, center: NSWorkspace.shared.notificationCenter
-    ) {
-      model.handleSystemTransition(.userReturn)
-    }
-    observe(.init("com.apple.screenIsLocked"), center: DistributedNotificationCenter.default()) {
-      model.handleSystemTransition(.screenLock)
-    }
-    observe(
-      NSWorkspace.screensDidSleepNotification, center: NSWorkspace.shared.notificationCenter
-    ) {
-      model.setMouseJiggler(false)
-    }
-    observe(NSWorkspace.didWakeNotification, center: NSWorkspace.shared.notificationCenter) {
-      model.capturePowerHistory(.wake)
-      model.resetScreenSaverForWake()
-      model.refreshPower()
-      model.systemDidWake()
-      model.tick()
-      // not localized: saved, matched hold label
-      if model.settings.startAfterWake { model.automaticStart(label: "After wake") }
-    }
-    observe(
-      NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
-      center: NSWorkspace.shared.notificationCenter
-    ) { [weak self] in self?.menu?.displayOptionsDidChange() }
+    observeSystem(model, isolated: isolated)
     model.begin()
     AutomationService.shared.bind(model)
     awakeControlPublisher?.publish(model.engine.snapshot)
@@ -230,7 +238,7 @@ import os
       model.message = error
     }
   }
-  private func performShortcut(_ action: ShortcutAction) {
+  func performShortcut(_ action: ShortcutAction) {
     guard let model else { return }
     switch action {
     case .toggle: model.toggle()
