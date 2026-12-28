@@ -469,6 +469,26 @@ struct CLICommandProcessTests {
     #expect(result.output.isEmpty)
   }
 
+  @Test func packageCheckInsideAnAppRefusesWithoutPreparation() async throws {
+    let workspace = try CLIWorkspace.make(withApp: false)
+    defer { workspace.finish() }
+    let executable = workspace.directory.appendingPathComponent(
+      "Dilated.app/Contents/MacOS/dilated")
+    try FileManager.default.createDirectory(
+      at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.copyItem(at: CLIWorkspace.executable, to: executable)
+    let result = try await workspace.run(["package-check"], executable: executable)
+    #expect(result.status == 1)
+    #expect(result.output.isEmpty)
+    // A Mac with Dilated open, or its old helper, is refused before the missing preparation.
+    let refusals = [
+      "dilated: Dilated is still running. Use prepare-update",
+      "dilated: Dilated's helper is still registered",
+      "dilated: Run dilated prepare-update before upgrading",
+    ]
+    #expect(refusals.contains { result.errors.hasPrefix($0) }, "\(result.errors)")
+  }
+
   @Test func statusAssertionsListsAssertionsWithAndWithoutTheApp() async throws {
     let withoutApp = try CLIWorkspace.make(withApp: false)
     defer { withoutApp.finish() }
