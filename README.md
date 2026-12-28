@@ -214,12 +214,8 @@ Open an [issue](https://github.com/CodesWhat/dilated/issues) for bugs. Include t
   <tr><th>Tool</th><th>Role</th></tr>
   <tr><td><b>dilated</b></td><td>Keeps your Mac awake. Menu bar app with triggers and a CLI</td></tr>
   <tr><td><a href="https://github.com/CodesWhat/mouthtype"><b>mouthtype</b></a></td><td>Local dictation for Mac. Hold Fn, speak, release to paste</td></tr>
-  <tr><td><a href="https://github.com/CodesWhat/drydock"><b>drydock</b></a></td><td>Container update monitoring, web UI and notification engine</td></tr>
-  <tr><td><a href="https://github.com/CodesWhat/portwing"><b>portwing</b></a></td><td>Remote Docker agent, secure socket-level access from Drydock or standalone</td></tr>
-  <tr><td><a href="https://github.com/CodesWhat/sockguard"><b>sockguard</b></a></td><td>Docker socket proxy, default-deny allowlist filter protecting the socket</td></tr>
+  <tr><td><a href="https://github.com/CodesWhat/idlescreen"><b>idlescreen</b></a></td><td>ASCII art screen saver for Mac, with 20 patterns and a live camera mode</td></tr>
 </table>
-
-Dilated and Mouthtype are the two desktop apps here. The other three tools are for Docker hosts.
 
 <hr>
 
