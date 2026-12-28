@@ -114,4 +114,44 @@ import Testing
     model.stopAll()
     #expect(try HistoryStore(directory: directory).load().records.count == 1)
   }
+
+  @Test func aLeaseLiveAtAQuitReadsAsStoppedAfterARelaunchButNotAfterAnUpdate() async throws {
+    for updating in [false, true] {
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      let lease = await model.control(.init(action: .lease, duration: 600))
+      let id = try #require(lease.id)
+      if updating {
+        #expect(await model.prepareToUpdate(deadline: .seconds(60)))
+      } else {
+        model.quitNow()
+      }
+      let relaunched = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      defer { relaunched.shutdown() }
+      let renewed = await relaunched.control(.init(action: .renew, id: id, duration: 600))
+      #expect(!renewed.ok && renewed.code == WakeError.holdNotFound.rawValue)
+      #expect(renewed.stopped == (updating ? nil : true))
+    }
+  }
+
+  @Test(arguments: [true, false])
+  func theAppSaysWhenAUserSwitchKeepsALeaseAside(_ resume: Bool) async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    model.settings.stopOnUserSwitch = true
+    model.settings.resumeOnUserReturn = resume
+    let lease = await model.control(.init(action: .lease, duration: 600))
+    let id = try #require(lease.id)
+    model.handleSystemTransition(.userSwitch)
+    let away = await model.control(.init(action: .renew, id: id, duration: 600))
+    #expect(!away.ok && away.setAside == (resume ? true : nil))
+    model.handleSystemTransition(.userReturn)
+    let back = await model.control(.init(action: .renew, id: id, duration: 600))
+    #expect(back.ok == resume && back.setAside == nil)
+  }
 }

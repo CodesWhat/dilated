@@ -106,7 +106,10 @@ public struct AgentRenewer {
       do {
         let response = try await lifecycle.run(command, now: now())
         unavailable = 0
-        if !response.ok { return .holdEnded }
+        // A hold set aside for the user's return may come back still needing renewals.
+        if !response.ok, !(response.setAside == true && lifecycle.remembersEnds(command)) {
+          return .holdEnded
+        }
       } catch {
         unavailable += 1
         if unavailable >= Self.allowedUnavailable { return .appUnavailable }

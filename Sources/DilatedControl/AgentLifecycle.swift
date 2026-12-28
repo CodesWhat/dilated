@@ -242,7 +242,7 @@ public struct AgentLifecycle {
 
   /// Antigravity begins on every model call, so a missing record means begin. A failed renew keeps
   /// its record, to remember a hold that was ended.
-  private func remembersEnds(_ command: AgentCommand) -> Bool {
+  func remembersEnds(_ command: AgentCommand) -> Bool {
     command.agent == AgentHookTool.antigravity.rawValue
   }
 
@@ -277,9 +277,12 @@ public struct AgentLifecycle {
     }
     guard renewed.ok else {
       if remembersEnds(command) {
-        try noteEnd(
-          command, code: renewed.code,
-          saidEnded: renewed.released == true || renewed.stopped == true, now: now)
+        // A hold set aside for the user's return isn't over yet.
+        if renewed.setAside != true {
+          try noteEnd(
+            command, code: renewed.code,
+            saidEnded: renewed.released == true || renewed.stopped == true, now: now)
+        }
       } else if renewed.code == WakeError.holdNotFound.rawValue {
         clear(command)
       }

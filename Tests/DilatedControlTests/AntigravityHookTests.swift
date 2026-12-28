@@ -29,10 +29,17 @@ private final class TurnRig: @unchecked Sendable {
     engine.tick(now: now)
     return engine.holds.count
   }
-  /// Quitting drops lease holds, and a relaunch doesn't restore them.
-  func quit() {
+  /// Quitting drops lease holds. The relaunched app reads only what the quit saved.
+  func quit(reason: HoldEndReason = .quit) throws {
+    engine.quit(reason: reason, now: now)
+    try crash()
+  }
+  /// A crash or a forced kill saves nothing after the last change.
+  func crash() throws {
     running = false
-    engine = WakeEngine()
+    let saved = try JSONEncoder().encode(engine.snapshot)
+    engine = WakeEngine(
+      snapshot: try JSONDecoder().decode(EngineSnapshot.self, from: saved), now: now)
   }
 
   private func send(_ request: ControlRequest) throws -> ControlResponse {
@@ -406,7 +413,7 @@ struct AntigravityHookTests {
     let rig = turnRig()
     try await rig.hook("PreInvocation", number: 0)
     rig.now += 60
-    rig.quit()
+    try rig.quit()
     try await rig.restOfTurn()
     #expect(rig.launches == 0 && !rig.running)
     rig.now += 3600
@@ -419,7 +426,7 @@ struct AntigravityHookTests {
   @Test func reopeningTheAppMidTurnDoesNotStartTheHoldAgain() async throws {
     let rig = turnRig()
     try await rig.hook("PreInvocation", number: 0)
-    rig.quit()
+    try rig.quit()
     rig.running = true
     try await rig.restOfTurn()
     #expect(rig.holds == 0)
@@ -522,6 +529,156 @@ struct AntigravityHookTests {
     #expect(rig.holds == 1)
   }
 
+  enum Away: String, CaseIterable, CustomTestStringConvertible {
+    case nothing, modelCall, toolResult, renewer, newTurn
+    var testDescription: String { rawValue }
+  }
+
+  private func call(_ away: Away, on rig: TurnRig, _ conversation: String = "c1") async throws {
+    switch away {
+    case .nothing: break
+    case .modelCall: try await rig.hook("PreInvocation", conversation, number: 1)
+    case .toolResult: try await rig.hook("PostToolUse", conversation)
+    case .renewer: await rig.renewerTick(conversation)
+    case .newTurn: try await rig.hook("PreInvocation", conversation, number: 0)
+    }
+  }
+
+  /// Resume when you return: the hold is set aside, not ended, however long the user is away.
+  @Test(arguments: [1.0, 20], Away.allCases)
+  func aHoldSetAsideForTheUsersReturnIsNotEnded(_ minutes: Double, _ away: Away) async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    let id = try #require(rig.engine.holds.first?.id)
+    rig.now += 30
+    rig.engine.suspendForUserSwitch(capture: true, now: rig.now)
+    try await call(away, on: rig)
+    #expect(rig.holds == 0)
+    #expect(rig.record()?.ended == nil)
+    rig.now += minutes * 60
+    _ = rig.engine.resumeAfterUserReturn(now: rig.now)
+    #expect(rig.holds == (minutes < 10 ? 1 : 0))
+    try await rig.hook("PreInvocation", number: 2)
+    #expect(rig.holds == 1)
+    #expect((rig.engine.holds.first?.id == id) == (minutes < 10))
+  }
+
+  enum Dropped: String, CaseIterable, CustomTestStringConvertible {
+    case settingOff, discarded, stoppedWhileAway, stopAllWhileAway, sleepWhileAway,
+      pausedBeforeTheSwitch
+    var testDescription: String { rawValue }
+  }
+
+  @Test(arguments: Dropped.allCases, [Away.nothing, .modelCall, .renewer])
+  func aHoldThatWontComeBackStaysEnded(_ dropped: Dropped, _ away: Away) async throws {
+    for (conversation, minutes) in [("short", 1.0), ("long", 20)] {
+      let rig = turnRig()
+      try await rig.hook("PreInvocation", conversation, number: 0)
+      let id = try #require(rig.engine.holds.first?.id)
+      rig.now += 30
+      if dropped == .pausedBeforeTheSwitch { rig.engine.stopAll(now: rig.now) }
+      rig.engine.suspendForUserSwitch(capture: dropped != .settingOff, now: rig.now)
+      switch dropped {
+      case .stoppedWhileAway: rig.engine.stop(id: id, now: rig.now)
+      case .stopAllWhileAway: rig.engine.stopAll(now: rig.now)
+      case .sleepWhileAway: rig.engine.stopAll(reason: .sleep, now: rig.now)
+      case .settingOff, .discarded, .pausedBeforeTheSwitch: break
+      }
+      try await call(away, on: rig, conversation)
+      if dropped == .discarded { rig.engine.discardUserReturnRestoration() }
+      rig.now += minutes * 60
+      _ = rig.engine.resumeAfterUserReturn(now: rig.now)
+      rig.engine.resumeAutomation()
+      try await rig.hook("PreInvocation", conversation, number: 2)
+      #expect(rig.holds == 0, "\(conversation)")
+      #expect(rig.record(conversation)?.ended == true, "\(conversation)")
+    }
+  }
+
+  @Test(arguments: [Away.nothing, .modelCall, .renewer])
+  func aHoldStoppedAfterTheUserReturnsStaysEnded(_ away: Away) async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    rig.engine.suspendForUserSwitch(capture: true, now: rig.now)
+    try await call(away, on: rig)
+    rig.now += 60
+    _ = rig.engine.resumeAfterUserReturn(now: rig.now)
+    rig.engine.stop(id: try #require(rig.engine.holds.first?.id), now: rig.now)
+    rig.now += 1200
+    try await rig.hook("PreInvocation", number: 2)
+    #expect(rig.holds == 0)
+    #expect(rig.record()?.ended == true)
+  }
+
+  /// Nothing calls between the quit and the gap, so only the saved state can say what happened.
+  @Test(arguments: [11.0, 20, 29], Wake.allCases)
+  func aHoldLiveAtAQuitStaysEndedAfterARelaunch(_ minutes: Double, _ wake: Wake) async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    rig.now += 60
+    try rig.quit()
+    rig.running = true
+    rig.now += minutes * 60
+    switch wake {
+    case .modelCall: break
+    case .renewer: await rig.renewerTick()
+    case .toolResult: try await rig.hook("PostToolUse")
+    }
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.holds == 0)
+    #expect(rig.record()?.ended == true)
+    try await rig.hook("PreInvocation", number: 0)
+    #expect(rig.holds == 1)
+  }
+
+  @Test func aSecondRelaunchStillKnowsTheHoldWasQuit() async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    try rig.quit()
+    rig.now += 300
+    try rig.quit()
+    rig.running = true
+    rig.now += 900
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.holds == 0)
+  }
+
+  @Test func quittingWhileAHoldIsSetAsideEndsIt() async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    rig.engine.suspendForUserSwitch(capture: true, now: rig.now)
+    try rig.quit()
+    rig.running = true
+    rig.engine.resumeAutomation()
+    rig.now += 1200
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.holds == 0)
+    #expect(rig.record()?.ended == true)
+  }
+
+  enum Gone: String, CaseIterable, CustomTestStringConvertible {
+    case crash, updateRelaunch, lapsedBeforeTheQuit
+    var testDescription: String { rawValue }
+  }
+
+  /// None of these is the user ending the hold, so it still counts as run out.
+  @Test(arguments: Gone.allCases)
+  func aHoldLostWithoutAQuitStartsAgain(_ gone: Gone) async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    switch gone {
+    case .crash: try rig.crash()
+    case .updateRelaunch: try rig.quit(reason: .update)
+    case .lapsedBeforeTheQuit:
+      rig.now += AgentLifecycle.leaseSeconds + 60
+      try rig.quit()
+    }
+    rig.running = true
+    rig.now += 1200
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.holds == 1)
+  }
+
   enum Held: String, CaseIterable, CustomTestStringConvertible {
     case noRecord, live, ended, lapsed
     var testDescription: String { rawValue }
@@ -538,7 +695,7 @@ struct AntigravityHookTests {
       try await rig.hook("PostToolUse")
     case .lapsed: rig.now += 2400
     }
-    if !open { rig.quit() }
+    if !open { try rig.quit() }
     let opening = rig.openingCalls
     try await rig.hook("PreInvocation", number: 1)
     #expect(rig.openingCalls == opening)
@@ -557,7 +714,7 @@ struct AntigravityHookTests {
     }
     try await rig.hook("PreInvocation", number: 0)
     #expect(rig.holds == 0)
-    rig.quit()
+    try rig.quit()
     try await rig.hook("PreInvocation", number: 1)
     #expect(rig.launches == 0 && !rig.running)
   }
