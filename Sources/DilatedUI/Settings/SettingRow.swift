@@ -295,7 +295,7 @@ enum SettingRow: Hashable, Sendable {
         "End only the waiting agent’s hold. A new prompt starts another hold. Most agents don’t report your answer, so set this longer than your longest command."
     case .agentClosedLid:
       text =
-        "Lets you close the lid while an agent works. Your Mac sleeps about a minute after the last one finishes. Turns off when Dilated quits or a safety limit stops it."
+        "Lets you close the lid while an agent works. If it's still closed, your Mac sleeps about a minute after the last one finishes. Turns off when Dilated quits or a safety limit stops it."
     case .closedLidFloor: text = "Never lower than 10%"
     case .closedLidMinutes:
       text =

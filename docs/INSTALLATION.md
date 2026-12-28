@@ -144,14 +144,17 @@ expose upgrade versus uninstall to its preflight hook, so Dilated requires an
 explicit preparation command instead of a generic Quit step:
 
 1. For an upgrade, run `dilated prepare-update`. It requires closed-lid to be
-   off, saves only unexpired timers with their original
+   off, and turns it off itself when it's on only for
+   [Work with lid closed while agents work](AUTOMATION.md#agent-activity). It
+   saves only unexpired timers with their original
    deadlines and quits the app. Launch-at-login and the owned CLI link are kept.
 2. Run the Homebrew upgrade within ten minutes of preparing, then reopen
    Dilated whenever you like. Timers that haven't expired come back with their
    original deadlines, subject to current guards. The sudo rule stays installed,
    so closed-lid keeps working after the upgrade.
 3. For removal, turn off closed-lid mode, then run `dilated prepare-uninstall`
-   before Homebrew uninstall. This
+   before Homebrew uninstall. Closed lid that's on only for agents is turned off
+   for you. This
    removes both login items, the owned CLI link and the hooks and plugin Dilated added to
    Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI, discards holds and quits.
    Add `--remove-lid-permission` to delete the sudo rule too (asks for your
@@ -162,7 +165,8 @@ Versions 1.0.0-beta.1 and beta.2 can fail `dilated prepare-update` with
 "Operation not permitted" when macOS reports the old helper as not found. Update
 those installs with Check for Updates in Settings → General instead.
 
-Preparation requires closed-lid to be off. A failure
+Preparation requires closed-lid to be off, and turns it off by itself only when
+agents alone hold it. A failure
 keeps the app open and blocks the package operation. Preparation expires after
 ten minutes and is invalidated when the app starts again. The cask checks the
 preparation, absence of the app, confirmed off power readings, absence of the

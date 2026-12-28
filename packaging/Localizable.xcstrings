@@ -10833,18 +10833,18 @@
         }
       }
     },
-    "Lets you close the lid while an agent works. Your Mac sleeps about a minute after the last one finishes. Turns off when Dilated quits or a safety limit stops it." : {
+    "Lets you close the lid while an agent works. If it's still closed, your Mac sleeps about a minute after the last one finishes. Turns off when Dilated quits or a safety limit stops it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du kannst den Deckel schließen, während ein Agent arbeitet. Etwa eine Minute, nachdem der letzte fertig ist, wechselt dein Mac in den Ruhezustand. Geht aus, wenn Dilated beendet wird oder eine Schutzgrenze greift."
+            "value" : "Du kannst den Deckel schließen, während ein Agent arbeitet. Ist er dann noch zu, wechselt dein Mac etwa eine Minute, nachdem der letzte fertig ist, in den Ruhezustand. Geht aus, wenn Dilated beendet wird oder eine Schutzgrenze greift."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lets you close the lid while an agent works. Your Mac sleeps about a minute after the last one finishes. Turns off when Dilated quits or a safety limit stops it."
+            "value" : "Lets you close the lid while an agent works. If it's still closed, your Mac sleeps about a minute after the last one finishes. Turns off when Dilated quits or a safety limit stops it."
           }
         }
       }

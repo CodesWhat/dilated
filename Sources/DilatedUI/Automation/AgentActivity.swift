@@ -8,6 +8,8 @@ struct AgentActivity {
     let label: String
     let phase: AgentPhase
     let since: TimeInterval
+    /// When a hook last reported on the run, whether or not its phase changed.
+    var heard: TimeInterval
 
     var title: String {
       // `label` stays as saved: event actions get it.
@@ -26,10 +28,11 @@ struct AgentActivity {
   mutating func transition(id: UUID, phase: AgentPhase, holds: [Hold], uptime: TimeInterval)
     -> Run?
   {
+    active[id]?.heard = uptime
     guard active[id]?.phase != phase else { return nil }
     if phase == .finished {
       guard let previous = active.removeValue(forKey: id) else { return nil }
-      let run = Run(id: id, label: previous.label, phase: phase, since: uptime)
+      let run = Run(id: id, label: previous.label, phase: phase, since: uptime, heard: uptime)
       recent.insert(run, at: 0)
       recent = Array(recent.prefix(3))
       return run
@@ -41,7 +44,7 @@ struct AgentActivity {
       hold.label == AgentCommand.hookLabel(for: $0.rawValue)
     }
     let label = tool?.title ?? hold.label
-    let run = Run(id: id, label: label, phase: phase, since: uptime)
+    let run = Run(id: id, label: label, phase: phase, since: uptime, heard: uptime)
     active[id] = run
     return run
   }
@@ -58,6 +61,11 @@ struct AgentActivity {
     return active.values.compactMap {
       $0.phase == .waiting && uptime - $0.since >= Double(minutes) * 60 ? $0.id : nil
     }
+  }
+
+  /// Runs no hook has reported on for this long.
+  func quiet(at uptime: TimeInterval, minutes: Int) -> [UUID] {
+    active.values.compactMap { uptime - $0.heard >= Double(minutes) * 60 ? $0.id : nil }
   }
 
   func menuTitles(at uptime: TimeInterval) -> [String] {
