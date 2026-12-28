@@ -335,8 +335,8 @@ export function mountMenuDemos(announce) {
       const index = available.indexOf(document.activeElement);
       const host = document.activeElement?.closest('.sample-host');
       const inSub = current !== menu;
-      // Using a key on an open flyout or its item pins it, however it was opened.
-      if (host && !host.querySelector(':scope > .sample-submenu').hidden) host.dataset.pinned = '';
+      // Moving by key inside a flyout pins it, however it was opened.
+      if (inSub && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) host.dataset.pinned = '';
       if (event.key === 'Escape') {
         event.preventDefault();
         if (inSub) { const owner = current.parentElement; closeSub(owner); setActive(owner.querySelector(':scope > [role^="menuitem"]')); }

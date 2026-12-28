@@ -473,6 +473,50 @@ test.describe('menu preview', () => {
     });
   }
 
+  test('keys that do not move inside a hover flyout let it close with the mouse', async ({ page, open }) => {
+    await open('/');
+    const parts = previewParts(page);
+    for (const key of ['Shift', 'ArrowDown']) {
+      await hoverFlyout(page, parts);
+      await page.keyboard.press(key);
+      await page.mouse.move(5, 5);
+      await expect(parts.submenu('Keep awake for')).toBeHidden();
+      await page.keyboard.press('Escape');
+      await expect(parts.menu).toBeHidden();
+    }
+  });
+
+  test('arrow keys inside a hover flyout keep it open when the mouse leaves', async ({ page, open }) => {
+    await open('/');
+    const parts = previewParts(page);
+    await hoverFlyout(page, parts);
+    const choice = await middle(parts.submenu('Keep awake for').locator('[data-key="preset-15"]'));
+    await page.mouse.move(choice.x, choice.y);
+    await expectFocus(page, 'preset-15');
+    await page.keyboard.press('ArrowDown');
+    await page.mouse.move(5, 5);
+    await settle(page);
+    await expect(parts.submenu('Keep awake for')).toBeVisible();
+  });
+
+  test('a flyout opened by a click stays open when a timer runs out behind it', async ({ page, open }) => {
+    await page.clock.install();
+    await open('/');
+    const { demo, menu, trigger, row, submenu } = previewParts(page);
+    await trigger.click();
+    await row('Keep awake for').click();
+    await submenu('Keep awake for').locator('[data-key="preset-15"]').click();
+    if (await menu.isHidden()) await trigger.click();
+    await centre(demo);
+    await row('Keep awake for').click();
+    await expect(submenu('Keep awake for')).toBeVisible();
+    const before = await menu.innerText();
+    await page.clock.runFor('16:00');
+    await expect.poll(() => menu.innerText()).not.toBe(before);
+    await page.mouse.move(5, 5);
+    await expect(submenu('Keep awake for')).toBeVisible();
+  });
+
   // The preview's container width is its content box, inside a 1px border.
   for (const [concept, window] of [['gas-station', 1280], ['field', 600]]) {
     test(`${concept} at ${window}px: submenus list inline below 556px and fly out inside the frame from 556px`, async ({ page, open }) => {
