@@ -44,6 +44,7 @@ import Testing
     response.leavingPending = true
     response.leavingAction = .lock
     response.stopped = true
+    response.setAside = true
     try expectEveryProperty(of: response, survivesAndDiffersFrom: ControlResponse(ok: false))
   }
 
