@@ -127,6 +127,33 @@ export function mountMenuDemos(announce) {
     sub.hidden = false;
     row.setAttribute('aria-expanded', 'true');
     place(host);
+    watchScroll();
+  }
+
+  // Flyouts that hover opened and nothing has pinned by click, touch or key since.
+  function hoverHosts(menu) {
+    return [...menu.querySelectorAll('.sample-host:not([data-pinned])')]
+      .filter(host => !host.querySelector(':scope > .sample-submenu').hidden);
+  }
+
+  // Listens for scrolls only while such a flyout is open.
+  function watchScroll() {
+    const on = active !== null && hoverHosts(menuEl(active)).length > 0;
+    window[on ? 'addEventListener' : 'removeEventListener']('scroll', leaveByScroll, { capture: true, passive: true });
+  }
+
+  // A scroll can take the menu from under a still pointer, which pointerleave ignores.
+  function leaveByScroll() {
+    if (!active || !pointerAt) return;
+    const menu = menuEl(active);
+    const hosts = hoverHosts(menu);
+    if (hosts.length === 0 || isInline(menu)) return;
+    if (menu.contains(document.elementFromPoint(...pointerAt.split(',').map(Number)))) return;
+    const focusHidden = hosts.some(host => host.querySelector(':scope > .sample-submenu').contains(document.activeElement));
+    hosts.forEach(closeSub);
+    clearActive(menu);
+    // Focus stays put unless it would disappear with the flyout.
+    if (focusHidden) menu.focus({ preventScroll: true });
   }
 
   function place(host) {
@@ -138,6 +165,7 @@ export function mountMenuDemos(announce) {
 
   // Opening by click or key moves focus to the first choice.
   function enterSub(host) {
+    host.dataset.pinned = '';
     openSub(host);
     const sub = host.querySelector(':scope > .sample-submenu');
     const first = sub.querySelector('[role^="menuitem"]:not([aria-disabled])');
@@ -151,6 +179,8 @@ export function mountMenuDemos(announce) {
   function closeSub(host) {
     host.querySelector(':scope > .sample-submenu').hidden = true;
     host.querySelector(':scope > [role^="menuitem"]').setAttribute('aria-expanded', 'false');
+    delete host.dataset.pinned;
+    watchScroll();
   }
 
   function closeAllSubs(menu) { menu.querySelectorAll('.sample-host').forEach(closeSub); }
@@ -179,10 +209,16 @@ export function mountMenuDemos(announce) {
     if (next === signature && menu.childElementCount > 0) { patch(menu, items); return; }
     const focusedKey = menu.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     const openKeys = [...menu.querySelectorAll('.sample-host')]
-      .filter(host => !host.querySelector(':scope > .sample-submenu').hidden).map(host => host.dataset.hostKey);
+      .filter(host => !host.querySelector(':scope > .sample-submenu').hidden)
+      .map(host => ({ key: host.dataset.hostKey, pinned: 'pinned' in host.dataset }));
     buildMenu(menu, items);
     signature = next;
-    openKeys.forEach(key => { const host = menu.querySelector(`[data-host-key="${key}"]`); if (host) openSub(host); });
+    openKeys.forEach(({ key, pinned }) => {
+      const host = menu.querySelector(`[data-host-key="${key}"]`);
+      if (!host) return;
+      if (pinned) host.dataset.pinned = '';
+      openSub(host);
+    });
     if (focusedKey) (menu.querySelector(`[data-key="${focusedKey}"]`) ?? rows(menu)[0])?.focus({ preventScroll: true });
   }
 
@@ -281,7 +317,11 @@ export function mountMenuDemos(announce) {
     });
     menu.addEventListener('pointerleave', event => {
       if (event.pointerType !== 'mouse' || position(event) === pointerAt) return;
-      if (!isInline(menu)) closeAllSubs(menu);
+      if (!isInline(menu)) {
+        // A flyout opened by click, touch or key stays wherever the mouse goes.
+        if (menu.querySelector('.sample-host[data-pinned]')) return;
+        closeAllSubs(menu);
+      }
       clearActive(menu);
       menu.focus({ preventScroll: true });
     });
@@ -295,6 +335,8 @@ export function mountMenuDemos(announce) {
       const index = available.indexOf(document.activeElement);
       const host = document.activeElement?.closest('.sample-host');
       const inSub = current !== menu;
+      // Moving by key inside a flyout pins it, however it was opened.
+      if (inSub && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) host.dataset.pinned = '';
       if (event.key === 'Escape') {
         event.preventDefault();
         if (inSub) { const owner = current.parentElement; closeSub(owner); setActive(owner.querySelector(':scope > [role^="menuitem"]')); }
@@ -328,7 +370,9 @@ export function mountMenuDemos(announce) {
   });
   document.addEventListener('pointerdown', event => { if (active && !active.contains(event.target)) close(); });
   // pointerover and pointerleave come before pointermove, so this holds where the pointer was before them.
-  document.addEventListener('pointermove', event => { pointerAt = position(event); }, { passive: true });
+  document.addEventListener('pointermove', event => {
+    if (event.pointerType === 'mouse') pointerAt = position(event);
+  }, { passive: true });
   document.addEventListener('visibilitychange', () => {
     clearInterval(timer);
     timer = undefined;

@@ -298,6 +298,16 @@ struct SocketTests {
     return try WireJSON.decode(ControlResponse.self, from: reply)
   }
 
+  /// Blocking socket calls stay off Swift's shared threads: a few on a small Mac would leave none for
+  /// the server's reply.
+  private func offPool<Value: Sendable>(
+    _ work: @escaping @Sendable () throws -> Value
+  ) async throws -> Value {
+    try await withCheckedThrowingContinuation { continuation in
+      DispatchQueue.global().async { continuation.resume(with: Result(catching: work)) }
+    }
+  }
+
   /// What a client does while its request is being handled.
   enum ClientMove: CaseIterable {
     case waits, shutsDownWriting, closes, shutsDownWritingThenCloses
@@ -345,8 +355,84 @@ struct SocketTests {
       break
     }
     #expect(seen == [false, move.leaves, move.leaves])
-    if !move.leaves { #expect(try readReply(fd).message == "answered") }
+    if !move.leaves {
+      let reply = try await offPool { try readReply(fd) }
+      #expect(reply.message == "answered")
+    }
     #expect(!LocalSocketServer.clientHasLeft())
+  }
+
+  /// A client that gave up never learns the new hold's ID, so nothing else could release it. `start`
+  /// is left alone: a person may send it and not wait.
+  @Test(
+    .timeLimit(.minutes(1)), arguments: [ControlAction.lease, .runner, .start], [false, true])
+  func aNewHoldIsReleasedOnlyWhenItsClientHasGone(action: ControlAction, leaves: Bool)
+    async throws
+  {
+    let endpoint = SocketEndpoint(stateDirectory: scratch())
+    let id = UUID()
+    let requests = Mutex<[ControlRequest]>([])
+    let started = AsyncStream<Void>.makeStream()
+    let moved = AsyncStream<Void>.makeStream()
+    let server = try LocalSocketServer(endpoint: endpoint) { request in
+      requests.withLock { $0.append(request) }
+      guard request.action == action else { return ControlResponse(ok: true) }
+      started.continuation.yield()
+      for await _ in moved.stream { break }
+      return ControlResponse(ok: true, id: id)
+    }
+    defer { server.stop() }
+    defer { moved.continuation.finish() }
+
+    let fd = try rawConnection(to: endpoint)
+    var isOpen = true
+    defer { if isOpen { close(fd) } }
+    let request = try WireJSON.encode(ControlRequest(action: action)) + Data([10])
+    let sent = request.withUnsafeBytes { Darwin.send(fd, $0.baseAddress!, $0.count, 0) }
+    try #require(sent == request.count)
+    for await _ in started.stream { break }
+    if leaves {
+      isOpen = false
+      try #require(close(fd) == 0)
+    }
+    moved.continuation.yield()
+
+    let released = leaves && action != .start
+    if leaves {
+      for _ in 0..<(released ? 500 : 20) {
+        if released && requests.withLock({ $0.count }) > 1 { break }
+        try await Task.sleep(for: .milliseconds(10))
+      }
+    } else {
+      let reply = try await offPool { try readReply(fd) }
+      #expect(reply.id == id)
+      // The server closes only when it's done with the request, so nothing can follow this.
+      let extra = try await offPool {
+        var byte: UInt8 = 0
+        return recv(fd, &byte, 1, 0)
+      }
+      #expect(extra == 0)
+    }
+    let seen = requests.withLock { $0 }
+    #expect(seen.map(\.action) == (released ? [action, .release] : [action]))
+    if released { #expect(seen.last?.id == id) }
+  }
+
+  /// Reading the reply and hanging up at once is what every command does.
+  @Test(.timeLimit(.minutes(1)))
+  func aClientThatClosesAfterReadingTheReplyKeepsItsHold() async throws {
+    let endpoint = SocketEndpoint(stateDirectory: scratch())
+    let requests = Mutex<[ControlAction]>([])
+    let server = try LocalSocketServer(endpoint: endpoint) { request in
+      requests.withLock { $0.append(request.action) }
+      return ControlResponse(ok: true, id: UUID())
+    }
+    defer { server.stop() }
+    for _ in 0..<20 {
+      #expect(try await send(ControlRequest(action: .lease), to: endpoint).ok)
+    }
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(requests.withLock { $0 } == Array(repeating: .lease, count: 20))
   }
 
   private func paddedStatusRequest(totalLineBytes: Int) throws -> Data {

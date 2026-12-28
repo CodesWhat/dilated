@@ -58,21 +58,22 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     let second = try await fixture.begin("second")
     #expect(fixture.lid(first) && fixture.lid(second))
     await fixture.finish(first)
-    fixture.clock += 600
+    await fixture.pass(600)
     fixture.model.tick()
     await fixture.drain()
     #expect(fixture.lid(second) && fixture.power.disabled)
     await fixture.finish(second)
+    #expect(fixture.power.sleeps == 0 && fixture.sleepRequests == 0)
     #expect(fixture.model.engine.holds.isEmpty && fixture.model.closedLid.hasLease)
-    fixture.clock += 59
+    await fixture.pass(59)
     fixture.model.tick()
     await fixture.drain()
     #expect(fixture.model.closedLid.hasLease && fixture.power.disabled)
     #expect(fixture.power.sleeps == 0 && !fixture.transport.actions.contains(.disable))
-    fixture.clock += 1
+    await fixture.pass(1)
     fixture.model.tick()
     try await fixture.waitForOff()
-    #expect(fixture.power.sleeps == (lidClosed ? 1 : 0))
+    #expect(fixture.power.sleeps == (lidClosed ? 1 : 0) && fixture.sleepRequests == 0)
     #expect(fixture.model.closedLidFollowsAgents && fixture.model.timer == nil)
   }
 
@@ -81,14 +82,15 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     defer { fixture.close() }
     try await fixture.model.armClosedLidForAgents()
     await fixture.finish(try await fixture.begin("first"))
-    fixture.clock += 30
+    await fixture.pass(30)
     let next = try await fixture.begin("second")
     #expect(fixture.lid(next) && fixture.transport.enables == 1)
     #expect(!fixture.transport.actions.contains(.disable))
-    fixture.clock += 600
+    await fixture.pass(600)
     fixture.model.tick()
     await fixture.drain()
     #expect(fixture.lid(next) && fixture.power.disabled)
+    #expect(fixture.power.sleeps == 0 && fixture.sleepRequests == 0)
   }
 
   @Test func theTickKeepsRunningWithNoHoldsWhileWaitingForAnotherTurn() async throws {
@@ -102,10 +104,12 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     #expect(fixture.model.nextTickInterval() == 1)
     // App Nap could otherwise delay the timer, and with it the sleep.
     #expect(fixture.model.agentLidGraceActivity != nil)
-    fixture.clock += 60
+    #expect(fixture.power.sleeps == 0)
+    await fixture.pass(60)
     fixture.model.tick()
     try await fixture.waitForOff()
     #expect(fixture.model.agentLidGraceActivity == nil)
+    #expect(fixture.power.sleeps == 1 && fixture.sleepRequests == 0)
   }
 
   @Test(arguments: AgentLidStop.allCases, [false, true])
@@ -170,7 +174,7 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     case .plainRelease: #expect(await model.control(.init(action: .release, id: run)).ok)
     case .waitRelease:
       await fixture.renew(run, .waiting)
-      fixture.clock += 300
+      await fixture.pass(300)
       model.tick()
     }
     #expect(model.engine.holds.isEmpty)
@@ -185,13 +189,13 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     try await model.armClosedLidForAgents()
     let run = try await fixture.begin()
     await fixture.renew(run, .waiting)
-    fixture.clock += TimeInterval(AppModel.agentLidQuietMinutes * 60 - 1)
+    await fixture.pass(TimeInterval(AppModel.agentLidQuietMinutes * 60 - 1))
     model.tick()
     // Another report of the same wait doesn't start it over.
     await fixture.renew(run, .waiting)
     await fixture.drain()
     #expect(fixture.lid(run) && fixture.power.disabled)
-    fixture.clock += 1
+    await fixture.pass(1)
     model.tick()
     try await fixture.waitForOff()
     #expect(model.engine.holds.map(\.id) == [run] && model.closedLidFollowsAgents)
@@ -205,7 +209,7 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     defer { fixture.close() }
     let run = try await fixture.begin()
     await fixture.renew(run, .waiting)
-    fixture.clock += TimeInterval(AppModel.agentLidQuietMinutes * 60)
+    await fixture.pass(TimeInterval(AppModel.agentLidQuietMinutes * 60))
     try await fixture.model.armClosedLidForAgents()
     try await fixture.settle()
     #expect(!fixture.lid(run) && !fixture.power.disabled)
@@ -267,7 +271,7 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     await fixture.finish(try await fixture.begin())
     model.start(duration: 3600)
     let manual = try #require(model.engine.holds.first?.id)
-    fixture.clock += 30
+    await fixture.pass(30)
     try await model.setClosedLid(id: manual, enabled: true)
     model.stop(id: manual)
     try await fixture.waitForOff()
@@ -304,6 +308,7 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     try await model.synchronizeClosedLid()
     #expect(model.closedLid.hasLease && fixture.power.disabled)
     #expect(!fixture.transport.actions.contains(.disable))
+    #expect(fixture.power.sleeps == 0 && fixture.sleepRequests == 0)
   }
 
   @Test func whenHoldsFinishWaitsForTheExtraMinute() async throws {
@@ -315,15 +320,16 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     try model.leaveWhenIdle(.sleep)
     await fixture.finish(run)
     model.tick()
-    fixture.clock += 10
+    await fixture.pass(10)
     model.tick()
     await fixture.drain()
     #expect(model.engine.leavingPending && fixture.sleepRequests == 0)
-    #expect(model.closedLid.hasLease)
-    fixture.clock += 50
+    #expect(model.closedLid.hasLease && fixture.power.sleeps == 0)
+    await fixture.pass(50)
     model.tick()
     _ = try await stallTolerantWait { fixture.sleepRequests == 1 }
-    #expect(fixture.sleepRequests == 1 && !fixture.power.disabled)
+    // The service sleeps the shut Mac as closed lid goes off, then the leaving action asks too.
+    #expect(fixture.sleepRequests == 1 && fixture.power.sleeps == 1 && !fixture.power.disabled)
   }
 
   @Test func resettingSettingsDuringTheMinuteEndsIt() async throws {
@@ -426,6 +432,436 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     #expect(!fixture.lid(run) && !model.closedLidFollowsAgents && fixture.transport.enables == 1)
   }
 
+  /// Nobody is left to hear about it, so closed lid stays as it was.
+  @Test func aPackageRequestWhoseClientHasGoneLeavesClosedLidForAgentsOn() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    try await model.armClosedLidForAgents()
+    let run = try await fixture.begin()
+    #expect(
+      !(await model.prepareForPackage(
+        .update, app: URL(fileURLWithPath: "/Applications/Dilated.app"),
+        clientHasLeft: { true })))
+    await fixture.drain()
+    #expect(model.closedLidFollowsAgents && fixture.lid(run) && fixture.power.disabled)
+    #expect(!fixture.transport.actions.contains(.disable))
+  }
+
+  /// What can still arrive once a preparation has shut the app down.
+  enum LateCallback: CaseIterable { case power, tick, sleep, enableReply }
+
+  @Test(arguments: [AgentLidExit.update, .package], LateCallback.allCases)
+  func nothingIsSavedOrAssertedAfterPreparing(_ exit: AgentLidExit, _ late: LateCallback)
+    async throws
+  {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.start(duration: 3600)
+    let timer = try #require(model.engine.holds.first?.id)
+    try await model.armClosedLidForAgents()
+    fixture.transport.delayEnableReply = true
+    _ = await fixture.start("run")
+    await fixture.transport.waitForEnableReply()
+    switch exit {
+    case .update: #expect(await model.prepareToUpdate(deadline: .seconds(60)))
+    case .package:
+      #expect(
+        await model.prepareForPackage(
+          .update, app: URL(fileURLWithPath: "/Applications/Dilated.app"),
+          waitingUpTo: .seconds(60), restoringWithin: .seconds(60)))
+    case .quit: Issue.record("quit saves no timers")
+    }
+    #expect(model.isStopped && fixture.transport.replyHeld)
+    let store = StateStore(directory: fixture.directory)
+    #expect(try store.load().holds.contains { $0.id == timer })
+    let syncs = fixture.assertions.syncs
+    switch late {
+    case .power: model.refreshPower()
+    case .tick: model.tick()
+    case .sleep: model.handleSystemTransition(.sleep)
+    case .enableReply:
+      fixture.transport.releaseReply()
+      try await fixture.settle()
+    }
+    await fixture.drain()
+    #expect(try store.load().holds.contains { $0.id == timer })
+    #expect(fixture.assertions.syncs == syncs)
+    fixture.transport.releaseReply()
+    try await fixture.settle()
+  }
+
+  /// The whole path a hook takes: its input, its run record, the socket and the app. Activity, the
+  /// finish event, the waiting limit and closed lid only work if the phase arrives.
+  @Test(arguments: [AgentHookTool.claude, .antigravity])
+  func aHooksPhaseReachesTheAppOverTheSocket(_ tool: AgentHookTool) async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.settings.eventActions = actionPerEvent
+    model.settings.agentWaitMinutes = 5
+    model.begin()
+    try await model.armClosedLidForAgents()
+    let endpoint = model.endpoint
+    let server = try LocalSocketServer(endpoint: endpoint) { await model.control($0) }
+    defer { server.stop() }
+    let lifecycle = AgentLifecycle(stateDirectory: endpoint.stateDirectory) { request in
+      try await withCheckedThrowingContinuation { continuation in
+        // `send` blocks, and the app needs this thread to answer.
+        DispatchQueue.global().async {
+          continuation.resume(
+            with: Result {
+              try LocalSocketClient.send(request, to: endpoint, receiveSeconds: 60)
+            })
+        }
+      }
+    }
+    @discardableResult func hook(_ event: String, _ fields: [String: Any] = [:]) async throws
+      -> ControlResponse
+    {
+      var input = fields
+      if tool == .antigravity {
+        input["hookEventName"] = event
+        input["conversationId"] = "c1"
+        input["invocationNum"] = 0
+      } else {
+        input["hook_event_name"] = event
+        input["session_id"] = "c1"
+      }
+      let command = try AgentHookInput.command(
+        data: JSONSerialization.data(withJSONObject: input), pid: 42, tool: tool, environment: [:])
+      return try await lifecycle.run(command)
+    }
+    let background = AgentCommand(verb: .renew, agent: tool.rawValue, run: "c1", json: false)
+    let claude = tool == .claude
+    let begin = claude ? "UserPromptSubmit" : "PreInvocation"
+    let working = ["\(tool.title) is working"]
+
+    #expect(try await hook(begin).ok)
+    try #require(model.agentMenuTitles == working)
+    try await fixture.settle()
+    let run = try #require(model.engine.holds.first?.id)
+    #expect(fixture.lid(run) && fixture.power.disabled)
+
+    if claude {
+      #expect(try await hook("Notification", ["notification_type": "permission_prompt"]).ok)
+      #expect(model.agentMenuTitles == ["\(tool.title) is waiting for input"])
+    }
+    await fixture.pass(120)
+    #expect(try await lifecycle.run(background).ok)
+    model.tick()
+    await fixture.drain()
+    #expect(fixture.lid(run) && fixture.power.disabled)
+    #expect(try await hook("PostToolUse").ok)
+    #expect(model.agentMenuTitles == working)
+
+    #expect(try await hook("Stop").ok)
+    #expect(model.agentMenuTitles == ["\(tool.title) finished"])
+    #expect(model.engine.holds.isEmpty && model.closedLid.hasLease)
+    let finished = FakeEventRunner.Run(
+      name: "agent-finished", arguments: ["agent-finished", tool.title, ""])
+    try await eventually { fixture.runner.runs.contains(finished) }
+    await fixture.pass(59)
+    model.tick()
+    await fixture.drain()
+    #expect(model.closedLid.hasLease && fixture.power.disabled)
+    await fixture.pass(1)
+    model.tick()
+    try await fixture.waitForOff()
+    #expect(fixture.runner.runs.filter { $0 == finished }.count == 1)
+
+    // Antigravity never reports waiting.
+    guard claude else { return }
+    #expect(try await hook(begin).ok)
+    #expect(try await hook("Notification", ["notification_type": "permission_prompt"]).ok)
+    let waiting = try #require(model.engine.holds.first?.id)
+    await fixture.pass(299)
+    #expect(try await lifecycle.run(background).ok)
+    #expect(model.engine.holds.map(\.id) == [waiting])
+    await fixture.pass(1)
+    #expect(try await lifecycle.run(background).code == WakeError.holdNotFound.rawValue)
+    #expect(model.engine.holds.isEmpty)
+  }
+
+  /// The service drops the lease 90 seconds after the last heartbeat, and a shut Mac sleeps.
+  @Test(arguments: [false, true])
+  func aMissedHeartbeatEndsTheLease(lidClosed: Bool) async throws {
+    let fixture = await AgentLidFixture(lidClosed: lidClosed)
+    defer { fixture.close() }
+    let model = fixture.model!
+    try await model.armClosedLidForAgents()
+    let run = try await fixture.begin()
+    fixture.inputs.advance(89)
+    await fixture.service.tick()
+    #expect(fixture.power.disabled && fixture.power.sleeps == 0)
+    fixture.inputs.advance(1)
+    await fixture.service.tick()
+    #expect(!fixture.power.disabled && fixture.power.sleeps == (lidClosed ? 1 : 0))
+    try? await model.closedLid.refresh()
+    #expect(!model.closedLidFollowsAgents && !fixture.lid(run) && !model.closedLid.hasLease)
+    #expect(fixture.sleepRequests == 0)
+  }
+
+  /// A manual hold has closed lid, one run's heartbeat is still out, and a run or trigger waits for
+  /// its turn behind it.
+  private func queuedTurn(_ waiting: WaitingTurn) async throws -> (AgentLidFixture, QueuedTurn) {
+    let fixture = await AgentLidFixture()
+    let model = fixture.model!
+    model.start(duration: 3600)
+    let manual = try #require(model.engine.holds.first?.id)
+    try await model.setClosedLid(id: manual, enabled: true)
+    var rule = TriggerRule(name: "Build", criteria: [.process(name: "build")])
+    rule.closedLid = true
+    if waiting == .trigger {
+      try model.saveTrigger(rule)
+      try model.setTriggersEnabled(true)
+      try await model.armClosedLidTrigger(id: rule.id)
+    }
+    try await model.armClosedLidForAgents()
+    fixture.transport.delayHeartbeatReply = true
+    let first = await fixture.start("first")
+    await fixture.transport.waitForEnableReply()
+    let second: UUID
+    if waiting == .agent {
+      second = await fixture.start("second")
+    } else {
+      var inputs = TriggerInputs()
+      inputs.processesAvailable = true
+      inputs.processNames = ["build"]
+      model.reconcileTriggers(inputs)
+      second = try #require(model.engine.holds.first { $0.source == .trigger }?.id)
+    }
+    #expect(!fixture.lid(second))
+    return (fixture, QueuedTurn(manual: manual, first: first, second: second, rule: rule.id))
+  }
+
+  private func finishBoth(
+    _ fixture: AgentLidFixture, _ turn: QueuedTurn, holdFirst: Bool
+  ) async {
+    let release = {
+      #expect(await fixture.model.control(.init(action: .release, id: turn.manual)).ok)
+    }
+    if holdFirst {
+      await release()
+      await fixture.finish(turn.first)
+    } else {
+      await fixture.finish(turn.first)
+      await release()
+    }
+    await fixture.drain()
+  }
+
+  /// The pending request is the finished run's, but a trigger someone set up is still working.
+  @Test(arguments: [false, true])
+  func aPreparationIsRefusedWhileATriggerWaitsForClosedLid(forUpdate: Bool) async throws {
+    let (fixture, turn) = try await queuedTurn(.trigger)
+    defer { fixture.close() }
+    let model = fixture.model!
+    await finishBoth(fixture, turn, holdFirst: false)
+    if forUpdate {
+      #expect(!(await model.prepareToUpdate()))
+    } else {
+      #expect(!(await model.prepareForPackage(.update, waitingUpTo: .milliseconds(50))))
+    }
+    #expect(fixture.power.disabled && fixture.power.sleeps == 0)
+    #expect(model.closedLidFollowsAgents && !fixture.transport.actions.contains(.disable))
+    fixture.transport.releaseReply()
+    try await fixture.settle()
+    await fixture.drain()
+    #expect(fixture.lid(turn.second) && fixture.power.disabled && fixture.power.sleeps == 0)
+  }
+
+  @Test(arguments: WaitingTurn.allCases, [false, true])
+  func aTurnStillWaitingKeepsTheLease(_ waiting: WaitingTurn, holdFirst: Bool) async throws {
+    let (fixture, turn) = try await queuedTurn(waiting)
+    defer { fixture.close() }
+    await finishBoth(fixture, turn, holdFirst: holdFirst)
+    #expect(fixture.power.disabled && fixture.power.sleeps == 0)
+    #expect(!fixture.transport.actions.contains(.disable))
+    fixture.transport.releaseReply()
+    try await fixture.settle()
+    await fixture.drain()
+    #expect(fixture.lid(turn.second) && fixture.power.disabled)
+    #expect(fixture.power.sleeps == 0 && fixture.sleepRequests == 0)
+    #expect(!fixture.transport.actions.contains(.disable) && fixture.model.message == nil)
+  }
+
+  /// However the waiting turn drops out, closed lid still goes off.
+  @Test(arguments: WaitingTurn.allCases, WaitingExit.allCases)
+  func aWaitingTurnThatDropsOutLeavesNoLease(_ waiting: WaitingTurn, _ exit: WaitingExit)
+    async throws
+  {
+    // Only agent runs go quiet.
+    guard waiting == .agent || exit != .stalls else { return }
+    let (fixture, turn) = try await queuedTurn(waiting)
+    defer { fixture.close() }
+    let model = fixture.model!
+    await finishBoth(fixture, turn, holdFirst: true)
+    try #require(fixture.power.disabled && !fixture.transport.actions.contains(.disable))
+    switch exit {
+    case .fails:
+      // As after an import: nobody can answer the battery warning when its turn comes.
+      model.settings.closedLidBatteryWarningAccepted = false
+      fixture.appPower = .init(onBattery: true, batteryPercent: 80)
+      fixture.transport.releaseReply()
+      try await fixture.settle()
+    case .ends:
+      if waiting == .agent {
+        await fixture.finish(turn.second)
+      } else {
+        var inputs = TriggerInputs()
+        inputs.processesAvailable = true
+        model.reconcileTriggers(inputs)
+      }
+    case .stalls:
+      await fixture.pass(TimeInterval(AppModel.agentLidQuietMinutes * 60))
+      model.tick()
+    case .paused: model.stopAll()
+    case .disarmed:
+      if waiting == .agent {
+        try await model.disarmClosedLidForAgents()
+      } else {
+        try await model.disarmClosedLidTrigger(id: turn.rule)
+      }
+    }
+    try await fixture.waitForOff()
+    fixture.transport.releaseReply()
+    try await fixture.settle()
+    #expect(!fixture.lid(turn.second) && !fixture.power.disabled && !model.closedLid.hasLease)
+  }
+
+  /// With no lease yet, undoing the enable would still undo what the next run is waiting for.
+  @Test func aTurnWaitingBehindAnEnableKeepsIt() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    try await fixture.model.armClosedLidForAgents()
+    fixture.transport.delayEnableReply = true
+    let first = await fixture.start("first")
+    await fixture.transport.waitForEnableReply()
+    let second = await fixture.start("second")
+    await fixture.finish(first)
+    await fixture.drain()
+    #expect(fixture.power.disabled && fixture.power.sleeps == 0)
+    fixture.transport.releaseReply()
+    try await fixture.settle()
+    await fixture.drain()
+    #expect(fixture.lid(second) && fixture.power.disabled && fixture.power.sleeps == 0)
+    #expect(!fixture.transport.actions.contains(.disable) && fixture.model.message == nil)
+  }
+
+  /// The restore is queued, not sent, when a run begins.
+  @Test func aRunThatBeginsBeforeTheRestoreIsSentKeepsTheLease() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.start(duration: 3600)
+    let manual = try #require(model.engine.holds.first?.id)
+    try await model.setClosedLid(id: manual, enabled: true)
+    try await model.armClosedLidForAgents()
+    model.stop(id: manual)
+    let run = await fixture.start("run")
+    await fixture.drain()
+    try await fixture.settle()
+    #expect(fixture.lid(run) && fixture.power.disabled && fixture.power.sleeps == 0)
+    #expect(!fixture.transport.actions.contains(.disable))
+  }
+
+  @Test func aSecondResetStillHasToTurnSleepBackOn() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.settings.defaultMinutes = 45
+    try await model.armClosedLidForAgents()
+    await fixture.finish(try await fixture.begin())
+    fixture.transport.failDisable = true
+    await #expect(throws: (any Error).self) { try await model.resetAllSettings() }
+    #expect(model.resetEndsClosedLid && fixture.power.disabled)
+    await #expect(throws: (any Error).self) { try await model.resetAllSettings() }
+    #expect(model.settings.defaultMinutes == 45 && fixture.power.disabled)
+    fixture.transport.failDisable = false
+    try await model.resetAllSettings()
+    #expect(model.settings.defaultMinutes == 0 && !fixture.power.disabled)
+    #expect(!model.resetEndsClosedLid)
+  }
+
+  /// The finish can arrive before the tick that takes closed lid off the run.
+  @Test(arguments: [false, true])
+  func aFinishAfterGivingClosedLidUpEarnsNoMinute(waiting: Bool) async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    try await model.armClosedLidForAgents()
+    let run = try await fixture.begin()
+    let quiet = TimeInterval(AppModel.agentLidQuietMinutes * 60)
+    if waiting {
+      // Reported again part way, so it has waited half an hour without being silent that long.
+      await fixture.renew(run, .waiting)
+      await fixture.pass(quiet / 2)
+      await fixture.renew(run, .waiting)
+      await fixture.pass(quiet / 2)
+    } else {
+      await fixture.pass(quiet)
+    }
+    try #require(fixture.lid(run))
+    await fixture.finish(run)
+    try #require(model.agentLidGraceActivity == nil)
+    try await fixture.waitForOff()
+    #expect(fixture.power.sleeps == 1)
+  }
+
+  /// A safety stop can turn the switch off while the menu or the page still shows it on.
+  @Test(arguments: [false, true])
+  func aClickDoesWhatWasShownWhenItWasDrawn(shownOn: Bool) async throws {
+    _ = NSApplication.shared
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    _ = try await fixture.begin()
+    if shownOn { try await model.armClosedLidForAgents() }
+    let item = try #require(
+      AwakeMenu.make(model: model, openSettings: {}).item(withTitle: "Agent activity")?.submenu?
+        .item(withTitle: "Work with lid closed while agents work"))
+    let click = AgentClosedLidControls(model: model).click()
+    #expect(item.state == (shownOn ? .on : .off))
+    if shownOn {
+      try await model.disarmClosedLidForAgents()
+    } else {
+      try await model.armClosedLidForAgents()
+    }
+    NSApp.sendAction(try #require(item.action), to: item.target, from: item)
+    click()
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(model.closedLidFollowsAgents == !shownOn)
+    // Drawn again, the same control does change it.
+    AgentClosedLidControls(model: model).click()()
+    for _ in 0..<200 where model.closedLidFollowsAgents != shownOn {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(model.closedLidFollowsAgents == shownOn)
+  }
+
+  @Test func theStatusSaysClosedLidIsStillOnAfterTheLastRun() async throws {
+    _ = NSApplication.shared
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    try await model.armClosedLidForAgents()
+    await fixture.finish(try await fixture.begin())
+    let ending = "Closed lid is still on, turning off shortly"
+    #expect(model.statusText == ending)
+    let menu = AwakeMenu.make(model: model, openSettings: {})
+    #expect(menu.items.first?.title == ending)
+    // The header says it, so the line under it doesn't repeat that closed lid is on.
+    #expect(menu.item(withTitle: "Closed lid is on") == nil)
+    await fixture.pass(60)
+    model.tick()
+    try await fixture.waitForOff()
+    #expect(model.statusText == "Sleeping normally")
+    AwakeMenu.refreshStatus(in: menu, model: model)
+    #expect(menu.items.first?.title == "Sleeping normally")
+  }
+
   @Test func turningTriggersOffLeavesItOn() async throws {
     let fixture = await AgentLidFixture()
     defer { fixture.close() }
@@ -519,7 +955,7 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     try await model.armClosedLidForAgents()
     #expect(fixture.warnings == 1 && model.settings.closedLidBatteryWarningAccepted)
     await fixture.finish(try await fixture.begin("first"))
-    fixture.clock += 60
+    await fixture.pass(60)
     model.tick()
     try await fixture.waitForOff()
     fixture.appPower = .init(onBattery: true, batteryPercent: 80)
@@ -607,12 +1043,12 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     let model = fixture.model!
     try await model.armClosedLidForAgents()
     let run = try await fixture.begin()
-    fixture.clock += 30 * 60 - 1
+    await fixture.pass(30 * 60 - 1)
     await fixture.renewInBackground(run)
     model.tick()
     await fixture.drain()
     #expect(fixture.lid(run) && fixture.power.disabled)
-    fixture.clock += 1
+    await fixture.pass(1)
     await fixture.renewInBackground(run)
     model.tick()
     // No extra minute: the clock doesn't move again.
@@ -647,6 +1083,7 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     try await fixture.settle()
     #expect(model.closedLidFollowsAgents && fixture.lid(working) && fixture.power.disabled)
     #expect(!fixture.transport.actions.contains(.disable) && model.message == nil)
+    #expect(fixture.power.sleeps == 0 && fixture.sleepRequests == 0)
   }
 
   @Test func aHookEventWhileClosedLidIsBeingUndoneTurnsItOnAgain() async throws {
@@ -657,7 +1094,7 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     fixture.transport.delayEnableReply = true
     let run = await fixture.start("run")
     await fixture.transport.waitForEnableReply()
-    fixture.clock += 1801
+    await fixture.pass(1801)
     fixture.transport.duringDisable = {
       await fixture.renew(run, .working)
       fixture.transport.releaseReply()
@@ -668,6 +1105,9 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     }
     #expect(fixture.transport.actions.contains(.disable))
     #expect(model.closedLidFollowsAgents && fixture.lid(run) && fixture.power.disabled)
+    // Silent for half an hour, the run had given closed lid up, so the shut Mac slept before the
+    // next event turned it back on.
+    #expect(fixture.power.sleeps == 1 && fixture.sleepRequests == 0)
   }
 
   @Test func eachHookEventStartsTheHalfHourAgain() async throws {
@@ -676,7 +1116,7 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     try await fixture.model.armClosedLidForAgents()
     let run = try await fixture.begin()
     for _ in 0..<3 {
-      fixture.clock += 20 * 60
+      await fixture.pass(20 * 60)
       await fixture.renew(run, .working)
       fixture.model.tick()
       await fixture.drain()
@@ -691,7 +1131,7 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     let model = fixture.model!
     try await model.armClosedLidForAgents()
     let run = try await fixture.begin()
-    fixture.clock += 30 * 60
+    await fixture.pass(30 * 60)
     model.tick()
     try await fixture.waitForOff()
     await fixture.finish(run)
@@ -711,11 +1151,11 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     try await model.setClosedLid(id: run, enabled: true)
     if !turnedOnFirst { try await model.armClosedLidForAgents() }
     await fixture.finish(run)
-    fixture.clock += 59
+    await fixture.pass(59)
     model.tick()
     await fixture.drain()
     #expect(model.closedLid.hasLease && fixture.power.disabled)
-    fixture.clock += 1
+    await fixture.pass(1)
     model.tick()
     try await fixture.waitForOff()
   }
@@ -789,6 +1229,16 @@ enum AgentLidExit: String, CaseIterable, Sendable {
   }
 }
 
+enum WaitingTurn: CaseIterable, Sendable { case agent, trigger }
+enum WaitingExit: CaseIterable, Sendable { case fails, ends, stalls, paused, disarmed }
+
+private struct QueuedTurn {
+  let manual: UUID
+  let first: UUID
+  let second: UUID
+  let rule: UUID
+}
+
 /// The app over the real closed-lid service, with a lid, a clock and power readings a test sets.
 @MainActor private final class AgentLidFixture {
   let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -801,13 +1251,16 @@ enum AgentLidExit: String, CaseIterable, Sendable {
   let power = AgentLidPower()
   let service: ClosedLidService
   let transport: AgentLidTransport
+  let assertions = AgentLidAssertions()
+  let runner = FakeEventRunner()
   var model: AppModel!
 
   init(lidClosed: Bool = true) async {
     let inputs = AgentLidInputs(lidClosed: lidClosed)
     self.inputs = inputs
     service = ClosedLidService(
-      power: power, environment: { inputs.read() }, clock: { 0 }, buildIdentity: "test-build")
+      power: power, environment: { inputs.read() }, clock: { inputs.now() },
+      buildIdentity: "test-build")
     await service.start()
     transport = AgentLidTransport(service: service)
     model = makeModel()
@@ -818,11 +1271,13 @@ enum AgentLidExit: String, CaseIterable, Sendable {
       endpoint: .init(stateDirectory: directory),
       // Weak: work a failed test leaves running can ask after the fixture has gone.
       power: { [weak self] in self?.appPower ?? .init() },
-      assertions: AgentLidAssertions(),
+      assertions: assertions,
       closedLid: ClosedLidController(transport: transport, expectedBuild: { "test-build" }),
       helperMigration: inertMigration(directory), closedLidPermission: readyPermissionModel(),
+      updater: AppUpdater(driver: nil, activity: { .starting }),
       leavingClock: { [weak self] in self?.clock ?? 0 },
       requestSleep: { [weak self] in self?.sleepRequests += 1 },
+      requestLeaving: { _, _ in }, eventRunner: runner,
       agentHooksRemover: {})
     model.onClosedLidBatteryWarning = { [weak self] in
       self?.warnings += 1
@@ -835,6 +1290,18 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     model.shutdown()
     model = nil
     try? FileManager.default.removeItem(at: directory)
+  }
+
+  /// Time passes for the app and the service, with the heartbeat the app sends every 20 seconds.
+  func pass(_ seconds: TimeInterval) async {
+    var left = seconds
+    while left > 0 {
+      let step = min(20, left)
+      left -= step
+      clock += step
+      inputs.advance(step)
+      if model.closedLid.hasLease { try? await model.closedLid.heartbeat() }
+    }
   }
 
   /// A hook's turn start, without waiting for closed lid.
@@ -903,7 +1370,8 @@ enum AgentLidExit: String, CaseIterable, Sendable {
 
 @MainActor private final class AgentLidAssertions: AssertionControlling {
   var activeTypes: Set<String> { [] }
-  func synchronize(holds: [Hold], now: Date) throws {}
+  private(set) var syncs = 0
+  func synchronize(holds: [Hold], now: Date) throws { syncs += 1 }
   func releaseAll() {}
 }
 
@@ -911,8 +1379,12 @@ private final class AgentLidInputs: @unchecked Sendable {
   private let lock = NSLock()
   private var thermal = ClosedLidThermal.nominal
   private var onBattery = false
+  private var seconds: TimeInterval = 0
   private let lidClosed: Bool
   init(lidClosed: Bool) { self.lidClosed = lidClosed }
+  /// The service's own clock, which its 90-second lease runs on.
+  func now() -> TimeInterval { lock.withLock { seconds } }
+  func advance(_ step: TimeInterval) { lock.withLock { seconds += step } }
   func read() -> ClosedLidEnvironment {
     lock.withLock {
       ClosedLidEnvironment(
@@ -994,6 +1466,8 @@ private final class AgentLidPower: ClosedLidPowerControlling, @unchecked Sendabl
     pending = nil
   }
   func invalidate() {
+    // A restore that can't run stays owed: the service mustn't make it on the disconnect.
+    guard !failDisable else { return }
     let service = service
     let owner = owner
     Task { await service.disconnected(owner: owner) }

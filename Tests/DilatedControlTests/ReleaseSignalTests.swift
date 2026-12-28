@@ -40,4 +40,42 @@ struct ReleaseSignalTests {
     let response = try JSONDecoder().decode(ControlResponse.self, from: Data(json.utf8))
     #expect(response.released == nil)
   }
+
+  private func renew(_ id: UUID, _ engine: inout WakeEngine) -> ControlResponse {
+    ControlRouter.handle(
+      ControlRequest(action: .renew, id: id, duration: 30), engine: &engine)
+  }
+
+  @Test func onlyAHoldSetAsideForTheUsersReturnIsMarkedSetAside() throws {
+    var engine = WakeEngine()
+    let id = try runner(&engine)
+    #expect(renew(id, &engine).setAside == nil)
+    engine.suspendForUserSwitch(capture: true)
+    let refused = renew(id, &engine)
+    #expect(!refused.ok && refused.code == WakeError.automationPaused.rawValue)
+    #expect(refused.setAside == true)
+    #expect(refused.released == nil && refused.stopped == nil)
+    #expect(renew(UUID(), &engine).setAside == nil)
+    _ = ControlRouter.handle(ControlRequest(action: .release, id: id), engine: &engine)
+    #expect(renew(id, &engine).setAside == nil)
+  }
+
+  @Test func aUserSwitchThatKeepsNothingMarksNothingSetAside() throws {
+    var engine = WakeEngine()
+    let id = try runner(&engine)
+    engine.suspendForUserSwitch(capture: false)
+    #expect(renew(id, &engine).setAside == nil)
+  }
+
+  @Test func setAsideIsOptionalOnTheWire() throws {
+    let old = #"{"ok":false,"code":"automationPaused"}"#
+    #expect(
+      try JSONDecoder().decode(ControlResponse.self, from: Data(old.utf8)).setAside == nil)
+    var response = ControlResponse(ok: false, code: WakeError.automationPaused.rawValue)
+    var data = try JSONEncoder().encode(response)
+    #expect(!String(decoding: data, as: UTF8.self).contains("setAside"))
+    response.setAside = true
+    data = try JSONEncoder().encode(response)
+    #expect(try JSONDecoder().decode(ControlResponse.self, from: data).setAside == true)
+  }
 }

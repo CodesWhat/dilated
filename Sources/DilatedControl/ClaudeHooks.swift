@@ -82,10 +82,21 @@ public struct AgentHookInstallation {
     guard handler["type"] as? String == "command" || (tool == .cursor && handler["type"] == nil),
       let text = handler[tool.commandField] as? String
     else { return false }
-    let prefix = usesNeutralWrapper ? "'" : "exec '"
+    let prefix = usesNeutralWrapper ? "" : "exec "
     let suffix = usesNeutralWrapper ? wrapperSuffix : ""
-    return text.hasPrefix(prefix)
-      && ownedPidArguments.contains { text.hasSuffix(marker + $0 + suffix) }
+    guard text.hasPrefix(prefix) else { return false }
+    let body = text.dropFirst(prefix.count)
+    return ownedPidArguments.contains {
+      let ending = marker + $0 + suffix
+      return body.hasSuffix(ending) && isQuotedPath(body.dropLast(ending.count))
+    }
+  }
+
+  /// One single-quoted word, as `command` writes the executable. A command of the user's own joined
+  /// in front of Dilated's isn't one.
+  private func isQuotedPath(_ text: Substring) -> Bool {
+    text.count >= 2 && text.hasPrefix("'") && text.hasSuffix("'")
+      && !text.dropFirst().dropLast().replacingOccurrences(of: "'\"'\"'", with: "").contains("'")
   }
 
   private func hooksDisabled(in root: [String: Any]) -> Bool {
@@ -208,23 +219,28 @@ public struct AgentHookInstallation {
       at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     let data = try JSONSerialization.data(
       withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
-    try beforeWriteCheck?()
-    // Narrow the overwrite window: refuse if the file changed since we read it.
-    let current =
-      FileManager.default.fileExists(atPath: settingsURL.path)
-      ? try Data(contentsOf: settingsURL) : nil
-    guard current == original else {
-      throw InputError(
-        String(
-          localized: "\(tool.title) settings changed while editing. Nothing was written. Try again."
-        ))
-    }
-    if let original {
-      let backup = parent.appendingPathComponent("dilated-settings-\(UUID().uuidString).backup")
-      try PrivateFile.write(original, to: backup)
-      pruneBackups(in: parent)
+    // The backup goes first, so nothing slow sits between the check and the write.
+    let backup = parent.appendingPathComponent("dilated-settings-\(UUID().uuidString).backup")
+    if let original { try PrivateFile.write(original, to: backup) }
+    do {
+      try beforeWriteCheck?()
+      // Narrow the overwrite window: refuse if the file changed since we read it.
+      let current =
+        FileManager.default.fileExists(atPath: settingsURL.path)
+        ? try Data(contentsOf: settingsURL) : nil
+      guard current == original else {
+        throw InputError(
+          String(
+            localized:
+              "\(tool.title) settings changed while editing. Nothing was written. Try again."
+          ))
+      }
+    } catch {
+      try? FileManager.default.removeItem(at: backup)
+      throw error
     }
     try PrivateFile.write(data, to: settingsURL)
+    pruneBackups(in: parent)
   }
 }
 

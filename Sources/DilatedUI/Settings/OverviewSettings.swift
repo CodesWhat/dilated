@@ -52,7 +52,8 @@ import SwiftUI
         switch headline {
         case .asleep:
           statement(
-            status: String(localized: "Dilated isn't keeping your Mac awake"),
+            status: model.closedLidEndingSoon
+              ? model.statusText : String(localized: "Dilated isn't keeping your Mac awake"),
             big: String(localized: "Ready when you are"), dot: false)
         case .indefinite(let untilStopped):
           statement(

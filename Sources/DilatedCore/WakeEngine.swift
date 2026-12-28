@@ -64,25 +64,32 @@ public struct EngineSnapshot: Codable, Sendable {
   /// Recently released holds (last 64, under a day old). Optional on the wire, so older files and
   /// readers that don't know the key keep working.
   public var released: [ReleasedHold]
+  /// Lease holds that were live when the user quit, capped and aged like `released`. Optional on
+  /// the wire too.
+  public var quitHolds: [ReleasedHold]
   public init(
-    holds: [Hold] = [], automationPaused: Bool = false, released: [ReleasedHold] = []
+    holds: [Hold] = [], automationPaused: Bool = false, released: [ReleasedHold] = [],
+    quitHolds: [ReleasedHold] = []
   ) {
     self.holds = holds
     self.automationPaused = automationPaused
     self.released = released
+    self.quitHolds = quitHolds
   }
-  private enum CodingKeys: String, CodingKey { case holds, automationPaused, released }
+  private enum CodingKeys: String, CodingKey { case holds, automationPaused, released, quitHolds }
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     holds = try c.decode([Hold].self, forKey: .holds)
     automationPaused = try c.decode(Bool.self, forKey: .automationPaused)
     released = try c.decodeIfPresent([ReleasedHold].self, forKey: .released) ?? []
+    quitHolds = try c.decodeIfPresent([ReleasedHold].self, forKey: .quitHolds) ?? []
   }
   public func encode(to encoder: Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
     try c.encode(holds, forKey: .holds)
     try c.encode(automationPaused, forKey: .automationPaused)
     if !released.isEmpty { try c.encode(released, forKey: .released) }
+    if !quitHolds.isEmpty { try c.encode(quitHolds, forKey: .quitHolds) }
   }
 }
 public enum WakeError: String, Error, Codable, Sendable, LocalizedError {
@@ -127,8 +134,11 @@ public struct WakeEngine: Sendable {
   /// released hold as released, not lost. Capped by count and age.
   private var releasedHolds: [ReleasedHold] = []
   /// Holds this engine ended for any reason but running out, safety stops included, so a late renew
-  /// isn't taken for a lapse. Not saved: a relaunch drops the holds a renew could ask about.
+  /// isn't taken for a lapse. Not saved, unlike `quitHolds`.
   private var stoppedHolds: [ReleasedHold] = []
+  /// Saved, so after a relaunch a renew still reads a hold the user quit on as stopped. A crash or a
+  /// forced kill records none.
+  private var quitHolds: [ReleasedHold] = []
   static let releasedLimit = 64
   public static let releasedMaxAge: TimeInterval = 24 * 3600
   public private(set) var automationPaused = false
@@ -151,7 +161,7 @@ public struct WakeEngine: Sendable {
   public var snapshot: EngineSnapshot {
     EngineSnapshot(
       holds: holds, automationPaused: automationPaused,
-      released: releasedHolds)
+      released: releasedHolds, quitHolds: quitHolds)
   }
   private static func prunedReleased(_ list: [ReleasedHold], now: Date) -> [ReleasedHold] {
     Array(list.filter { now.timeIntervalSince($0.at) < releasedMaxAge }.suffix(releasedLimit))
@@ -168,6 +178,7 @@ public struct WakeEngine: Sendable {
     self.power = power
     automationPaused = snapshot.automationPaused
     releasedHolds = Self.prunedReleased(snapshot.released, now: now)
+    quitHolds = Self.prunedReleased(snapshot.quitHolds, now: now)
     holds = snapshot.holds.filter {
       guard let expiry = $0.expiry, expiry > now else { return false }
       return $0.source != .lease && $0.source != .runner && $0.source != .trigger
@@ -282,8 +293,14 @@ public struct WakeEngine: Sendable {
     let added = ids.map { ReleasedHold(id: $0, at: now) }
     stoppedHolds = Self.prunedReleased(stoppedHolds + added, now: now)
   }
-  /// True when this engine ended the hold itself, for any reason but expiry.
-  public func wasStopped(id: UUID) -> Bool { stoppedHolds.contains { $0.id == id } }
+  /// True when this engine ended the hold itself, for any reason but expiry, or the user quit on it.
+  public func wasStopped(id: UUID) -> Bool {
+    stoppedHolds.contains { $0.id == id } || quitHolds.contains { $0.id == id }
+  }
+  /// True while a user switch keeps the hold aside to bring back when the user returns.
+  public func isSetAside(id: UUID) -> Bool {
+    userReturnRestoration?.holds.contains { $0.id == id } == true
+  }
   /// True when this engine ended the hold because the user stopped it (not expiry or a restart).
   public func wasReleased(id: UUID, now: Date = Date()) -> Bool {
     releasedHolds.contains { $0.id == id && now.timeIntervalSince($0.at) < Self.releasedMaxAge }
@@ -349,7 +366,11 @@ public struct WakeEngine: Sendable {
     var didRestore = false
     let activeScripts = holds.filter { $0.source == .appleScript }
     for var hold in restored where hold.source != .trigger {
-      if let expiry = hold.expiry, expiry <= now { continue }
+      if let expiry = hold.expiry, expiry <= now {
+        // It ran out while it was set aside, which isn't the same as being stopped.
+        stoppedHolds.removeAll { $0.id == hold.id }
+        continue
+      }
       if holds.contains(where: { $0.id == hold.id }) { continue }
       if hold.source == .appleScript,
         activeScripts.contains(where: { $0.label == hold.label && Self.covers($0, hold) })
@@ -382,6 +403,14 @@ public struct WakeEngine: Sendable {
   }
   public mutating func quit(reason: HoldEndReason = .quit, now: Date = Date()) {
     cancelLeaving()
+    // An update's relaunch isn't the user ending anything.
+    if reason == .quit {
+      let live = (holds + (userReturnRestoration?.holds ?? [])).filter {
+        $0.source == .lease && ($0.expiry.map { $0 > now } ?? false)
+      }
+      quitHolds = Self.prunedReleased(
+        quitHolds + live.map { ReleasedHold(id: $0.id, at: now) }, now: now)
+    }
     for hold in holds { recordHistory(hold: hold, at: now, reason: reason) }
     holds.removeAll()
     userReturnRestoration = nil

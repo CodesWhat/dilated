@@ -62,13 +62,15 @@ func minutesTitle(_ minutes: Int) -> String {
       let controls = AgentClosedLidControls(model: model)
       let lid = action(
         String(localized: "Work with lid closed while agents work"),
-        state: model.closedLidFollowsAgents, body: controls.toggle)
+        state: model.closedLidFollowsAgents, body: controls.click())
       lid.isEnabled = !controls.blocked
       activity.addItem(lid)
       item.submenu = activity
       menu.addItem(item)
     }
-    if model.closedLid.active { menu.addItem(information(String(localized: "Closed lid is on"))) }
+    if model.closedLid.active && !model.closedLidEndingSoon {
+      menu.addItem(information(String(localized: "Closed lid is on")))
+    }
     if model.engine.automationPaused {
       menu.addItem(information(String(localized: "Automation paused")))
     }

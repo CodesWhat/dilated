@@ -261,7 +261,15 @@ public final class LocalSocketServer: @unchecked Sendable {
               let response = await Self.$clientHasLeft.withValue({ connection.hasLeft }) {
                 await handler(request)
               }
-              try? writeLine(WireJSON.encode(response), to: client)
+              // Read before writing, so a client that closes once it has the reply doesn't count.
+              let left = connection.hasLeft
+              let sent = (try? writeLine(WireJSON.encode(response), to: client)) != nil
+              // Nobody has the ID of a new hold whose reply didn't arrive, so nothing would end it.
+              if left || !sent, [.lease, .runner].contains(request.action), response.ok,
+                let id = response.id
+              {
+                _ = await handler(ControlRequest(action: .release, id: id))
+              }
             }
           } catch {
             try? writeLine(

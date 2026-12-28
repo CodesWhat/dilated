@@ -157,7 +157,8 @@ explicit preparation command instead of a generic Quit step:
    for you. This
    removes both login items, the owned CLI link and the hooks and plugin Dilated added to
    Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Copilot CLI, Cursor and
-   Grok Build CLI, discards holds and quits.
+   Grok Build CLI, discards holds and quits. Removing the hooks is best effort:
+   if a settings file can't be read or written, its entry can be left behind.
    Add `--remove-lid-permission` to delete the sudo rule too (asks for your
    password). Without it the rule stays, and `brew uninstall --zap` removes it.
    Preferences remain available for a later reinstall.
@@ -190,6 +191,8 @@ still in Applications:
    This removes the recovery item, the CLI link this copy owns and Dilated’s
    agent integrations. It ends app-managed holds, discards saved timers and
    quits Dilated. A standalone `dilated run` continues until its command finishes.
+   Removing the hooks is best effort: if a settings file can't be read or
+   written, its entry can be left behind.
 4. Move Dilated.app to Trash.
 
 ### Remove the old Closed-Lid Setup app

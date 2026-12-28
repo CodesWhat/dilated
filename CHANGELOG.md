@@ -25,6 +25,13 @@ All notable changes to Dilated are documented here. The format follows
 - With several timers running, picking a duration that ends no later than the last of them is no longer refused or asked about for the battery limit or Low Power Mode.
 - Claude Code started from Grok Build's terminal keeps your Mac awake. Dilated took it for one of Grok's own turns and ignored it.
 - Preparing an update or removal right after Dilated opens waits for its launch checks instead of refusing, and a refusal says why. Ctrl-C during that wait cancels the request.
+- Agent activity, the agent finished event and releasing a waiting agent work with real agent hooks. They haven't since 2.4.0.
+- A hook that gave up waiting for a busy app no longer leaves a hold running.
+- Ctrl-C while an update or removal is being prepared now cancels it, as long as nothing has been removed yet.
+- Timers saved for an update are no longer lost when something else happens while Dilated is quitting.
+- If you edit a coding tool's settings while Dilated is changing its hooks, your edit is much less likely to be overwritten.
+- Removing or repairing hooks keeps a command of yours that's joined to Dilated's with `&&`.
+- Resetting all settings a second time no longer goes through while normal sleep still isn't turned back on.
 
 ## [2.5.1] - 2026-12-27
 

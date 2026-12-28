@@ -437,7 +437,9 @@ import os
     try await waitForTriggerLid { model.engine.desiredState.closedLid }
     #expect(model.engine.holds.count == 1 && model.engine.holds[0].label == "Upload")
     #expect(model.armedClosedLidTriggers == [build.id, upload.id])
-    #expect(fixture.transport.actions.filter { $0 == .enable }.count == 2)
+    // The lease moves across, so a shut Mac doesn't sleep between the two.
+    #expect(fixture.transport.actions.filter { $0 == .enable }.count == 1)
+    #expect(!fixture.transport.actions.contains(.disable))
   }
 
   private func waitForTriggerLid(_ condition: @MainActor () -> Bool) async throws {

@@ -538,25 +538,92 @@ import Testing
     }
   }
 
-  @Test func aClientLeavingAfterPreparationStartedDoesNotStopIt() async throws {
+  /// Ctrl-C while the preparation waits on the launch migration it runs itself.
+  @Test(arguments: [PackageIntent.update, .uninstall])
+  func aClientLeavingDuringTheMigrationChangesNothing(intent: PackageIntent) async throws {
     let directory = scratch()
     defer { try? FileManager.default.removeItem(at: directory) }
     let gate = HandGate()
     let model = makeModel(directory, migration: gatedMigration(directory, gate))
     defer { model.shutdown() }
+    model.start(duration: 120)
+    let message = model.message
+    var removed = false
     var gone = false
     var ready: Bool?
     Task {
-      ready = await model.prepareForPackage(.update, app: app, clientHasLeft: { gone })
+      ready = await model.prepareForPackage(
+        intent, app: app, removeLoginItem: { removed = true },
+        removeCommandLine: { removed = true }, removeAgentHooks: { removed = true },
+        clientHasLeft: { gone })
     }
     // Nothing blocks, so it's preparing and held at the migration it runs itself.
     #expect(try await stallTolerantWait { model.helperMigration.running })
     gone = true
     await gate.open()
     #expect(try await stallTolerantWait { ready != nil })
-    #expect(ready == true)
+    #expect(ready == false && !removed)
+    try expectNothingPrepared(model, directory, message: message)
+  }
+
+  @Test(arguments: [PackageIntent.update, .uninstall])
+  func aClientLeavingDuringTheSleepRestoreChangesNothing(intent: PackageIntent) async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let transport = RestoringTransport()
+    transport.disableGate = gate
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    model.start(duration: 120)
+    let message = model.message
+    try leaveMarker(in: directory)
+    var removed = false
+    var gone = false
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(
+        intent, app: app, removeLoginItem: { removed = true },
+        removeCommandLine: { removed = true }, removeAgentHooks: { removed = true },
+        restoringWithin: .seconds(600), clientHasLeft: { gone })
+    }
+    #expect(try await stallTolerantWait { transport.disables == 1 })
+    gone = true
+    // The restore succeeds, so only the client having gone can stop the preparation.
+    transport.restoring = false
+    await gate.open()
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == false && !removed)
+    try expectNothingPrepared(model, directory, message: message)
+  }
+
+  private func expectNothingPrepared(_ model: AppModel, _ directory: URL, message: String?) throws {
+    #expect(model.message == message)
+    #expect(!model.isStopped && !model.packageRequestWaiting)
+    #expect(model.engine.holds.count == 1)
+    #expect(throws: (any Error).self) {
+      try PackageHandoffStore(directory: directory).requirePrepared(app: app)
+    }
+    // Still taking work.
+    model.start(duration: 60)
+    #expect(model.engine.holds.count == 2)
+  }
+
+  @Test func aClientLeavingOnceRemovalStartedDoesNotStopIt() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = makeModel(directory)
+    defer { model.shutdown() }
+    var gone = false
     #expect(
-      (try? PackageHandoffStore(directory: directory).requirePrepared(app: app))?.intent == .update)
+      await model.prepareForPackage(
+        .uninstall, app: app, removeLoginItem: { gone = true }, removeCommandLine: {},
+        removeAgentHooks: {}, clientHasLeft: { gone }))
+    #expect(gone && model.isStopped)
+    #expect(
+      (try? PackageHandoffStore(directory: directory).requirePrepared(app: app))?.intent
+        == .uninstall)
   }
 
   @Test func aBusyRestoreServiceIsAskedAgain() async throws {
