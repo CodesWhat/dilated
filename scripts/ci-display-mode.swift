@@ -1,13 +1,41 @@
 // CI only, for the README pictures. Lists the main display's modes, then switches for this login
 // session to the smallest HiDPI mode of at least 1280 x 900 points, else the smallest 1x mode that
-// big, else leaves the display alone. Changes nothing unless CI=true, and always exits 0.
+// big, else leaves the display alone. It also makes the desktop a plain light color, because the
+// menu is translucent. Changes nothing unless CI=true, and always exits 0.
 // Usage: swift scripts/ci-display-mode.swift
+import AppKit
 import CoreGraphics
 import Foundation
 
 func describe(_ mode: CGDisplayMode) -> String {
   "\(mode.width) x \(mode.height) points, \(mode.pixelWidth) x \(mode.pixelHeight) pixels, "
     + "\(mode.refreshRate) Hz\(mode.isUsableForDesktopGUI() ? "" : ", not usable for the desktop")"
+}
+
+/// Puts a plain light picture behind the menu, so its dim text stays readable.
+func lightenDesktop() {
+  let side = 64
+  guard
+    let context = CGContext(
+      data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+  else { return print("Couldn't draw the light desktop.") }
+  context.setFillColor(CGColor(srgbRed: 0.96, green: 0.96, blue: 0.96, alpha: 1))
+  context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+  let file = FileManager.default.temporaryDirectory.appendingPathComponent("light-desktop.png")
+  do {
+    guard let image = context.makeImage(),
+      let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    else { return print("Couldn't encode the light desktop.") }
+    try png.write(to: file)
+    for screen in NSScreen.screens {
+      try NSWorkspace.shared.setDesktopImageURL(file, for: screen, options: [:])
+    }
+    print("The desktop is plain light.")
+  } catch {
+    print("The desktop stays as it is: \(error.localizedDescription)")
+  }
 }
 
 let display = CGMainDisplayID()
@@ -53,3 +81,4 @@ print(
   result == .success
     ? "Switched the display for this login session."
     : "Couldn't switch the display (CGError \(result.rawValue)). It stays as it is.")
+lightenDesktop()
