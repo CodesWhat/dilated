@@ -1,2 +1,2 @@
-Picking a duration on the Awake page now changes the timer you already have. It keeps closed-lid mode on and doesn't play an "ended" sound. If the battery is below the limit you set, a longer pick asks first.
-The menu, countdown and widget no longer show a made-up end time while a coding agent is working.
+You can now close the lid while a coding agent works. Turn on "Work with lid closed while agents work" on the Agents page. Your Mac sleeps about a minute after the last agent finishes, or after 30 minutes with no word from it. It's off each time Dilated opens.
+Dilated also works with Google Antigravity. Set it up on the Agents page, then restart Antigravity.

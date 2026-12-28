@@ -6,6 +6,8 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-27
+
 ### Added
 
 - **Work with lid closed while agents work**, on the Agents page and in the Agent activity menu. Turn it on and hook-driven agent runs hold closed-lid mode, so you can shut the lid. It's off each time Dilated opens, and every closed-lid safety limit applies.
@@ -321,7 +323,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.5.1...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/CodesWhat/dilated/compare/v2.5.1...v2.6.0
 [2.5.1]: https://github.com/CodesWhat/dilated/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/CodesWhat/dilated/compare/v2.4.2...v2.5.0
 [2.4.2]: https://github.com/CodesWhat/dilated/compare/v2.4.1...v2.4.2
