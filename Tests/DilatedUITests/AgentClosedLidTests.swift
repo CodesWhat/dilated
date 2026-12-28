@@ -652,6 +652,26 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     await fixture.drain()
   }
 
+  /// The pending request is the finished run's, but a trigger someone set up is still working.
+  @Test(arguments: [false, true])
+  func aPreparationIsRefusedWhileATriggerWaitsForClosedLid(forUpdate: Bool) async throws {
+    let (fixture, turn) = try await queuedTurn(.trigger)
+    defer { fixture.close() }
+    let model = fixture.model!
+    await finishBoth(fixture, turn, holdFirst: false)
+    if forUpdate {
+      #expect(!(await model.prepareToUpdate()))
+    } else {
+      #expect(!(await model.prepareForPackage(.update, waitingUpTo: .milliseconds(50))))
+    }
+    #expect(fixture.power.disabled && fixture.power.sleeps == 0)
+    #expect(model.closedLidFollowsAgents && !fixture.transport.actions.contains(.disable))
+    fixture.transport.releaseReply()
+    try await fixture.settle()
+    await fixture.drain()
+    #expect(fixture.lid(turn.second) && fixture.power.disabled && fixture.power.sleeps == 0)
+  }
+
   @Test(arguments: WaitingTurn.allCases, [false, true])
   func aTurnStillWaitingKeepsTheLease(_ waiting: WaitingTurn, holdFirst: Bool) async throws {
     let (fixture, turn) = try await queuedTurn(waiting)
@@ -813,6 +833,12 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     click()
     try await Task.sleep(for: .milliseconds(200))
     #expect(model.closedLidFollowsAgents == !shownOn)
+    // Drawn again, the same control does change it.
+    AgentClosedLidControls(model: model).click()()
+    for _ in 0..<200 where model.closedLidFollowsAgents != shownOn {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(model.closedLidFollowsAgents == shownOn)
   }
 
   @Test func theStatusSaysClosedLidIsStillOnAfterTheLastRun() async throws {

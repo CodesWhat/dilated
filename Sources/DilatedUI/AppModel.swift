@@ -2913,11 +2913,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     agentLidGraceStart = nil
     return false
   }
-  /// Closed lid is on, or coming on, for the agents switch alone. A preparation ends that instead of
-  /// refusing, since nobody turned it on for a particular hold.
+  /// Closed lid is on, or coming on, for the agents switch alone, with no trigger waiting for it. A
+  /// preparation ends that instead of refusing, since nobody turned it on for a particular hold.
   private var closedLidOnlyForAgents: Bool {
     closedLidFollowsAgents && (closedLid.hasLease || closedLid.pendingEnable)
       && pendingLidRequest?.forAgents != false
+      && triggerLidCandidates.isEmpty
       && engine.holds.allSatisfy { $0.closedLid != true || agentLidHoldIDs.contains($0.id) }
   }
   private func triggerRuleID(for holdID: UUID) -> UUID? {
