@@ -418,13 +418,19 @@ public struct AgentLifecycle {
         }
         let started = try await lease(command, id: nil)
         guard started.ok, let id = started.id else { return started }
-        try save(
-          AgentRunRecord(
-            holdID: id, lastRenew: now,
-            hookRenewUntil: command.decidedByHook
-              ? now.addingTimeInterval(Self.hookQuietSeconds(for: command.agent)) : nil,
-            turn: command.turn),
-          for: command)
+        do {
+          try save(
+            AgentRunRecord(
+              holdID: id, lastRenew: now,
+              hookRenewUntil: command.decidedByHook
+                ? now.addingTimeInterval(Self.hookQuietSeconds(for: command.agent)) : nil,
+              turn: command.turn),
+            for: command)
+        } catch {
+          // Without the record no later event can end the new hold.
+          _ = try? await quietTransport(ControlRequest(action: .release, id: id))
+          throw error
+        }
         ensureRenewer(command)
         return ControlResponse(ok: true, id: id)
       case .renew:

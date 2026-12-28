@@ -684,7 +684,7 @@ launch. Preparing for uninstall removes the registration.
 `dilated prepare-update [--json]` prepares an external package upgrade and quits
 the app, keeping only unexpired timed holds at their original deadlines.
 `dilated prepare-uninstall [--remove-lid-permission] [--json]` removes both login
-items, the owned CLI link and the hooks and plugin Dilated added to your coding tools, discards saved holds and quits. It leaves the closed-lid
+items, the owned CLI link and the hooks and plugin Dilated added to your coding tools, discards saved holds and quits. Removing the hooks is best effort, so an entry can be left behind if a settings file can't be read or written. It leaves the closed-lid
 sudo rule alone unless you pass `--remove-lid-permission`, which asks for an
 administrator password; `brew uninstall --zap` removes it too. Both require
 closed-lid to be off, and turn it off themselves when it's on only for

@@ -58,6 +58,8 @@ public struct ControlRequest: Codable, Sendable {
       removeLidPermission: try values.decodeIfPresent(Bool.self, forKey: .removeLidPermission)
         ?? false,
       leavingAction: try values.decodeIfPresent(LeavingAction.self, forKey: .leavingAction))
+    // A phase a newer command line adds mustn't fail the request, so it reads as none.
+    agentPhase = try? values.decodeIfPresent(AgentPhase.self, forKey: .agentPhase)
   }
 
 }

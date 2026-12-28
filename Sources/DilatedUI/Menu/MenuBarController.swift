@@ -235,7 +235,8 @@ import DilatedCore
     }
     let description =
       String(localized: "Dilated: \(model.statusText)")
-      + (model.closedLid.active ? String(localized: ". Closed lid is on.") : "")
+      + (model.closedLid.active && !model.closedLidEndingSoon
+        ? String(localized: ". Closed lid is on.") : "")
       + (model.attention.map { ". \($0)" } ?? "")
     if description != lastDescription {
       statusItem.button?.toolTip = description

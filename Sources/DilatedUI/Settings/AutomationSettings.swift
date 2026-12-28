@@ -152,18 +152,23 @@ import SwiftUI
         || model.armingClosedLidForAgents || model.closedLid.busy
         || model.closedLidPermission.busy)
   }
-  func toggle() {
+  /// The click for the switch as it's drawn now. A safety stop can turn it off while it still shows
+  /// on, and that click mustn't turn it back on.
+  func click() -> () -> Void {
     let disarm = armed
-    Task {
-      do {
-        if disarm {
-          try await model.disarmClosedLidForAgents()
-        } else {
-          try await model.armClosedLidForAgents()
+    let model = model
+    return {
+      Task {
+        do {
+          if disarm {
+            try await model.disarmClosedLidForAgents()
+          } else {
+            try await model.armClosedLidForAgents()
+          }
+        } catch {
+          model.message = error.localizedDescription
+          model.onChange?()
         }
-      } catch {
-        model.message = error.localizedDescription
-        model.onChange?()
       }
     }
   }
@@ -177,7 +182,7 @@ import SwiftUI
       Button(
         armed
           ? String(localized: "Turn off closed lid") : String(localized: "Turn on closed lid"),
-        action: toggle
+        action: click()
       ).disabled(blocked).designColumnControl()
     }
   }

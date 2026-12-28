@@ -4865,6 +4865,22 @@
         }
       }
     },
+    "Closed lid is still on, turning off shortly" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus ist noch an und wird gleich ausgeschaltet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid is still on, turning off shortly"
+          }
+        }
+      }
+    },
     "Closed lid isn't ready. Check the Closed lid page before turning it on for a trigger." : {
       "localizations" : {
         "de" : {
