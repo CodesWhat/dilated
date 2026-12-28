@@ -224,6 +224,26 @@ struct ClosedLidWatchdogTests {
     #expect(box.read() != nil)
   }
 
+  @Test(.timeLimit(.minutes(3)))
+  func cancellingWhileItWaitsEndsWithoutReverting() async throws {
+    let generation = UUID()
+    let box = MarkerBox(marker(generation))
+    let power = WatchdogPower()
+    let ticks = ManualTicks()
+    let watchdog = ClosedLidWatchdog(
+      generation: generation,
+      readMarker: { box.read() }, onExit: neverExits, power: power,
+      clearMarker: { box.set(nil) }, ticker: ticks.ticker)
+    let outcome = Task { await watchdog.run() }
+    defer { outcome.cancel() }
+    try await eventually("the watchdog never started waiting") { ticks.armed }
+    outcome.cancel()
+    #expect(await outcome.value == .markerGone)
+    #expect(!ticks.armed)
+    #expect(await power.calls.isEmpty)
+    #expect(box.read() != nil)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func killingARealAppProcessRestoresSleep() async throws {
     let child = Process()
@@ -263,24 +283,25 @@ struct ClosedLidWatchdogTests {
     for _ in 0..<500 where child.isRunning { try await Task.sleep(for: .milliseconds(10)) }
   }
 
-  @Test func waitingOnAnExitedProcessReturnsAtOnce() async throws {
+  @Test func registeringAnExitedProcessFiresAtOnce() async throws {
     let child = Process()
     child.executableURL = URL(fileURLWithPath: "/usr/bin/true")
     try child.run()
     let pid = child.processIdentifier
     let start = ProcessStartTime.micros(pid: pid) ?? 0
     for _ in 0..<500 where child.isRunning { try await Task.sleep(for: .milliseconds(10)) }
-    await ProcessExit.wait(pid: pid, startMicros: start)
-    await ProcessExit.wait(pid: getpid(), startMicros: 1)
     let fired = Counter()
-    _ = ProcessExit.register(pid: getpid(), startMicros: 1) { _ = fired.next() }
+    _ = ProcessExit.register(pid: pid, startMicros: start) { _ = fired.next() }
     #expect(fired.next() == 2)
+    _ = ProcessExit.register(pid: getpid(), startMicros: 1) { _ = fired.next() }
+    #expect(fired.next() == 4)
   }
 }
 
 private final class Counter: @unchecked Sendable {
   private let lock = NSLock()
   private var value = 0
+  var count: Int { lock.withLock { value } }
   func next() -> Int {
     lock.withLock {
       value += 1
@@ -361,5 +382,219 @@ struct ClosedLidWatchdogCommandTests {
       #expect(await ClosedLidWatchdogCommand.run(launch) == 0)
       #expect(store.read() == stored)
     }
+  }
+}
+
+/// Stands in for the poll timer: the test fires each poll itself.
+private final class ManualTicks: @unchecked Sendable {
+  private let lock = NSLock()
+  private var handler: (@Sendable () -> Void)?
+  var ticker: @Sendable (Duration, @escaping @Sendable () -> Void) -> @Sendable () -> Void {
+    { [self] _, handler in
+      lock.withLock { self.handler = handler }
+      return { [self] in lock.withLock { self.handler = nil } }
+    }
+  }
+  var armed: Bool { lock.withLock { handler != nil } }
+  func fire() { lock.withLock { handler }?() }
+}
+
+/// A monotonic clock the test advances by hand.
+private final class ManualMonotonic: @unchecked Sendable {
+  private let lock = NSLock()
+  private var current = Duration.zero
+  var now: Duration { lock.withLock { current } }
+  func advance(_ duration: Duration) { lock.withLock { current += duration } }
+}
+
+/// Waits until `condition` holds. The limit only bounds a broken run, so it's far longer than a
+/// busy Mac needs.
+private func eventually(_ what: Comment, _ condition: () async -> Bool) async throws {
+  let deadline = ContinuousClock.now.advanced(by: .seconds(90))
+  while !(await condition()) {
+    try #require(ContinuousClock.now < deadline, what)
+    try await Task.sleep(for: .milliseconds(10))
+  }
+}
+
+/// A real child process standing in for the app, its marker on disk, and the command running
+/// against them with a fake power driver and a hand-driven poll.
+private final class CommandRig: Sendable {
+  let store: ClosedLidMarkerStore
+  let power: WatchdogPower
+  let ticks = ManualTicks()
+  let clock = ManualMonotonic()
+  let retries = Counter()
+  /// Whether the marker was on disk at each retry.
+  let markerAtRetry = FlagLog()
+  let finished = Counter()
+  let launch: ClosedLidWatchdogLaunch
+  private let child: Process
+
+  init(power: WatchdogPower = WatchdogPower()) throws {
+    self.power = power
+    let child = Process()
+    child.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    // Long enough that no stall lets the child exit before the test kills it.
+    child.arguments = ["300"]
+    child.standardOutput = FileHandle.nullDevice
+    child.standardError = FileHandle.nullDevice
+    try child.run()
+    self.child = child
+    let pid = child.processIdentifier
+    store = ClosedLidMarkerStore(
+      directory: FileManager.default.temporaryDirectory.appendingPathComponent(
+        "lid-command-\(UUID().uuidString)"))
+    let generation = UUID()
+    launch = ClosedLidWatchdogLaunch(pid: pid, marker: store.file, generation: generation)
+    let start = try #require(ProcessStartTime.micros(pid: pid))
+    try store.write(
+      ClosedLidSessionMarker(
+        pid: pid, processStartMicros: start, generation: generation, enabledAt: Date()))
+  }
+
+  deinit {
+    if child.isRunning { kill(child.processIdentifier, SIGKILL) }
+    try? FileManager.default.removeItem(at: store.file.deletingLastPathComponent())
+  }
+
+  var childIsRunning: Bool { child.isRunning }
+  func killChild() { kill(launch.pid, SIGKILL) }
+
+  func start() -> Task<Int32, Never> {
+    Task {
+      let status = await ClosedLidWatchdogCommand.run(
+        launch, power: power,
+        sleep: { _ in
+          self.markerAtRetry.record(self.store.read() != nil)
+          _ = self.retries.next()
+          try await Task.sleep(for: .milliseconds(10))
+        },
+        monotonic: { self.clock.now }, ticker: ticks.ticker)
+      _ = finished.next()
+      return status
+    }
+  }
+
+  func waitUntilArmed() async throws {
+    try await eventually("the command never started waiting") { ticks.armed }
+  }
+
+  /// The command's exit status, failing instead of hanging if it never returns.
+  func status(of task: Task<Int32, Never>) async throws -> Int32 {
+    try await eventually("the command never returned") { finished.count > 0 }
+    return await task.value
+  }
+}
+
+private final class FlagLog: @unchecked Sendable {
+  private let lock = NSLock()
+  private var log: [Bool] = []
+  var values: [Bool] { lock.withLock { log } }
+  func record(_ flag: Bool) { lock.withLock { log.append(flag) } }
+}
+
+struct ClosedLidWatchdogCommandProcessTests {
+  @Test(.timeLimit(.minutes(5)))
+  func killingTheAppRestoresSleepOnce() async throws {
+    let rig = try CommandRig()
+    let task = rig.start()
+    defer { task.cancel() }
+    try await rig.waitUntilArmed()
+    // A busy Mac can't fail this: it checks that nothing happened.
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(await rig.power.calls.isEmpty)
+    rig.killChild()
+    #expect(try await rig.status(of: task) == 0)
+    #expect(await rig.power.calls == [false])
+    #expect(rig.store.read() == nil)
+  }
+
+  @Test(.timeLimit(.minutes(5)))
+  func aRestoreThatFailsFirstIsRetriedWithTheMarkerKept() async throws {
+    let rig = try CommandRig(power: WatchdogPower(failFirst: 1))
+    let task = rig.start()
+    defer { task.cancel() }
+    try await rig.waitUntilArmed()
+    rig.killChild()
+    #expect(try await rig.status(of: task) == 0)
+    #expect(rig.markerAtRetry.values == [true])
+    #expect(await rig.power.calls == [false, false])
+    #expect(rig.store.read() == nil)
+  }
+
+  @Test(.timeLimit(.minutes(5)))
+  func cancellingAFailingRestoreExitsOneAndKeepsTheMarker() async throws {
+    let rig = try CommandRig(power: WatchdogPower(failing: true))
+    let task = rig.start()
+    defer { task.cancel() }
+    try await rig.waitUntilArmed()
+    rig.killChild()
+    try await eventually("the restore was never retried") { rig.retries.count >= 2 }
+    task.cancel()
+    #expect(try await rig.status(of: task) == 1)
+    #expect(await rig.power.calls.first == false)
+    #expect(rig.store.read() != nil)
+  }
+
+  @Test(.timeLimit(.minutes(5)))
+  func aStalledHeartbeatRestoresSleepWhileTheAppLives() async throws {
+    let rig = try CommandRig()
+    rig.store.writeHeartbeat(generation: rig.launch.generation, count: 1, at: Date())
+    let task = rig.start()
+    defer { task.cancel() }
+    try await rig.waitUntilArmed()
+    rig.clock.advance(ClosedLidWatchdog.heartbeatTimeout - .seconds(1))
+    rig.ticks.fire()
+    // A poll only queues its verdict, so give a wrong one time to be acted on.
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(await rig.power.calls.isEmpty)
+    rig.clock.advance(.seconds(1))
+    rig.ticks.fire()
+    #expect(try await rig.status(of: task) == 0)
+    #expect(rig.childIsRunning)
+    #expect(await rig.power.calls == [false])
+    #expect(rig.store.read() == nil)
+  }
+
+  @Test(.timeLimit(.minutes(5)))
+  func aHeartbeatThatKeepsChangingNeverRestoresSleep() async throws {
+    let rig = try CommandRig()
+    rig.store.writeHeartbeat(generation: rig.launch.generation, count: 0, at: Date())
+    let task = rig.start()
+    defer { task.cancel() }
+    try await rig.waitUntilArmed()
+    // Well past the timeout in all: only the new beats keep it waiting.
+    for count in UInt64(1)...4 {
+      rig.store.writeHeartbeat(generation: rig.launch.generation, count: count, at: Date())
+      rig.clock.advance(ClosedLidWatchdog.heartbeatTimeout - .seconds(1))
+      rig.ticks.fire()
+    }
+    // A poll only queues its verdict, so give a wrong one time to be acted on.
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(rig.finished.count == 0)
+    #expect(await rig.power.calls.isEmpty)
+    #expect(rig.store.read() != nil)
+  }
+
+  /// Takes a few seconds: the command's own lock attempt has to time out.
+  @Test(.timeLimit(.minutes(5)))
+  func nothingIsRestoredWhileAnotherHolderHasTheLock() async throws {
+    let rig = try CommandRig()
+    let held = try await rig.store.acquireLock()
+    let task = rig.start()
+    defer { task.cancel() }
+    try await rig.waitUntilArmed()
+    rig.killChild()
+    try await eventually("the command never gave up on the lock") {
+      let calls = await rig.power.calls
+      return rig.retries.count > 0 || !calls.isEmpty
+    }
+    #expect(await rig.power.calls.isEmpty)
+    #expect(rig.store.read() != nil)
+    held.release()
+    #expect(try await rig.status(of: task) == 0)
+    #expect(await rig.power.calls == [false])
+    #expect(rig.store.read() == nil)
   }
 }

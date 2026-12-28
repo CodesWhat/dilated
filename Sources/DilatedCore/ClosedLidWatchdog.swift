@@ -240,65 +240,6 @@ public enum ProcessExit {
       source?.cancel()
     }
   }
-
-  /// Returns when the process with this pid and start time has exited, via kqueue
-  /// EVFILT_PROC NOTE_EXIT (a dispatch process source). Returns at once if it already has, and
-  /// when the task is cancelled.
-  public static func wait(pid: Int32, startMicros: Int64) async {
-    guard ProcessStartTime.micros(pid: pid) == startMicros else { return }
-    let waiter = ExitWaiter()
-    await withTaskCancellationHandler {
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        waiter.begin(continuation)
-        let source = DispatchSource.makeProcessSource(
-          identifier: pid, eventMask: .exit, queue: .global())
-        source.setEventHandler { waiter.finish() }
-        waiter.attach(source)
-        source.resume()
-        // The process may have exited between the first check and the source going live.
-        if ProcessStartTime.micros(pid: pid) != startMicros { waiter.finish() }
-      }
-    } onCancel: {
-      waiter.finish()
-    }
-  }
-
-  private final class ExitWaiter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Void, Never>?
-    private var source: (any DispatchSourceProcess)?
-    private var finished = false
-
-    func begin(_ continuation: CheckedContinuation<Void, Never>) {
-      let resumeNow = lock.withLock {
-        if finished { return true }
-        self.continuation = continuation
-        return false
-      }
-      if resumeNow { continuation.resume() }
-    }
-
-    func attach(_ source: any DispatchSourceProcess) {
-      let cancelNow = lock.withLock {
-        if finished { return true }
-        self.source = source
-        return false
-      }
-      if cancelNow { source.cancel() }
-    }
-
-    func finish() {
-      let (continuation, source) = lock.withLock {
-        finished = true
-        let held = (self.continuation, self.source)
-        self.continuation = nil
-        self.source = nil
-        return held
-      }
-      source?.cancel()
-      continuation?.resume()
-    }
-  }
 }
 
 /// The hidden `dilated closed-lid-watchdog` subcommand. Not listed in help.
@@ -330,7 +271,14 @@ public enum ClosedLidWatchdogCommand {
   }
 
   /// Runs against the real system. Exit status 0 unless sleep couldn't be restored.
-  public static func run(_ launch: ClosedLidWatchdogLaunch) async -> Int32 {
+  public static func run(
+    _ launch: ClosedLidWatchdogLaunch,
+    power: any ClosedLidPowerControlling = SerialPowerDriver(runner: SudoPowerRunner()),
+    sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+    monotonic: @escaping @Sendable () -> Duration = ClosedLidWatchdog.suspendingNow,
+    ticker: @escaping @Sendable (Duration, @escaping @Sendable () -> Void) -> @Sendable () -> Void =
+      ClosedLidWatchdog.timerTicker
+  ) async -> Int32 {
     let store = ClosedLidMarkerStore(file: launch.marker)
     guard let marker = store.read(), marker.generation == launch.generation,
       marker.pid == launch.pid, marker.processStartMicros > 0
@@ -342,14 +290,17 @@ public enum ClosedLidWatchdogCommand {
         ProcessExit.register(
           pid: marker.pid, startMicros: marker.processStartMicros, handler: handler)
       },
-      power: SerialPowerDriver(runner: SudoPowerRunner()),
+      power: power,
       clearMarker: { store.clear(generation: launch.generation) },
       acquireLock: {
         guard let lock = try? await store.acquireLock() else { return nil }
         return { lock.release() }
       },
+      sleep: sleep,
       readHeartbeat: { store.readHeartbeat() },
-      heartbeatTimeout: ClosedLidWatchdog.heartbeatTimeout)
+      heartbeatTimeout: ClosedLidWatchdog.heartbeatTimeout,
+      monotonic: monotonic,
+      ticker: ticker)
     return await watchdog.run() == .revertFailed ? 1 : 0
   }
 }
