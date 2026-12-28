@@ -5,6 +5,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor struct TriggersSettings: View {
+  #if DEBUG
+    var didAppear: ((Self) -> Void)?
+  #endif
   @Bindable var model: AppModel
   @State private var editing: TriggerRule?
   @State private var confirmingRestore = false
@@ -83,6 +86,9 @@ import UniformTypeIdentifiers
     } message: { rule in
       Text(verbatim: rule.name)
     }
+    #if DEBUG
+      .onAppear { didAppear?(self) }
+    #endif
   }
 
   private var automationRow: some View {
@@ -690,12 +696,14 @@ enum TriggerKind: String, CaseIterable {
           }
         }
         Button("Refresh devices") { usbDevices = USBDeviceCatalog.read() ?? [] }
-        Text(
-          device.serialNumber == nil
-            ? "Without a serial number, this matches any connected device of the same model."
-            : "Matches this device by its serial number, including after reconnecting to another port."
-        ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
           .onAppear { usbDevices = USBDeviceCatalog.read() ?? [] }
+        if device.isValid {
+          Text(
+            device.serialNumber == nil
+              ? "Without a serial number, this matches any connected device of the same model."
+              : "Matches this device by its serial number, including after reconnecting to another port."
+          ).font(DesignFont.sans(SettingsFont.detail)).foregroundStyle(DesignPalette.ink2)
+        }
       case .cpu(let percent, let atLeast):
         Picker(
           "CPU load",
