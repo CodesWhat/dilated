@@ -253,6 +253,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public private(set) var closedLidFollowsAgents = false
   public private(set) var armingClosedLidForAgents = false
   @ObservationIgnored private var agentLidRevision = UUID()
+  @ObservationIgnored private var settingsResets = 0
   /// Holds the agents switch gave closed lid to. Only these are its to change.
   @ObservationIgnored private var agentLidHoldIDs: Set<UUID> = []
   /// When the last agent run holding closed lid finished, while its lease waits for another turn.
@@ -1742,7 +1743,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
   public func control(
     _ request: ControlRequest, origin: ControlOrigin = .commandLine
   ) async -> ControlResponse {
-    guard !stopped, !preparingToQuit else {
+    // A preparation can still be cancelled, so work already held may renew and finish by ID.
+    let heldWork = [.renew, .release].contains(request.action) && request.id != nil
+    guard !stopped, !preparingToQuit || heldWork else {
       return ControlResponse(
         ok: false, message: String(localized: "Dilated is quitting."), code: "unavailable")
     }
@@ -1849,7 +1852,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         response.code = "helperFailure"
       }
     }
-    if response.ok, [.stopAll, .release, .toggle].contains(request.action) {
+    // A preparation restores sleep itself.
+    if response.ok, !preparingToQuit, [.stopAll, .release, .toggle].contains(request.action) {
       do { try await synchronizeClosedLid() } catch {
         response.ok = false
         response.message = error.localizedDescription
@@ -2103,7 +2107,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     // Closed lid that's wanted again ends the wait, so it can't outlast that hold.
     if engine.desiredState.closedLid { agentLidGraceStart = nil }
     let activeIDs = Set(engine.holds.map(\.id))
-    agents.retain(activeIDs)
+    agents.retain(activeIDs, setAside: Set(engine.userReturnRestoration?.holds.map(\.id) ?? []))
     agentLidHoldIDs.formIntersection(activeIDs)
     for id in Array(downloads.keys) where !activeIDs.contains(id) {
       downloads.removeValue(forKey: id)?.stop()
@@ -2361,6 +2365,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         FileManager.default.fileExists(atPath: settingsFile.path)
         ? try Data(contentsOf: settingsFile) : try JSONEncoder().encode(preferences)
       backup = try backUpSettings(current)
+      settingsResets += 1
       // What's set to turn closed lid on by itself isn't a saved setting, but it goes off too: the
       // reset clears the battery warning it was turned on with. So does closed lid that's still
       // coming on, which mustn't arrive after the reset. A sleep restore that an earlier try left
@@ -2497,7 +2502,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     commit()
     if enabled {
       if engine.automationPaused { throw WakeError.automationPaused }
+      let resets = settingsResets
       try await requireClosedLidSetup()
+      // A reset meanwhile turns closed lid off and puts its limits back.
+      guard resets == settingsResets else {
+        throw InputError(
+          String(localized: "Settings were reset, so closed lid stayed off. Try again."))
+      }
     }
     try await setClosedLid(id: id, enabled: enabled, allowPrompt: false, requireAutomation: true)
   }

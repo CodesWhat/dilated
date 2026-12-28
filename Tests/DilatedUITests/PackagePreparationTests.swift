@@ -785,6 +785,86 @@ private struct HeldPrompt: PrivilegedScriptRunning {
   }
 }
 
+extension PackagePreparationTests {
+  /// A preparation waiting at the password dialog can still be cancelled, so running work carries on.
+  @Test func renewAndReleaseByIDStillWorkWhileUninstallWaitsAtThePasswordDialog() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let permission = ClosedLidPermissionModel(
+      permission: ClosedLidPermission(
+        seams: .init(
+          stat: { _ in ClosedLidFileInfo(isRegularFile: true, owner: 0, group: 0, mode: 0o440) },
+          readFile: { _ in ClosedLidPermission.ruleContent }, probe: { true }, isAdmin: { true }),
+        runner: HeldPrompt(gate: gate)))
+    let model = makeModel(directory, permission: permission)
+    defer { model.shutdown() }
+    var lease = ControlRequest(action: .lease, label: "Agent claude", duration: 60)
+    lease.agentPhase = .working
+    let run = try #require(await model.control(lease).id)
+    let other = try #require(await model.control(lease).id)
+    let expiry = try #require(model.engine.holds.first { $0.id == run }?.expiry)
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(
+        .uninstall, app: app, removeLidPermission: true, removeLoginItem: {},
+        removeCommandLine: {}, removeAgentHooks: {})
+    }
+    #expect(try await stallTolerantWait { permission.busy })
+    var renew = ControlRequest(action: .renew, id: run, duration: 600)
+    renew.agentPhase = .working
+    #expect(await model.control(renew).ok)
+    #expect(try #require(model.engine.holds.first { $0.id == run }?.expiry) > expiry)
+    var finish = ControlRequest(action: .release, id: other)
+    finish.agentPhase = .finished
+    #expect(await model.control(finish).ok)
+    #expect(model.engine.holds.map(\.id) == [run])
+    for request in [
+      lease, .init(action: .start, duration: 60),
+      .init(action: .release, label: "Agent claude"), .init(action: .stopAll),
+    ] {
+      #expect(await model.control(request).code == "unavailable")
+    }
+    await gate.open()
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == false && model.engine.holds.map(\.id) == [run])
+    model.shutdown()
+    #expect(await model.control(renew).code == "unavailable")
+    #expect(await model.control(.init(action: .release, id: run)).code == "unavailable")
+  }
+
+  @Test(arguments: [PackageIntent.update, .uninstall])
+  func aReleaseDuringPreparationIsInTheSavedState(intent: PackageIntent) async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let transport = RestoringTransport()
+    transport.disableGate = gate
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, closedLid: controller)
+    defer { model.shutdown() }
+    model.start(duration: 120)
+    let timer = try #require(model.engine.holds.first?.id)
+    try leaveMarker(in: directory)
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(
+        intent, app: app, removeLoginItem: {}, removeCommandLine: {}, removeAgentHooks: {},
+        restoringWithin: .seconds(600))
+    }
+    #expect(try await stallTolerantWait { transport.disables == 1 })
+    #expect(await model.control(.init(action: .release, id: timer)).ok)
+    // The preparation's restore is the only one asked for.
+    #expect(transport.disables == 1)
+    transport.restoring = false
+    await gate.open()
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == true)
+    let saved = try StateStore(directory: directory).load()
+    #expect(saved.holds.isEmpty && saved.released.map(\.id) == [timer])
+  }
+}
+
 /// A closed-lid service that reports sleep of ours as still off while `restoring`.
 @MainActor private final class RestoringTransport: HelperTransporting {
   var onDisconnect: (() -> Void)?

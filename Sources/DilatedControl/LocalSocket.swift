@@ -110,16 +110,30 @@ private func configure(_ fd: Int32, receiveSeconds: Int = 3) {
   _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
 }
 
+private let maxMessageBytes = 65536
+
+/// The reply on the wire. A new hold's ID matters more than the optional snapshot, and the client
+/// rejects a reply that is too long as a whole.
+private func encodedReply(_ response: ControlResponse, to action: ControlAction) throws -> Data {
+  let data = try WireJSON.encode(response)
+  guard data.count > maxMessageBytes, response.id != nil,
+    [.lease, .runner, .start, .toggle].contains(action)
+  else { return data }
+  var short = response
+  short.snapshot = nil
+  return try WireJSON.encode(short)
+}
+
 private func readLine(_ fd: Int32) throws -> Data {
   var data = Data()
   var buffer = [UInt8](repeating: 0, count: 4096)
-  while data.count <= 65536 {
+  while data.count <= maxMessageBytes {
     let count = recv(fd, &buffer, buffer.count, 0)
     if count < 0 && errno == EINTR { continue }
     guard count > 0 else { throw socketError(String(localized: "Read control response")) }
     data.append(contentsOf: buffer.prefix(count))
     if let end = data.firstIndex(of: 10) {
-      guard end <= 65536 else {
+      guard end <= maxMessageBytes else {
         throw InputError(String(localized: "Control message exceeds 64 KiB."))
       }
       return data.prefix(upTo: end)
@@ -263,7 +277,8 @@ public final class LocalSocketServer: @unchecked Sendable {
               }
               // Read before writing, so a client that closes once it has the reply doesn't count.
               let left = connection.hasLeft
-              let sent = (try? writeLine(WireJSON.encode(response), to: client)) != nil
+              let sent =
+                (try? writeLine(encodedReply(response, to: request.action), to: client)) != nil
               // Nobody has the ID of a new hold whose reply didn't arrive, so nothing would end it.
               if left || !sent, [.lease, .runner].contains(request.action), response.ok,
                 let id = response.id

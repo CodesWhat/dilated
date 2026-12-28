@@ -156,8 +156,40 @@ struct AgentHooksTests {
       text.replaceSubrange(found, with: try encoded(command))
     }
     try Data(text.utf8).write(to: file)
+    // Repair leaves the joined entries alone and adds nothing beside them.
+    try installer.install()
+    #expect(try installer.health() == .installed)
+    let repaired = try commands(in: file)
+    #expect(repaired.count == tool.events.count)
+    #expect(repaired.filter { joined.contains($0) }.sorted() == joined.sorted())
     try installer.remove()
     #expect(try commands(in: file).sorted() == joined.sorted())
+    #expect(try installer.health() == .missing)
+    // A second copy that an earlier repair added goes away.
+    try installer.install()
+    var root = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    var events = try #require(root[tool.hooksKey] as? [String: Any])
+    for (event, value) in events {
+      guard var groups = value as? [[String: Any]], var copy = groups.first,
+        String(describing: copy).contains("notify")
+      else { continue }
+      if tool.listsHandlers(for: event) {
+        copy[tool.commandField] = ours
+      } else {
+        var handlers = try #require(copy["hooks"] as? [[String: Any]])
+        handlers[0][tool.commandField] = ours
+        copy["hooks"] = handlers
+      }
+      groups.append(copy)
+      events[event] = groups
+    }
+    root[tool.hooksKey] = events
+    try JSONSerialization.data(withJSONObject: root).write(to: file)
+    #expect(try installer.health() == .drifted)
+    try installer.install()
+    #expect(try installer.health() == .installed)
+    #expect(try commands(in: file).count == tool.events.count)
   }
 
   private func commands(in file: URL) throws -> [String] {

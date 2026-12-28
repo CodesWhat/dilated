@@ -344,6 +344,72 @@ enum AgentLidExit: String, CaseIterable, Sendable {
     try await fixture.waitForOff()
   }
 
+  @Test func aResetWhileAutomationChecksThePermissionLeavesClosedLidOff() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.settings.closedLidBatteryMinutes = 5
+    model.start(duration: 3600)
+    let id = try #require(model.engine.holds.first?.id)
+    var waiting: CheckedContinuation<Void, Never>?
+    fixture.duringPermissionRefresh = { [weak fixture] in
+      fixture?.duringPermissionRefresh = nil
+      await withCheckedContinuation { waiting = $0 }
+    }
+    let enabling = Task { try await model.setAutomationClosedLid(id: id, enabled: true) }
+    #expect(try await stallTolerantWait { waiting != nil })
+    try await model.resetAllSettings()
+    waiting?.resume()
+    await #expect(throws: (any Error).self) { try await enabling.value }
+    #expect(!fixture.lid(id) && fixture.transport.enables == 0)
+  }
+
+  /// A user switch sets the hold aside, and the run comes back with it.
+  @Test func aRunKeepsItsWaitingTimeAcrossAUserSwitch() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.settings.stopOnUserSwitch = true
+    model.settings.resumeOnUserReturn = true
+    model.settings.agentWaitMinutes = 5
+    let run = try await fixture.begin()
+    await fixture.renew(run, .waiting)
+    await fixture.pass(200)
+    model.handleSystemTransition(.userSwitch)
+    model.handleSystemTransition(.userReturn)
+    #expect(model.agentMenuTitles == ["Claude Code is waiting for input"])
+    await fixture.pass(100)
+    model.tick()
+    #expect(model.engine.holds.isEmpty)
+  }
+
+  @Test func aRunThatFinishesAfterAUserSwitchSaysSo() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.settings.stopOnUserSwitch = true
+    model.settings.resumeOnUserReturn = true
+    let run = try await fixture.begin()
+    model.handleSystemTransition(.userSwitch)
+    #expect(model.agentMenuTitles.isEmpty)
+    model.handleSystemTransition(.userReturn)
+    await fixture.finish(run)
+    #expect(model.agentMenuTitles == ["Claude Code finished"])
+  }
+
+  @Test func aRunStoppedWhileTheUserWasAwayDoesNotComeBack() async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.settings.stopOnUserSwitch = true
+    model.settings.resumeOnUserReturn = true
+    let run = try await fixture.begin()
+    model.handleSystemTransition(.userSwitch)
+    model.stop(id: run)
+    model.handleSystemTransition(.userReturn)
+    #expect(model.engine.holds.isEmpty && model.agentMenuTitles.isEmpty)
+  }
+
   @Test func aResetThatCannotTurnSleepBackOnIsRefused() async throws {
     let fixture = await AgentLidFixture()
     defer { fixture.close() }
@@ -1254,6 +1320,8 @@ private struct QueuedTurn {
   let assertions = AgentLidAssertions()
   let runner = FakeEventRunner()
   var model: AppModel!
+  /// Runs inside the next permission refresh.
+  var duringPermissionRefresh: (@MainActor () async -> Void)?
 
   init(lidClosed: Bool = true) async {
     let inputs = AgentLidInputs(lidClosed: lidClosed)
@@ -1273,7 +1341,11 @@ private struct QueuedTurn {
       power: { [weak self] in self?.appPower ?? .init() },
       assertions: assertions,
       closedLid: ClosedLidController(transport: transport, expectedBuild: { "test-build" }),
-      helperMigration: inertMigration(directory), closedLidPermission: readyPermissionModel(),
+      helperMigration: inertMigration(directory),
+      closedLidPermission: readyPermissionModel(recovery: { [weak self] in
+        await self?.duringPermissionRefresh?()
+        return .notChecked
+      }),
       updater: AppUpdater(driver: nil, activity: { .starting }),
       leavingClock: { [weak self] in self?.clock ?? 0 },
       requestSleep: { [weak self] in self?.sleepRequests += 1 },

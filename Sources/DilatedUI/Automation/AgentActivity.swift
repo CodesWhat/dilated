@@ -23,6 +23,8 @@ struct AgentActivity {
   }
 
   private var active: [UUID: Run] = [:]
+  /// Runs whose hold is set aside for the user's return. They count for nothing until it's back.
+  private var aside: [UUID: Run] = [:]
   private var recent: [Run] = []
 
   mutating func transition(id: UUID, phase: AgentPhase, holds: [Hold], uptime: TimeInterval)
@@ -49,8 +51,10 @@ struct AgentActivity {
     return run
   }
 
-  mutating func retain(_ ids: Set<UUID>) {
-    active = active.filter { ids.contains($0.key) }
+  mutating func retain(_ ids: Set<UUID>, setAside: Set<UUID>) {
+    let known = active.merging(aside) { current, _ in current }
+    active = known.filter { ids.contains($0.key) }
+    aside = known.filter { !ids.contains($0.key) && setAside.contains($0.key) }
   }
 
   /// Runs that are working or waiting.

@@ -140,6 +140,8 @@ public struct WakeEngine: Sendable {
   /// forced kill records none.
   private var quitHolds: [ReleasedHold] = []
   static let releasedLimit = 64
+  /// Far more than are stopped between two events of one agent run, which would read as a lapse.
+  static let stoppedLimit = 1024
   public static let releasedMaxAge: TimeInterval = 24 * 3600
   public private(set) var automationPaused = false
   /// The armed "When holds finish" action, or nil when none is.
@@ -163,8 +165,10 @@ public struct WakeEngine: Sendable {
       holds: holds, automationPaused: automationPaused,
       released: releasedHolds, quitHolds: quitHolds)
   }
-  private static func prunedReleased(_ list: [ReleasedHold], now: Date) -> [ReleasedHold] {
-    Array(list.filter { now.timeIntervalSince($0.at) < releasedMaxAge }.suffix(releasedLimit))
+  private static func prunedReleased(
+    _ list: [ReleasedHold], now: Date, limit: Int = releasedLimit
+  ) -> [ReleasedHold] {
+    Array(list.filter { now.timeIntervalSince($0.at) < releasedMaxAge }.suffix(limit))
   }
 
   public init(
@@ -291,7 +295,7 @@ public struct WakeEngine: Sendable {
   }
   private mutating func recordStopped(ids: [UUID], at now: Date) {
     let added = ids.map { ReleasedHold(id: $0, at: now) }
-    stoppedHolds = Self.prunedReleased(stoppedHolds + added, now: now)
+    stoppedHolds = Self.prunedReleased(stoppedHolds + added, now: now, limit: Self.stoppedLimit)
   }
   /// True when this engine ended the hold itself, for any reason but expiry, or the user quit on it.
   public func wasStopped(id: UUID) -> Bool {

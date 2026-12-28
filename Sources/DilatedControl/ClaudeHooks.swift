@@ -35,8 +35,12 @@ public struct AgentHookInstallation {
     tool == .grok ? [pidArgument, "\"$PPID\""] : [pidArgument]
   }
 
+  private var quotedExecutable: String {
+    "'" + executable.path.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
+  }
+
   private var command: String {
-    let quoted = "'" + executable.path.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
+    let quoted = quotedExecutable
     if usesNeutralWrapper {
       return quoted + marker + pidArgument + wrapperSuffix
     }
@@ -99,6 +103,28 @@ public struct AgentHookInstallation {
       && !text.dropFirst().dropLast().replacingOccurrences(of: "'\"'\"'", with: "").contains("'")
   }
 
+  /// A hook of the user's own that also runs this Dilated command. It's theirs to keep, and one of
+  /// Dilated's beside it would run Dilated twice for the event.
+  private func alsoRuns(_ handler: [String: Any], in group: [String: Any], for event: String)
+    -> Bool
+  {
+    guard !owns(handler), tool.events.contains(event),
+      handler["type"] as? String == "command" || (tool == .cursor && handler["type"] == nil),
+      handler["async"] as? Bool != true, hasExpectedMatcher(group["matcher"], for: event),
+      let text = handler[tool.commandField] as? String,
+      let found = text.range(of: quotedExecutable + marker + pidArgument)
+    else { return false }
+    // At the start of a command, not inside another one's arguments.
+    func trimmed(_ part: Substring) -> Substring {
+      var part = part
+      while part.last == " " || part.last == "\t" { part = part.dropLast() }
+      return part
+    }
+    var before = trimmed(text[..<found.lowerBound])
+    if before.hasSuffix("exec") { before = trimmed(before.dropLast(4)) }
+    return before.isEmpty || [";", "&", "|", "\n"].contains { before.hasSuffix($0) }
+  }
+
   private func hooksDisabled(in root: [String: Any]) -> Bool {
     if tool == .claude || tool == .copilot { return root["disableAllHooks"] as? Bool == true }
     if tool == .antigravity {
@@ -119,13 +145,16 @@ public struct AgentHookInstallation {
     }
     var found = 0
     var validEvents = Set<String>()
+    var joined = Set<String>()
     for (event, groups) in events {
       let flat = tool.listsHandlers(for: event)
       for group in groups {
         let nested = group["hooks"] as? [[String: Any]] ?? []
         // In Antigravity's entry, a handler in the wrong shape counts as found and never as valid.
         if tool == .antigravity { found += (flat ? nested : [group]).filter(owns).count }
-        for handler in flat ? [group] : nested where owns(handler) {
+        for handler in flat ? [group] : nested {
+          if alsoRuns(handler, in: group, for: event) { joined.insert(event) }
+          guard owns(handler) else { continue }
           found += 1
           if tool.events.contains(event), handler[tool.commandField] as? String == command,
             handler["async"] as? Bool != true,
@@ -140,9 +169,11 @@ public struct AgentHookInstallation {
         }
       }
     }
-    guard found > 0 else { return .missing }
+    // With none of its own left, Dilated is set up only if the user's commands run it everywhere.
+    guard found > 0 || joined.count == tool.events.count else { return .missing }
     if tool == .antigravity, hooksDisabled(in: root) { return .off }
-    return validEvents == Set(tool.events) && found == tool.events.count
+    return validEvents.union(joined) == Set(tool.events)
+      && found + joined.count == tool.events.count
       && (!tool.usesFlatHooks || root["version"] as? Int == 1)
       && !hooksDisabled(in: root) ? .installed : .drifted
   }
@@ -195,6 +226,13 @@ public struct AgentHookInstallation {
         ]
         if tool == .gemini { handler["name"] = "Dilated" }
         if tool == .cursor { handler["failClosed"] = false }
+        let present = events[event] as? [[String: Any]] ?? []
+        let runsAlready = present.contains { group in
+          let handlers =
+            tool.listsHandlers(for: event) ? [group] : group["hooks"] as? [[String: Any]] ?? []
+          return handlers.contains { alsoRuns($0, in: group, for: event) }
+        }
+        if runsAlready { continue }
         var group = tool.listsHandlers(for: event) ? handler : ["hooks": [handler]]
         if let matcher = tool.matcher(for: event) { group["matcher"] = matcher }
         events[event] = (events[event] as? [[String: Any]] ?? []) + [group]
@@ -367,6 +405,11 @@ public enum AgentHookInput {
     if tool == .grok, let turn = input["promptId"] as? String, !turn.isEmpty, turn.utf8.count <= 128
     {
       command.turn = turn
+    }
+    if tool == .grok {
+      command.stopsTurn = event == "Stop"
+      command.resumesTurn = event == "PostToolUse" || event == "PostToolUseFailure"
+      command.endsSession = event == "SessionEnd" || (event == "Notification" && verb == .end)
     }
     return command
   }

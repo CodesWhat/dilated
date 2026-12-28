@@ -179,10 +179,11 @@ struct GrokHookTests {
 
   @discardableResult
   private func send(
-    _ event: String, turn: String?, to lifecycle: AgentLifecycle
+    _ event: String, turn: String?, kind: String? = nil, to lifecycle: AgentLifecycle
   ) async throws -> ControlResponse {
     var fields = ["hookEventName": event]
     fields["promptId"] = turn
+    fields["notificationType"] = kind
     return try await lifecycle.run(parse(fields))
   }
 
@@ -229,6 +230,101 @@ struct GrokHookTests {
     #expect(lifecycle.currentRecord(for: renewer)?.turn == "one")
     try await send("stop_cancelled", turn: "other", to: lifecycle)
     #expect(app.engine.holds.count == 1)
+  }
+
+  @Test func lateEventsOfAnOlderTurnLeaveTheNewTurnAlone() async throws {
+    let (app, lifecycle) = rig()
+    try await send("user_prompt_submit", turn: "one", to: lifecycle)
+    try await send("user_prompt_submit", turn: "two", to: lifecycle)
+    let asked = app.requests.count
+    try await send("notification", turn: "one", kind: "permission_prompt", to: lifecycle)
+    #expect(app.requests.count == asked)
+    #expect(app.requests.last?.agentPhase == .working)
+    try await send("notification", turn: "two", kind: "permission_prompt", to: lifecycle)
+    #expect(app.requests.last?.agentPhase == .waiting)
+    for event in ["post_tool_use", "post_tool_use_failure"] {
+      try await send(event, turn: "one", to: lifecycle)
+    }
+    #expect(app.requests.count == asked + 1)
+    #expect(app.requests.last?.agentPhase == .waiting)
+    // An event with no turn ID keeps working.
+    try await send("post_tool_use", turn: nil, to: lifecycle)
+    #expect(app.requests.last?.agentPhase == .working)
+  }
+
+  /// Another tool's Stop hook can block, and Grok then continues the turn with no new prompt.
+  @Test(arguments: ["post_tool_use", "post_tool_use_failure"])
+  func aToolEventAfterStopHoldsAgainForTheSameTurn(_ event: String) async throws {
+    let (app, lifecycle) = rig()
+    try await send("user_prompt_submit", turn: "one", to: lifecycle)
+    // Grok allows eight blocked stops, some with no tool call between them.
+    for _ in 1...8 {
+      try await send("stop", turn: "one", to: lifecycle)
+      try await send("stop", turn: "one", to: lifecycle)
+      #expect(app.engine.holds.isEmpty)
+      #expect(try await send(event, turn: "one", to: lifecycle).ok)
+      #expect(app.engine.holds.count == 1)
+    }
+    try await send("stop", turn: "one", to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+  }
+
+  @Test(
+    arguments: [
+      ("stop_cancelled", "one"), ("stop_failure", "one"), ("session_end", nil),
+      ("user_prompt_submit", "two"), ("notification", nil),
+    ] as [(String, String?)])
+  func aLaterEventForgetsTheStoppedTurn(_ event: String, _ turn: String?) async throws {
+    let (app, lifecycle) = rig()
+    try await send("user_prompt_submit", turn: "one", to: lifecycle)
+    try await send("stop", turn: "one", to: lifecycle)
+    try await send(
+      event, turn: turn, kind: event == "notification" ? "idle_prompt" : nil, to: lifecycle)
+    if event == "user_prompt_submit" {
+      try await send("stop_cancelled", turn: turn, to: lifecycle)
+    }
+    try await send("post_tool_use", turn: "one", to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+  }
+
+  @Test(arguments: ["stop_cancelled", "stop_failure"])
+  func aTurnThatFailsAfterHoldingAgainStaysEnded(_ event: String) async throws {
+    let (app, lifecycle) = rig()
+    try await send("user_prompt_submit", turn: "one", to: lifecycle)
+    try await send("stop", turn: "one", to: lifecycle)
+    try await send("post_tool_use", turn: "one", to: lifecycle)
+    try await send(event, turn: "one", to: lifecycle)
+    try await send("post_tool_use", turn: "one", to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+  }
+
+  @Test func onlyTheStoppedTurnCanHoldAgain() async throws {
+    let (app, lifecycle) = rig()
+    try await send("user_prompt_submit", turn: "one", to: lifecycle)
+    try await send("stop", turn: "one", to: lifecycle)
+    try await send("post_tool_use", turn: "zero", to: lifecycle)
+    try await send("post_tool_use", turn: nil, to: lifecycle)
+    try await send("notification", turn: "one", kind: "permission_prompt", to: lifecycle)
+    // A late end of an older turn doesn't forget it.
+    try await send("stop_cancelled", turn: "zero", to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+    try await send("post_tool_use", turn: "one", to: lifecycle)
+    #expect(app.engine.holds.count == 1)
+  }
+
+  @Test(arguments: [true, false])
+  func aHoldTheUserStoppedStaysStopped(beforeStop: Bool) async throws {
+    let (app, lifecycle) = rig()
+    try await send("user_prompt_submit", turn: "one", to: lifecycle)
+    if !beforeStop {
+      try await send("stop", turn: "one", to: lifecycle)
+      try await send("post_tool_use", turn: "one", to: lifecycle)
+    }
+    app.engine.stop(id: try #require(app.engine.holds.first?.id))
+    if beforeStop { try await send("stop", turn: "one", to: lifecycle) }
+    try await send("post_tool_use", turn: "one", to: lifecycle)
+    try await send("post_tool_use", turn: "one", to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
   }
 
   @Test func recordsStayReadableAcrossVersionsAndWithinTheLimit() async throws {

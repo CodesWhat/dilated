@@ -16081,6 +16081,22 @@
         }
       }
     },
+    "Settings were reset, so closed lid stayed off. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Einstellungen wurden zurückgesetzt, daher blieb der Zugeklappt-Modus aus. Versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings were reset, so closed lid stayed off. Try again."
+          }
+        }
+      }
+    },
     "Settings…" : {
       "localizations" : {
         "de" : {

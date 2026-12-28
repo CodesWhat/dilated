@@ -20,6 +20,12 @@ public struct AgentCommand: Equatable, Sendable {
   public var continuesTurn = false
   /// The agent's own ID for the turn, when its hooks report one.
   public var turn: String?
+  /// Grok's Stop, which another tool's Stop hook can block, continuing the same turn.
+  var stopsTurn = false
+  /// A Grok tool result, which shows a turn Stop just ended is still going.
+  var resumesTurn = false
+  /// Grok's session end or idle notification, after which no turn continues.
+  var endsSession = false
 
   public static func hookLabel(for agent: String) -> String {
     Hold.agentHookLabel(agent)
@@ -240,6 +246,67 @@ public struct AgentLifecycle {
     return try await (command.continuesTurn ? quietTransport : transport)(request)
   }
 
+  /// The turn Grok's Stop just ended, kept until something shows that it can't continue.
+  private func stoppedTurn(_ command: AgentCommand) -> String? {
+    guard let data = try? Data(contentsOf: file(command, suffix: "stopped")), data.count <= 128
+    else { return nil }
+    return String(data: data, encoding: .utf8)
+  }
+
+  private func forgetStoppedTurn(_ command: AgentCommand) {
+    try? FileManager.default.removeItem(at: file(command, suffix: "stopped"))
+  }
+
+  /// A cancelled or slow turn's report can arrive after the next turn has begun.
+  private func isOlderTurn(_ command: AgentCommand, than record: AgentRunRecord) -> Bool {
+    guard let turn = command.turn, let current = record.turn else { return false }
+    return turn != current
+  }
+
+  private static let newerTurn = ControlResponse(
+    // not localized: only dilated agent shows it
+    ok: true, message: "A newer turn holds this run.")
+
+  /// Records the hold a lease just started.
+  private nonisolated(nonsending) func keep(
+    _ id: UUID, for command: AgentCommand, now: Date
+  ) async throws -> ControlResponse {
+    do {
+      try save(
+        AgentRunRecord(
+          holdID: id, lastRenew: now,
+          hookRenewUntil: command.decidedByHook
+            ? now.addingTimeInterval(Self.hookQuietSeconds(for: command.agent)) : nil,
+          turn: command.turn),
+        for: command)
+    } catch {
+      // Without the record no later event can end the new hold.
+      _ = try? await quietTransport(ControlRequest(action: .release, id: id))
+      throw error
+    }
+    ensureRenewer(command)
+    return ControlResponse(ok: true, id: id)
+  }
+
+  /// Holds again for a tool result of the turn that Stop just ended. No other turn can.
+  private nonisolated(nonsending) func holdStoppedTurnAgain(
+    _ command: AgentCommand, now: Date
+  ) async throws -> ControlResponse {
+    guard command.resumesTurn, let turn = command.turn, stoppedTurn(command) == turn else {
+      return Self.ended
+    }
+    var command = command
+    command.continuesTurn = true
+    let started = try await lease(command, id: nil)
+    guard started.ok, let id = started.id else {
+      // Stopped by the user since, so this turn stays ended after Resume too.
+      if started.code == WakeError.automationPaused.rawValue { forgetStoppedTurn(command) }
+      return started
+    }
+    forgetStoppedTurn(command)
+    return try await keep(id, for: command, now: now)
+  }
+
   /// Antigravity begins on every model call, so a missing record means begin. A failed renew keeps
   /// its record, to remember a hold that was ended.
   func remembersEnds(_ command: AgentCommand) -> Bool {
@@ -383,6 +450,12 @@ public struct AgentLifecycle {
         tryLocked(lock, create: true) {
           if staleRecord(url) { try? fm.removeItem(at: url) }
         }
+      case "stopped":
+        guard age(url) > Self.staleSeconds else { continue }
+        let lock = url.deletingPathExtension().appendingPathExtension("lock")
+        tryLocked(lock, create: true) {
+          if age(url) > Self.staleSeconds { try? fm.removeItem(at: url) }
+        }
       case "lock":
         let record = url.deletingPathExtension().appendingPathExtension("json")
         guard age(url) > Self.staleSeconds, !fm.fileExists(atPath: record.path) else { continue }
@@ -399,6 +472,7 @@ public struct AgentLifecycle {
       if command.verb == .begin { pruneStale(now: now, keeping: command) }
       switch command.verb {
       case .begin:
+        forgetStoppedTurn(command)
         if var record = load(command) {
           if command.continuesTurn {
             // Mid-turn, an ended hold stays ended. One that ran out starts again, and its record
@@ -421,36 +495,36 @@ public struct AgentLifecycle {
         }
         let started = try await lease(command, id: nil)
         guard started.ok, let id = started.id else { return started }
-        do {
-          try save(
-            AgentRunRecord(
-              holdID: id, lastRenew: now,
-              hookRenewUntil: command.decidedByHook
-                ? now.addingTimeInterval(Self.hookQuietSeconds(for: command.agent)) : nil,
-              turn: command.turn),
-            for: command)
-        } catch {
-          // Without the record no later event can end the new hold.
-          _ = try? await quietTransport(ControlRequest(action: .release, id: id))
-          throw error
-        }
-        ensureRenewer(command)
-        return ControlResponse(ok: true, id: id)
+        return try await keep(id, for: command, now: now)
       case .renew:
-        guard let record = load(command) else { return Self.ended }
+        guard let record = load(command) else {
+          return try await holdStoppedTurnAgain(command, now: now)
+        }
+        if isOlderTurn(command, than: record) { return Self.newerTurn }
         if !command.decidedByHook, let deadline = record.hookRenewUntil, now >= deadline {
           return Self.ended
         }
         return try await renew(record, for: command, now: now)
       case .end:
         guard let record = load(command) else {
+          // A repeated Stop keeps the stopped turn, and so does a late end of an older one.
+          if !command.stopsTurn,
+            command.endsSession || command.turn == nil || command.turn == stoppedTurn(command)
+          {
+            forgetStoppedTurn(command)
+          }
           // not localized: only dilated agent shows it
           return ControlResponse(ok: true, message: "No active hold for this run.")
         }
-        // A cancelled turn's report can arrive after the next turn has begun.
-        if let turn = command.turn, let current = record.turn, turn != current {
-          // not localized: only dilated agent shows it
-          return ControlResponse(ok: true, message: "A newer turn holds this run.")
+        if isOlderTurn(command, than: record) { return Self.newerTurn }
+        forgetStoppedTurn(command)
+        // Typed by hand during an Antigravity turn, this is a stop: the turn's later model calls
+        // mustn't start another hold.
+        func finishRecord() throws {
+          guard remembersEnds(command), !command.decidedByHook else { return clear(command) }
+          var ended = record
+          ended.ended = true
+          try save(ended, for: command)
         }
         let released: ControlResponse
         do {
@@ -459,14 +533,18 @@ public struct AgentLifecycle {
           released = try await transport(request)
         } catch is AppConnectionUnavailable {
           // A closed app holds nothing: relaunch drops lease holds, so the record is stale.
-          clear(command)
+          try finishRecord()
           // not localized: only dilated agent shows it
           return ControlResponse(ok: true, message: "Released.")
         }
         guard released.ok || released.code == WakeError.holdNotFound.rawValue else {
           return released
         }
-        clear(command)
+        // Only for a hold that was still there: one the user stopped isn't held again.
+        if released.ok, command.stopsTurn, let turn = command.turn {
+          try PrivateFile.write(Data(turn.utf8), to: file(command, suffix: "stopped"))
+        }
+        try finishRecord()
         // not localized: only dilated agent shows it
         return ControlResponse(ok: true, message: "Released.")
       }

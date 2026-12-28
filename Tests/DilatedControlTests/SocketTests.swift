@@ -1,4 +1,5 @@
 import Darwin
+import DilatedCore
 import Foundation
 import Synchronization
 import Testing
@@ -60,6 +61,23 @@ struct SocketTests {
   }
 
   private let folders = TestFolders()
+
+  @Test(arguments: [ControlAction.lease, .runner, .start])
+  func aCreationReplyTooBigForTheWireStillCarriesTheID(_ action: ControlAction) async throws {
+    let endpoint = SocketEndpoint(stateDirectory: scratch())
+    let id = UUID()
+    var engine = WakeEngine()
+    for _ in 0..<400 {
+      try engine.start(source: .manual, label: String(repeating: "x", count: 200))
+    }
+    let snapshot = engine.snapshot
+    let server = try LocalSocketServer(endpoint: endpoint) { _ in
+      ControlResponse(ok: true, id: id, snapshot: snapshot)
+    }
+    defer { server.stop() }
+    let response = try await send(ControlRequest(action: action, duration: 60), to: endpoint)
+    #expect(response.ok && response.id == id && response.snapshot == nil)
+  }
 
   private func scratch() -> URL {
     folders.url()

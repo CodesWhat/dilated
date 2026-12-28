@@ -137,8 +137,8 @@ menu, Escape closes the menu and ArrowLeft does nothing.
 The menu is built from data. `dist/demo-state.mjs` holds the hold list and
 `menuModel`, and `dist/demo.mjs` only renders it, so the labels are covered by
 Node tests without a DOM. Stop ends all preview holds and pauses automation. A new
-timer keeps that pause until Resume. Each hold can be stopped on its own from
-Awake reasons, and Extend adds 15 minutes or an hour. Custom durations, end times and download watchers are labeled
+timer keeps that pause until Resume. Awake reasons lists up to six holds, each
+of which can be stopped on its own, and counts any others. Extend adds 15 minutes or an hour. Custom durations, end times and download watchers are labeled
 “App only” and leave the menu open. "Why is my Mac awake?", Settings…,
 "Check for Updates…", About and the two support choices close the menu without
 opening anything. The lid checkbox only flips its mark. Display preference and Quit

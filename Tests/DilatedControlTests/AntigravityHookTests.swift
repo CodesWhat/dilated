@@ -87,6 +87,13 @@ private final class TurnRig: @unchecked Sendable {
     return lifecycle(for: command).currentRecord(for: command)
   }
 
+  /// `dilated agent end` typed by hand.
+  func end(_ conversation: String = "c1") async throws {
+    let command = AgentCommand(
+      verb: .end, agent: "antigravity", run: conversation, json: false)
+    _ = try await lifecycle(for: command).run(command, now: now)
+  }
+
   /// Every later call a turn can make.
   func restOfTurn(_ conversation: String = "c1") async throws {
     try await hook("PostToolUse", conversation)
@@ -515,6 +522,34 @@ struct AntigravityHookTests {
     try await rig.hook("PreInvocation", number: 1)
     #expect(rig.holds == 0)
     #expect(rig.record()?.ended == true)
+  }
+
+  @Test(arguments: [true, false])
+  func agentEndStopsTheRestOfTheTurn(running: Bool) async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    if !running { try rig.crash() }
+    try await rig.end()
+    rig.running = true
+    try await rig.restOfTurn()
+    await rig.renewerTick()
+    #expect(rig.holds == 0)
+    try await rig.hook("PreInvocation", number: 0)
+    #expect(rig.holds == 1)
+  }
+
+  /// The app remembers more stops than can happen between two of one run's events.
+  @Test func manyLaterStopsDontTurnAStopIntoALapse() async throws {
+    let rig = turnRig()
+    try await rig.hook("PreInvocation", number: 0)
+    rig.engine.stop(id: try #require(rig.engine.holds.first?.id), now: rig.now)
+    for _ in 0..<200 {
+      let other = try rig.engine.start(source: .manual, label: "other", now: rig.now)
+      rig.engine.stop(id: other.id, now: rig.now)
+    }
+    rig.now += 700
+    try await rig.hook("PreInvocation", number: 1)
+    #expect(rig.holds == 0)
   }
 
   /// A user switch ends the hold and brings the same one back, so it can lapse like any other.
