@@ -18,6 +18,9 @@ struct AgentIntegrationAdapter {
 }
 
 @MainActor struct AgentIntegrationPanel: View {
+  #if DEBUG
+    var didAppear: ((Self) -> Void)?
+  #endif
   var report: (String) -> Void
   let adapter: AgentIntegrationAdapter
   /// True while one of this agent's holds is running.
@@ -26,16 +29,18 @@ struct AgentIntegrationAdapter {
   @State private var issue: String?
   @State private var showingHelp = false
 
-  private var status: String {
+  func status(_ health: AgentHookInstallation.Health) -> String {
     if let issue { return issue }
-    if active && health != .drifted { return String(localized: "Keeping your Mac awake") }
+    if active && health != .drifted && health != .off {
+      return String(localized: "Keeping your Mac awake")
+    }
     return adapter.detail(health)
   }
 
   var body: some View {
     let name = adapter.tool.title
     VStack(alignment: .leading, spacing: 8) {
-      SettingsRow(.agent(adapter.tool), title: name, detail: status) {
+      SettingsRow(.agent(adapter.tool), title: name, detail: status(health)) {
         Button {
           showingHelp.toggle()
         } label: {
@@ -53,6 +58,8 @@ struct AgentIntegrationAdapter {
           Button("Repair") { change(remove: false) }
             .buttonStyle(.designPrimary).designColumnControl()
             .accessibilityLabel("Repair \(name)")
+        // Only the user can turn the entry back on, so there's nothing to repair.
+        case .off: EmptyView()
         case .installed:
           Button("Remove") { change(remove: true) }.designColumnControl()
             .accessibilityLabel("Remove \(name)")
@@ -63,13 +70,18 @@ struct AgentIntegrationAdapter {
         Text(verbatim: adapter.placement).secondaryText()
         HStack(spacing: 8) {
           Button("Check again", action: refresh)
-          if health == .drifted {
+          if health == .drifted || health == .off {
             Button("Remove") { change(remove: true) }.accessibilityLabel("Remove \(name)")
           }
         }
       }
     }
-    .onAppear(perform: refresh)
+    .onAppear {
+      refresh()
+      #if DEBUG
+        didAppear?(self)
+      #endif
+    }
     .onReceive(
       NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
     ) { _ in refresh() }

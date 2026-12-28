@@ -156,7 +156,8 @@ explicit preparation command instead of a generic Quit step:
    before Homebrew uninstall. Closed lid that's on only for agents is turned off
    for you. This
    removes both login items, the owned CLI link and the hooks and plugin Dilated added to
-   Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor and Grok Build CLI, discards holds and quits.
+   Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Copilot CLI, Cursor and
+   Grok Build CLI, discards holds and quits.
    Add `--remove-lid-permission` to delete the sudo rule too (asks for your
    password). Without it the rule stays, and `brew uninstall --zap` removes it.
    Preferences remain available for a later reinstall.

@@ -12,6 +12,7 @@ All notable changes to Dilated are documented here. The format follows
 - When the last run finishes, Dilated waits 60 seconds for another turn, then turns closed-lid mode off. Your Mac sleeps then only if the lid is closed. An action set for when holds finish waits for those 60 seconds.
 - A run gives up closed-lid mode, but keeps its hold, after 30 minutes with no hook event or 30 minutes of waiting for input, because not every agent reports an interrupted turn. It gets closed-lid mode back at its next event, unless it's still waiting. A single step longer than 30 minutes without an event loses closed-lid mode while it runs.
 - Preparing an update or removal turns closed-lid mode off by itself when only agents hold it.
+- Dilated can keep your Mac awake while Google Antigravity works, in the CLI, the desktop app and the IDE. Set it up on the Agents page and restart Antigravity. A cancelled turn isn't reported, so the hold can last up to 40 minutes after the last hook event, and there's no waiting state.
 
 ### Changed
 

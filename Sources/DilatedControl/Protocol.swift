@@ -78,6 +78,9 @@ public struct ControlResponse: Codable, Sendable {
   /// Set on a failed renew when the user released that hold, as opposed to it expiring or the app
   /// restarting. Absent from older apps, which clients read as "lost".
   public var released: Bool?
+  /// Set on a failed renew when the app ended that hold for any reason but running out, safety stops
+  /// included. Absent from older apps and after a relaunch.
+  public var stopped: Bool?
   public init(
     ok: Bool, id: UUID? = nil, snapshot: EngineSnapshot? = nil, message: String? = nil,
     code: String? = nil, helper: HelperState? = nil, helperInstallation: String? = nil,
@@ -164,11 +167,14 @@ public enum ControlRouter {
       response.leavingAction = engine.leavingAction ?? cancelled
       return response
     } catch {
-      return ControlResponse(
+      let lost = request.action == .renew && (error as? WakeError) == .holdNotFound
+      var response = ControlResponse(
         ok: false, snapshot: engine.snapshot, message: error.localizedDescription,
         code: (error as? WakeError)?.rawValue ?? "invalidRequest",
-        released: request.action == .renew && (error as? WakeError) == .holdNotFound
-          && request.id.map { engine.wasReleased(id: $0, now: now) } == true ? true : nil)
+        released: lost && request.id.map { engine.wasReleased(id: $0, now: now) } == true
+          ? true : nil)
+      if lost, request.id.map({ engine.wasStopped(id: $0) }) == true { response.stopped = true }
+      return response
     }
   }
 }

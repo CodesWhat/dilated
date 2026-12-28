@@ -126,6 +126,9 @@ public struct WakeEngine: Sendable {
   /// Recently released holds, newest last. Carried in the snapshot so an app restart still reads a
   /// released hold as released, not lost. Capped by count and age.
   private var releasedHolds: [ReleasedHold] = []
+  /// Holds this engine ended for any reason but running out, safety stops included, so a late renew
+  /// isn't taken for a lapse. Not saved: a relaunch drops the holds a renew could ask about.
+  private var stoppedHolds: [ReleasedHold] = []
   static let releasedLimit = 64
   public static let releasedMaxAge: TimeInterval = 24 * 3600
   public private(set) var automationPaused = false
@@ -262,6 +265,7 @@ public struct WakeEngine: Sendable {
     userReturnRestoration?.holds.removeAll { $0.id == id }
     let hold = holds.first(where: { $0.id == id })
     guard hold != nil || suspended else { return }
+    recordStopped(ids: [id], at: now)
     if reason == .stopped { recordReleased(ids: [id], at: now) }
     guard let hold else { return }
     recordHistory(hold: hold, at: now, reason: reason)
@@ -274,6 +278,12 @@ public struct WakeEngine: Sendable {
     }
     releasedHolds = Self.prunedReleased(releasedHolds, now: now)
   }
+  private mutating func recordStopped(ids: [UUID], at now: Date) {
+    let added = ids.map { ReleasedHold(id: $0, at: now) }
+    stoppedHolds = Self.prunedReleased(stoppedHolds + added, now: now)
+  }
+  /// True when this engine ended the hold itself, for any reason but expiry.
+  public func wasStopped(id: UUID) -> Bool { stoppedHolds.contains { $0.id == id } }
   /// True when this engine ended the hold because the user stopped it (not expiry or a restart).
   public func wasReleased(id: UUID, now: Date = Date()) -> Bool {
     releasedHolds.contains { $0.id == id && now.timeIntervalSince($0.at) < Self.releasedMaxAge }
@@ -289,6 +299,8 @@ public struct WakeEngine: Sendable {
   }
   public mutating func stopAll(reason: HoldEndReason = .stopped, now: Date = Date()) {
     cancelLeaving()
+    recordStopped(
+      ids: holds.map(\.id) + (userReturnRestoration?.holds.map(\.id) ?? []), at: now)
     // Only a user stop is a release. Automatic reasons such as a user switch stay unrecorded.
     if reason == .stopped {
       recordReleased(ids: holds.map(\.id) + (userReturnRestoration?.holds.map(\.id) ?? []), at: now)
@@ -346,6 +358,7 @@ public struct WakeEngine: Sendable {
       }
       hold.closedLid = nil
       holds.append(hold)
+      stoppedHolds.removeAll { $0.id == hold.id }
       recordHistory(hold: hold, at: now)
       didRestore = true
     }
@@ -431,6 +444,7 @@ public struct WakeEngine: Sendable {
         tooHot || (power.lowPowerMode && !hold.lowPowerOverride)
           || (lowBattery && hold.batteryOverride != true)
       }.map(\.id))
+    recordStopped(ids: Array(unsafe), at: now)
     holds.removeAll { unsafe.contains($0.id) }
     if holds.count != before {
       attention =

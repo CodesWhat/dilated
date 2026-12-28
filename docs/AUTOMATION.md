@@ -537,8 +537,8 @@ No command makes a model or network call. `--json` prints the usual response.
 | `dilated agent end --agent NAME --run ID` | Release only this run's hold and delete its record. Safe to repeat, and a run with no record succeeds |
 
 Exit status is 0 on success, 4 when automation is paused and 1 for an ended hold or
-any other error. An ended-ID reply deletes the run's record, so later renewals fail the
-same way. Only an explicit `begin` starts a new hold after that. If the app isn't
+any other error. An ended-ID reply deletes the run's record (`antigravity` keeps it),
+so later renewals fail the same way. Only an explicit `begin` starts a new hold after that. If the app isn't
 running, `begin` and `renew` launch it like `hold` does, while `end` doesn't.
 
 ### Keeping a quiet turn alive with `--pid`
@@ -832,13 +832,15 @@ The hook protocol follows [Claude Code's hook reference](https://code.claude.com
 On the Agents page, choose **Set up** for your tool, including
 OpenCode. Restart the tool to load the changes. All adapters use separate run identities, stay quiet on errors and respect
 Dilated's Stop pause. Automatic quiet-turn renewal is bounded to one hour since
-actual hook activity, followed by at most the remaining ten-minute lease.
+actual hook activity, 30 minutes for Antigravity, followed by at most the
+remaining ten-minute lease.
 
 | Tool | Default file | Lifecycle and activation |
 | --- | --- | --- |
 | Codex | `~/.codex/hooks.json` | Prompt begins; tool hooks renew; Stop, Interrupt and SessionEnd release. Review and trust the new hooks in Codex `/hooks` or Settings > Hooks. Configured does not mean trusted or enabled by policy. |
 | OpenCode | `~/.config/opencode/plugins/dilated.js` | Busy starts; tools renew; idle, error, deletion and plugin disposal release. Restart OpenCode after changing plugins. Other plugin files are untouched; an unrelated file at this exact path is never overwritten or removed. |
 | [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `~/.gemini/settings.json` | BeforeAgent starts the hold. AfterTool renews it. AfterAgent or SessionEnd ends it. Gemini CLI skips all hooks, including your own, in folders you haven't trusted. |
+| Antigravity (CLI, app and IDE) | `~/.gemini/config/hooks.json` | PreInvocation starts or renews the conversation's hold. PostInvocation and PostToolUse renew it. Stop ends it, unless background work is still running. See [Antigravity](#antigravity). |
 | [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference) | `~/.copilot/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse renews it. Stop or SessionEnd ends it. |
 | [Cursor desktop, now Grok Build](https://docs.grok.com/build/agents-window/hooks) | `~/.cursor/hooks.json` | beforeSubmitPrompt starts the hold for the conversation. postToolUse renews it. stop or sessionEnd ends it. Cursor hooks report no waiting state to Dilated. Dilated's Claude Code hooks ignore turns from Cursor and Grok Build, so install the hooks for those tools. |
 | [Grok Build CLI](https://docs.grok.com/build/features/hooks) | `~/.grok/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse or PostToolUseFailure renews it. Stop, StopFailure, StopCancelled (Ctrl+C, a declined permission or the turn limit) or SessionEnd ends it, and so does the idle notification that follows about a minute after a session settles. Permission requests and questions report the run as waiting for input. A subagent's turn is covered by the main turn's hold. If you set `GROK_HOME`, copy this file into that folder's `hooks` directory yourself. Grok Build also runs Claude Code hooks, but Dilated's Claude Code hooks ignore its turns, so install these too. Claude Code started from Grok's terminal is counted as its own run. |
@@ -854,6 +856,37 @@ Contracts: [Codex hooks](https://learn.chatgpt.com/docs/hooks),
 [OpenCode 1.19.5 session status schema](https://github.com/anomalyco/opencode/blob/v1.19.5/packages/schema/src/session-status-event.ts).
 Fixture configuration, actual CLI/socket isolation and generated plugin execution
 are tested; these tests use recorded event shapes without running a live model turn.
+
+### Antigravity
+
+Antigravity setup works for the CLI (`agy`), the desktop app and the IDE, which
+all read `~/.gemini/config/hooks.json`. The Gemini CLI setup doesn't cover
+Antigravity, which doesn't read hooks from `~/.gemini/settings.json`. Dilated
+adds one entry named `dilated` and keeps the file's other entries. If that entry
+has `"enabled": false`, the row says it's off. Turn it back on in the file first.
+
+Each conversation and each subagent has its own hold. A Stop that says
+background work is still running keeps the hold, unless the turn was cancelled or
+failed.
+
+If you end the hold, pause automation or quit Dilated during a turn, the rest of
+that turn leaves it ended and doesn't reopen the app. A new subagent, or work
+Antigravity picks up by itself after a background command finishes, counts as a
+new turn. A hold that ran out, because the Mac slept or no events arrived, starts
+again at the next model call if Dilated is running.
+
+A cancelled turn isn't reported. The hold can last up to 40 minutes after the
+last hook event: Dilated stops renewing after 30 minutes without one, and the
+last 10-minute lease can run on after that. Use Dilated's Stop to release it at
+once. A finished turn whose background process keeps running, such as a dev
+server, can hold for up to 40 minutes too. One tool call that runs longer than 30
+minutes sends no events either, so the hold can end while the call is still
+running, within 40 minutes of the event before it. The next model call starts a
+new hold. Use a timer for commands that long.
+
+Antigravity has no waiting state in Dilated, because it has no approval or input
+event. Its event shapes come from Google's hook documentation and are tested with
+fixtures, not with a running Antigravity.
 
 ### CPU fallback presets
 

@@ -126,7 +126,7 @@ test('Quit ends the holds without pausing automation; Settings and About just cl
   assert.deepEqual(quit.holds, []);
   assert.equal(quit.automationPaused, false);
   const model = demo.menuModel(state, 0);
-  assert.deepEqual(labels(model).slice(-4), ['Settings…', 'Check for Updates…', 'About Dilated', 'Quit Dilated']);
+  assert.deepEqual(labels(model).slice(-5), ['Settings…', 'Check for Updates…', 'About Dilated', 'Support Dilated', 'Quit Dilated']);
   assert.deepEqual(find(model, 'settings').action, { type: 'close' });
   assert.deepEqual(find(model, 'updates').action, { type: 'close' });
   assert.deepEqual(find(model, 'about').action, { type: 'close' });
@@ -153,4 +153,47 @@ test('the inspector row mirrors the app without accessing Mac assertions', () =>
   assert.equal(item?.label, 'Why is my Mac awake?');
   assert.deepEqual(item?.action, { type: 'close' });
   assert.ok(items.indexOf(item) < items.indexOf(find(items, 'settings')));
+});
+
+test('Support Dilated lists GitHub Sponsors and Donate, which only close the preview', () => {
+  const support = find(demo.menuModel(demo.initialState(), 0), 'support');
+  assert.equal(support?.kind, 'submenu');
+  assert.equal(support.label, 'Support Dilated');
+  assert.deepEqual(labels(support.items), ['GitHub Sponsors', 'Donate']);
+  for (const item of support.items) assert.deepEqual(item.action, { type: 'close' });
+});
+
+test('the menu keeps the app\'s order in every preview state', () => {
+  const order = state => demo.menuModel(state, 0).map(item => item.kind === 'separator' ? '---' : item.label);
+  const tail = [
+    'When holds finish (App only)', '---', 'Why is my Mac awake?', 'Settings…', 'Check for Updates…',
+    'About Dilated', 'Support Dilated', 'Quit Dilated',
+  ];
+  const forHold = name => [`Allow display sleep for ${name}`, `Work with lid closed for ${name}`];
+  const idle = demo.initialState();
+  assert.deepEqual(order(idle), ['Sleeping normally', '---', 'Keep Awake', 'Keep awake for', ...tail]);
+  const timed = run(idle, [{ type: 'start', minutes: 15 }, 0]);
+  assert.deepEqual(order(timed), [
+    'Awake for 15m more', '---', 'Stop all & pause automation', 'Keep awake for', 'Awake reasons', 'Extend',
+    ...forHold('Manual timer'), ...tail,
+  ]);
+  const indefinite = run(idle, [{ type: 'start' }, 0]);
+  assert.deepEqual(order(indefinite), [
+    'Awake indefinitely', '---', 'Stop all & pause automation', 'Keep awake for', 'Awake reasons',
+    ...forHold('Keep awake'), ...tail,
+  ]);
+  const several = run(indefinite, [{ type: 'start', minutes: 15 }, 0]);
+  assert.deepEqual(order(several), [
+    'Awake indefinitely', '---', 'Stop all & pause automation', 'Keep awake for', 'Awake reasons', 'Extend',
+    ...forHold('Manual timer'), ...tail,
+  ]);
+  const paused = run(several, [{ type: 'stop' }, 0]);
+  assert.deepEqual(order(paused), [
+    'Sleeping normally', 'Automation paused', '---', 'Keep Awake', 'Resume automation', 'Keep awake for', ...tail,
+  ]);
+  const pausedHeld = run(paused, [{ type: 'start', minutes: 15 }, 0]);
+  assert.deepEqual(order(pausedHeld), [
+    'Awake for 15m more', 'Automation paused', '---', 'Stop all & pause automation', 'Resume automation',
+    'Keep awake for', 'Awake reasons', 'Extend', ...forHold('Manual timer'), ...tail,
+  ]);
 });

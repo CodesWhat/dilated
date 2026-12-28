@@ -101,6 +101,7 @@ private final class RenewerRig: @unchecked Sendable {
   let world = RenewerWorld()
   let directory: URL
   let agentPID: Int32 = 4242
+  var agent = "claude"
   let spawned = SpawnLog()
 
   final class SpawnLog: @unchecked Sendable {
@@ -133,13 +134,13 @@ private final class RenewerRig: @unchecked Sendable {
   }
 
   func command(_ verb: AgentCommand.Verb, pid: Int32? = nil) -> AgentCommand {
-    AgentCommand(verb: verb, agent: "claude", run: "r1", json: false, pid: pid)
+    AgentCommand(verb: verb, agent: agent, run: "r1", json: false, pid: pid)
   }
 
   func renewer() -> AgentRenewer {
     let app = app
     return AgentRenewer(
-      agent: "claude", run: "r1", pid: agentPID, lifecycle: lifecycle(), pids: world.pids,
+      agent: agent, run: "r1", pid: agentPID, lifecycle: lifecycle(), pids: world.pids,
       now: { app.now }, ticker: world.makeTicker(), onExit: world.makeOnExit())
   }
 
@@ -191,6 +192,47 @@ struct AgentRenewerTests {
     #expect(await task.value == .holdEnded)
     rig.app.advance(AgentLifecycle.leaseSeconds)
     #expect(rig.app.holdCount == 0)
+  }
+
+  /// The desktop app's server outlives every turn, and a cancelled one reports nothing.
+  @Test func antigravityStopsRenewingAfterThirtyQuietMinutesWhileItsProcessLives() async throws {
+    let rig = RenewerRig(folders: folders)
+    rig.agent = "antigravity"
+    var begin = rig.command(.begin)
+    begin.decidedByHook = true
+    _ = try await rig.lifecycle().run(begin, now: rig.app.now)
+    let task = await rig.start()
+    for expected in 1...14 {
+      #expect(await rig.tickAndWait(renewals: expected))
+    }
+    rig.app.advance(120)
+    rig.world.tick()
+    #expect(await settle { !rig.world.registered })
+    // Ends a renewer that wrongly carried on, so the test fails instead of hanging.
+    rig.world.kill(rig.agentPID)
+    #expect(await task.value == .holdEnded)
+    #expect(rig.app.renewCount == 14)
+    // The last renewal was at 28 minutes, so its lease runs to 38.
+    rig.app.advance(479)
+    #expect(rig.app.holdCount == 1)
+    rig.app.advance(1)
+    #expect(rig.app.holdCount == 0)
+  }
+
+  @Test func antigravityRenewerStopsAndKeepsTheRecordWhenTheHoldIsEnded() async throws {
+    let rig = RenewerRig(folders: folders)
+    rig.agent = "antigravity"
+    var begin = rig.command(.begin)
+    begin.decidedByHook = true
+    _ = try await rig.lifecycle().run(begin, now: rig.app.now)
+    let task = await rig.start()
+    rig.app.stopAll()
+    rig.app.advance(120)
+    rig.world.tick()
+    #expect(await settle { !rig.world.registered })
+    rig.world.kill(rig.agentPID)
+    #expect(await task.value == .holdEnded)
+    #expect(rig.lifecycle().currentRecord(for: rig.command(.renew))?.ended == true)
   }
 
   @Test func toolHookRestartsAnExpiredRenewerBeforeTheLeaseLapses() async throws {

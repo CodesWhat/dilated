@@ -123,6 +123,12 @@ export function menuModel(state, now) {
   items.push({ kind: 'item', key: 'settings', label: 'Settings…', shortcut: '⌘ ,', action: close });
   items.push({ kind: 'item', key: 'updates', label: 'Check for Updates…', action: close });
   items.push({ kind: 'item', key: 'about', label: 'About Dilated', action: close });
+  items.push({
+    kind: 'submenu', key: 'support', label: 'Support Dilated', items: [
+      { kind: 'item', key: 'sponsors', label: 'GitHub Sponsors', action: close },
+      { kind: 'item', key: 'donate', label: 'Donate', action: close },
+    ],
+  });
   items.push({ kind: 'item', key: 'quit', label: 'Quit Dilated', shortcut: '⌘ Q', action: { type: 'quit' }, say: 'Preview ended.' });
   return items;
 }

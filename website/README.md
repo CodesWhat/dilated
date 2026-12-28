@@ -122,17 +122,26 @@ The preview menu now copies the app's real menu (`AwakeMenu.make`) instead of a
 branded card: a status header, "Automation paused" when it applies, Keep Awake or
 Stop all & pause automation (⌘ D), Resume automation while paused, and "Keep awake for", "Awake reasons"
 and "Extend" submenus. "Allow display sleep for" and "Work with lid closed for"
-checkboxes follow the newest hold, and Settings…, About and Quit close out the
-list. It uses the system font and follows the light or dark appearance. Submenus
-open on hover, click or ArrowRight, flip left when they'd leave the preview, and
-open inline below 520px. Escape or ArrowLeft closes a submenu first, then the menu.
+checkboxes follow the newest hold, followed by "When holds finish". The last group
+is "Why is my Mac awake?", Settings…, "Check for Updates…", About, the "Support
+Dilated" submenu (GitHub Sponsors and Donate) and Quit. It uses the system font and follows the light or dark appearance.
+
+Where the preview is at least 556px wide inside its border, room for the widest
+menu beside the widest submenu, submenus fly out to the left and open on hover,
+click or ArrowRight. In a narrower preview (a container query, whatever the window
+width) they list inside the menu, which scrolls within the preview. Hover only
+highlights there: a list opens or closes by click or Enter and opens with
+ArrowRight. With focus in a submenu, Escape or ArrowLeft closes it. From the main
+menu, Escape closes the menu and ArrowLeft does nothing.
 
 The menu is built from data. `dist/demo-state.mjs` holds the hold list and
 `menuModel`, and `dist/demo.mjs` only renders it, so the labels are covered by
 Node tests without a DOM. Stop ends all preview holds and pauses automation. A new
 timer keeps that pause until Resume. Each hold can be stopped on its own from
 Awake reasons, and Extend adds 15 minutes or an hour. Custom durations, end times and download watchers are labeled
-“App only” and leave the menu open. Settings… and About close the menu. The lid checkbox only flips its mark. Display preference and Quit
+“App only” and leave the menu open. "Why is my Mac awake?", Settings…,
+"Check for Updates…", About and the two support choices close the menu without
+opening anything. The lid checkbox only flips its mark. Display preference and Quit
 are simulated locally. Outside click, Escape, arrow keys and focus return are
 supported. Verification is `node --test website/tests/*.test.mjs` plus
 `bash scripts/verify.sh`.

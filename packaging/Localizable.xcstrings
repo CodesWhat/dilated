@@ -10753,6 +10753,22 @@
         }
       }
     },
+    "Keeps your Mac awake while Antigravity works, in the CLI, the app and the IDE. Antigravity doesn't report a cancelled turn, so the hold can last up to 40 minutes after the last hook event. Existing hooks are kept and edits get a private backup. Restart Antigravity after changing hooks." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hält deinen Mac wach, während Antigravity arbeitet, in der CLI, der App und der IDE. Antigravity meldet einen abgebrochenen Durchlauf nicht, daher kann die Sitzung nach dem letzten Hook-Ereignis noch bis zu 40 Minuten bestehen bleiben. Vorhandene Hooks bleiben erhalten, und vor Änderungen wird ein privates Backup angelegt. Starte Antigravity neu, nachdem du Hooks geändert hast."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps your Mac awake while Antigravity works, in the CLI, the app and the IDE. Antigravity doesn't report a cancelled turn, so the hold can last up to 40 minutes after the last hook event. Existing hooks are kept and edits get a private backup. Restart Antigravity after changing hooks."
+          }
+        }
+      }
+    },
     "Keyboard shortcut" : {
       "localizations" : {
         "de" : {
@@ -12541,6 +12557,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Off, confirmed"
+          }
+        }
+      }
+    },
+    "Off. Turn on Dilated's entry in Antigravity's hooks.json." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus. Aktiviere den Eintrag von Dilated in der hooks.json von Antigravity."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off. Turn on Dilated's entry in Antigravity's hooks.json."
           }
         }
       }
