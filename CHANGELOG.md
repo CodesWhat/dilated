@@ -8,6 +8,8 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Fixed
 
+- Bluetooth device conditions keep updating after Bluetooth is turned off and straight back on.
+- Network, gateway and DNS conditions for a link-local IPv6 address now match when macOS reports it with its interface.
 - The Closed lid page now says normal sleep comes back when Dilated quits, and within seconds if it crashes.
 - Commands and agents keep their holds, and can finish them, while an update or removal is being prepared and can still be cancelled. An update being installed from inside the app still refuses renewals.
 - Grok Build stays awake when another tool's Stop hook keeps the same turn going, and late events from an earlier Grok turn no longer change the new one.
