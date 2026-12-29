@@ -21,6 +21,8 @@ All notable changes to Dilated are documented here. The format follows
 - Closed lid you turn on yourself for an agent's hold stays on when you turn off the agents switch or the run goes quiet.
 - Closed lid can't be turned on while an update or removal is waiting to start, which would have turned it straight off again.
 - A new USB trigger condition no longer describes how it matches before you choose a device.
+- Adding time to a timer that Low Power Mode, the battery limit or the heat limit just ended now names the limit, not that the hold doesn't exist.
+- Minimizing a window no longer drops the Dock icon when it's set to show while a window is open.
 
 ### Changed
 

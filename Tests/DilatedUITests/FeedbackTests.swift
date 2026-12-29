@@ -357,6 +357,110 @@ import Testing
     }
   }
 
+  @Test(
+    arguments: [ExpiryAction.quarterHour, .hour],
+    [WakeError.lowPowerMode, .lowBattery, .tooHot])
+  func expiryActionNamesTheLimitThatEndedItsHold(_ action: ExpiryAction, _ limit: WakeError)
+    async throws
+  {
+    var power = PowerState()
+    let read = { power }
+    try await withExpiryNotice(power: read) { model, fixture, notice, target, now in
+      switch limit {
+      case .lowBattery: power = .init(onBattery: true, batteryPercent: 19)
+      case .tooHot: power = .init(thermal: .serious)
+      default: power = .init(lowPowerMode: true)
+      }
+      model.handleExpiryAction(notice, action: action, now: now)
+      #expect(model.message == limit.errorDescription)
+      #expect(!model.engine.holds.contains { $0.id == target })
+    }
+  }
+
+  @Test(arguments: [WakeError.lowPowerMode, .lowBattery, .tooHot], [false, true])
+  func addingTimeNamesTheLimitThatEndedTheHold(_ limit: WakeError, automation: Bool) async throws {
+    var power = PowerState()
+    let read = { power }
+    try await withExpiryNotice(power: read) { model, fixture, notice, target, now in
+      switch limit {
+      case .lowBattery: power = .init(onBattery: true, batteryPercent: 19)
+      case .tooHot: power = .init(thermal: .serious)
+      default: power = .init(lowPowerMode: true)
+      }
+      if automation {
+        #expect(throws: limit) { try model.extendAutomationHold(id: target, seconds: 900) }
+      } else {
+        model.extend(id: target, seconds: 900)
+        #expect(model.message == limit.errorDescription)
+      }
+      #expect(model.engine.holds.isEmpty)
+      // Nothing was held this time, so the limit isn't to blame.
+      model.extend(id: target, seconds: 900)
+      #expect(model.message == WakeError.holdNotFound.errorDescription)
+    }
+  }
+
+  /// A battery override keeps the hold through a low battery, so Low Power Mode is what ended it.
+  @Test func expiryActionSkipsALimitItsHoldOverrides() async throws {
+    var power = PowerState()
+    let read = { power }
+    try await withExpiryNotice(power: read, batteryOverride: true) {
+      model, fixture, notice, target, now in
+      power = .init(onBattery: true, batteryPercent: 19, lowPowerMode: true)
+      model.handleExpiryAction(notice, action: .quarterHour, now: now)
+      #expect(model.message == WakeError.lowPowerMode.errorDescription)
+    }
+  }
+
+  @Test func expiryActionKeepsItsMessageForAHoldThatEndedAnotherWay() async throws {
+    var power = PowerState()
+    var beforeRead: (() -> Void)?
+    let read: () -> PowerState = {
+      guard let end = beforeRead else { return power }
+      beforeRead = nil
+      end()
+      return .init(lowPowerMode: true)
+    }
+    try await withExpiryNotice(power: read) { model, fixture, notice, target, now in
+      // The user's stop lands while the action reads power, just as Low Power Mode comes on.
+      beforeRead = { model.stop(id: target) }
+      model.handleExpiryAction(notice, action: .quarterHour, now: now)
+      #expect(model.message == WakeError.holdNotFound.errorDescription)
+      #expect(model.engine.holds.isEmpty)
+    }
+  }
+
+  /// A running model with a posted expiry notice for a ten-minute timer, with the battery and heat
+  /// limits set.
+  private func withExpiryNotice(
+    power: @escaping () -> PowerState, batteryOverride: Bool = false,
+    _ body: (AppModel, FeedbackFixture, UUID, UUID, Date) throws -> Void
+  ) async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let fixture = FeedbackFixture()
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: power,
+      closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
+      closedLidPermission: readyPermissionModel(), thermalCenter: NotificationCenter())
+    model.feedback = fixture.controller()
+    defer { model.shutdown() }
+    model.settings.batteryFloor = 20
+    model.settings.heatStop = true
+    model.settings.feedback.notifications = true
+    model.settings.feedback.expiryWarnings = true
+    model.settings.feedback.sessionStarts = false
+    model.settings.feedback.sessionEnds = false
+    model.begin()
+    model.start(duration: 600, batteryOverride: batteryOverride)
+    let target = try #require(model.engine.holds.first)
+    let now = try #require(target.expiry).addingTimeInterval(-300)
+    model.feedback.tick(uptime: 300, now: now)
+    await fixture.drain()
+    let notice = try #require(fixture.notices.first { $0.kind == .expiry(target.id) })
+    try body(model, fixture, notice.id, target.id, now)
+  }
+
   @Test func oldSettingsStayQuietAndNewPreferencesRoundTrip() throws {
     let settings = try JSONDecoder().decode(
       AppSettings.self, from: Data(#"{"countdown":true}"#.utf8))
