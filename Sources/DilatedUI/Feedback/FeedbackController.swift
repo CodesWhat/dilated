@@ -77,7 +77,6 @@ struct FeedbackNotice: Sendable {
   @ObservationIgnored private var known: [UUID: Hold] = [:]
   @ObservationIgnored private var initialized = false
   @ObservationIgnored private var stopped = false
-  @ObservationIgnored private var generation = 0
   @ObservationIgnored private var warned = Set<UUID>()
   @ObservationIgnored private var retryAfter: [UUID: TimeInterval] = [:]
   @ObservationIgnored private var nextReminder: TimeInterval?
@@ -101,10 +100,9 @@ struct FeedbackNotice: Sendable {
     guard !stopped, !requestingPermission else { return false }
     requestingPermission = true
     defer { requestingPermission = false }
-    let current = generation
     do {
       let value = try await service.requestAuthorization()
-      guard !stopped, generation == current else { return false }
+      guard !stopped else { return false }
       permission = value
       notificationIssue =
         value == .allowed
@@ -112,7 +110,7 @@ struct FeedbackNotice: Sendable {
         : String(localized: "Notifications aren't allowed. You can change this in macOS Settings.")
       return value == .allowed
     } catch {
-      guard !stopped, generation == current else { return false }
+      guard !stopped else { return false }
       notificationIssue = error.localizedDescription
       return false
     }
@@ -361,7 +359,6 @@ struct FeedbackNotice: Sendable {
     }
   }
   private func invalidate(preservingExpiry: Bool = false) {
-    generation += 1
     for (kind, notice) in requests {
       if case .expiry(let id) = kind {
         if preservingExpiry { continue }

@@ -684,6 +684,69 @@ import Testing
     #expect(await warnings(at: 20_100).count == 2)
   }
 
+  @Test func aRefreshedTimedHoldWarnsAgainNearItsNewEnd() async throws {
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.expiryWarnings = true
+    settings.expiryMinutes = 5
+    settings.includeAutomation = true
+    let start = Date(timeIntervalSince1970: 10_000)
+    var engine = WakeEngine(now: start)
+    let hold = try engine.startOrRefresh(
+      source: .cli, label: "At launch", duration: 600, automatic: true, now: start)
+    func update(at elapsed: TimeInterval) {
+      controller.update(
+        settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds,
+        uptime: elapsed)
+    }
+    func warnings(at elapsed: TimeInterval) async -> Int {
+      controller.tick(uptime: elapsed, now: start.addingTimeInterval(elapsed))
+      await fixture.drain()
+      return fixture.notices.filter { $0.kind == .expiry(hold.id) }.count
+    }
+    update(at: 0)
+    #expect(await warnings(at: 400) == 1)
+
+    let again = try engine.startOrRefresh(
+      source: .cli, label: "At launch", duration: 600, automatic: true,
+      now: start.addingTimeInterval(450))
+    #expect(again.id == hold.id && again.lengthStart == start.addingTimeInterval(450))
+    update(at: 450)
+    #expect(await warnings(at: 500) == 1)
+    #expect(await warnings(at: 800) == 2)
+  }
+
+  @Test(arguments: [FeedbackAuthorization.allowed, .denied])
+  func theAnswerCountsWhenHoldsAndSettingsChangedWhileMacOSAsked(
+    _ answer: FeedbackAuthorization
+  ) async throws {
+    let fixture = FeedbackFixture()
+    fixture.delayPermission = true
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    var engine = WakeEngine()
+    _ = try engine.start(source: .manual, label: "Timer")
+    controller.update(
+      settings: settings, events: [], holds: engine.holds, uptime: 0, baseline: true)
+    let request = Task { await controller.requestPermission() }
+    await wait { fixture.permissionGate != nil }
+    let gate = try #require(fixture.permissionGate)
+    // The last hold ends and a feedback setting changes before the user answers.
+    engine.stopAll()
+    controller.update(settings: settings, events: engine.takeHistoryEvents(), holds: [], uptime: 1)
+    settings.startSound = true
+    controller.update(settings: settings, events: [], holds: [], uptime: 2)
+    gate.resume(returning: answer)
+    fixture.permissionGate = nil
+    #expect(await request.value == (answer == .allowed))
+    #expect(controller.permission == answer)
+    #expect((controller.issue == nil) == (answer == .allowed))
+  }
+
   @Test func remindersUseMonotonicDeadlinesAndNeverCatchUpAfterAHang() async throws {
     let fixture = FeedbackFixture()
     let controller = fixture.controller()
