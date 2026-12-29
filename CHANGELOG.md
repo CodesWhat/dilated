@@ -28,6 +28,8 @@ All notable changes to Dilated are documented here. The format follows
 - Clicking Restore normal sleep while closed lid is turning on no longer leaves sleep off with nothing to turn it back on.
 - `dilated run` no longer stops keeping your Mac awake because Dilated is quitting or installing an update.
 - Closed lid for agents and triggers no longer stays off after `dilated prepare-update` or `prepare-uninstall` is refused or cancelled.
+- `dilated run` keeps your Mac awake again when you return from switching users, with Resume when you return on.
+- Closed lid for agents and triggers no longer stays off when an in-app update can't go ahead.
 
 ### Changed
 
