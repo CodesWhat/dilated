@@ -1936,7 +1936,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       switch result {
       case .cancelled:
         return reply(
-          ok: true, message: String(localized: "Cancelled. Nothing changed."), code: "cancelled")
+          ok: true, message: message ?? String(localized: "Cancelled. Nothing changed."),
+          code: "cancelled")
       case .failed:
         return reply(
           ok: false,
@@ -1953,6 +1954,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
   }
   public func setUpClosedLidPermission() async -> ClosedLidPermissionModel.Result {
+    closedLidPermission.clearError()
     guard allowNewWork() else { return .failed }
     let result = await closedLidPermission.install()
     message = closedLidPermission.lastError
@@ -1960,7 +1962,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     return result
   }
   public func removeClosedLidPermission() async -> ClosedLidPermissionModel.Result {
+    closedLidPermission.clearError()
     guard allowNewWork(allowSettingsRecovery: true) else { return .failed }
+    let wasInUse =
+      closedLidArmedForAnything || pendingLidRequest != nil || engine.desiredState.closedLid
+      || closedLid.hasLease
     resetClosedLidArming()
     // An enable still in flight must fail its post-enable check and re-synchronize, not re-arm.
     pendingLidRequest = nil
@@ -1973,6 +1979,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     let result = await closedLidPermission.remove()
     message = closedLidPermission.lastError
+    // Closed lid went off before the admin prompt, and cancelling that doesn't turn it back on.
+    if result == .cancelled, wasInUse {
+      message = String(localized: "Closed lid is off, but its permission wasn't removed.")
+    }
     onChange?()
     return result
   }

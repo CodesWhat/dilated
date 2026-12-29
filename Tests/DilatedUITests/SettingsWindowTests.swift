@@ -83,6 +83,108 @@ import Testing
     #expect(!model.settingsWindowOpen && !controller.navigation.windowVisible)
   }
 
+  #if DEBUG
+    @Test func thePageExistsOnlyWhileTheWindowIsOpenAndComesBackWhereItWas() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      defer { model.shutdown() }
+      model.settings.onboardingComplete = true
+      var appearances = 0
+      let controller = SettingsWindow(model: model) { $0.didAppear = { _ in appearances += 1 } }
+      defer { controller.close() }
+      let host = controller.hostingViewForTesting
+      try draw(host)
+      #expect(!controller.navigation.pageLoaded && !controller.navigation.windowVisible)
+      #expect(appearances == 0 && !hasPage(host))
+
+      controller.navigate(to: .statistics)
+      controller.markPresented()
+      // No run loop turn in between: the page is there before the window could be ordered front.
+      #expect(controller.navigation.pageLoaded && hasPage(host))
+      try draw(host)
+      #expect(appearances == 1)
+
+      controller.windowWillClose(.init(name: NSWindow.willCloseNotification))
+      #expect(!controller.navigation.pageLoaded && !hasPage(host))
+
+      controller.markPresented()
+      try draw(host)
+      #expect(controller.navigation.pageLoaded && hasPage(host))
+      #expect(appearances == 2 && controller.navigation.page == .statistics)
+    }
+
+    @Test func aClosedWindowDoesNoPageWorkWhenTheModelTicks() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(
+        endpoint: .init(stateDirectory: directory), power: { .init() }, closedLid: inertClosedLid())
+      defer { model.shutdown() }
+      model.settings.onboardingComplete = true
+      model.replaceTimer(duration: 3600)
+      try #require(model.engine.holds.first?.expiry != nil)
+      // The Awake page asks for its inspector each time its body is evaluated.
+      var evaluations = 0
+      let controller = SettingsWindow(model: model) { content in
+        content.inspector = {
+          evaluations += 1
+          return AwakeInspectorModel(read: { .init(appPID: 1, assertions: [], summary: [:]) })
+        }
+      }
+      defer { controller.close() }
+      let host = controller.hostingViewForTesting
+      func evaluationsFromATick() throws -> Int {
+        try draw(host)
+        let before = evaluations
+        model.tick()
+        try draw(host)
+        return evaluations - before
+      }
+      #expect(try evaluationsFromATick() == 0 && evaluations == 0)
+      controller.markPresented()
+      #expect(try evaluationsFromATick() > 0)
+      controller.windowWillClose(.init(name: NSWindow.willCloseNotification))
+      #expect(try evaluationsFromATick() == 0)
+    }
+
+    private func draw(_ view: NSView) throws {
+      RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+      view.layoutSubtreeIfNeeded()
+      let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+      view.cacheDisplay(in: view.bounds, to: bitmap)
+    }
+
+    /// The page panel is a scroll view, and the empty window has none.
+    private func hasPage(_ view: NSView) -> Bool {
+      view is NSScrollView || view.subviews.contains(where: hasPage)
+    }
+  #endif
+
+  @Test func aMinimizedOrCoveredWindowKeepsItsPageAndClosingEndsShortcutRecording() {
+    _ = NSApplication.shared
+    FontRegistry.registerBundledFonts()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    let controller = SettingsWindow(model: model)
+    defer { controller.close() }
+    controller.markPresented()
+    for (miniaturized, occlusion) in [(true, NSWindow.OcclusionState.visible), (false, [])] {
+      controller.visibilityChanged(miniaturized: miniaturized, occlusion: occlusion)
+      #expect(!controller.navigation.windowVisible && controller.navigation.pageLoaded)
+    }
+    model.shortcutRecording = true
+    controller.windowWillClose(.init(name: NSWindow.willCloseNotification))
+    #expect(!controller.navigation.pageLoaded && !model.shortcutRecording)
+  }
+
   @Test func aPausedScheduleDrawsOnceAndThenWaits() {
     let start = Date(timeIntervalSince1970: 1_000_000)
     let base = PeriodicTimelineSchedule(from: start, by: 1)

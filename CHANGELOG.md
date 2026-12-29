@@ -23,12 +23,15 @@ All notable changes to Dilated are documented here. The format follows
 - A new USB trigger condition no longer describes how it matches before you choose a device.
 - Adding time to a timer that Low Power Mode, the battery limit or the heat limit just ended now names the limit, not that the hold doesn't exist.
 - Minimizing a window no longer drops the Dock icon when it's set to show while a window is open.
+- Cancelling the removal of the closed lid permission says closed lid went off, instead of "Nothing changed".
+- A failed closed lid permission change no longer shows the error from an earlier attempt.
 
 ### Changed
 
 - Updated Sparkle to 2.11.1, which hardens how it applies updates.
 - Button, setting and error text is plainer, uses one casing per action and says "closed lid" as a noun. Copy version no longer adds "Direct".
 - `dilated --help` lists `--json`, `release --label` and what `package-check` does, and the `hold` and duration errors show what to type.
+- Dilated uses less CPU and memory during a hold, because the Settings page is only drawn while its window is open.
 
 ## [2.6.0] - 2026-12-28
 
