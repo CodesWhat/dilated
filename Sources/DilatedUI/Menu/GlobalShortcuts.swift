@@ -22,7 +22,9 @@ final class GlobalShortcuts: ShortcutRegistering {
 
   /// False when the system refused the combination (another app holds it).
   @discardableResult
-  func register(_ shortcut: Shortcut, action: @escaping @MainActor () -> Void) -> Bool {
+  func register(
+    _ shortcut: Shortcut, quietly: Bool = false, action: @escaping @MainActor () -> Void
+  ) -> Bool {
     guard (0..<128).contains(shortcut.keyCode), shortcut.modifiers >= 0,
       shortcut.modifiers & ~(cmdKey | controlKey | optionKey | shiftKey) == 0
     else { return false }
@@ -35,9 +37,11 @@ final class GlobalShortcuts: ShortcutRegistering {
       GetApplicationEventTarget(), 0, &ref
     )
     guard status == noErr, let ref else {
-      Logger(subsystem: "com.codeswhat.dilated", category: "App").error(
-        "global shortcut \(shortcut.keyCode, privacy: .public) not registered: \(status, privacy: .public)"
-      )
+      if !quietly {
+        Logger(subsystem: "com.codeswhat.dilated", category: "App").error(
+          "global shortcut \(shortcut.keyCode, privacy: .public) not registered: \(status, privacy: .public)"
+        )
+      }
       return false
     }
     nextID += 1

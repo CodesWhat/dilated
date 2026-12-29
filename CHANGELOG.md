@@ -6,8 +6,13 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-12-29
+
 ### Fixed
 
+- A shortcut macOS refused because another app had it is tried again when you switch back to Dilated or that app quits, so you don't have to relaunch.
+- An agent that's still running when you switch users no longer loses its hold after 10 minutes, so it's still held when you return.
+- Closed-lid triggers and the agents switch stay on when an update or package preparation fails and Dilated stays open.
 - Running Dilated from its disk image no longer creates agent hooks, an OpenCode plugin or a `dilated` link that break when the image is ejected. It asks you to move it to Applications first.
 - Claude Code keeps your Mac awake while its background agents or workflows are still running.
 - A Claude Code or Codex turn that another tool's Stop hook continues is held again.
@@ -387,7 +392,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.6.0...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.6.1...HEAD
+[2.6.1]: https://github.com/CodesWhat/dilated/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/CodesWhat/dilated/compare/v2.5.1...v2.6.0
 [2.5.1]: https://github.com/CodesWhat/dilated/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/CodesWhat/dilated/compare/v2.4.2...v2.5.0

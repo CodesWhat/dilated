@@ -60,6 +60,22 @@ struct ReleaseSignalTests {
     #expect(renew(id, &engine).setAside == nil)
   }
 
+  @Test func aRenewKeepsASetAsideLeaseAliveAndIsStillRefused() throws {
+    var engine = WakeEngine()
+    let id = try runner(&engine)
+    engine.suspendForUserSwitch(capture: true)
+    let kept = try #require(engine.userReturnRestoration?.holds.first?.expiry)
+    let now = kept.addingTimeInterval(-5)
+    let refused = ControlRouter.handle(
+      ControlRequest(action: .renew, id: id, duration: 30), engine: &engine, now: now)
+    #expect(!refused.ok && refused.code == WakeError.automationPaused.rawValue)
+    #expect(refused.message == WakeError.automationPaused.localizedDescription)
+    #expect(refused.setAside == true)
+    #expect(refused.released == nil && refused.stopped == nil)
+    #expect(refused.snapshot?.holds.isEmpty == true)
+    #expect(engine.userReturnRestoration?.holds.first?.expiry == now.addingTimeInterval(30))
+  }
+
   @Test func aUserSwitchThatKeepsNothingMarksNothingSetAside() throws {
     var engine = WakeEngine()
     let id = try runner(&engine)

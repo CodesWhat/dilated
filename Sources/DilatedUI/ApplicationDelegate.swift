@@ -12,7 +12,8 @@ import os
   private var dock: DockPresence?
   var awakeControlPublisher: AwakeControlPublisher?
   private let shortcuts = GlobalShortcuts()
-  private lazy var shortcutBindings = ShortcutBindings(registrar: shortcuts)
+  /// A test replaces it so nothing registers a real hot key.
+  lazy var shortcutBindings = ShortcutBindings(registrar: shortcuts)
   private var powerSource: CFRunLoopSource?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
   var started = false
@@ -53,6 +54,13 @@ import os
       observe(NSApplication.didBecomeActiveNotification, center: app) {
         model.refreshClosedLidPermission()
       }
+    }
+    // Another app may have held a shortcut macOS refused, and let it go since.
+    observe(NSApplication.didBecomeActiveNotification, center: app) { [weak self] in
+      self?.retryRefusedShortcuts()
+    }
+    observe(NSWorkspace.didTerminateApplicationNotification, center: workspace) { [weak self] in
+      self?.retryRefusedShortcuts()
     }
     observe(NSWorkspace.willSleepNotification, center: workspace) {
       model.handleSystemTransition(.sleep)
@@ -226,7 +234,7 @@ import os
     main.addItem(editItem)
     NSApp.mainMenu = main
   }
-  private func refreshShortcuts() {
+  func refreshShortcuts() {
     guard let model else { return }
     if model.shortcutRecording {
       shortcutBindings.suspend()
@@ -237,6 +245,15 @@ import os
     {
       model.message = error
     }
+  }
+  private func retryRefusedShortcuts() {
+    // The bindings are suspended while a shortcut is being recorded, and stay that way.
+    guard let model, !model.shortcutRecording else { return }
+    let warning = shortcutBindings.refusal
+    // Only the warning about these shortcuts is brought up to date.
+    guard shortcutBindings.retryRefused(), model.message == warning else { return }
+    model.message = shortcutBindings.refusal
+    model.onChange?()
   }
   func performShortcut(_ action: ShortcutAction) {
     guard let model else { return }

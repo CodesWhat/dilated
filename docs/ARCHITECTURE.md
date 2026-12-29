@@ -443,7 +443,15 @@ work finishes before queued trigger work proceeds; all requests share one lease.
 
 Stop, quit/update preparation, permission changes, policy changes and
 safety/lost-lease events revoke arming. Ordinary battery, heat and Low Power Mode hold
-stops also revoke trigger arming, independently of history preferences. Rule edits
+stops also revoke trigger arming, independently of history preferences.
+
+A package or update preparation that starts and then doesn't go ahead gives the
+armed rules and the agents switch back, once normal sleep is confirmed. A Stop,
+disarm, rule edit, policy change, removed permission, safety stop or deferred end
+condition during the preparation keeps them off, as does a failed closed-lid
+service. A failed quit stays disarmed.
+
+Rule edits
 revoke that rule's permission only after the configuration is saved. Disarming
 a rule or turning off its active hold's closed-lid option preserves base awake
 holds and other requests. Conditions may end/restart requests during the same
