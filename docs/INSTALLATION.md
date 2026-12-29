@@ -35,6 +35,10 @@ disk image.
 
 ## Command line tool
 
+The Homebrew cask already links `dilated`, so you can skip this if you installed
+that way. The button only checks `~/.local/bin`, so it still says Install.
+Choosing it adds a second link there, and Remove leaves Homebrew's link alone.
+
 Settings → Advanced → Command line tool → Install creates
 `~/.local/bin/dilated`, pointing at the CLI in the current app bundle. The
 installer refuses to replace another file or a link owned by another app.

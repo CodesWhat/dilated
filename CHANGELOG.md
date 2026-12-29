@@ -47,6 +47,8 @@ All notable changes to Dilated are documented here. The format follows
 - Closed lid for agents and triggers no longer stays off when an in-app update can't go ahead.
 - Interrupting or killing `dilated run`, or closing its terminal, now reaches the command instead of crashing `dilated` or leaving the command running.
 - A command started with `dilated run` can read from the terminal instead of hanging.
+- The **Resume when you return** setting now says download holds and While an app runs aren't restored.
+- `dilated --help` lists the display and Low Power Mode options for `run`.
 
 ### Changed
 
