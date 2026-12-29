@@ -80,8 +80,11 @@ import SwiftUI
   /// The state half of `present()`, without putting the window on screen.
   func markPresented() {
     navigation.didPresent()
+    navigation.loadPage()
     presented = true
     setVisible(true)
+    // The page is laid out before the window is ordered front, so it never shows empty.
+    hosting.layoutSubtreeIfNeeded()
   }
   func windowDidMiniaturize(_ notification: Notification) { readVisibility() }
   func windowDidDeminiaturize(_ notification: Notification) { readVisibility() }
@@ -115,6 +118,11 @@ import SwiftUI
     navigation.closePanel()
     presented = false
     setVisible(false)
+    navigation.unloadPage()
+    // A closed window may not be laid out again, and the page's onDisappear work shouldn't wait.
+    hosting.layoutSubtreeIfNeeded()
+    // Unloading a page that has a sheet up skips the sheet's onDisappear.
+    model.shortcutRecording = false
     if !model.settings.onboardingComplete { model.settings.onboardingComplete = true }
     onClose?()
   }
@@ -173,6 +181,8 @@ private enum SidebarItem: Hashable {
   @FocusState private var focused: SidebarItem?
   @State private var presets = ""
   @State private var presetsLoaded = false
+  /// The saved presets the field was last filled from, which tells a draft from a stale value.
+  @State private var presetsSource: [Int] = []
   @FocusState private var presetsFocused: Bool
   @State private var confirmSettingsReset = false
   @State private var recoveryError: String?
@@ -187,9 +197,10 @@ private enum SidebarItem: Hashable {
   }
   private var page: SettingsPage { navigation.page }
 
-  var body: some View {
+  /// Everything that reads the model, so a closed window has nothing to redraw.
+  private var loadedPage: some View {
     let panelOpen = navigation.pane != nil
-    ZStack {
+    return ZStack {
       Group {
         if welcoming {
           FirstRunCard(model: model, navigation: navigation)
@@ -226,6 +237,30 @@ private enum SidebarItem: Hashable {
         }
       }
     }
+    .onAppear {
+      if !presetsLoaded || presetsSource != model.settings.presets {
+        presets = AppModel.presetsText(model.settings.presets)
+        presetsSource = model.settings.presets
+        presetsLoaded = true
+      }
+      #if DEBUG
+        didAppear?(self)
+      #endif
+    }
+    .onChange(of: model.settings.presets) { _, saved in
+      presetsSource = saved
+      if !presetsFocused { presets = AppModel.presetsText(saved) }
+    }
+  }
+
+  var body: some View {
+    ZStack {
+      if navigation.pageLoaded {
+        loadedPage
+      } else {
+        DesignPalette.bg
+      }
+    }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(DesignPalette.bg)
     // Here, not on the button: the page and the panel both draw the recovery block.
@@ -254,15 +289,6 @@ private enum SidebarItem: Hashable {
     .frame(
       minWidth: SettingsTheme.minimumSize.width, minHeight: SettingsTheme.minimumSize.height
     )
-    .onAppear {
-      if !presetsLoaded {
-        presets = AppModel.presetsText(model.settings.presets)
-        presetsLoaded = true
-      }
-      #if DEBUG
-        didAppear?(self)
-      #endif
-    }
     .onChange(of: Place(page: navigation.page, pane: navigation.pane)) { old, new in
       // A field that leaves the screen doesn't report losing focus.
       if old.pane == .keepAwake, new.pane != .keepAwake {
@@ -276,9 +302,6 @@ private enum SidebarItem: Hashable {
         // The page is enabled again only after this update.
         Task { @MainActor in focused = returned }
       }
-    }
-    .onChange(of: model.settings.presets) { _, saved in
-      if !presetsFocused { presets = AppModel.presetsText(saved) }
     }
     .onChange(of: presetsFocused) { _, focused in
       if !focused { leavePresets() }

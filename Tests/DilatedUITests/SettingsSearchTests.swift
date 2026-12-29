@@ -137,7 +137,7 @@ import Testing
     private func rendered(_ model: AppModel, _ destination: SettingsPage) throws
       -> [RenderedSettingRow]
     {
-      let navigation = SettingsNavigation()
+      let navigation = SettingsNavigation.loaded()
       navigation.show(destination)
       var content = SettingsContent(model: model, navigation: navigation)
       content.inspector = {

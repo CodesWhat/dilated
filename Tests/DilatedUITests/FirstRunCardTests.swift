@@ -350,7 +350,7 @@ import ViewInspector
     }
 
     private func settingsStrings(on page: SettingsPage, model: AppModel) throws -> [String] {
-      let navigation = SettingsNavigation()
+      let navigation = SettingsNavigation.loaded()
       navigation.show(page)
       var mounted: SettingsContent?
       defer { mounted = nil }

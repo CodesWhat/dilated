@@ -51,7 +51,7 @@ import ViewInspector
       let size = SettingsTheme.minimumSize
 
       for preRequested in [false, true] {
-        let navigation = SettingsNavigation()
+        let navigation = SettingsNavigation.loaded()
         if preRequested { navigation.show(.about) }
         var mounted: SettingsContent?
         defer { mounted = nil }
