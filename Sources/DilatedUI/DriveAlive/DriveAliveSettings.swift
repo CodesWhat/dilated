@@ -1,6 +1,9 @@
 import SwiftUI
 
 @MainActor struct DriveAliveSettingsView: View {
+  #if DEBUG
+    var didAppear: ((Self) -> Void)?
+  #endif
   @Bindable var model: AppModel
   /// Replaced in tests, so a render never lists this Mac's volumes.
   var readDrives: @Sendable () throws -> [MountedDrive] = { try NativeDriveAlive.mounted() }
@@ -76,6 +79,9 @@ import SwiftUI
         }
       }
     }.task { await refresh() }
+      #if DEBUG
+        .onAppear { didAppear?(self) }
+      #endif
   }
 
   private func driveRows(_ drives: [MountedDrive]) -> some View {
