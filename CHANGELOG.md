@@ -49,6 +49,7 @@ All notable changes to Dilated are documented here. The format follows
 - A command started with `dilated run` can read from the terminal instead of hanging.
 - The **Resume when you return** setting now says download holds and While an app runs aren't restored.
 - `dilated --help` lists the display and Low Power Mode options for `run`.
+- German text: a trigger set for every day reads correctly, help texts name the right page and command, and several features no longer go by two names.
 
 ### Changed
 

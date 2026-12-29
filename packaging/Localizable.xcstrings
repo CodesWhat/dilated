@@ -1062,7 +1062,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@–%@ externe Monitore"
+            "value" : "%@–%@ externe Displays"
           }
         },
         "en" : {
@@ -2614,7 +2614,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Audioausgabe"
+            "value" : "Tonausgabe"
           }
         },
         "en" : {
@@ -3334,7 +3334,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "die CPU-Last mindestens %@ %% beträgt"
+            "value" : "die CPU-Auslastung mindestens %@ %% beträgt"
           }
         },
         "en" : {
@@ -3350,7 +3350,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "die CPU-Last höchstens %@ %% beträgt"
+            "value" : "die CPU-Auslastung höchstens %@ %% beträgt"
           }
         },
         "en" : {
@@ -3718,7 +3718,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sieh in der Menüleiste unter „Agent-Aktivität“ nach. Für Banner schalte unter „Mitteilungen & Töne“ die Optionen „Mitteilungen anzeigen“ und „Aktivität von Agenten und Skripten einbeziehen“ ein."
+            "value" : "Sieh in der Menüleiste unter „Agent-Aktivität“ nach. Für Banner schalte unter „Mitteilungen“ die Optionen „Mitteilungen anzeigen“ und „Aktivität von Agenten und Skripten einbeziehen“ ein."
           }
         },
         "en" : {
@@ -15222,7 +15222,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sichere und schalte dann den Zugeklappt-Modus für diesen Auslöser ein. Stoppen, ein Neustart von Dilated, Sicherheitsstopps und Änderungen schalten ihn aus."
+            "value" : "Sichere und schalte dann den Zugeklappt-Modus für diesen Auslöser ein. Stoppen, ein Neustart von Dilated, Schutzabschaltungen und Änderungen schalten ihn aus."
           }
         },
         "en" : {
@@ -16950,7 +16950,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle beenden & Automation pausieren"
+            "value" : "Alles stoppen & Automation pausieren"
           }
         },
         "en" : {
@@ -17478,7 +17478,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Im Banner kannst du 15 Minuten oder 1 Stunde anhängen oder beenden"
+            "value" : "Im Banner kannst du 15 Minuten oder 1 Stunde anhängen oder die Sitzung beenden"
           }
         },
         "en" : {
@@ -18614,7 +18614,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schalte den Zugeklappt-Modus für einen Auslöser nach einem Neustart von Dilated, „Stoppen“ oder einem Sicherheitsstopp wieder ein."
+            "value" : "Schalte den Zugeklappt-Modus für einen Auslöser nach einem Neustart von Dilated, „Stoppen“ oder einer Schutzabschaltung wieder ein."
           }
         },
         "en" : {
@@ -19782,7 +19782,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn macOS große Hitze meldet. Die eigene Hitzegrenze für zugeklappt gilt immer"
+            "value" : "Wenn macOS große Hitze meldet. Die eigene Temperaturgrenze des Zugeklappt-Modus gilt immer"
           }
         },
         "en" : {
@@ -20326,7 +20326,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Von dir um %@ gestartet"
+            "value" : "Von dir gestartet: %@"
           }
         },
         "en" : {
@@ -20598,7 +20598,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ein Kalendertermin läuft"
+            "value" : "ein Kalenderereignis läuft"
           }
         },
         "en" : {
@@ -20614,7 +20614,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ein Kalendertermin läuft oder vor höchstens %@ Min. endete"
+            "value" : "ein Kalenderereignis läuft oder vor höchstens %@ Min. endete"
           }
         },
         "en" : {
@@ -20630,7 +20630,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ein Kalendertermin läuft oder in höchstens %@ Min. beginnt"
+            "value" : "ein Kalenderereignis läuft oder in höchstens %@ Min. beginnt"
           }
         },
         "en" : {
@@ -20646,7 +20646,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ein Kalendertermin läuft, von %@ Min. davor bis %@ Min. danach"
+            "value" : "ein Kalenderereignis läuft, von %@ Min. davor bis %@ Min. danach"
           }
         },
         "en" : {
@@ -20678,7 +20678,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ein Volume unter %@ eingebunden ist"
+            "value" : "ein Volume unter %@ aktiviert ist"
           }
         },
         "en" : {
@@ -20870,7 +20870,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "der Datenträgerverkehr mindestens %@ KB/s beträgt"
+            "value" : "der Festplattendurchsatz mindestens %@ KB/s beträgt"
           }
         },
         "en" : {
@@ -20886,7 +20886,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "der Datenträgerverkehr höchstens %@ KB/s beträgt"
+            "value" : "der Festplattendurchsatz höchstens %@ KB/s beträgt"
           }
         },
         "en" : {
@@ -21238,7 +21238,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "jeden Tag ist"
+            "value" : "Montag bis Sonntag"
           }
         },
         "en" : {
