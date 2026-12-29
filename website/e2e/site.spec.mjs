@@ -451,9 +451,16 @@ test.describe('menu preview', () => {
       } else {
         await trigger.focus();
         await page.keyboard.press('Enter');
-        await centre(demo);
-        point = await middle(row('Keep Awake'));
-        await page.mouse.move(point.x, point.y);
+        // The page can shift after the row is measured, which puts the pointer on the row below it.
+        // Each try starts from outside the menu, because the menu ignores a pointer that hasn't moved.
+        await expect(async () => {
+          await page.mouse.move(5, 5);
+          await centre(demo);
+          point = await middle(row('Keep Awake'));
+          await page.mouse.move(point.x, point.y);
+          expect(await row('Keep Awake').evaluate(node => node.matches(':hover'))).toBe(true);
+          expect(await focusedKey(page)).toBe('toggle');
+        }).toPass({ timeout: 5000 });
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('ArrowRight');
       }
