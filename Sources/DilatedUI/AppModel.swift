@@ -945,7 +945,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       feedback.retryExpiry(id)
       return
     }
-    applyPower(readPower())
+    let held = engine.holds.first { $0.id == id }
+    let limited = applyPower(readPower()).contains(id)
     do {
       switch action {
       case .quarterHour: try engine.extend(id: id, by: 900, now: now)
@@ -955,7 +956,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
       message = nil
       commit(reportSaveFailure: true)
     } catch {
-      message = error.localizedDescription
+      // A limit that just ended the timer says more than "that hold has ended".
+      let limit = limited ? held.flatMap(engine.limit(stopping:)) : nil
+      message = (limit ?? error).localizedDescription
       feedback.retryExpiry(id)
       commit()
     }
@@ -963,7 +966,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
   public func extend(id: UUID, seconds: TimeInterval) {
     guard allowNewWork() else { return }
-    mutate { try $0.extend(id: id, by: seconds) }
+    let held = engine.holds.first { $0.id == id }
+    mutate { try Self.extend(id: id, held: held, by: seconds, in: &$0) }
+  }
+  /// Extends a hold. If a limit ended it since `held` was read, the error names that limit.
+  private static func extend(
+    id: UUID, held: Hold?, by seconds: TimeInterval, in engine: inout WakeEngine
+  ) throws {
+    do { try engine.extend(id: id, by: seconds) } catch WakeError.holdNotFound {
+      throw held.flatMap(engine.limit(stopping:)) ?? WakeError.holdNotFound
+    }
   }
   func extendAutomationHold(id: UUID, seconds: TimeInterval) throws {
     guard allowNewWork() else {
@@ -979,7 +991,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     applyPower(readPower())
     engine.tick(now: Date())
     var candidate = engine
-    do { try candidate.extend(id: id, by: seconds) } catch {
+    do { try Self.extend(id: id, held: hold, by: seconds, in: &candidate) } catch {
       commit()
       throw error
     }
@@ -3177,12 +3189,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   /// Routes every power update through here so a trigger hold the engine drops for power safety
   /// restarts its rule instead of reading as a user stop.
-  private func applyPower(_ power: PowerState) {
+  @discardableResult private func applyPower(_ power: PowerState) -> Set<UUID> {
     let removed = engine.updatePower(power)
-    guard !removed.isEmpty else { return }
+    guard !removed.isEmpty else { return [] }
     for (ruleID, holdID) in triggerEvaluator.activeHoldIDs where removed.contains(holdID) {
       triggerEvaluator.resume(id: ruleID, engine: &engine)
     }
+    return removed
   }
   func reconcileTriggers(_ input: TriggerInputs) {
     guard !stopped, !preparingToQuit, !updater.blocksNewWork, settingsRecoveryIssue == nil else {

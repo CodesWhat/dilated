@@ -575,6 +575,16 @@ public struct WakeEngine: Sendable {
   public func limitStops(lowPowerOverride: Bool) -> Bool {
     (try? checkSafety(lowPowerOverride: lowPowerOverride)) == nil
   }
+  /// The limit that stops this hold now, or nil when none does.
+  public func limit(stopping hold: Hold) -> WakeError? {
+    do {
+      try checkSafety(
+        lowPowerOverride: hold.lowPowerOverride, batteryOverride: hold.batteryOverride == true)
+      return nil
+    } catch {
+      return error as? WakeError
+    }
+  }
   private var batteryBlocked: Bool {
     guard power.onBattery || !batteryFloorIgnoresAC,
       let percent = power.batteryPercent, let floor = batteryFloor
