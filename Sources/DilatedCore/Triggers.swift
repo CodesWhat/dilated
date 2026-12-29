@@ -512,6 +512,7 @@ extension TriggerCriterion {
 private struct AddressRange {
   let bytes: [UInt8]
   let prefix: Int
+  let namesZone: Bool
   init?(_ text: String) {
     let parts = text.split(separator: "/", omittingEmptySubsequences: false)
     guard (1...2).contains(parts.count), let bytes = Self.parse(String(parts[0])) else {
@@ -521,8 +522,13 @@ private struct AddressRange {
     guard (0...bytes.count * 8).contains(prefix) else { return nil }
     self.bytes = bytes
     self.prefix = prefix
+    namesZone = text.contains("%")
   }
-  func contains(_ address: String) -> Bool {
+  func contains(_ reported: String) -> Bool {
+    // macOS can name the interface on a link-local address, and inet_pton writes its index into
+    // the bytes, so a rule without one is compared without it.
+    let address =
+      namesZone || !reported.contains(":") ? reported : String(reported.prefix { $0 != "%" })
     guard let candidate = Self.parse(address), bytes.count == candidate.count else { return false }
     for index in bytes.indices {
       let bits = min(8, max(0, prefix - index * 8))
