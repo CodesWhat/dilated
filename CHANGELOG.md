@@ -28,6 +28,10 @@ All notable changes to Dilated are documented here. The format follows
 - Clicking Restore normal sleep while closed lid is turning on no longer leaves sleep off with nothing to turn it back on.
 - `dilated run` no longer stops keeping your Mac awake because Dilated is quitting or installing an update.
 - Closed lid for agents and triggers no longer stays off after `dilated prepare-update` or `prepare-uninstall` is refused or cancelled.
+- "While an app runs" now ends when an app that hid its Dock icon quits.
+- When an update can't restart Dilated, timers and triggers work again instead of staying blocked until you quit.
+- A trigger whose pause or schedule time passed during a failed quit, update or removal now starts.
+- Ending a trigger during its grace period no longer stops it from starting at the next match.
 - `dilated run` keeps your Mac awake again when you return from switching users, with Resume when you return on.
 - Closed lid for agents and triggers no longer stays off when an in-app update can't go ahead.
 
