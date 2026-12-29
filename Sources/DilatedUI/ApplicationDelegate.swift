@@ -232,8 +232,8 @@ import os
       shortcutBindings.suspend()
       return
     }
-    if let error = shortcutBindings.update(
-      model.settings.shortcuts, action: { [weak self] in self?.performShortcut($0) })
+    if let error = shortcutBindings.apply(
+      saved: model.settings.shortcuts, action: { [weak self] in self?.performShortcut($0) })
     {
       model.message = error
     }

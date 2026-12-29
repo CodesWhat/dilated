@@ -156,9 +156,11 @@ Record a combination containing Control or Command, release the keys, then Save.
 Escape cancels; Clear removes the assignment. Dilated suspends its global keys
 while the recorder sheet is open so recording an existing key won't start/stop
 work. Recording uses local app events and requires no Accessibility permission.
-Conflicting Dilated assignments are rejected, and unavailable system registrations
-restore the previously working bindings. A failed save doesn't activate an
-unsaved binding. Shortcuts are stored locally with the other preferences.
+Conflicting Dilated assignments are rejected. If macOS refuses a shortcut you're
+assigning, the previously working bindings are restored. If it refuses a saved one
+when Dilated applies them, such as at launch, the others still work and a message
+names the refused one. A failed save doesn't activate an unsaved binding.
+Shortcuts are stored locally with the other preferences.
 
 Use Dilated → Open menu bar menu to open the same native menu from the keyboard
 or while the Dilated window is visible. A display-sleep shortcut changes current holds;

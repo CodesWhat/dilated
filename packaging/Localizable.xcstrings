@@ -209,6 +209,38 @@
         }
       }
     },
+    "%@ are unavailable." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sind nicht verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ are unavailable."
+          }
+        }
+      }
+    },
+    "%@ are unavailable. Your other shortcuts still work." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sind nicht verfügbar. Deine anderen Kurzbefehle funktionieren weiterhin."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ are unavailable. Your other shortcuts still work."
+          }
+        }
+      }
+    },
     "%@ belongs to closed-lid mode." : {
       "localizations" : {
         "de" : {
@@ -465,6 +497,22 @@
         }
       }
     },
+    "%@ is unavailable." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist nicht verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is unavailable."
+          }
+        }
+      }
+    },
     "%@ is unavailable. %@" : {
       "localizations" : {
         "de" : {
@@ -477,6 +525,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ is unavailable. %2$@"
+          }
+        }
+      }
+    },
+    "%@ is unavailable. Your other shortcuts still work." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist nicht verfügbar. Deine anderen Kurzbefehle funktionieren weiterhin."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is unavailable. Your other shortcuts still work."
           }
         }
       }

@@ -84,6 +84,8 @@ public struct AwakeShortcut: Codable, Equatable, Sendable {
   private var installed = false
   private var handler: (@MainActor (ShortcutAction) -> Void)?
   private(set) var configuration: [ShortcutAction: AwakeShortcut] = [:]
+  /// The saved set last dealt with, so a refresh that changes nothing stays quiet.
+  private var saved: [ShortcutAction: AwakeShortcut]?
   init(registrar: any ShortcutRegistering) { self.registrar = registrar }
 
   nonisolated static func validationError(_ configuration: [ShortcutAction: AwakeShortcut])
@@ -102,7 +104,10 @@ public struct AwakeShortcut: Codable, Equatable, Sendable {
     action: @escaping @MainActor (ShortcutAction) -> Void
   ) -> String? {
     if let error = Self.validationError(configuration) { return error }
-    if installed && self.configuration == configuration { return nil }
+    if installed && self.configuration == configuration {
+      saved = configuration
+      return nil
+    }
     let previous = self.configuration
     let previousHandler = handler
     registrar.unregisterAll()
@@ -125,6 +130,8 @@ public struct AwakeShortcut: Codable, Equatable, Sendable {
       }
       self.configuration = restored
       installed = true
+      // Something that was active is gone now, so the next refresh tries the saved set again.
+      if restored != previous { saved = nil }
       let rollback =
         restored == previous
         ? String(localized: "Your previous shortcuts are unchanged.")
@@ -133,13 +140,48 @@ public struct AwakeShortcut: Codable, Equatable, Sendable {
       return String(localized: "\(name) is unavailable. \(rollback)")
     }
     self.configuration = configuration
+    saved = configuration
     handler = action
     installed = true
     return nil
   }
+  /// Registers saved shortcuts and keeps every one that works. Edits go through `update`.
+  func apply(
+    saved configuration: [ShortcutAction: AwakeShortcut],
+    action: @escaping @MainActor (ShortcutAction) -> Void
+  ) -> String? {
+    if saved == configuration { return nil }
+    saved = configuration
+    if let error = Self.validationError(configuration) { return error }
+    registrar.unregisterAll()
+    var active: [ShortcutAction: AwakeShortcut] = [:]
+    var refused: [String] = []
+    for kind in ShortcutAction.allCases {
+      guard let shortcut = configuration[kind] else { continue }
+      if registrar.register(shortcut.chord, action: { action(kind) }) {
+        active[kind] = shortcut
+      } else {
+        refused.append(shortcut.displayName)
+      }
+    }
+    self.configuration = active
+    handler = action
+    installed = true
+    guard let first = refused.first else { return nil }
+    if refused.count == 1 {
+      return active.isEmpty
+        ? String(localized: "\(first) is unavailable.")
+        : String(localized: "\(first) is unavailable. Your other shortcuts still work.")
+    }
+    let names = refused.formatted(.list(type: .and))
+    return active.isEmpty
+      ? String(localized: "\(names) are unavailable.")
+      : String(localized: "\(names) are unavailable. Your other shortcuts still work.")
+  }
   func suspend() {
     registrar.unregisterAll()
     installed = false
+    saved = nil
   }
   func stop() {
     suspend()
