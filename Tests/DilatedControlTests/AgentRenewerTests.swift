@@ -338,6 +338,40 @@ struct AgentRenewerTests {
     #expect(rig.app.renewCount == 0)
   }
 
+  /// The renewer keeps the hold from lapsing however long the user is away, and no longer.
+  @Test(arguments: ["claude", "antigravity"], [true, false])
+  func aLongUserSwitchKeepsTheHoldOnlyWhileTheRenewerRuns(
+    _ agent: String, killed: Bool
+  ) async throws {
+    let rig = RenewerRig(folders: folders)
+    rig.agent = agent
+    var begin = rig.command(.begin)
+    begin.decidedByHook = true
+    let start = rig.app.now
+    _ = try await rig.lifecycle().run(begin, now: start)
+    let task = await rig.start()
+    rig.app.switchUser()
+    #expect(await rig.tickAndWait(renewals: 1))
+    #expect(await rig.waitForTimer(AgentRenewer.setAsideInterval))
+    while rig.world.registered, rig.app.now < start.addingTimeInterval(25 * 60) {
+      await rig.tickOnInterval()
+    }
+    #expect(rig.app.holdCount == 0)
+    if killed {
+      rig.world.kill(rig.agentPID)
+      #expect(await task.value == .agentExited)
+      rig.app.advance(AgentLifecycle.leaseSeconds)
+    }
+    rig.app.userReturns()
+    #expect(rig.app.holdCount == (killed ? 0 : 1))
+    guard !killed else { return }
+    await rig.tickOnInterval()
+    #expect(await settle { rig.world.tickInterval == AgentRenewer.interval })
+    #expect(rig.app.holdCount == 1)
+    rig.world.kill(rig.agentPID)
+    #expect(await task.value == .agentExited)
+  }
+
   enum Gone: CaseIterable { case discarded, stopped }
 
   /// The user may be back just before the lease ends, with the turn still in one long step.

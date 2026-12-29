@@ -615,3 +615,83 @@ struct EngineTests {
   #expect(engine.holds.map(\.id) == [kept.id])
   #expect(!removed.contains(expiring.id))
 }
+
+@Test(arguments: [HoldSource.lease, .runner])
+func renewingASetAsideLeaseKeepsItFromLapsing(_ source: HoldSource) throws {
+  let start = Date(timeIntervalSince1970: 1_800_000_000)
+  var engine = WakeEngine()
+  let id = try engine.start(source: source, label: "job", duration: 600, now: start).id
+  engine.suspendForUserSwitch(capture: true, now: start)
+  func refused(at seconds: TimeInterval) {
+    #expect(throws: WakeError.automationPaused) {
+      try engine.renew(id: id, duration: 600, now: start.addingTimeInterval(seconds))
+    }
+    #expect(engine.holds.isEmpty && !engine.desiredState.systemAwake)
+  }
+  func expiry() -> TimeInterval? {
+    engine.userReturnRestoration?.holds.first?.expiry?.timeIntervalSince(start)
+  }
+  // Half or more is left, so there's nothing to save yet.
+  refused(at: 300)
+  #expect(expiry() == 600)
+  refused(at: 301)
+  #expect(expiry() == 901)
+  refused(at: 900)
+  #expect(expiry() == 1500)
+  _ = engine.resumeAfterUserReturn(now: start.addingTimeInterval(1499))
+  #expect(engine.holds.map(\.id) == [id])
+  try engine.renew(id: id, duration: 600, now: start.addingTimeInterval(1499))
+}
+
+@Test func aSetAsideLeaseWhoseRenewalsStopStillLapses() throws {
+  let start = Date(timeIntervalSince1970: 1_800_000_000)
+  var engine = WakeEngine()
+  let id = try engine.start(source: .lease, label: "job", duration: 600, now: start).id
+  engine.suspendForUserSwitch(capture: true, now: start)
+  #expect(throws: WakeError.automationPaused) {
+    try engine.renew(id: id, duration: 600, now: start.addingTimeInterval(500))
+  }
+  #expect(engine.isSetAside(id: id, now: start.addingTimeInterval(1099)))
+  #expect(!engine.isSetAside(id: id, now: start.addingTimeInterval(1100)))
+  // Once it has lapsed a renew can't revive it.
+  #expect(throws: WakeError.holdNotFound) {
+    try engine.renew(id: id, duration: 600, now: start.addingTimeInterval(1100))
+  }
+  _ = engine.resumeAfterUserReturn(now: start.addingTimeInterval(1100))
+  #expect(engine.holds.isEmpty)
+}
+
+@Test func aSetAsideRenewExtendsOnlyALeaseByAValidDurationAndNeverShortensIt() throws {
+  let start = Date(timeIntervalSince1970: 1_800_000_000)
+  var engine = WakeEngine()
+  let manual = try engine.start(source: .manual, label: "timer", duration: 600, now: start)
+  let lease = try engine.start(source: .lease, label: "job", duration: 600, now: start)
+  engine.suspendForUserSwitch(capture: true, now: start)
+  func renew(_ id: UUID, _ duration: TimeInterval, at seconds: TimeInterval) {
+    #expect(throws: WakeError.automationPaused) {
+      try engine.renew(id: id, duration: duration, now: start.addingTimeInterval(seconds))
+    }
+  }
+  renew(manual.id, 600, at: 500)
+  for invalid in [0, -1, .infinity, .nan, 315_576_001] {
+    renew(lease.id, invalid, at: 500)
+  }
+  renew(lease.id, 100, at: 10)
+  #expect(engine.userReturnRestoration?.holds == [manual, lease])
+}
+
+@Test func releasingASetAsideLeaseDuringTheSwitchStillEndsIt() throws {
+  let start = Date(timeIntervalSince1970: 1_800_000_000)
+  var engine = WakeEngine()
+  let id = try engine.start(source: .lease, label: "job", duration: 600, now: start).id
+  engine.suspendForUserSwitch(capture: true, now: start)
+  #expect(throws: WakeError.automationPaused) {
+    try engine.renew(id: id, duration: 600, now: start.addingTimeInterval(400))
+  }
+  engine.stop(id: id, now: start.addingTimeInterval(410))
+  #expect(throws: (any Error).self) {
+    try engine.renew(id: id, duration: 600, now: start.addingTimeInterval(420))
+  }
+  _ = engine.resumeAfterUserReturn(now: start.addingTimeInterval(430))
+  #expect(engine.holds.isEmpty)
+}

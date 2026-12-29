@@ -560,7 +560,7 @@ import Testing
 }
 
 @MainActor struct RunUserSwitchTests {
-  /// Within the 30 s lease the app brings the same hold back. After it, the run registers again.
+  /// The run keeps asking while the user is away, so its lease is kept and the same hold comes back.
   @Test(arguments: [5, 90])
   func keepAwakeComesBackWithTheUser(away: Int) throws {
     let session = try Session()
@@ -581,8 +581,27 @@ import Testing
     #expect(session.keepAwake.keepingAwake)
     #expect(session.assertions.held.count == 1)
     #expect(session.engine.holds.map(\.id) == [try #require(session.keepAwake.managedID)])
-    #expect((session.keepAwake.managedID == first) == (away < 30))
+    #expect(session.keepAwake.managedID == first)
     #expect(session.reports.count == 1)
+  }
+
+  /// A run that couldn't ask for longer than its lease registers again once the user is back.
+  @Test func aRunThatStoppedAskingWhileAwayRegistersAgain() throws {
+    let session = try Session()
+    let first = try #require(session.keepAwake.managedID)
+    session.run(seconds: 2)
+    session.engine.suspendForUserSwitch(capture: true, now: session.clock)
+    session.run(seconds: 2)
+    session.clock += 90
+    session.run(seconds: 2)
+    #expect(session.keepAwake.keepingAwake)
+    _ = session.engine.resumeAfterUserReturn(now: session.clock)
+    #expect(session.engine.holds.isEmpty)
+    session.run(seconds: 1)
+    #expect(session.keepAwake.keepingAwake)
+    let second = try #require(session.keepAwake.managedID)
+    #expect(second != first)
+    #expect(session.engine.holds.map(\.id) == [second])
   }
 
   @Test(arguments: [5, 90])

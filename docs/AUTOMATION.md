@@ -381,8 +381,9 @@ it, and a pause that existed before you switched stays in place. Holds from
 don't come back, so start those again. An agent run that
 comes back keeps its working or waiting state, including how long it has waited.
 A prompt answered while you're away counts when the run comes back.
-An agent's background renewer keeps running while you're away and renews as soon
-as the hold is back. A hold whose time ran out while you were away stays ended.
+An agent's background renewer and `dilated run` keep renewing while you're away.
+That keeps their holds from lapsing without keeping your Mac awake, so those
+deadlines can move later. A hold whose time ran out while you were away stays ended.
 
 ## Conditions and triggers
 
@@ -926,8 +927,9 @@ ran out, because the Mac slept or no events arrived, starts again at the next
 model call if Dilated is running.
 
 A user switch that stops holds does not end the turn's hold when **Resume when
-you return** is on. The hold comes back with you. If its lease ran out while you
-were away, the next model call starts a new one.
+you return** is on. The hold comes back with you, and its renewer keeps the lease
+while you're away. If the lease ran out anyway, such as across a sleep, the next
+model call starts a new one.
 
 A cancelled turn isn't reported. The hold can last up to 40 minutes after the
 last hook event: Dilated stops renewing after 30 minutes without one, and the

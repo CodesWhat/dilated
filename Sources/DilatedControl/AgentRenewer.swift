@@ -50,7 +50,8 @@ public struct AgentRenewer {
   private enum Event: Sendable { case exited, tick }
 
   public static let interval = Duration.seconds(120)
-  /// A hold set aside for the user's return keeps its old deadline, so it's looked at this often.
+  /// A hold set aside for the user's return is looked at this often, so it's kept from lapsing and
+  /// picked up soon after they're back.
   static let setAsideInterval = Duration.seconds(10)
   static let allowedUnavailable = 2
 

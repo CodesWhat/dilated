@@ -504,7 +504,10 @@ public struct WakeEngine: Sendable {
       stoppedHolds.removeAll { $0.id == id }
       throw WakeError.holdNotFound
     }
-    if automationPaused { throw WakeError.automationPaused }
+    if automationPaused {
+      keepSetAside(id: id, duration: duration, now: now)
+      throw WakeError.automationPaused
+    }
     try Self.validate(duration)
     guard let index = holds.firstIndex(where: { $0.id == id }) else { throw WakeError.holdNotFound }
     guard holds[index].source == .lease || holds[index].source == .runner else {
@@ -514,6 +517,18 @@ public struct WakeEngine: Sendable {
       lowPowerOverride: holds[index].lowPowerOverride,
       batteryOverride: holds[index].batteryOverride == true)
     holds[index].expiry = now.addingTimeInterval(duration)
+  }
+  /// A lease set aside for the user's return doesn't lapse while its owner still renews it. It holds
+  /// nothing awake meanwhile. It's moved only once half of `duration` is used, since it's asked
+  /// every few seconds, and so it's never shortened.
+  private mutating func keepSetAside(id: UUID, duration: TimeInterval, now: Date) {
+    guard (try? Self.validate(duration)) != nil,
+      let index = userReturnRestoration?.holds.firstIndex(where: { $0.id == id }),
+      let hold = userReturnRestoration?.holds[index],
+      hold.source == .lease || hold.source == .runner,
+      let expiry = hold.expiry, expiry > now, expiry.timeIntervalSince(now) < duration / 2
+    else { return }
+    userReturnRestoration?.holds[index].expiry = now.addingTimeInterval(duration)
   }
   public mutating func extend(id: UUID, by duration: TimeInterval, now: Date = Date()) throws {
     tick(now: now)
