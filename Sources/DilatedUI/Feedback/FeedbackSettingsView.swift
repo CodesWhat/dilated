@@ -13,6 +13,9 @@ extension FeedbackCue {
 }
 
 @MainActor struct FeedbackSettingsView: View {
+  #if DEBUG
+    var didAppear: ((Self) -> Void)?
+  #endif
   @Bindable var model: AppModel
   @State private var importing = false
   @State private var importIssue: String?
@@ -106,7 +109,11 @@ extension FeedbackCue {
       if let importIssue {
         SettingsNote(verbatim: importIssue, tone: DesignPalette.danger)
       }
-    }.task { await model.feedback.refreshPermission() }
+    }
+    #if DEBUG
+      .onAppear { didAppear?(self) }
+    #endif
+    .task { await model.feedback.refreshPermission() }
   }
 
   private func soundRow(_ cue: FeedbackCue) -> some View {

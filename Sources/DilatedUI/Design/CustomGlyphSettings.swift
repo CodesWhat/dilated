@@ -3,6 +3,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor struct CustomGlyphSettingsView: View {
+  #if DEBUG
+    var didAppear: ((Self) -> Void)?
+  #endif
   @Bindable var model: AppModel
   @State private var preview: NSImage?
   @State private var idlePreview: NSImage?
@@ -63,7 +66,11 @@ import UniformTypeIdentifiers
       if let issue = model.customGlyphIssue {
         SettingsNote(verbatim: issue, tone: DesignPalette.danger)
       }
-    }.task(id: model.settings.customGlyph?.id) {
+    }
+    #if DEBUG
+      .onAppear { didAppear?(self) }
+    #endif
+    .task(id: model.settings.customGlyph?.id) {
       (preview, previewIssue) = load(model.settings.customGlyph)
     }.task(id: model.settings.customIdleGlyph?.id) {
       (idlePreview, idlePreviewIssue) = load(model.settings.customIdleGlyph)

@@ -4,6 +4,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor struct HistorySettings: View {
+  #if DEBUG
+    var didAppear: ((Self) -> Void)?
+  #endif
   @Bindable var model: AppModel
   @Environment(\.settingsWindowVisible) private var windowVisible
   @State private var source = "all"
@@ -54,6 +57,9 @@ import UniformTypeIdentifiers
       powerGroup
       savingGroup
     }
+    #if DEBUG
+      .onAppear { didAppear?(self) }
+    #endif
     .confirmationDialog("Clear saved history?", isPresented: $confirmingClear) {
       Button("Clear history", role: .destructive) { model.clearHistory() }
       Button("Cancel", role: .cancel) {}
