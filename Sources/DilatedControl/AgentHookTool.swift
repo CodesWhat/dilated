@@ -49,7 +49,7 @@ public enum AgentHookTool: String, CaseIterable, Sendable {
     case .claude:
       [
         "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "StopFailure",
-        "SessionEnd",
+        "Interrupt", "SessionEnd",
       ]
     case .codex:
       [
