@@ -10,6 +10,11 @@ enum AgentLidWait: String, CaseIterable, Sendable {
   case clientLeaves, refused, switchedOff, stoppedAll, restoreFailed, nothing
 }
 
+/// How an update preparation ends once it's turning closed lid for agents off.
+enum AgentLidUpdate: String, CaseIterable, Sendable {
+  case timedOut, refused, serviceFailed, stoppedAll, prepared
+}
+
 @MainActor struct PackagePreparationTests {
   @Test func controlAcknowledgementIdentifiesOnlyThePreparedApp() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -616,6 +621,85 @@ enum AgentLidWait: String, CaseIterable, Sendable {
       #expect(await model.control(renewal).ok)
     }
     if givenBack { #expect(try await stallTolerantWait { lidIsOn() }) }
+  }
+
+  /// An update turns closed lid for agents off before it starts. One that can't go ahead leaves
+  /// Dilated open, so the switch and the armed triggers stay as they were.
+  @Test(arguments: AgentLidUpdate.allCases)
+  func anUpdateThatStaysOpenGivesTheAgentsSwitchAndTriggersBack(
+    _ outcome: AgentLidUpdate
+  ) async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let restoreGate = HandGate()
+    let promptGate = HandGate()
+    let deadlineGate = HandGate()
+    let permission = ClosedLidPermissionModel(
+      permission: ClosedLidPermission(
+        seams: .init(
+          stat: { _ in ClosedLidFileInfo(isRegularFile: true, owner: 0, group: 0, mode: 0o440) },
+          readFile: { _ in ClosedLidPermission.ruleContent }, probe: { true }, isAdmin: { true }),
+        runner: HeldPrompt(gate: promptGate)))
+    let transport = RestoringTransport()
+    transport.restoring = false
+    transport.disableGate = restoreGate
+    if outcome == .serviceFailed { transport.phaseAfterDisable = .failed }
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, permission: permission, closedLid: controller)
+    defer { model.shutdown() }
+    model.sleepUntilRestoreDeadline = { _ in await deadlineGate.wait() }
+    model.onClosedLidBatteryWarning = { true }
+    // Armed but not matching, so closed lid is still on only for agents.
+    var rule = TriggerRule(name: "Build", criteria: [.process(name: "build")])
+    rule.closedLid = true
+    try model.saveTrigger(rule)
+    try model.setTriggersEnabled(true)
+    try await model.armClosedLidTrigger(id: rule.id)
+    try await model.armClosedLidForAgents()
+    var request = ControlRequest(
+      action: .lease, label: AgentCommand.hookLabel(for: "claude"), duration: 600)
+    request.agentPhase = .working
+    #expect(await model.control(request).ok)
+    let lidIsOn = {
+      model.engine.holds.first?.closedLid == true && controller.hasLease && !controller.busy
+        && model.automaticLidTask == nil
+    }
+    #expect(try await stallTolerantWait { lidIsOn() })
+
+    var ready: Bool?
+    Task { ready = await model.prepareToUpdate() }
+    #expect(try await stallTolerantWait { transport.disables == 1 })
+    #expect(!model.closedLidFollowsAgents)
+    #expect(model.armedClosedLidTriggers == [rule.id])
+    var prompt: Task<Void, Never>?
+    switch outcome {
+    case .timedOut: await deadlineGate.open()
+    case .stoppedAll:
+      model.stopAll()
+      await deadlineGate.open()
+    case .refused:
+      prompt = Task { await permission.restoreNormalSleep() }
+      #expect(try await stallTolerantWait { permission.busy })
+      await restoreGate.open()
+    case .serviceFailed, .prepared: await restoreGate.open()
+    }
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == (outcome == .prepared))
+    let givenBack = outcome == .timedOut || outcome == .refused
+    #expect(model.closedLidFollowsAgents == givenBack)
+    #expect(model.armedClosedLidTriggers == (givenBack ? [rule.id] : []))
+    #expect(model.isStopped == (outcome == .prepared))
+    await restoreGate.open()
+    await deadlineGate.open()
+    await promptGate.open()
+    await prompt?.value
+    if outcome == .refused {
+      // Nothing re-queues when a prompt closes, so it comes back with the run's next renewal.
+      var renewal = ControlRequest(action: .renew, id: model.engine.holds[0].id, duration: 600)
+      renewal.agentPhase = .working
+      #expect(await model.control(renewal).ok)
+      #expect(try await stallTolerantWait { lidIsOn() })
+    }
   }
 
   @Test func anUpdateBeingInstalledIsRefusedWithItsReason() async throws {

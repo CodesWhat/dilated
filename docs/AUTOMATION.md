@@ -108,6 +108,10 @@ When the app is available, the runner registers a renewable hold. If the app
 crashes, quits or installs an update, the runner can stay awake locally and
 register again after relaunch. It checks saved state while offline and respects
 Stop and individual releases.
+With **You switch users** and **Resume when you return** both on, `dilated run`
+lets the Mac sleep while you're away and picks keep-awake back up when you
+return in the same app run. Closed lid isn't restored, and a Stop while you're
+away ends keep-awake for that run.
 Renewable agent holds must obtain a new ID after their previous hold ends.
 Expired IDs are not resurrected.
 

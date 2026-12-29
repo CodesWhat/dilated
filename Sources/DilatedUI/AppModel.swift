@@ -1348,17 +1348,26 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public func prepareToUpdate(deadline: Duration = .seconds(5)) async -> Bool {
     guard !stopped else { return true }
+    var agentsRevisionLeftOff: UUID?
     if closedLidOnlyForAgents {
-      resetClosedLidArming()
+      // Armed triggers stay armed: they're disarmed below once the update can go ahead.
+      endClosedLidForAgents()
+      agentsRevisionLeftOff = agentLidRevision
       commit()
       // The checks below need the restore confirmed first.
       do { try await restoreForQuit(within: deadline) } catch {
+        restoreAgentsSwitch(leftOffAt: agentsRevisionLeftOff)
+        queueAutomaticClosedLid()
         message = Self.updatePreparationFailure(error)
         onChange?()
         return false
       }
     }
-    guard beginUpdatePreparation() else { return false }
+    guard beginUpdatePreparation() else {
+      restoreAgentsSwitch(leftOffAt: agentsRevisionLeftOff)
+      queueAutomaticClosedLid()
+      return false
+    }
     var failureMessage: String?
     defer { finishShutdownPreparation(failureMessage: failureMessage) }
     do {
@@ -1533,24 +1542,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
       do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
     }
     packageRequestWaiting = false
-    // A request that ends here gives back the agents switch turned off above, unless a Stop, the
-    // user or a service failure has had a say since. Then the closed lid that waited is queued.
-    func restoreAgentsSwitch() {
-      guard agentsRevisionLeftOff == agentLidRevision, !stopped, !engine.automationPaused,
-        closedLid.state?.phase != .failed
-      else { return }
-      closedLidFollowsAgents = true
-      onChange?()
-    }
+    // A request that ends here gives back the agents switch turned off above. Then the closed lid
+    // that waited is queued.
     // No await from these checks to `preparingToQuit = true`, so nothing changes in between.
     // Nobody is waiting for an answer from a client that has gone, so there's no message either.
     if clientHasLeft() {
-      restoreAgentsSwitch()
+      restoreAgentsSwitch(leftOffAt: agentsRevisionLeftOff)
       queueAutomaticClosedLid()
       return false
     }
     if let blocker = packageBlocker {
-      restoreAgentsSwitch()
+      restoreAgentsSwitch(leftOffAt: agentsRevisionLeftOff)
       queueAutomaticClosedLid()
       return refusePackage(blocker)
     }
@@ -2932,6 +2934,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     agentLidGraceStart = nil
     for id in agentLidHoldIDs { engine.setClosedLid(id: id, enabled: false) }
     agentLidHoldIDs.removeAll()
+  }
+  /// Gives back the agents switch a preparation turned off at `revision`, unless a Stop, the user or
+  /// a service failure has had a say since.
+  private func restoreAgentsSwitch(leftOffAt revision: UUID?) {
+    guard revision == agentLidRevision, !stopped, !engine.automationPaused,
+      closedLid.state?.phase != .failed
+    else { return }
+    closedLidFollowsAgents = true
+    onChange?()
   }
   /// Agent runs that have waited for input, or gone without word from their hooks, too long.
   private var stalledAgentRuns: Set<UUID> {
