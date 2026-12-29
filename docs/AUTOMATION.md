@@ -43,6 +43,8 @@ take the widget list from a copy that's too old to have it.
 Choose **Install** next to **Command line tool** in Settings → Advanced to link the bundled
 command into `~/.local/bin`. Keep that directory on your PATH. You can also run
 `build/Dilated.app/Contents/MacOS/dilated` directly from a local build.
+The Homebrew cask already links `dilated`, so **Install** there only adds a second
+link in `~/.local/bin`.
 The button changes to **Remove** when this copy owns the link.
 Removal preserves other commands and the executable inside the app bundle.
 
@@ -63,7 +65,7 @@ Removal preserves other commands and the executable inside the app bundle.
 | `dilated release --id ID` | End the identified hold |
 | `dilated leaving [--action NAME]` | Sleep, lock, turn off the display or start the screen saver [when holds finish](#when-holds-finish) |
 | `dilated leaving --cancel` | Cancel that request |
-| `dilated run -- make test` | Keep the Mac awake while the command runs and return its exit status. Terminal input and signals reach the command. Ending the hold early leaves the command running. |
+| `dilated run -- make test` | Keep the Mac awake while the command runs and return its exit status. Terminal input and signals reach the command. Ending the hold early leaves the command running. Before `--`, it takes `--label`, `--display-awake` or `--display-sleep`, `--override-low-power` and `--lid`. |
 | `dilated lid-permission status --json` | Report the sudo rule state: `ready`, `notInstalled`, `needsRepair`, `blocked`, `notAdmin` or `allowedByOtherRule` |
 | `dilated lid-permission install` | Install or repair the sudo rule, asking for an administrator password |
 | `dilated lid-permission remove` | Confirm normal sleep, then remove the sudo rule (asks for a password) |
@@ -74,9 +76,11 @@ Removal preserves other commands and the executable inside the app bundle.
 `for 1 hour 30 minutes` or `until 5pm`. The menu's duration field and the
 Shortcuts action's Duration phrase input accept the same phrases. Choose either
 minutes or a phrase in Shortcuts, not both. Ambiguous times such as `until 5`
-are rejected. New phrases are limited to seven days; existing single-unit
-numeric input keeps its ten-year limit. `--until` still accepts 24-hour local
-time. A past time means tomorrow. `--override-low-power` permits a
+are rejected. On a Mac set to 12-hour time, clock times from 1:00 to 12:59 in a
+phrase need am or pm, such as `until 5:30pm`. New phrases are limited to seven
+days; existing single-unit numeric input keeps its ten-year limit. `--until`
+always takes 24-hour local time, such as `--until 09:00`. A past time means
+tomorrow. `--override-low-power` permits a
 new hold in Low Power Mode. The configured battery limit still applies. New
 requests also respect **Low Power Mode is on** in Settings → Battery and safety.
 On means the Mac may sleep, so turning it off is the override.
@@ -152,9 +156,11 @@ Record a combination containing Control or Command, release the keys, then Save.
 Escape cancels; Clear removes the assignment. Dilated suspends its global keys
 while the recorder sheet is open so recording an existing key won't start/stop
 work. Recording uses local app events and requires no Accessibility permission.
-Conflicting Dilated assignments are rejected, and unavailable system registrations
-restore the previously working bindings. A failed save doesn't activate an
-unsaved binding. Shortcuts are stored locally with the other preferences.
+Conflicting Dilated assignments are rejected. If macOS refuses a shortcut you're
+assigning, the previously working bindings are restored. If it refuses a saved one
+when Dilated applies them, such as at launch, the others still work and a message
+names the refused one. A failed save doesn't activate an unsaved binding.
+Shortcuts are stored locally with the other preferences.
 
 Use Dilated → Open menu bar menu to open the same native menu from the keyboard
 or while the Dilated window is visible. A display-sleep shortcut changes current holds;
@@ -365,7 +371,9 @@ Within the same app run, it restores the holds that were running when you
 switched away, with their original deadlines, and re-evaluates triggers from
 current conditions instead of replaying them. Closed lid is never restored. Main
 Stop, Quit, a sleep-policy stop or Resume automation while you're away cancels
-it, and a pause that existed before you switched stays in place. An agent run that
+it, and a pause that existed before you switched stays in place. Holds from
+**While a file downloads…**, **While a folder downloads…** and **While an app runs**
+don't come back, so start those again. An agent run that
 comes back keeps its working or waiting state, including how long it has waited.
 A prompt answered while you're away counts when the run comes back.
 An agent's background renewer keeps running while you're away and renews as soon
@@ -612,6 +620,10 @@ Main Stop pauses CLI, URL, AppleScript and Shortcuts starts and renewals until *
 is chosen in the app. The pause survives app relaunch and Mac reboot. Local
 manual holds still work. An individual reason's Stop ends only that reason.
 
+While closed lid is on, or sleep is still disabled, the menu also shows **Sleep now**.
+It ends every hold, pauses automation and puts the Mac to sleep. Choose
+**Resume automation** afterward so triggers work again.
+
 Intentional Quit ends app-managed holds and discards saved timers. Standalone
 `run` work continues. After a crash or reboot, unexpired timers restore with
 their original deadlines if guards permit; indefinite manual holds do not.
@@ -626,7 +638,8 @@ setting off to override it. Closed-lid has its own thermal limit, which is alway
 on.
 Low Power Mode ends holds without an explicit override. Battery guard overrides
 from the app's Start anyway prompt apply only to the approved hold.
-The ordinary battery limit is ignored on AC by default. Turn off **Ignore the battery
+The ordinary battery limit is off until you choose a level under **The battery gets low**. Once set,
+it's ignored on AC by default. Turn off **Ignore the battery
 limit on power** in Settings → Battery and safety to enforce it while connected to power too.
 Changing this choice immediately checks existing holds. Closed-lid safety limits
 remain separate, and Stop still requires explicit Resume automation.
@@ -840,11 +853,13 @@ same one-hour window. Other background work, such as a shell command or a dev
 server, doesn't keep it. If another tool's Stop hook continues the turn, its next
 tool result starts the hold again.
 
-With Claude Code 2.1.335 or later, pressing Esc releases the hold. Older versions
-report nothing for an interrupted turn, so it can keep the hold until that
-one-hour renewal window ends and the remaining ten-minute lease expires. No hook
-activity means at most 70 minutes of awake time; use Dilated's Stop to release it
-immediately. Quiet turns longer than an hour need an explicit timed hold. The menu
+With Claude Code 2.1.335 or later, pressing Esc releases the hold. If an agent is
+still running in the background, its next tool result starts the hold again. Older
+versions report nothing for an interrupted turn, so it can keep the hold until
+that one-hour renewal window ends and the remaining ten-minute lease expires. No
+hook activity means at most 70 minutes of awake time; use Dilated's Stop to
+release it immediately. Quiet turns longer than an hour need an explicit timed
+hold. The menu
 labels the hold `decided by: hook`. The Awake and History pages show the tool's name.
 Dilated's Stop pauses automation, so later hooks cannot recreate an awake hold
 until Resume automation. Hook errors stay quiet and never block Claude.

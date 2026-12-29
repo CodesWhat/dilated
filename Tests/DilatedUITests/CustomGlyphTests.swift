@@ -190,6 +190,16 @@ import UniformTypeIdentifiers
     #expect(glyph.name == "Wide.png")
   }
 
+  @Test func aThinClearMarginSurvivesImportAndReload() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = CustomGlyphStore(directory: directory)
+    // Shrunk to 32 by 30, a 4 px margin leaves no pixel fully clear.
+    let glyph = try store.save(try glyphPNG(width: 512, height: 480, margin: 4), name: "Full.png")
+    let image = try store.image(glyph)
+    #expect(image.isTemplate && image.representations.count == 2)
+  }
+
   @Test func importedColorsBecomeABlackAlphaTemplate() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -370,7 +380,8 @@ import UniformTypeIdentifiers
 
 @MainActor private func glyphPNG(
   width: Int = 32, height: Int = 30, opaque: Bool = false, empty: Bool = false, right: Bool = false,
-  format: UTType = .png, animated: Bool = false, color: CGColor = CGColor(gray: 0, alpha: 1)
+  format: UTType = .png, animated: Bool = false, color: CGColor = CGColor(gray: 0, alpha: 1),
+  margin: Int? = nil
 ) throws -> Data {
   let context = try #require(
     CGContext(
@@ -380,7 +391,10 @@ import UniformTypeIdentifiers
     ))
   context.clear(CGRect(x: 0, y: 0, width: width, height: height))
   context.setFillColor(color)
-  if opaque {
+  if let margin {
+    context.fill(
+      CGRect(x: margin, y: margin, width: width - 2 * margin, height: height - 2 * margin))
+  } else if opaque {
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
   } else if !empty {
     let start = right ? width / 2 : width / 4

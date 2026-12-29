@@ -25,6 +25,10 @@ public struct AgentCommand: Equatable, Sendable {
   var stopsTurn = false
   /// A Claude, Codex or Grok tool result, which shows a turn Stop just ended is still going.
   var resumesTurn = false
+  /// Claude's Interrupt, which can leave the run's background agents working.
+  var interruptsTurn = false
+  /// A Claude tool result from a subagent, which shows one still working after an Interrupt.
+  var resumesAgent = false
 
   public static func hookLabel(for agent: String) -> String {
     Hold.agentHookLabel(agent)
@@ -260,6 +264,15 @@ public struct AgentLifecycle {
     try? FileManager.default.removeItem(at: file(command, suffix: "stopped"))
   }
 
+  /// True after an Interrupt ended a held run, until something else ends or restarts the run.
+  private func wasInterrupted(_ command: AgentCommand) -> Bool {
+    FileManager.default.fileExists(atPath: file(command, suffix: "interrupted").path)
+  }
+
+  private func forgetInterrupt(_ command: AgentCommand) {
+    try? FileManager.default.removeItem(at: file(command, suffix: "interrupted"))
+  }
+
   /// A cancelled or slow Grok turn's report can arrive after the next turn has begun. Claude's and
   /// Codex's reports all count, so an ID Dilated didn't expect can't leave a hold behind.
   private func isOlderTurn(_ command: AgentCommand, than record: AgentRunRecord) -> Bool {
@@ -294,22 +307,27 @@ public struct AgentLifecycle {
     return ControlResponse(ok: true, id: id)
   }
 
-  /// Holds again for a tool result of the turn that Stop just ended. No other turn can.
-  private nonisolated(nonsending) func holdStoppedTurnAgain(
+  /// Holds again for a tool result of the turn that Stop just ended, which no other turn can, or of
+  /// a subagent still working after an Interrupt, whichever prompt launched it.
+  private nonisolated(nonsending) func holdAgain(
     _ command: AgentCommand, now: Date
   ) async throws -> ControlResponse {
-    guard command.resumesTurn, let turn = command.turn, stoppedTurn(command) == turn else {
-      return Self.ended
-    }
+    let continued =
+      command.resumesTurn && command.turn != nil && stoppedTurn(command) == command.turn
+    guard continued || (command.resumesAgent && wasInterrupted(command)) else { return Self.ended }
     var command = command
     command.continuesTurn = true
     let started = try await lease(command, id: nil)
     guard started.ok, let id = started.id else {
-      // Stopped by the user since, so this turn stays ended after Resume too.
-      if started.code == WakeError.automationPaused.rawValue { forgetStoppedTurn(command) }
+      // Stopped by the user since, so this run stays ended after Resume too.
+      if started.code == WakeError.automationPaused.rawValue {
+        forgetStoppedTurn(command)
+        forgetInterrupt(command)
+      }
       return started
     }
     forgetStoppedTurn(command)
+    forgetInterrupt(command)
     return try await keep(id, for: command, now: now)
   }
 
@@ -455,7 +473,7 @@ public struct AgentLifecycle {
         tryLocked(lock, create: true) {
           if staleRecord(url) { try? fm.removeItem(at: url) }
         }
-      case "stopped":
+      case "stopped", "interrupted":
         guard age(url) > Self.staleSeconds else { continue }
         let lock = url.deletingPathExtension().appendingPathExtension("lock")
         beforePruneLock?(url)
@@ -479,6 +497,7 @@ public struct AgentLifecycle {
       switch command.verb {
       case .begin:
         forgetStoppedTurn(command)
+        forgetInterrupt(command)
         if var record = load(command) {
           if command.continuesTurn {
             // Mid-turn, an ended hold stays ended. One that ran out starts again, and its record
@@ -504,7 +523,7 @@ public struct AgentLifecycle {
         return try await keep(id, for: command, now: now)
       case .renew:
         guard let record = load(command) else {
-          return try await holdStoppedTurnAgain(command, now: now)
+          return try await holdAgain(command, now: now)
         }
         if isOlderTurn(command, than: record) { return Self.newerTurn }
         if !command.decidedByHook, let deadline = record.hookRenewUntil, now >= deadline {
@@ -520,11 +539,14 @@ public struct AgentLifecycle {
           {
             forgetStoppedTurn(command)
           }
+          // A repeated Interrupt leaves the agents working.
+          if !command.interruptsTurn { forgetInterrupt(command) }
           // not localized: only dilated agent shows it
           return ControlResponse(ok: true, message: "No active hold for this run.")
         }
         if isOlderTurn(command, than: record) { return Self.newerTurn }
         forgetStoppedTurn(command)
+        forgetInterrupt(command)
         // Typed by hand during an Antigravity turn, this is a stop: the turn's later model calls
         // mustn't start another hold.
         func finishRecord() throws {
@@ -551,8 +573,13 @@ public struct AgentLifecycle {
           released.snapshot.map { !$0.holds.contains { $0.id == record.holdID } } ?? false
         guard released.ok || missing || gone else { return released }
         // Only for a hold that was still there: one the user stopped isn't held again.
-        if !missing, command.stopsTurn, let turn = command.turn {
-          try PrivateFile.write(Data(turn.utf8), to: file(command, suffix: "stopped"))
+        if !missing {
+          if command.interruptsTurn {
+            // Its agents belong to any earlier prompt, so it doesn't matter which turn this was.
+            try PrivateFile.write(Data(), to: file(command, suffix: "interrupted"))
+          } else if command.stopsTurn, let turn = command.turn {
+            try PrivateFile.write(Data(turn.utf8), to: file(command, suffix: "stopped"))
+          }
         }
         try finishRecord()
         guard released.ok || missing else { return released }

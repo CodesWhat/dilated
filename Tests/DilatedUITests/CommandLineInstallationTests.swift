@@ -68,6 +68,61 @@ struct CommandLineInstallationTests {
     #expect(throws: (any Error).self) { try fixture.installation.install() }
   }
 
+  @Test(arguments: [false, true])
+  func aLinkToAMovedCopyIsReplacedAndRemoved(relative: Bool) throws {
+    let fixture = try CLIInstallationFixture()
+    defer { fixture.cleanUp() }
+    let files = FileManager.default
+    try files.createDirectory(at: fixture.directory, withIntermediateDirectories: true)
+    // Nothing is at the old place. A relative target is read from the link's folder.
+    let old =
+      relative
+      ? "../../../old/Dilated.app/Contents/MacOS/dilated"
+      : fixture.root.appendingPathComponent("old/Dilated.app/Contents/MacOS/dilated").path
+    try files.createSymbolicLink(atPath: fixture.link.path, withDestinationPath: old)
+    #expect(!fixture.installation.isInstalled)
+    _ = try fixture.installation.install()
+    #expect(fixture.installation.isInstalled)
+
+    try files.removeItem(at: fixture.link)
+    try files.createSymbolicLink(atPath: fixture.link.path, withDestinationPath: old)
+    _ = try fixture.installation.remove()
+    #expect((try? files.destinationOfSymbolicLink(atPath: fixture.link.path)) == nil)
+  }
+
+  @Test(arguments: [false, true])
+  func aLinkToAnotherCopyThatStillExistsIsLeftAlone(relative: Bool) throws {
+    let fixture = try CLIInstallationFixture()
+    defer { fixture.cleanUp() }
+    let files = FileManager.default
+    try files.createDirectory(at: fixture.directory, withIntermediateDirectories: true)
+    let other = fixture.root.appendingPathComponent("old/Dilated.app/Contents/MacOS/dilated")
+    try files.createDirectory(
+      at: other.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("keep".utf8).write(to: other)
+    let target = relative ? "../../../old/Dilated.app/Contents/MacOS/dilated" : other.path
+    try files.createSymbolicLink(atPath: fixture.link.path, withDestinationPath: target)
+    #expect(throws: (any Error).self) { try fixture.installation.install() }
+    #expect(throws: (any Error).self) { try fixture.installation.remove() }
+    #expect(try files.destinationOfSymbolicLink(atPath: fixture.link.path) == target)
+  }
+
+  @Test(arguments: [
+    "NotDilated.app/Contents/MacOS/dilated", "Dilated.app/Contents/MacOS/other",
+    "Dilated.app/Contents/Resources/dilated", "Dilated.app/dilated",
+  ])
+  func otherBrokenLinksAreLeftAlone(target: String) throws {
+    let fixture = try CLIInstallationFixture()
+    defer { fixture.cleanUp() }
+    let files = FileManager.default
+    try files.createDirectory(at: fixture.directory, withIntermediateDirectories: true)
+    let path = fixture.root.appendingPathComponent("gone/" + target).path
+    try files.createSymbolicLink(atPath: fixture.link.path, withDestinationPath: path)
+    #expect(throws: (any Error).self) { try fixture.installation.install() }
+    #expect(throws: (any Error).self) { try fixture.installation.remove() }
+    #expect(try files.destinationOfSymbolicLink(atPath: fixture.link.path) == path)
+  }
+
   @Test func anOwnedBrokenLinkCanStillBeRemoved() throws {
     let fixture = try CLIInstallationFixture()
     defer { fixture.cleanUp() }

@@ -42,8 +42,35 @@ struct ClaudeHookTurnTests {
   }
 
   private func hasStoppedMarker(_ tool: AgentHookTool, _ lifecycle: AgentLifecycle) -> Bool {
-    let marker = lifecycle.directory.appendingPathComponent("\(tool.rawValue).run.stopped")
+    hasMarker("stopped", lifecycle, tool: tool)
+  }
+
+  private func hasMarker(
+    _ suffix: String, _ lifecycle: AgentLifecycle, tool: AgentHookTool = .claude
+  ) -> Bool {
+    let marker = lifecycle.directory.appendingPathComponent("\(tool.rawValue).run.\(suffix)")
     return FileManager.default.fileExists(atPath: marker.path)
+  }
+
+  /// What Claude Code's Interrupt adds. It carries no background_tasks.
+  private static let escape = ["source": "user", "reason": "stop", "via": "terminal"]
+  /// What a background agent's tool events add. Their prompt_id is the launching prompt's.
+  private static let agent = ["agent_id": "a1", "agent_type": "general-purpose"]
+
+  /// Turn "one" launches a background agent, then Esc interrupts it or a later turn.
+  private func pressEsc(laterTurn: Bool = false, to lifecycle: AgentLifecycle) async throws {
+    try await send("UserPromptSubmit", turn: "one", to: lifecycle)
+    try await send("PostToolUse", turn: "one", to: lifecycle)
+    if laterTurn {
+      try await send("Stop", turn: "one", background("subagent"), to: lifecycle)
+      try await send("UserPromptSubmit", turn: "two", to: lifecycle)
+    }
+    try await send("Interrupt", turn: laterTurn ? "two" : "one", Self.escape, to: lifecycle)
+  }
+
+  @discardableResult
+  private func sendAgentResult(to lifecycle: AgentLifecycle) async throws -> ControlResponse {
+    try await send("PostToolUse", turn: "one", Self.agent, to: lifecycle)
   }
 
   /// The event each tool reports while a prompt waits for the user.
@@ -273,6 +300,180 @@ struct ClaudeHookTurnTests {
     #expect(try await lifecycle.run(interrupt).ok)
     #expect(app.engine.holds.isEmpty)
     try await send("PostToolUse", turn: "one", tool: tool, to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+  }
+
+  @Test(arguments: [false, true])
+  func aBackgroundAgentHoldsAgainAfterEsc(laterTurn: Bool) async throws {
+    let (app, lifecycle) = rig()
+    try await pressEsc(laterTurn: laterTurn, to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+    #expect(hasMarker("interrupted", lifecycle) && !hasMarker("stopped", lifecycle))
+    #expect(try await sendAgentResult(to: lifecycle).ok)
+    let held = app.engine.holds.map(\.id)
+    #expect(held.count == 1 && app.requests.last?.agentPhase == .working)
+    #expect(!hasMarker("interrupted", lifecycle))
+    // Then everything works as before.
+    try await sendAgentResult(to: lifecycle)
+    try await send(
+      "Notification", turn: "one", ["notification_type": "permission_prompt"], to: lifecycle)
+    #expect(app.requests.last?.agentPhase == .waiting)
+    try await send("Stop", turn: "one", background("subagent"), to: lifecycle)
+    #expect(app.engine.holds.map(\.id) == held)
+    try await send("Stop", turn: "one", background(), to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+  }
+
+  @Test func anInterruptThatNamesNoTurnStillLetsTheAgentHoldAgain() async throws {
+    let (app, lifecycle) = rig()
+    try await send("UserPromptSubmit", turn: "one", to: lifecycle)
+    try await send("Interrupt", turn: nil, Self.escape, to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+    #expect(try await sendAgentResult(to: lifecycle).ok)
+    #expect(app.engine.holds.count == 1)
+  }
+
+  @Test func onlyAnAgentsToolResultHoldsAgainAfterEsc() async throws {
+    let (app, lifecycle) = rig()
+    try await pressEsc(laterTurn: true, to: lifecycle)
+    for turn in ["one", "two", nil] {
+      try await send("PostToolUse", turn: turn, to: lifecycle)
+    }
+    try await send("PreToolUse", turn: "one", Self.agent, to: lifecycle)
+    try await send(
+      "Notification", turn: "one",
+      Self.agent.merging(["notification_type": "permission_prompt"]) { _, new in new },
+      to: lifecycle)
+    // Esc can fail a foreground agent's tool. Dilated doesn't take Claude's failure event.
+    #expect(throws: (any Error).self) {
+      try parse("PostToolUseFailure", turn: "one", Self.agent)
+    }
+    #expect(app.engine.holds.isEmpty && hasMarker("interrupted", lifecycle))
+    try await sendAgentResult(to: lifecycle)
+    #expect(app.engine.holds.count == 1)
+  }
+
+  @Test(arguments: [#""""#, "7", "true", "null", #"["a1"]"#, #"{"id":"a1"}"#])
+  func anUnusableAgentIDDoesNotHoldAgain(_ json: String) async throws {
+    let (app, lifecycle) = rig()
+    try await pressEsc(to: lifecycle)
+    let id = try JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed)
+    try await send("PostToolUse", turn: "one", ["agent_id": id], to: lifecycle)
+    #expect(app.engine.holds.isEmpty && hasMarker("interrupted", lifecycle))
+  }
+
+  @Test func aSecondEscLetsTheAgentHoldAgain() async throws {
+    let (app, lifecycle) = rig()
+    try await pressEsc(to: lifecycle)
+    try await sendAgentResult(to: lifecycle)
+    // Once with a hold to release, then once with none.
+    for _ in 0..<2 {
+      try await send("Interrupt", turn: "one", Self.escape, to: lifecycle)
+      #expect(app.engine.holds.isEmpty)
+      #expect(hasMarker("interrupted", lifecycle) && !hasMarker("stopped", lifecycle))
+    }
+    try await sendAgentResult(to: lifecycle)
+    #expect(app.engine.holds.count == 1)
+  }
+
+  @Test(arguments: [false, true])
+  func theAgentFinishingAfterEscEndsTheRun(reportedFirst: Bool) async throws {
+    let (app, lifecycle) = rig()
+    try await pressEsc(to: lifecycle)
+    if reportedFirst { try await sendAgentResult(to: lifecycle) }
+    try await send("UserPromptSubmit", turn: "three", to: lifecycle)
+    #expect(app.engine.holds.count == 1)
+    try await send("Stop", turn: "three", background(), to: lifecycle)
+    #expect(app.engine.holds.isEmpty && !hasMarker("interrupted", lifecycle))
+    try await sendAgentResult(to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+  }
+
+  @Test(arguments: ["stop", "stop and a tool result", "stopAll", "Claude's Stop"])
+  func aHoldEndedBeforeEscStaysEnded(_ end: String) async throws {
+    let (app, lifecycle) = rig()
+    try await send("UserPromptSubmit", turn: "one", to: lifecycle)
+    switch end {
+    case "Claude's Stop": try await send("Stop", turn: "one", to: lifecycle)
+    case "stopAll": _ = app.send(ControlRequest(action: .stopAll))
+    default: app.engine.stop(id: try #require(app.engine.holds.first?.id))
+    }
+    if end == "stop and a tool result" { try await sendAgentResult(to: lifecycle) }
+    try await send("Interrupt", turn: "two", Self.escape, to: lifecycle)
+    #expect(!hasMarker("interrupted", lifecycle))
+    app.engine.resumeAutomation()
+    try await send("PostToolUse", turn: "three", Self.agent, to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+  }
+
+  @Test func aHoldTheUserEndedAfterEscStaysEnded() async throws {
+    let (app, lifecycle) = rig()
+    try await pressEsc(to: lifecycle)
+    try await sendAgentResult(to: lifecycle)
+    app.engine.stop(id: try #require(app.engine.holds.first?.id))
+    try await sendAgentResult(to: lifecycle)
+    try await sendAgentResult(to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+  }
+
+  @Test func dilatedStopAllAfterEscIsNotUndone() async throws {
+    let (app, lifecycle) = rig()
+    try await pressEsc(to: lifecycle)
+    _ = app.send(ControlRequest(action: .stopAll))
+    try await sendAgentResult(to: lifecycle)
+    #expect(!hasMarker("interrupted", lifecycle))
+    app.engine.resumeAutomation()
+    try await sendAgentResult(to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+  }
+
+  @Test(arguments: ["UserPromptSubmit", "Stop", "StopFailure", "SessionEnd"])
+  func aLaterEventForgetsTheInterruptedRun(_ event: String) async throws {
+    let (app, lifecycle) = rig()
+    try await pressEsc(to: lifecycle)
+    #expect(hasMarker("interrupted", lifecycle))
+    try await send(event, turn: "three", to: lifecycle)
+    #expect(!hasMarker("interrupted", lifecycle))
+    // The new prompt's own hold, which the user then ends.
+    if let id = app.engine.holds.first?.id { app.engine.stop(id: id) }
+    try await sendAgentResult(to: lifecycle)
+    try await sendAgentResult(to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+  }
+
+  @Test func anAgentsResultAfterEscDoesNotOpenAClosedApp() async throws {
+    let (app, lifecycle) = rig()
+    try await pressEsc(to: lifecycle)
+    let closed = AgentLifecycle(
+      stateDirectory: lifecycle.directory.deletingLastPathComponent(),
+      quietTransport: { _ in throw AppConnectionUnavailable(text: "closed") },
+      transport: { _ in
+        Issue.record("Opened the app")
+        return ControlResponse(ok: false)
+      })
+    await #expect(throws: AppConnectionUnavailable.self) {
+      try await sendAgentResult(to: closed)
+    }
+    #expect(app.engine.holds.isEmpty && hasMarker("interrupted", lifecycle))
+  }
+
+  @Test func pruningRemovesAStaleInterruptedRun() async throws {
+    let (app, lifecycle) = rig()
+    try await pressEsc(to: lifecycle)
+    lifecycle.pruneStale()
+    #expect(hasMarker("interrupted", lifecycle))
+    lifecycle.pruneStale(now: Date(timeIntervalSinceNow: AgentLifecycle.staleSeconds + 60))
+    #expect(!hasMarker("interrupted", lifecycle))
+    try await sendAgentResult(to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+  }
+
+  @Test func aCodexInterruptStaysFinalForItsSubagents() async throws {
+    let (app, lifecycle) = rig()
+    try await send("UserPromptSubmit", turn: "one", tool: .codex, to: lifecycle)
+    try await send("Interrupt", turn: "one", tool: .codex, to: lifecycle)
+    #expect(!hasMarker("interrupted", lifecycle, tool: .codex))
+    try await send("PostToolUse", turn: "one", Self.agent, tool: .codex, to: lifecycle)
     #expect(app.engine.holds.isEmpty)
   }
 

@@ -10,7 +10,7 @@ All notable changes to Dilated are documented here. The format follows
 
 - Claude Code keeps your Mac awake while its background agents or workflows are still running.
 - A Claude Code or Codex turn that another tool's Stop hook continues is held again.
-- Pressing Esc in Claude Code 2.1.335 or later releases the hold.
+- Pressing Esc in Claude Code 2.1.335 or later releases the hold. An agent still running in the background starts it again at its next tool result.
 - Click Repair on the Agents page to get the Esc fix. You need Claude Code 2.1.101 or later, because older versions ignore their whole settings file over the new entry.
 - Bluetooth device conditions keep updating after Bluetooth is turned off and straight back on.
 - Network, gateway and DNS conditions for a link-local IPv6 address now match when macOS reports it with its interface.
@@ -38,10 +38,22 @@ All notable changes to Dilated are documented here. The format follows
 - When an update can't restart Dilated, timers and triggers work again instead of staying blocked until you quit.
 - A trigger whose pause or schedule time passed during a failed quit, update or removal now starts.
 - Ending a trigger during its grace period no longer stops it from starting at the next match.
+- On a 12-hour Mac, a time such as 10:30 typed into the menu now asks for am or pm instead of being read as 24-hour time.
+- The menu no longer offers to extend agent and `dilated run` holds, whose next renewal reset the added time.
+- Exporting diagnostics leaves out the file and app names in download and "While an app runs" holds, and quoted file names in error messages.
+- A timer that's restarted with a new length warns again before it ends.
+- Turning notifications on still works if your last hold ends or a feedback setting changes while macOS is asking.
 - `dilated run` keeps your Mac awake again when you return from switching users, with Resume when you return on.
 - Closed lid for agents and triggers no longer stays off when an in-app update can't go ahead.
 - Interrupting or killing `dilated run`, or closing its terminal, now reaches the command instead of crashing `dilated` or leaving the command running.
 - A command started with `dilated run` can read from the terminal instead of hanging.
+- The **Resume when you return** setting now says download holds and While an app runs aren't restored.
+- `dilated --help` lists the display and Low Power Mode options for `run`.
+- German text: a trigger set for every day reads correctly, help texts name the right page and command, and several features no longer go by two names.
+- Install and Remove for the command line tool work again when moving Dilated has left the old link broken.
+- When macOS refuses a saved shortcut, the others keep working and the message names the refused one.
+- The desktop widget shows the day a hold ends when that isn't today.
+- A custom menu bar icon with a thin transparent margin is no longer refused.
 
 ### Changed
 

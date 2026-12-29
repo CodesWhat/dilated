@@ -340,7 +340,7 @@ import Foundation
            dilated hold --id ID --ttl 10m | --for "until 5pm" [--json]   (renews; keeps the hold's display and power settings)
            dilated release --id ID | --label NAME [--json]
            dilated agent begin|renew|end --agent NAME --run ID [--pid N] [--json]
-           dilated run [--label NAME] [--lid] -- command arguments
+           dilated run [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid] -- command arguments
            dilated lid-permission status|install|remove [--json]
            dilated helper status|setup|remove [--json]   (deprecated, use lid-permission)
            dilated prepare-update [--json]

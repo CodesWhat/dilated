@@ -248,6 +248,7 @@ public struct WakeEngine: Sendable {
     if let duration { try Self.validate(duration) }
     try checkSafety(lowPowerOverride: lowPowerOverride)
     holds[index].expiry = duration.map { now.addingTimeInterval($0) }
+    if duration != nil { holds[index].timedFrom = now }
     holds[index].displayAwake = displayAwake
     holds[index].lowPowerOverride = lowPowerOverride
     let kept = holds[index]

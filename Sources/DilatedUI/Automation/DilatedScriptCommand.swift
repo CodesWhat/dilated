@@ -14,7 +14,11 @@ import DilatedControl
   }
 }
 
-@MainActor @objc(DilatedScriptCommand) public final class DilatedScriptCommand: NSScriptCommand {
+// Not final so tests can capture the reply, which Cocoa only sends for a live Apple event.
+@MainActor @objc(DilatedScriptCommand) public class DilatedScriptCommand: NSScriptCommand {
+  /// Nil means `AutomationService.shared`. Tests set their own, so they never touch the singleton.
+  var service: AutomationService?
+
   public nonisolated override func performDefaultImplementation() -> Any? {
     guard Thread.isMainThread else {
       scriptErrorNumber = -1708
@@ -52,11 +56,12 @@ private struct MainThreadScriptReceiver: @unchecked Sendable {
 }
 
 @MainActor private final class PendingScriptReply {
-  private let command: NSScriptCommand
-  init(command: NSScriptCommand) { self.command = command }
+  private let command: DilatedScriptCommand
+  init(command: DilatedScriptCommand) { self.command = command }
   func perform(_ operation: ScriptOperation, options: ScriptStartOptions?) async {
     do {
-      let value = try await AutomationService.shared.script(operation, options: options)
+      let service = command.service ?? .shared
+      let value = try await service.script(operation, options: options)
       let result: Any?
       switch value {
       case .none: result = nil

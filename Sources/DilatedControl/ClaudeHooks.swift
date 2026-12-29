@@ -408,6 +408,12 @@ public enum AgentHookInput {
       command.stopsTurn = event == "Stop"
       command.resumesTurn = event == "PostToolUse" || event == "PostToolUseFailure"
     }
+    if tool == .claude {
+      command.interruptsTurn = event == "Interrupt"
+      // Only a subagent's tool events name an agent. A failure can be Esc cancelling its tool.
+      command.resumesAgent =
+        event == "PostToolUse" && (input["agent_id"] as? String)?.isEmpty == false
+    }
     return command
   }
 

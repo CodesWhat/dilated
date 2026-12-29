@@ -76,6 +76,8 @@ struct DiagnosticsRedactor: Sendable {
   init(home: String = NSHomeDirectory()) { self.home = home }
 
   private static let userFolder = try! NSRegularExpression(pattern: "/Users/[^/\\s\"']+")
+  private static let quoted = try! NSRegularExpression(
+    pattern: "[“„].*[”“]", options: .dotMatchesLineSeparators)
   private static let agentName = try! NSRegularExpression(pattern: "^Agent ([A-Za-z0-9._-]{1,40})")
 
   /// Shortens every home folder to `~`: this user's, plus any `/Users/<name>` that turns up in
@@ -89,15 +91,29 @@ struct DiagnosticsRedactor: Sendable {
   }
 
   /// Agent holds are labelled "Agent <name>", optionally followed by how the hook decided. Only
-  /// the agent name leaves the machine. Other labels were typed by the user, so they stay with
-  /// their paths shortened.
+  /// the agent name leaves the machine. The app's own "Download: <file>" and "While <app> runs"
+  /// holds lose the file or app name. Other labels, including trigger and command-line ones, were
+  /// typed by the user, so they stay with their paths shortened.
   func holdLabel(_ label: String, source: HoldSource) -> String {
+    if source == .manual {
+      if label.hasPrefix("Download: ") { return "Download" }
+      // The prefix alone, because a long app name gets " runs" cut off.
+      if label.hasPrefix("While ") { return "While an app runs" }
+    }
     guard source == .lease else { return text(label) }
     let range = NSRange(label.startIndex..., in: label)
     guard let match = Self.agentName.firstMatch(in: label, range: range),
       let name = Range(match.range(at: 1), in: label)
     else { return "Agent" }
     return "Agent \(label[name])"
+  }
+
+  /// macOS errors quote file names, so everything from the first opening quote to the last closing
+  /// one goes. A name can hold quotes of its own, and dropping too much is the safe side.
+  func attention(_ value: String) -> String {
+    let result = text(value)
+    let range = NSRange(result.startIndex..., in: result)
+    return Self.quoted.stringByReplacingMatches(in: result, range: range, withTemplate: "“…”")
   }
 
   func snapshot(_ value: EngineSnapshot) -> EngineSnapshot {
@@ -179,7 +195,7 @@ extension AppModel {
         version: Self.infoValue("CFBundleShortVersionString", in: info) ?? "development",
         build: Self.infoValue("CFBundleVersion", in: info) ?? "development",
         channel: "direct", macOS: Self.macOSVersion),
-      snapshot: redactor.snapshot(engine.snapshot), attention: attention.map(redactor.text),
+      snapshot: redactor.snapshot(engine.snapshot), attention: attention.map(redactor.attention),
       settings: SettingsProfile(settings: settings),
       heatStop: settings.heatStop,
       triggers: triggerRules.map {

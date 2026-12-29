@@ -126,6 +126,101 @@ import Testing
     #expect(snapshot.holds.map(\.label) == ["Agent claude"])
   }
 
+  @Test func exportLeavesOutDownloadFileAndAppNames() throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = makeModel(directory)
+    defer { model.shutdown() }
+    model.runningApps = RunningAppSource(
+      list: { [] }, isRunning: { _ in true }, observeTermination: { _, _ in {} })
+    #expect(
+      model.startAppRun(
+        .init(pid: 101, name: "SecretApp", bundleID: nil, isRegular: true, isFrontmost: false))
+        != nil)
+    _ = try model.startDownload(
+      DownloadTarget(url: URL(fileURLWithPath: "/tmp/secret-plan.part"), mode: .file),
+      quietSeconds: 30,
+      makeMonitor: { target, seconds, finished in
+        DownloadMonitor(
+          target: target, quietSeconds: seconds,
+          read: { _ in
+            .init(files: ["data": .init(size: 1, modified: .distantPast, device: 1, inode: 1)])
+          }, subscribe: { _, _ in {} }, clock: { 0 }, finished: finished)
+      })
+
+    func expectNoNames() throws {
+      let report = model.diagnosticsExport(log: { [] })
+      #expect(Set(report.history.map(\.label)) == ["Download", "While an app runs"])
+      let text = String(decoding: try report.encoded(), as: UTF8.self)
+      #expect(!text.contains("secret-plan"))
+      #expect(!text.contains("SecretApp"))
+    }
+    let live = model.diagnosticsExport(log: { [] }).snapshot.holds.map(\.label)
+    #expect(Set(live) == ["Download", "While an app runs"])
+    try expectNoNames()
+    model.stopAll()
+    try expectNoNames()
+  }
+
+  @Test func onlyTheAppsOwnManualLabelsLoseTheirNames() {
+    let redactor = DiagnosticsRedactor(home: Self.home)
+    #expect(redactor.holdLabel("Download: secret.zip", source: .manual) == "Download")
+    #expect(redactor.holdLabel("While Secret runs", source: .manual) == "While an app runs")
+    // A long app name can push " runs" past the engine's 200-character label limit.
+    let cut = String("While \(String(repeating: "s", count: 250)) runs".prefix(200))
+    #expect(redactor.holdLabel(cut, source: .manual) == "While an app runs")
+    #expect(redactor.holdLabel("Manual timer", source: .manual) == "Manual timer")
+    for source in [HoldSource.trigger, .cli] {
+      #expect(redactor.holdLabel("Download: nightly", source: source) == "Download: nightly")
+      #expect(redactor.holdLabel("While CI runs", source: source) == "While CI runs")
+    }
+  }
+
+  @Test(
+    arguments: [
+      (
+        "The file “secret.part” couldn’t be opened because there is no such file.",
+        "The file “…” couldn’t be opened because there is no such file."
+      ),
+      (
+        "Die Datei „geheim.part“ konnte nicht geöffnet werden.",
+        "Die Datei “…” konnte nicht geöffnet werden."
+      ),
+      ("The file “my “secret” plan.part” is gone.", "The file “…” is gone."),
+      ("The file “secret\nplan.part” is gone.", "The file “…” is gone."),
+      ("Couldn’t read \"it\" in the folder.", "Couldn’t read \"it\" in the folder."),
+    ])
+  func attentionLosesQuotedNames(message: String, expected: String) {
+    #expect(DiagnosticsRedactor(home: Self.home).attention(message) == expected)
+  }
+
+  @Test func exportLeavesOutTheFileNameAFailedDownloadWatchReports() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = makeModel(directory)
+    defer { model.shutdown() }
+    var monitor: DownloadMonitor?
+    _ = try model.startDownload(
+      DownloadTarget(url: URL(fileURLWithPath: "/tmp/secret-plan.part"), mode: .file),
+      quietSeconds: 30,
+      makeMonitor: { target, seconds, finished in
+        let made = DownloadMonitor(
+          target: target, quietSeconds: seconds,
+          read: { _ in
+            throw CocoaError(
+              .fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: "/tmp/secret-plan.part"])
+          }, subscribe: { _, _ in {} }, clock: { 0 }, finished: finished)
+        monitor = made
+        return made
+      })
+    await monitor?.pendingReadForTesting?.value
+
+    #expect(model.attention?.contains("secret-plan.part") == true)
+    let report = model.diagnosticsExport(log: { [] })
+    #expect(report.attention?.contains("“…”") == true)
+    #expect(!String(decoding: try report.encoded(), as: UTF8.self).contains("secret-plan.part"))
+  }
+
   @Test func resetAllSettingsBacksUpAndRestoresDefaultsWithoutTouchingHolds() async throws {
     let directory = temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
