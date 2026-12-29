@@ -1519,8 +1519,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard !packageRequestWaiting else { return refusePackage(.quitting) }
     packageRequestWaiting = true
     // Closed lid that's only on for agents is turned off here instead of refusing the request.
+    var agentsRevisionLeftOff: UUID?
     if closedLidOnlyForAgents && !clientHasLeft() {
-      resetClosedLidArming()
+      // Armed triggers stay armed: they wait out the request, and going ahead disarms them below.
+      endClosedLidForAgents()
+      agentsRevisionLeftOff = agentLidRevision
       commit()
       // A restore that isn't confirmed is refused below, with its reason.
       try? await restoreForQuit(within: restoreLimit)
@@ -1530,14 +1533,24 @@ public struct AppSettings: Codable, Equatable, Sendable {
       do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
     }
     packageRequestWaiting = false
-    // A refusal leaves armed triggers and agents to get the closed lid that waited for it.
+    // A request that ends here gives back the agents switch turned off above, unless a Stop, the
+    // user or a service failure has had a say since. Then the closed lid that waited is queued.
+    func restoreAgentsSwitch() {
+      guard agentsRevisionLeftOff == agentLidRevision, !stopped, !engine.automationPaused,
+        closedLid.state?.phase != .failed
+      else { return }
+      closedLidFollowsAgents = true
+      onChange?()
+    }
     // No await from these checks to `preparingToQuit = true`, so nothing changes in between.
     // Nobody is waiting for an answer from a client that has gone, so there's no message either.
     if clientHasLeft() {
+      restoreAgentsSwitch()
       queueAutomaticClosedLid()
       return false
     }
     if let blocker = packageBlocker {
+      restoreAgentsSwitch()
       queueAutomaticClosedLid()
       return refusePackage(blocker)
     }

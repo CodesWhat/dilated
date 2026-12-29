@@ -195,6 +195,71 @@ import Testing
     #expect(rig.reports.isEmpty)
   }
 
+  @Test func aQuittingAppIsRenewedWithOnceItAnswersAgain() throws {
+    let rig = try Rig()
+    rig.replies = [.success(unavailable), .success(unavailable)]
+    rig.keepAwake.refresh()
+    rig.second()
+    #expect(rig.keepAwake.keepingAwake)
+    #expect(rig.assertions.held.count == 1)
+    #expect(rig.assertions.releases == 0)
+    #expect(rig.reports.isEmpty)
+    rig.second()
+    #expect(rig.sent.map(\.action) == [.renew, .renew, .renew])
+    #expect(rig.keepAwake.managedID == rig.managedID)
+    #expect(rig.keepAwake.keepingAwake)
+  }
+
+  @Test(arguments: [false, true])
+  func aQuittingAppIsRegisteredWithOnceItAnswersAgain(standalone: Bool) throws {
+    let rig = try Rig(standalone: standalone)
+    let gone = ControlResponse(ok: false, message: "That hold has ended.")
+    let fresh = UUID()
+    let attempt: [Result<ControlResponse, any Error>] =
+      standalone ? [.success(unavailable)] : [.success(gone), .success(unavailable)]
+    rig.replies = attempt
+    rig.keepAwake.refresh()
+    #expect(rig.keepAwake.keepingAwake)
+    #expect(rig.assertions.held.count == 1)
+    #expect(rig.assertions.releases == 0)
+    #expect(rig.reports.isEmpty)
+    rig.replies =
+      (standalone ? [] : [.success(gone)])
+      + [.success(ControlResponse(ok: true, id: fresh))]
+    rig.second()
+    let pass: [ControlAction] = standalone ? [.runner] : [.renew, .runner]
+    #expect(rig.sent.map(\.action) == pass + pass)
+    #expect(rig.keepAwake.managedID == fresh)
+    #expect(rig.reports.isEmpty)
+  }
+
+  @Test func aQuittingAppWithASavedPauseEndsKeepAwake() throws {
+    let rig = try Rig()
+    rig.replies = [.success(unavailable)]
+    rig.snapshot = .success(EngineSnapshot(automationPaused: true))
+    rig.keepAwake.refresh()
+    #expect(!rig.keepAwake.keepingAwake)
+    #expect(rig.sent.map(\.action) == [.renew])
+    #expect(rig.assertions.releases == 1)
+    #expect(rig.reports.first?.contains("paused") == true)
+  }
+
+  @Test func aQuittingAppWithASavedReleaseOfThisHoldEndsKeepAwake() throws {
+    let rig = try Rig()
+    rig.replies = [.success(unavailable)]
+    rig.snapshot = .success(
+      EngineSnapshot(released: [ReleasedHold(id: rig.managedID, at: rig.clock)]))
+    rig.keepAwake.refresh()
+    #expect(!rig.keepAwake.keepingAwake)
+    #expect(rig.sent.map(\.action) == [.renew])
+    #expect(rig.assertions.releases == 1)
+    #expect(rig.reports.first?.contains("released") == true)
+  }
+
+  private var unavailable: ControlResponse {
+    ControlResponse(ok: false, message: "Dilated is quitting.", code: "unavailable")
+  }
+
   @Test func anUnreadableStateFileIsReportedNotThrown() throws {
     let rig = try Rig()
     rig.replies = [.failure(AppConnectionUnavailable(text: "down"))]

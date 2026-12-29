@@ -88,31 +88,44 @@ import Foundation
         // run is refused here instead of silently resurrected.
         if !response.ok {
           if response.released == true { return "the hold was released" }
+          if isUnavailable(response) { return offlineEndReason() }
           response = try register()
         }
       } else {
         response = try register()
       }
+      if isUnavailable(response) { return offlineEndReason() }
       guard response.ok else { return response.message ?? "the hold ended" }
       managedID = response.id ?? managedID
       renewedAt = environment.now()
     } catch {
-      do {
-        let snapshot = try environment.loadSnapshot()
-        if snapshot.automationPaused { return "automation is paused" }
-        // A single-hold release doesn't pause automation, so check for it by id. With no matching
-        // recent release, stay awake offline.
-        if let managedID,
-          snapshot.released.contains(where: {
-            $0.id == managedID
-              && environment.now().timeIntervalSince($0.at) < WakeEngine.releasedMaxAge
-          })
-        {
-          return "the hold was released"
-        }
-      } catch {
-        return "couldn't read Dilated's state: \(error.localizedDescription)"
+      return offlineEndReason()
+    }
+    return nil
+  }
+
+  /// An app that's quitting or installing an update is as good as unreachable.
+  private func isUnavailable(_ response: ControlResponse) -> Bool {
+    !response.ok && response.code == "unavailable"
+  }
+
+  /// The saved state's reason to end while the app can't answer, or nil to stay awake and retry.
+  private func offlineEndReason() -> String? {
+    do {
+      let snapshot = try environment.loadSnapshot()
+      if snapshot.automationPaused { return "automation is paused" }
+      // A single-hold release doesn't pause automation, so check for it by id. With no matching
+      // recent release, stay awake offline.
+      if let managedID,
+        snapshot.released.contains(where: {
+          $0.id == managedID
+            && environment.now().timeIntervalSince($0.at) < WakeEngine.releasedMaxAge
+        })
+      {
+        return "the hold was released"
       }
+    } catch {
+      return "couldn't read Dilated's state: \(error.localizedDescription)"
     }
     return nil
   }

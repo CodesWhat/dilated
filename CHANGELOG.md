@@ -25,6 +25,9 @@ All notable changes to Dilated are documented here. The format follows
 - Minimizing a window no longer drops the Dock icon when it's set to show while a window is open.
 - Cancelling the removal of the closed lid permission says closed lid went off, instead of "Nothing changed".
 - A failed closed lid permission change no longer shows the error from an earlier attempt.
+- Clicking Restore normal sleep while closed lid is turning on no longer leaves sleep off with nothing to turn it back on.
+- `dilated run` no longer stops keeping your Mac awake because Dilated is quitting or installing an update.
+- Closed lid for agents and triggers no longer stays off after `dilated prepare-update` or `prepare-uninstall` is refused or cancelled.
 
 ### Changed
 
