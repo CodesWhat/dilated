@@ -63,7 +63,7 @@ Removal preserves other commands and the executable inside the app bundle.
 | `dilated release --id ID` | End the identified hold |
 | `dilated leaving [--action NAME]` | Sleep, lock, turn off the display or start the screen saver [when holds finish](#when-holds-finish) |
 | `dilated leaving --cancel` | Cancel that request |
-| `dilated run -- make test` | Keep the Mac awake while the command runs and return its exit status. Ending the hold early leaves the command running. |
+| `dilated run -- make test` | Keep the Mac awake while the command runs and return its exit status. Terminal input and signals reach the command. Ending the hold early leaves the command running. |
 | `dilated lid-permission status --json` | Report the sudo rule state: `ready`, `notInstalled`, `needsRepair`, `blocked`, `notAdmin` or `allowedByOtherRule` |
 | `dilated lid-permission install` | Install or repair the sudo rule, asking for an administrator password |
 | `dilated lid-permission remove` | Confirm normal sleep, then remove the sudo rule (asks for a password) |

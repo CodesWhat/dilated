@@ -36,6 +36,8 @@ All notable changes to Dilated are documented here. The format follows
 - Ending a trigger during its grace period no longer stops it from starting at the next match.
 - `dilated run` keeps your Mac awake again when you return from switching users, with Resume when you return on.
 - Closed lid for agents and triggers no longer stays off when an in-app update can't go ahead.
+- Interrupting or killing `dilated run`, or closing its terminal, now reaches the command instead of crashing `dilated` or leaving the command running.
+- A command started with `dilated run` can read from the terminal instead of hanging.
 
 ### Changed
 
