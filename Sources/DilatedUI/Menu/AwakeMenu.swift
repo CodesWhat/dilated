@@ -142,7 +142,7 @@ func minutesTitle(_ minutes: Int) -> String {
       item.submenu = reasons
       menu.addItem(item)
     }
-    let timed = model.engine.holds.filter { $0.expiry != nil }
+    let timed = model.engine.holds.filter { $0.expiry != nil && !$0.deadlineRenews }
     if !timed.isEmpty {
       let extend = NSMenu()
       extend.autoenablesItems = false
@@ -426,17 +426,17 @@ func minutesTitle(_ minutes: Int) -> String {
     applyDurationInput(model: model, text: input.stringValue, until: until)
   }
 
-  static func applyDurationInput(model: AppModel, text: String, until: Bool) {
+  static func applyDurationInput(
+    model: AppModel, text: String, until: Bool, now: Date = Date(), calendar: Calendar = .current
+  ) {
+    let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let phrase = until && !value.lowercased().hasPrefix("until ") ? "until " + value : value
     do {
-      let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-      let seconds: TimeInterval
-      if until, let date = try? TimeInput.until(value) {
-        seconds = date.timeIntervalSinceNow
-      } else {
-        let phrase = until && !value.lowercased().hasPrefix("until ") ? "until " + value : value
-        seconds = try TimeInput.sessionDuration(phrase)
-      }
-      model.start(duration: seconds)
+      model.start(
+        duration: try TimeInput.sessionDuration(phrase, now: now, calendar: calendar))
+    } catch WakeError.invalidDuration where phrase.lowercased().hasPrefix("until") {
+      model.message = String(
+        localized: "That time isn’t clear. Use a time such as 5pm, 17:00 or tomorrow 9am.")
     } catch { model.message = error.localizedDescription }
   }
 }

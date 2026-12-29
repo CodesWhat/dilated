@@ -22,6 +22,83 @@ import Testing
     #expect(model.message != nil)
   }
 
+  private static let unclearTime =
+    "That time isn’t clear. Use a time such as 5pm, 17:00 or tomorrow 9am."
+
+  /// Seconds from 20:00 to what each entry means, or nil where the clock can't tell.
+  @Test(
+    arguments: [
+      ("en_US", "10:30", nil), ("en_US", "12:30", nil), ("en_US", "09:15", nil),
+      ("en_US", "17:00", 75_600), ("en_US", "00:30", 16_200), ("en_US", "5pm", 75_600),
+      ("en_US", "tomorrow 9am", 46_800),
+      ("de_DE", "10:30", 52_200), ("de_DE", "12:30", 59_400), ("de_DE", "09:15", 47_700),
+      ("de_DE", "17:00", 75_600), ("de_DE", "00:30", 16_200), ("de_DE", "5pm", 75_600),
+      ("de_DE", "tomorrow 9am", 46_800),
+    ] as [(String, String, Double?)])
+  func untilInputFollowsTheClockStyle(locale: String, text: String, expected: Double?) throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+    calendar.locale = Locale(identifier: locale)
+    let now = try #require(
+      calendar.date(from: DateComponents(year: 2027, month: 3, day: 10, hour: 20)))
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    AwakeMenu.applyDurationInput(
+      model: model, text: text, until: true, now: now, calendar: calendar)
+    guard let expected else {
+      #expect(model.engine.holds.isEmpty)
+      #expect(model.message == Self.unclearTime)
+      return
+    }
+    let hold = try #require(model.engine.holds.first)
+    #expect(abs(try #require(hold.expiry).timeIntervalSince(hold.createdAt) - expected) < 0.01)
+  }
+
+  @Test(
+    arguments: [
+      ("until 5", false, true), ("Until 10:30", false, true), ("until 25:00", true, true),
+      ("5", true, true), ("soon", false, false), ("5", false, false),
+    ])
+  func onlyARejectedTimeAsksForATime(text: String, until: Bool, isTime: Bool) throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.locale = Locale(identifier: "en_US")
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    AwakeMenu.applyDurationInput(model: model, text: text, until: until, calendar: calendar)
+    #expect(model.engine.holds.isEmpty)
+    #expect(
+      model.message
+        == (isTime ? Self.unclearTime : WakeError.invalidDuration.errorDescription))
+  }
+
+  @Test func extendSkipsHoldsWhoseDeadlineRenews() async throws {
+    _ = NSApplication.shared
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+    defer { model.shutdown() }
+    func extendTitles() -> [String]? {
+      AwakeMenu.make(model: model, openSettings: {}).item(withTitle: "Extend")?.submenu?.items
+        .map(\.title)
+    }
+    #expect(
+      await model.control(.init(action: .lease, label: "Agent claude", duration: 600)).ok)
+    #expect(await model.control(.init(action: .runner, duration: 30)).ok)
+    #expect(extendTitles() == nil)
+    #expect(await model.control(.init(action: .lease, label: "build", duration: 600)).ok)
+    #expect(extendTitles() == ["+15 minutes", "+1 hour"])
+    model.start(duration: 600)
+    #expect(
+      extendTitles() == [
+        "build: +15 minutes", "build: +1 hour", "Manual timer: +15 minutes",
+        "Manual timer: +1 hour",
+      ])
+  }
+
   @Test func countdownFormatPersistsWithoutChangingOtherPreferences() throws {
     let settings = try JSONDecoder().decode(
       AppSettings.self,

@@ -17361,6 +17361,22 @@
         }
       }
     },
+    "That time isn’t clear. Use a time such as 5pm, 17:00 or tomorrow 9am." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Uhrzeit ist nicht eindeutig. Verwende eine Uhrzeit wie 5pm, 17:00 oder tomorrow 9am."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That time isn’t clear. Use a time such as 5pm, 17:00 or tomorrow 9am."
+          }
+        }
+      }
+    },
     "The Dilated Focus rule no longer exists." : {
       "localizations" : {
         "de" : {
