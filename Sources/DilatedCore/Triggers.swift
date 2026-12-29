@@ -638,7 +638,13 @@ public struct TriggerEvaluator: Sendable {
       if !matches {
         state.matchedSince = nil
         // A reading that's on its way hasn't changed the conditions, so a stop still stands.
-        if !pending { state.suppressed = false }
+        if !pending {
+          state.suppressed = false
+          // Ended while its conditions were already false, so the next match is a new one.
+          if let id = state.holdID, !engine.holds.contains(where: { $0.id == id }) {
+            state.holdID = nil
+          }
+        }
         if state.missingSince == nil { state.missingSince = uptime }
         if uptime - (state.missingSince ?? uptime) >= rule.graceSeconds {
           if let id = state.holdID { engine.stop(id: id, reason: .conditionEnded, now: now) }

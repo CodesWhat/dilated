@@ -44,7 +44,7 @@ import Testing
       endpoint: .init(stateDirectory: directory),
       power: { .init(onBattery: true, batteryPercent: 72) }, assertions: Quiet())
     model.runningApps = .init(
-      list: { [] }, isRunning: { _ in false }, observeTermination: { _ in {} })
+      list: { [] }, isRunning: { _ in false }, observeTermination: { _, _ in {} })
     let feedback = SilentFeedback()
     model.feedback = FeedbackController(service: feedback, sounds: feedback)
     model.settings.onboardingComplete = onboarded
@@ -163,7 +163,7 @@ import Testing
       power: { .init(onBattery: false, batteryPercent: 84) }, assertions: Quiet())
     defer { model.shutdown() }
     model.runningApps = .init(
-      list: { [] }, isRunning: { _ in false }, observeTermination: { _ in {} })
+      list: { [] }, isRunning: { _ in false }, observeTermination: { _, _ in {} })
     let feedback = SilentFeedback()
     model.feedback = FeedbackController(service: feedback, sounds: feedback)
     model.settings.onboardingComplete = true

@@ -79,7 +79,7 @@ import Testing
       closedLidPermission: readyPermissionModel())
     defer { model.shutdown() }
     model.runningApps = RunningAppSource(
-      list: { [] }, isRunning: { _ in true }, observeTermination: { _ in {} })
+      list: { [] }, isRunning: { _ in true }, observeTermination: { _, _ in {} })
     model.start(duration: 600)
     let lidHold = try #require(model.engine.holds.first?.id)
     try await model.setClosedLid(id: lidHold, enabled: true)

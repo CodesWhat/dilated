@@ -33,8 +33,8 @@ struct RunningApp {
 @MainActor struct RunningAppSource {
   var list: () -> [RunningApp]
   var isRunning: (pid_t) -> Bool
-  /// Registers a termination handler and returns the call that removes it.
-  var observeTermination: (@escaping @MainActor @Sendable (pid_t) -> Void) -> () -> Void
+  /// Registers a handler for one process quitting and returns the call that removes it.
+  var observeTermination: (pid_t, @escaping @MainActor @Sendable (pid_t) -> Void) -> () -> Void
 
   static let live = RunningAppSource(
     list: {
@@ -50,18 +50,16 @@ struct RunningApp {
     isRunning: { pid in
       NSRunningApplication(processIdentifier: pid).map { !$0.isTerminated } ?? false
     },
-    observeTermination: { handler in
-      let center = NSWorkspace.shared.notificationCenter
-      let observer = center.addObserver(
-        forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
-      ) { note in
-        guard
-          let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?
-            .processIdentifier
-        else { return }
-        Task { @MainActor in handler(pid) }
+    observeTermination: { pid, handler in
+      // Not the workspace's termination notification: an app that hid its Dock icon first never
+      // sends one.
+      let exit = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+      exit.setEventHandler {
+        exit.cancel()
+        MainActor.assumeIsolated { handler(pid) }
       }
-      return { center.removeObserver(observer) }
+      exit.resume()
+      return { exit.cancel() }
     })
 }
 
@@ -82,7 +80,7 @@ struct RunningApp {
   func start() {
     guard !active else { return }
     active = true
-    cancel = source.observeTermination { [weak self] ended in
+    cancel = source.observeTermination(pid) { [weak self] ended in
       guard let self, self.active, ended == self.pid else { return }
       self.end()
     }
