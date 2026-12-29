@@ -5,6 +5,11 @@ import Testing
 @testable import DilatedCore
 @testable import DilatedUI
 
+/// What happens while a preparation restores sleep for closed lid that's only on for agents.
+enum AgentLidWait: String, CaseIterable, Sendable {
+  case clientLeaves, refused, switchedOff, stoppedAll, restoreFailed, nothing
+}
+
 @MainActor struct PackagePreparationTests {
   @Test func controlAcknowledgementIdentifiesOnlyThePreparedApp() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -522,6 +527,97 @@ import Testing
     #expect(forAgents ? model.closedLidFollowsAgents : model.armedClosedLidTriggers == [rule.id])
   }
 
+  /// Closed lid that's only on for agents is turned off before the wait. A request that ends without
+  /// preparing anything gives the switch back, unless something else turned it off meanwhile.
+  @Test(arguments: AgentLidWait.allCases)
+  func thePreparationGivesTheAgentsSwitchBackOnlyWhenNothingElseEndedIt(
+    _ during: AgentLidWait
+  ) async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let restoreGate = HandGate()
+    let promptGate = HandGate()
+    let permission = ClosedLidPermissionModel(
+      permission: ClosedLidPermission(
+        seams: .init(
+          stat: { _ in ClosedLidFileInfo(isRegularFile: true, owner: 0, group: 0, mode: 0o440) },
+          readFile: { _ in ClosedLidPermission.ruleContent }, probe: { true }, isAdmin: { true }),
+        runner: HeldPrompt(gate: promptGate)))
+    let transport = RestoringTransport()
+    transport.restoring = false
+    transport.disableGate = restoreGate
+    if during == .restoreFailed { transport.phaseAfterDisable = .failed }
+    let controller = ClosedLidController(transport: transport, expectedBuild: { "test" })
+    let model = makeModel(directory, permission: permission, closedLid: controller)
+    defer { model.shutdown() }
+    model.onClosedLidBatteryWarning = { true }
+    // Armed but not matching, so closed lid is still on only for agents.
+    var rule = TriggerRule(name: "Build", criteria: [.process(name: "build")])
+    rule.closedLid = true
+    try model.saveTrigger(rule)
+    try model.setTriggersEnabled(true)
+    try await model.armClosedLidTrigger(id: rule.id)
+    try await model.armClosedLidForAgents()
+    var request = ControlRequest(
+      action: .lease, label: AgentCommand.hookLabel(for: "claude"), duration: 600)
+    request.agentPhase = .working
+    #expect(await model.control(request).ok)
+    let lidIsOn = {
+      model.engine.holds.first?.closedLid == true && controller.hasLease && !controller.busy
+        && model.automaticLidTask == nil
+    }
+    #expect(try await stallTolerantWait { lidIsOn() })
+
+    var gone = false
+    var ready: Bool?
+    Task {
+      ready = await model.prepareForPackage(
+        .update, app: app, restoringWithin: .seconds(600), clientHasLeft: { gone })
+    }
+    #expect(try await stallTolerantWait { transport.disables == 1 })
+    #expect(!model.closedLidFollowsAgents)
+    var prompt: Task<Void, Never>?
+    switch during {
+    case .clientLeaves, .restoreFailed: gone = true
+    case .refused:
+      prompt = Task { await permission.restoreNormalSleep() }
+      #expect(try await stallTolerantWait { permission.busy })
+    case .switchedOff:
+      var asked = false
+      Task {
+        asked = true
+        try? await model.disarmClosedLidForAgents()
+      }
+      #expect(try await stallTolerantWait { asked })
+      gone = true
+    case .stoppedAll:
+      model.stopAll()
+      gone = true
+    case .nothing: break
+    }
+    await restoreGate.open()
+    #expect(try await stallTolerantWait { ready != nil })
+    #expect(ready == (during == .nothing))
+    let givenBack = during == .clientLeaves || during == .refused
+    #expect(model.closedLidFollowsAgents == givenBack)
+    if during != .restoreFailed {
+      let armed = givenBack || during == .switchedOff
+      #expect(model.armedClosedLidTriggers == (armed ? [rule.id] : []))
+    }
+    if during == .refused {
+      #expect(
+        model.message
+          == "A closed-lid permission change is still open. Finish or cancel it, then try again.")
+      await promptGate.open()
+      await prompt?.value
+      // Nothing re-queues when a prompt closes, so it comes back with the run's next renewal.
+      var renewal = ControlRequest(action: .renew, id: model.engine.holds[0].id, duration: 600)
+      renewal.agentPhase = .working
+      #expect(await model.control(renewal).ok)
+    }
+    if givenBack { #expect(try await stallTolerantWait { lidIsOn() }) }
+  }
+
   @Test func anUpdateBeingInstalledIsRefusedWithItsReason() async throws {
     let directory = scratch()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -939,6 +1035,8 @@ extension PackagePreparationTests {
   private(set) var disables = 0
   /// Reported in place of on or off until a disable is carried out.
   var phase: HelperPhase?
+  /// Reported once a disable is carried out.
+  var phaseAfterDisable: HelperPhase?
   private var lease: UUID?
   private let generation = UUID()
   func send(_ request: HelperRequest) async throws -> HelperReply {
@@ -955,7 +1053,7 @@ extension PackagePreparationTests {
       } else {
         await disableGate?.wait()
         lease = nil
-        phase = nil
+        phase = phaseAfterDisable
       }
     }
     let disabled = busy || restoring || lease != nil
