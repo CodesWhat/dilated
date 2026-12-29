@@ -9,7 +9,7 @@ All notable changes to Dilated are documented here. The format follows
 ### Fixed
 
 - Claude Code keeps your Mac awake while its background agents or workflows are still running.
-- A Claude Code turn that another tool's Stop hook continues is held again.
+- A Claude Code or Codex turn that another tool's Stop hook continues is held again.
 - Pressing Esc in Claude Code 2.1.335 or later releases the hold.
 - Click Repair on the Agents page to get the Esc fix. You need Claude Code 2.1.101 or later, because older versions ignore their whole settings file over the new entry.
 - Bluetooth device conditions keep updating after Bluetooth is turned off and straight back on.

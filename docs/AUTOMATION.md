@@ -861,7 +861,7 @@ remaining ten-minute lease.
 
 | Tool | Default file | Lifecycle and activation |
 | --- | --- | --- |
-| Codex | `~/.codex/hooks.json` | Prompt begins; tool hooks renew; Stop, Interrupt and SessionEnd release. Review and trust the new hooks in Codex `/hooks` or Settings > Hooks. Configured does not mean trusted or enabled by policy. |
+| Codex | `~/.codex/hooks.json` | Prompt begins; tool hooks renew; Stop, Interrupt and SessionEnd release. If another tool's Stop hook keeps a turn going, its next tool result starts the hold again. Review and trust the new hooks in Codex `/hooks` or Settings > Hooks. Configured does not mean trusted or enabled by policy. |
 | OpenCode | `~/.config/opencode/plugins/dilated.js` | Busy starts; tools renew; idle, error, deletion and plugin disposal release. Restart OpenCode after changing plugins. Other plugin files are untouched; an unrelated file at this exact path is never overwritten or removed. |
 | [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `~/.gemini/settings.json` | BeforeAgent starts the hold. AfterTool renews it. AfterAgent or SessionEnd ends it. Gemini CLI skips all hooks, including your own, in folders you haven't trusted. |
 | Antigravity (CLI, app and IDE) | `~/.gemini/config/hooks.json` | PreInvocation starts or renews the conversation's hold. PostInvocation and PostToolUse renew it. Stop ends it, unless background work is still running. See [Antigravity](#antigravity). |
