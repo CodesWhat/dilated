@@ -74,9 +74,19 @@ public struct AwakeShortcut: Codable, Equatable, Sendable {
 }
 
 @MainActor protocol ShortcutRegistering: AnyObject {
+  /// `quietly` leaves a refusal out of the log, for a combination already known to be refused.
+  func register(
+    _ shortcut: GlobalShortcuts.Shortcut, quietly: Bool, action: @escaping @MainActor () -> Void
+  ) -> Bool
+  func unregisterAll()
+}
+
+extension ShortcutRegistering {
   func register(_ shortcut: GlobalShortcuts.Shortcut, action: @escaping @MainActor () -> Void)
     -> Bool
-  func unregisterAll()
+  {
+    register(shortcut, quietly: false, action: action)
+  }
 }
 
 @MainActor final class ShortcutBindings {
@@ -155,28 +165,52 @@ public struct AwakeShortcut: Codable, Equatable, Sendable {
     if let error = Self.validationError(configuration) { return error }
     registrar.unregisterAll()
     var active: [ShortcutAction: AwakeShortcut] = [:]
-    var refused: [String] = []
     for kind in ShortcutAction.allCases {
       guard let shortcut = configuration[kind] else { continue }
       if registrar.register(shortcut.chord, action: { action(kind) }) {
         active[kind] = shortcut
-      } else {
-        refused.append(shortcut.displayName)
       }
     }
     self.configuration = active
     handler = action
     installed = true
+    return refusal
+  }
+  /// Names the saved shortcuts that aren't active, or nil when they all are.
+  var refusal: String? {
+    guard let saved, Self.validationError(saved) == nil else { return nil }
+    let refused = ShortcutAction.allCases.compactMap { kind -> String? in
+      guard let shortcut = saved[kind], configuration[kind] != shortcut else { return nil }
+      return shortcut.displayName
+    }
     guard let first = refused.first else { return nil }
     if refused.count == 1 {
-      return active.isEmpty
+      return configuration.isEmpty
         ? String(localized: "\(first) is unavailable.")
         : String(localized: "\(first) is unavailable. Your other shortcuts still work.")
     }
     let names = refused.formatted(.list(type: .and))
-    return active.isEmpty
+    return configuration.isEmpty
       ? String(localized: "\(names) are unavailable.")
       : String(localized: "\(names) are unavailable. Your other shortcuts still work.")
+  }
+  /// Tries each refused saved shortcut again, since the app holding it may have let go. The working
+  /// ones stay registered. True when any registered.
+  @discardableResult func retryRefused() -> Bool {
+    guard installed, let saved, let handler, Self.validationError(saved) == nil else {
+      return false
+    }
+    var registered = false
+    for kind in ShortcutAction.allCases {
+      guard let shortcut = saved[kind], configuration[kind] == nil,
+        !configuration.values.contains(where: { $0.chord == shortcut.chord })
+      else { continue }
+      if registrar.register(shortcut.chord, quietly: true, action: { handler(kind) }) {
+        configuration[kind] = shortcut
+        registered = true
+      }
+    }
+    return registered
   }
   func suspend() {
     registrar.unregisterAll()

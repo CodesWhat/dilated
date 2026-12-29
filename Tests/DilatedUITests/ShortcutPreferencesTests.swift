@@ -148,6 +148,61 @@ import Testing
     #expect(registrar.registrationCount == count)
   }
 
+  @Test func aRetryRegistersOnlyWhatWasRefusedAndLeavesTheRestAlone() {
+    let registrar = ShortcutRegistrarFixture()
+    let bindings = ShortcutBindings(registrar: registrar)
+    var calls: [ShortcutAction] = []
+    registrar.reject = [first.chord]
+    let saved: [ShortcutAction: AwakeShortcut] = [.toggle: first, .stop: second]
+    let message = bindings.apply(saved: saved) { calls.append($0) }
+    #expect(bindings.refusal == message)
+    let registrations = registrar.registrationCount
+    let unregistrations = registrar.unregisterCount
+    // Still held: one quiet try, and nothing changes.
+    #expect(!bindings.retryRefused())
+    #expect(registrar.registrationCount == registrations + 1)
+    #expect(registrar.quietCount == 1)
+    #expect(bindings.configuration == [.stop: second])
+    #expect(bindings.refusal == message)
+    registrar.reject = []
+    #expect(bindings.retryRefused())
+    #expect(registrar.quietCount == 2)
+    #expect(bindings.configuration == saved)
+    #expect(registrar.unregisterCount == unregistrations)
+    registrar.active[first.chord]?()
+    registrar.active[second.chord]?()
+    #expect(calls == [.toggle, .stop])
+    #expect(bindings.refusal == nil)
+    #expect(!bindings.retryRefused())
+    #expect(registrar.registrationCount == registrations + 2)
+    #expect(bindings.apply(saved: saved) { _ in } == nil)
+    #expect(registrar.registrationCount == registrations + 2)
+  }
+
+  @Test func aRetryDoesNothingWithoutAValidSavedSetInPlace() {
+    let registrar = ShortcutRegistrarFixture()
+    let bindings = ShortcutBindings(registrar: registrar)
+    registrar.reject = [first.chord]
+    func expectNothingTried() {
+      let registrations = registrar.registrationCount
+      #expect(!bindings.retryRefused())
+      #expect(bindings.refusal == nil)
+      #expect(registrar.registrationCount == registrations)
+    }
+    expectNothingTried()
+    _ = bindings.apply(saved: [.toggle: first]) { _ in }
+    bindings.suspend()
+    registrar.reject = []
+    expectNothingTried()
+    #expect(bindings.apply(saved: [.toggle: first]) { _ in } == nil)
+    // An invalid saved set leaves the old one active.
+    #expect(bindings.apply(saved: [.stop: first, .start15: first]) { _ in } != nil)
+    expectNothingTried()
+    #expect(bindings.configuration == [.toggle: first])
+    bindings.stop()
+    expectNothingTried()
+  }
+
   @Test func duplicateChordsAndUnmodifiedTypingKeysAreRejectedBeforeRegistration() {
     let registrar = ShortcutRegistrarFixture()
     let bindings = ShortcutBindings(registrar: registrar)
@@ -212,17 +267,23 @@ import Testing
   }
 }
 
-@MainActor private final class ShortcutRegistrarFixture: ShortcutRegistering {
+@MainActor final class ShortcutRegistrarFixture: ShortcutRegistering {
   var active: [GlobalShortcuts.Shortcut: @MainActor () -> Void] = [:]
   var reject: Set<GlobalShortcuts.Shortcut> = []
   var registrationCount = 0
-  func register(_ shortcut: GlobalShortcuts.Shortcut, action: @escaping @MainActor () -> Void)
-    -> Bool
-  {
+  var quietCount = 0
+  var unregisterCount = 0
+  func register(
+    _ shortcut: GlobalShortcuts.Shortcut, quietly: Bool, action: @escaping @MainActor () -> Void
+  ) -> Bool {
     registrationCount += 1
+    if quietly { quietCount += 1 }
     guard !reject.contains(shortcut) else { return false }
     active[shortcut] = action
     return true
   }
-  func unregisterAll() { active = [:] }
+  func unregisterAll() {
+    unregisterCount += 1
+    active = [:]
+  }
 }

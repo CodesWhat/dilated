@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import DilatedCore
 import Foundation
 import Testing
@@ -125,6 +126,86 @@ import Testing
     rig.app.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
     rig.postWorkspace(NSWorkspace.didWakeNotification)
     #expect(rig.powerReads == reads)
+  }
+
+  enum Retry: CaseIterable { case becomingActive, anotherAppQuitting }
+
+  private func shortcut(_ key: Int, _ name: String) -> AwakeShortcut {
+    .init(keyCode: key, modifiers: cmdKey | controlKey, keyName: name)
+  }
+
+  /// A rig whose F19 and F20 shortcuts were both refused, with the warning showing.
+  private func refusedRig(_ registrar: ShortcutRegistrarFixture) -> Rig {
+    let first = shortcut(kVK_F19, "F19")
+    let second = shortcut(kVK_F20, "F20")
+    let rig = Rig { $0.shortcuts = [.toggle: first, .stop: second] }
+    registrar.reject = [first.chord, second.chord]
+    rig.delegate.shortcutBindings = ShortcutBindings(registrar: registrar)
+    rig.delegate.refreshShortcuts()
+    return rig
+  }
+
+  private func post(_ retry: Retry, to rig: Rig) {
+    switch retry {
+    case .becomingActive:
+      rig.app.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    case .anotherAppQuitting:
+      rig.postWorkspace(NSWorkspace.didTerminateApplicationNotification)
+    }
+  }
+
+  @Test(arguments: Retry.allCases)
+  func aRefusedShortcutIsTriedAgainAndItsWarningKeptCurrent(_ retry: Retry) {
+    let registrar = ShortcutRegistrarFixture()
+    let rig = refusedRig(registrar)
+    defer { rig.close() }
+    let first = shortcut(kVK_F19, "F19")
+    let second = shortcut(kVK_F20, "F20")
+    let names = [first.displayName, second.displayName].formatted(.list(type: .and))
+    #expect(rig.model.message == "\(names) are unavailable.")
+    var changes = 0
+    rig.model.onChange = { changes += 1 }
+
+    registrar.reject = [first.chord]
+    post(retry, to: rig)
+    #expect(Set(registrar.active.keys) == [second.chord])
+    #expect(
+      rig.model.message == "\(first.displayName) is unavailable. Your other shortcuts still work.")
+    #expect(changes > 0)
+
+    registrar.reject = []
+    changes = 0
+    post(retry, to: rig)
+    #expect(Set(registrar.active.keys) == [first.chord, second.chord])
+    #expect(rig.model.message == nil)
+    #expect(changes > 0)
+  }
+
+  @Test(arguments: Retry.allCases)
+  func aRetryLeavesAnotherMessageAlone(_ retry: Retry) {
+    let registrar = ShortcutRegistrarFixture()
+    let rig = refusedRig(registrar)
+    defer { rig.close() }
+    rig.model.message = "Something else"
+    registrar.reject = []
+    post(retry, to: rig)
+    #expect(registrar.active.count == 2)
+    #expect(rig.model.message == "Something else")
+  }
+
+  @Test(arguments: Retry.allCases, [false, true])
+  func nothingIsRegisteredWhileAShortcutIsBeingRecorded(_ retry: Retry, suspended: Bool) {
+    let registrar = ShortcutRegistrarFixture()
+    let rig = refusedRig(registrar)
+    defer { rig.close() }
+    registrar.reject = []
+    rig.model.shortcutRecording = true
+    // The app's change notification suspends the bindings; the retry must hold back either way.
+    if suspended { rig.delegate.refreshShortcuts() }
+    let registrations = registrar.registrationCount
+    post(retry, to: rig)
+    #expect(registrar.registrationCount == registrations)
+    #expect(registrar.active.isEmpty)
   }
 
   @Test func theToggleShortcutStartsThenStops() {
