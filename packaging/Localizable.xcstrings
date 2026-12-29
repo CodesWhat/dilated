@@ -14769,18 +14769,18 @@
         }
       }
     },
-    "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid is never restored" : {
+    "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid, downloads and While an app runs are never restored" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Startet neu, was beim Benutzerwechsel lief, mit denselben Endzeiten, und prüft Auslöser erneut. Der Zugeklappt-Modus wird nie wiederhergestellt"
+            "value" : "Startet neu, was beim Benutzerwechsel lief, mit denselben Endzeiten, und prüft Auslöser erneut. Der Zugeklappt-Modus, Downloads und „Während eine App läuft“ werden nie wiederhergestellt"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid is never restored"
+            "value" : "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid, downloads and While an app runs are never restored"
           }
         }
       }

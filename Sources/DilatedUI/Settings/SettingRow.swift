@@ -257,7 +257,7 @@ enum SettingRow: Hashable, Sendable {
     case .stopOnSleep: text = "Any system sleep, however it starts"
     case .resumeOnReturn:
       text =
-        "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid is never restored"
+        "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid, downloads and While an app runs are never restored"
     case .stopOnBattery: text = "Disconnected from AC power"
     case .animation:
       text = "Custom PNGs, Cat cans and Reduce Motion keep it still"
