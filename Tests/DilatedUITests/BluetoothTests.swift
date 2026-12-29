@@ -189,6 +189,49 @@ import Testing
     #expect(changes == before && !observer.isMonitoring)
   }
 
+  @Test func bluetoothBackOnBeforeAQueuedNotificationRunsKeepsListening() async throws {
+    let source = TestBluetoothAuthorization()
+    source.status = .poweredOn
+    let access = BluetoothAccess { source }
+    var sessions: [TestBluetoothSession] = []
+    var changes = 0
+    let observer = BluetoothObserver(
+      access: access,
+      makeSession: {
+        sessions.append(TestBluetoothSession())
+        return sessions[sessions.count - 1]
+      }, changed: { changes += 1 })
+    defer { observer.stop() }
+    observer.setEnabled(true)
+    source.status = .poweredOff
+    source.changed?()
+    source.status = .poweredOn
+    source.changed?()
+    try await eventually { changes == 1 }
+    sessions[1].callback?()
+    try await eventually { changes == 2 }
+  }
+
+  @Test func aSessionThatStartsAfterAFailedOneStillReportsDeviceChanges() async throws {
+    let source = TestBluetoothAuthorization()
+    let access = BluetoothAccess { source }
+    let session = TestBluetoothSession()
+    session.fails = true
+    var changes = 0
+    let observer = BluetoothObserver(
+      access: access, makeSession: { session }, changed: { changes += 1 })
+    defer { observer.stop() }
+    observer.setEnabled(true)
+    source.status = .poweredOn
+    source.changed?()
+    #expect(!observer.isMonitoring)
+    session.fails = false
+    observer.setEnabled(true)
+    #expect(observer.isMonitoring)
+    session.callback?()
+    try await eventually { changes == 1 }
+  }
+
   @Test func failedSessionAndDeinitReleaseResources() {
     let source = TestBluetoothAuthorization()
     source.status = .poweredOn
