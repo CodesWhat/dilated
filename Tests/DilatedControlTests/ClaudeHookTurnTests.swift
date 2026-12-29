@@ -13,18 +13,19 @@ private final class ClaudeApp: @unchecked Sendable {
   }
 }
 
-/// Payloads take the shape Claude Code 2.1.358 sends.
+/// Payloads take the shape Claude Code 2.1.358 and Codex 0.180.0 send.
 struct ClaudeHookTurnTests {
   private let folders = TestFolders()
+  private static let tools: [AgentHookTool] = [.claude, .codex]
 
-  private func parse(_ event: String, turn: String?, _ fields: [String: Any] = [:]) throws
-    -> AgentCommand
-  {
+  private func parse(
+    _ event: String, turn: String?, _ fields: [String: Any] = [:], tool: AgentHookTool = .claude
+  ) throws -> AgentCommand {
     var input: [String: Any] = ["session_id": "run", "hook_event_name": event]
-    input["prompt_id"] = turn
+    input[tool == .codex ? "turn_id" : "prompt_id"] = turn
     input.merge(fields) { _, new in new }
     return try AgentHookInput.command(
-      data: JSONSerialization.data(withJSONObject: input), pid: 42, tool: .claude, environment: [:])
+      data: JSONSerialization.data(withJSONObject: input), pid: 42, tool: tool, environment: [:])
   }
 
   private func rig() -> (ClaudeApp, AgentLifecycle) {
@@ -34,9 +35,26 @@ struct ClaudeHookTurnTests {
 
   @discardableResult
   private func send(
-    _ event: String, turn: String?, _ fields: [String: Any] = [:], to lifecycle: AgentLifecycle
+    _ event: String, turn: String?, _ fields: [String: Any] = [:], tool: AgentHookTool = .claude,
+    to lifecycle: AgentLifecycle
   ) async throws -> ControlResponse {
-    try await lifecycle.run(parse(event, turn: turn, fields))
+    try await lifecycle.run(parse(event, turn: turn, fields, tool: tool))
+  }
+
+  private func hasStoppedMarker(_ tool: AgentHookTool, _ lifecycle: AgentLifecycle) -> Bool {
+    let marker = lifecycle.directory.appendingPathComponent("\(tool.rawValue).run.stopped")
+    return FileManager.default.fileExists(atPath: marker.path)
+  }
+
+  /// The event each tool reports while a prompt waits for the user.
+  private func sendWaiting(
+    turn: String, kind: String, tool: AgentHookTool, to lifecycle: AgentLifecycle
+  ) async throws {
+    if tool == .codex {
+      try await send("PermissionRequest", turn: turn, tool: tool, to: lifecycle)
+    } else {
+      try await send("Notification", turn: turn, ["notification_type": kind], to: lifecycle)
+    }
   }
 
   private func background(_ types: String...) -> [String: Any] {
@@ -106,9 +124,11 @@ struct ClaudeHookTurnTests {
     #expect(app.engine.holds.isEmpty)
   }
 
-  @Test func turnComesFromAUsablePromptID() throws {
+  @Test(arguments: tools)
+  func turnComesFromAUsableTurnID(_ tool: AgentHookTool) throws {
+    let key = tool == .codex ? "turn_id" : "prompt_id"
     func turn(_ value: Any) throws -> String? {
-      try parse("UserPromptSubmit", turn: nil, ["prompt_id": value]).turn
+      try parse("UserPromptSubmit", turn: nil, [key: value], tool: tool).turn
     }
     #expect(try turn("one") == "one")
     #expect(try turn(String(repeating: "a", count: 128)) == String(repeating: "a", count: 128))
@@ -118,126 +138,152 @@ struct ClaudeHookTurnTests {
     #expect(try turn(NSNull()) == nil)
   }
 
-  @Test func aTurnThatContinuesAfterStopIsHeldAgain() async throws {
+  @Test(arguments: tools)
+  func aTurnThatContinuesAfterStopIsHeldAgain(_ tool: AgentHookTool) async throws {
     let (app, lifecycle) = rig()
-    try await send("UserPromptSubmit", turn: "one", to: lifecycle)
+    try await send("UserPromptSubmit", turn: "one", tool: tool, to: lifecycle)
     for active in [false, true, true] {
-      try await send("Stop", turn: "one", ["stop_hook_active": active], to: lifecycle)
+      try await send(
+        "Stop", turn: "one", ["stop_hook_active": active], tool: tool, to: lifecycle)
       #expect(app.engine.holds.isEmpty)
-      try await send("PreToolUse", turn: "one", to: lifecycle)
+      try await send("PreToolUse", turn: "one", tool: tool, to: lifecycle)
       #expect(app.engine.holds.isEmpty)
-      #expect(try await send("PostToolUse", turn: "one", to: lifecycle).ok)
+      #expect(try await send("PostToolUse", turn: "one", tool: tool, to: lifecycle).ok)
       #expect(app.engine.holds.count == 1)
     }
-    try await send("Stop", turn: "one", ["stop_hook_active": true], to: lifecycle)
+    try await send("Stop", turn: "one", ["stop_hook_active": true], tool: tool, to: lifecycle)
     #expect(app.engine.holds.isEmpty)
   }
 
-  @Test func onlyAToolResultOfTheStoppedTurnHoldsAgain() async throws {
+  @Test(arguments: tools)
+  func onlyAToolResultOfTheStoppedTurnHoldsAgain(_ tool: AgentHookTool) async throws {
     let (app, lifecycle) = rig()
-    try await send("UserPromptSubmit", turn: "one", to: lifecycle)
-    try await send("Stop", turn: "one", to: lifecycle)
-    try await send("PostToolUse", turn: "zero", to: lifecycle)
-    try await send("PostToolUse", turn: nil, to: lifecycle)
-    try await send("PreToolUse", turn: "one", to: lifecycle)
+    try await send("UserPromptSubmit", turn: "one", tool: tool, to: lifecycle)
+    try await send("Stop", turn: "one", tool: tool, to: lifecycle)
+    try await send("PostToolUse", turn: "zero", tool: tool, to: lifecycle)
+    try await send("PostToolUse", turn: nil, tool: tool, to: lifecycle)
+    try await send("PreToolUse", turn: "one", tool: tool, to: lifecycle)
+    try await sendWaiting(turn: "one", kind: "idle_prompt", tool: tool, to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+    try await send("PostToolUse", turn: "one", tool: tool, to: lifecycle)
+    #expect(app.engine.holds.count == 1)
+  }
+
+  @Test func aCodexSubagentsToolResultDoesNotHoldAgain() async throws {
+    let (app, lifecycle) = rig()
+    try await send("UserPromptSubmit", turn: "one", tool: .codex, to: lifecycle)
+    try await send("Stop", turn: "one", tool: .codex, to: lifecycle)
     try await send(
-      "Notification", turn: "one", ["notification_type": "idle_prompt"], to: lifecycle)
+      "PostToolUse", turn: "child", ["agent_id": "a1"], tool: .codex, to: lifecycle)
+    #expect(app.engine.holds.isEmpty)
+    // The subagent's result leaves the stopped turn able to continue.
+    try await send("PostToolUse", turn: "one", tool: .codex, to: lifecycle)
+    #expect(app.engine.holds.count == 1)
+  }
+
+  @Test(arguments: tools)
+  func aNewPromptClearsTheStoppedTurn(_ tool: AgentHookTool) async throws {
+    let (app, lifecycle) = rig()
+    try await send("UserPromptSubmit", turn: "one", tool: tool, to: lifecycle)
+    try await send("Stop", turn: "one", tool: tool, to: lifecycle)
+    #expect(hasStoppedMarker(tool, lifecycle))
+    try await send("UserPromptSubmit", turn: "two", tool: tool, to: lifecycle)
+    #expect(!hasStoppedMarker(tool, lifecycle))
+    try await send("Interrupt", turn: "two", tool: tool, to: lifecycle)
+    try await send("PostToolUse", turn: "one", tool: tool, to: lifecycle)
     #expect(app.engine.holds.isEmpty)
   }
 
-  @Test func aNewPromptClearsTheStoppedTurn() async throws {
+  @Test(arguments: tools, [true, false])
+  func aHoldTheUserEndedStaysEnded(_ tool: AgentHookTool, beforeStop: Bool) async throws {
     let (app, lifecycle) = rig()
-    try await send("UserPromptSubmit", turn: "one", to: lifecycle)
-    try await send("Stop", turn: "one", to: lifecycle)
-    try await send("UserPromptSubmit", turn: "two", to: lifecycle)
-    let marker = lifecycle.directory.appendingPathComponent("claude.run.stopped")
-    #expect(!FileManager.default.fileExists(atPath: marker.path))
-    try await send("Interrupt", turn: "two", to: lifecycle)
-    try await send("PostToolUse", turn: "one", to: lifecycle)
-    #expect(app.engine.holds.isEmpty)
-  }
-
-  @Test(arguments: [true, false])
-  func aHoldTheUserEndedStaysEnded(beforeStop: Bool) async throws {
-    let (app, lifecycle) = rig()
-    try await send("UserPromptSubmit", turn: "one", to: lifecycle)
+    try await send("UserPromptSubmit", turn: "one", tool: tool, to: lifecycle)
     if !beforeStop {
-      try await send("Stop", turn: "one", to: lifecycle)
-      try await send("PostToolUse", turn: "one", to: lifecycle)
+      try await send("Stop", turn: "one", tool: tool, to: lifecycle)
+      try await send("PostToolUse", turn: "one", tool: tool, to: lifecycle)
     }
     app.engine.stop(id: try #require(app.engine.holds.first?.id))
-    if beforeStop { try await send("Stop", turn: "one", to: lifecycle) }
-    try await send("PostToolUse", turn: "one", to: lifecycle)
-    try await send("PostToolUse", turn: "one", to: lifecycle)
+    if beforeStop { try await send("Stop", turn: "one", tool: tool, to: lifecycle) }
+    try await send("PostToolUse", turn: "one", tool: tool, to: lifecycle)
+    try await send("PostToolUse", turn: "one", tool: tool, to: lifecycle)
     #expect(app.engine.holds.isEmpty)
   }
 
-  @Test func dilatedStopAfterTheTurnStoppedIsNotUndone() async throws {
+  @Test(arguments: tools)
+  func dilatedStopAfterTheTurnStoppedIsNotUndone(_ tool: AgentHookTool) async throws {
     let (app, lifecycle) = rig()
-    try await send("UserPromptSubmit", turn: "one", to: lifecycle)
-    try await send("Stop", turn: "one", to: lifecycle)
+    try await send("UserPromptSubmit", turn: "one", tool: tool, to: lifecycle)
+    try await send("Stop", turn: "one", tool: tool, to: lifecycle)
+    #expect(hasStoppedMarker(tool, lifecycle))
     _ = app.send(ControlRequest(action: .stopAll))
-    try await send("PostToolUse", turn: "one", to: lifecycle)
+    try await send("PostToolUse", turn: "one", tool: tool, to: lifecycle)
     app.engine.resumeAutomation()
-    try await send("PostToolUse", turn: "one", to: lifecycle)
+    try await send("PostToolUse", turn: "one", tool: tool, to: lifecycle)
     #expect(app.engine.holds.isEmpty)
   }
 
-  @Test func anUnexpectedPromptIDStillRenewsAndStops() async throws {
+  @Test(arguments: tools)
+  func anUnexpectedTurnIDStillRenewsAndStops(_ tool: AgentHookTool) async throws {
     let (app, lifecycle) = rig()
-    try await send("UserPromptSubmit", turn: "one", to: lifecycle)
+    try await send("UserPromptSubmit", turn: "one", tool: tool, to: lifecycle)
     let asked = app.requests.count
-    try await send("PostToolUse", turn: "other", to: lifecycle)
+    try await send("PostToolUse", turn: "other", tool: tool, to: lifecycle)
     #expect(app.requests.count == asked + 1)
-    try await send(
-      "Notification", turn: "other", ["notification_type": "permission_prompt"], to: lifecycle)
+    try await sendWaiting(turn: "other", kind: "permission_prompt", tool: tool, to: lifecycle)
     #expect(app.requests.last?.agentPhase == .waiting)
-    try await send("Stop", turn: "other", to: lifecycle)
+    try await send("Stop", turn: "other", tool: tool, to: lifecycle)
     #expect(app.engine.holds.isEmpty)
     // Stop named the turn, so its continuation is held again.
-    try await send("PostToolUse", turn: "other", to: lifecycle)
+    try await send("PostToolUse", turn: "other", tool: tool, to: lifecycle)
     #expect(app.engine.holds.count == 1)
-    try await send("Stop", turn: "other", to: lifecycle)
+    try await send("Stop", turn: "other", tool: tool, to: lifecycle)
     #expect(app.engine.holds.isEmpty)
   }
 
   @Test(
-    arguments: ["Interrupt", "StopFailure", "SessionEnd"], ["one", "other", String?.none])
-  func everyOtherEndForgetsTheStoppedTurn(_ event: String, _ turn: String?) async throws {
+    arguments: [
+      (AgentHookTool.claude, "Interrupt"), (.claude, "StopFailure"), (.claude, "SessionEnd"),
+      (.codex, "Interrupt"), (.codex, "SessionEnd"),
+    ], ["one", "other", String?.none])
+  func everyOtherEndForgetsTheStoppedTurn(
+    _ end: (tool: AgentHookTool, event: String), _ turn: String?
+  ) async throws {
     let (app, lifecycle) = rig()
-    try await send("UserPromptSubmit", turn: "one", to: lifecycle)
-    try await send("Stop", turn: "one", to: lifecycle)
-    try await send(event, turn: turn, to: lifecycle)
-    try await send("PostToolUse", turn: "one", to: lifecycle)
+    try await send("UserPromptSubmit", turn: "one", tool: end.tool, to: lifecycle)
+    try await send("Stop", turn: "one", tool: end.tool, to: lifecycle)
+    #expect(hasStoppedMarker(end.tool, lifecycle))
+    try await send(end.event, turn: turn, tool: end.tool, to: lifecycle)
+    try await send("PostToolUse", turn: "one", tool: end.tool, to: lifecycle)
     #expect(app.engine.holds.isEmpty)
   }
 
-  @Test(arguments: [false, true])
-  func anInterruptEndsTheHoldForGood(continued: Bool) async throws {
+  @Test(arguments: tools, [false, true])
+  func anInterruptEndsTheHoldForGood(_ tool: AgentHookTool, continued: Bool) async throws {
     let (app, lifecycle) = rig()
-    try await send("UserPromptSubmit", turn: "one", to: lifecycle)
+    try await send("UserPromptSubmit", turn: "one", tool: tool, to: lifecycle)
     if continued {
-      try await send("Stop", turn: "one", to: lifecycle)
-      try await send("PostToolUse", turn: "one", to: lifecycle)
+      try await send("Stop", turn: "one", tool: tool, to: lifecycle)
+      try await send("PostToolUse", turn: "one", tool: tool, to: lifecycle)
     }
     #expect(app.engine.holds.count == 1)
-    let interrupt = try parse(
-      "Interrupt", turn: "one", ["source": "user", "reason": "stop", "via": "terminal"])
+    let fields =
+      tool == .claude ? ["source": "user", "reason": "stop", "via": "terminal"] : [:]
+    let interrupt = try parse("Interrupt", turn: "one", fields, tool: tool)
     #expect(interrupt.verb == .end && interrupt.pid == nil)
     #expect(try await lifecycle.run(interrupt).ok)
     #expect(app.engine.holds.isEmpty)
-    try await send("PostToolUse", turn: "one", to: lifecycle)
+    try await send("PostToolUse", turn: "one", tool: tool, to: lifecycle)
     #expect(app.engine.holds.isEmpty)
   }
 
-  @Test func withoutAPromptIDAStoppedTurnStaysStopped() async throws {
+  @Test(arguments: tools)
+  func withoutATurnIDAStoppedTurnStaysStopped(_ tool: AgentHookTool) async throws {
     let (app, lifecycle) = rig()
-    try await send("UserPromptSubmit", turn: nil, to: lifecycle)
-    try await send("Stop", turn: nil, to: lifecycle)
-    try await send("PostToolUse", turn: nil, to: lifecycle)
+    try await send("UserPromptSubmit", turn: nil, tool: tool, to: lifecycle)
+    try await send("Stop", turn: nil, tool: tool, to: lifecycle)
+    try await send("PostToolUse", turn: nil, tool: tool, to: lifecycle)
     #expect(app.engine.holds.isEmpty)
-    let marker = lifecycle.directory.appendingPathComponent("claude.run.stopped")
-    #expect(!FileManager.default.fileExists(atPath: marker.path))
+    #expect(!hasStoppedMarker(tool, lifecycle))
   }
 
   @Test func anOlderInstallNeedsRepairWhichAddsOnlyInterrupt() throws {

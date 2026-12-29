@@ -399,11 +399,12 @@ public enum AgentHookInput {
       command.continuesTurn = !isFirstCall(input)
     }
     // Opaque, and capped so a saved run record stays within its size limit.
-    let turnKey = tool == .grok ? "promptId" : tool == .claude ? "prompt_id" : nil
-    if let turnKey, let turn = input[turnKey] as? String, !turn.isEmpty, turn.utf8.count <= 128 {
+    if let turnKey = tool.turnKey, let turn = input[turnKey] as? String, !turn.isEmpty,
+      turn.utf8.count <= 128
+    {
       command.turn = turn
     }
-    if tool == .grok || tool == .claude {
+    if tool.turnKey != nil {
       command.stopsTurn = event == "Stop"
       command.resumesTurn = event == "PostToolUse" || event == "PostToolUseFailure"
     }

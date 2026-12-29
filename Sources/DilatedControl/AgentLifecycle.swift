@@ -20,9 +20,10 @@ public struct AgentCommand: Equatable, Sendable {
   public var continuesTurn = false
   /// The agent's own ID for the turn, when its hooks report one.
   public var turn: String?
-  /// A Claude or Grok Stop, which another tool's Stop hook can block, continuing the same turn.
+  /// A Claude, Codex or Grok Stop, which another tool's Stop hook can block, continuing the same
+  /// turn.
   var stopsTurn = false
-  /// A Claude or Grok tool result, which shows a turn Stop just ended is still going.
+  /// A Claude, Codex or Grok tool result, which shows a turn Stop just ended is still going.
   var resumesTurn = false
 
   public static func hookLabel(for agent: String) -> String {
@@ -247,7 +248,8 @@ public struct AgentLifecycle {
     return try await (command.continuesTurn ? quietTransport : transport)(request)
   }
 
-  /// The turn a Claude or Grok Stop just ended, kept until something shows that it can't continue.
+  /// The turn a Claude, Codex or Grok Stop just ended, kept until something shows that it can't
+  /// continue.
   private func stoppedTurn(_ command: AgentCommand) -> String? {
     guard let data = try? Data(contentsOf: file(command, suffix: "stopped")), data.count <= 128
     else { return nil }
@@ -258,8 +260,8 @@ public struct AgentLifecycle {
     try? FileManager.default.removeItem(at: file(command, suffix: "stopped"))
   }
 
-  /// A cancelled or slow Grok turn's report can arrive after the next turn has begun. Claude's
-  /// reports all count, so an ID Dilated didn't expect can't leave a hold behind.
+  /// A cancelled or slow Grok turn's report can arrive after the next turn has begun. Claude's and
+  /// Codex's reports all count, so an ID Dilated didn't expect can't leave a hold behind.
   private func isOlderTurn(_ command: AgentCommand, than record: AgentRunRecord) -> Bool {
     guard command.agent == AgentHookTool.grok.rawValue, let turn = command.turn,
       let current = record.turn
