@@ -28,6 +28,15 @@ public enum AgentHookTool: String, CaseIterable, Sendable {
     case .grok: ".grok/hooks/dilated.json"
     }
   }
+  /// The hook input field that names the turn, for tools whose hooks report one.
+  var turnKey: String? {
+    switch self {
+    case .claude: "prompt_id"
+    case .codex: "turn_id"
+    case .grok: "promptId"
+    default: nil
+    }
+  }
   var usesFlatHooks: Bool { self == .copilot || self == .cursor }
   /// True when the event holds handlers itself, without matcher groups. Antigravity rejects its
   /// whole file if one of its flat events is grouped.
@@ -49,7 +58,7 @@ public enum AgentHookTool: String, CaseIterable, Sendable {
     case .claude:
       [
         "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "StopFailure",
-        "SessionEnd",
+        "Interrupt", "SessionEnd",
       ]
     case .codex:
       [

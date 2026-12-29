@@ -364,6 +364,7 @@ private final class BluetoothNotificationTarget: NSObject, @unchecked Sendable {
     guard session == nil else { return }
     let generation = UUID()
     self.generation = generation
+    notificationPending = false
     let next = makeSession()
     do {
       try next.start { [weak self] in

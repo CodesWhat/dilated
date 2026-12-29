@@ -364,6 +364,8 @@ public enum AgentHookInput {
       verb = .renew
     case "Stop" where tool == .antigravity && backgroundWorkContinues(input):
       verb = .renew
+    case "Stop" where tool == .claude && backgroundAgentsRun(input):
+      verb = .renew
     case "PermissionRequest", "PromptWaiting":
       verb = .renew
       waiting = true
@@ -397,11 +399,12 @@ public enum AgentHookInput {
       command.continuesTurn = !isFirstCall(input)
     }
     // Opaque, and capped so a saved run record stays within its size limit.
-    if tool == .grok, let turn = input["promptId"] as? String, !turn.isEmpty, turn.utf8.count <= 128
+    if let turnKey = tool.turnKey, let turn = input[turnKey] as? String, !turn.isEmpty,
+      turn.utf8.count <= 128
     {
       command.turn = turn
     }
-    if tool == .grok {
+    if tool.turnKey != nil {
       command.stopsTurn = event == "Stop"
       command.resumesTurn = event == "PostToolUse" || event == "PostToolUseFailure"
     }
@@ -414,6 +417,15 @@ public enum AgentHookInput {
       CFGetTypeID(number) != CFBooleanGetTypeID()
     else { return false }
     return number.doubleValue == 0
+  }
+
+  /// Claude Code's Stop while its agents or workflows run, which report back to the session. Other
+  /// background work, such as a dev server, mustn't hold the Mac awake.
+  private static func backgroundAgentsRun(_ input: [String: Any]) -> Bool {
+    (input["background_tasks"] as? [Any] ?? []).contains {
+      let type = ($0 as? [String: Any])?["type"] as? String
+      return type == "subagent" || type == "workflow"
+    }
   }
 
   /// Antigravity's Stop while background work runs, after which it calls the model again. A

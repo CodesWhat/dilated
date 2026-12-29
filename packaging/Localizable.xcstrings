@@ -10785,18 +10785,18 @@
         }
       }
     },
-    "Keeps your Mac awake during a Claude Code turn. After an interruption, the hold can last up to 70 minutes without more hook activity. Stop pauses automation. Existing Claude settings and hooks are kept; edits get a private backup. Restart existing Claude sessions after changing hooks." : {
+    "Keeps your Mac awake during a Claude Code turn. With Claude Code 2.1.335 or later, pressing Esc releases the hold. With older versions, an interrupted turn's hold can last up to 70 minutes without more hook activity. Stop pauses automation. Existing Claude settings and hooks are kept; edits get a private backup. These hooks need Claude Code 2.1.101 or later: older versions ignore their whole settings file. Restart existing Claude sessions after changing hooks." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hält deinen Mac während eines Durchlaufs von Claude Code wach. Nach einer Unterbrechung kann die Sitzung ohne weitere Hook-Aktivität bis zu 70 Minuten bestehen bleiben. „Stoppen“ pausiert die Automation. Vorhandene Claude-Einstellungen und Hooks bleiben erhalten; vor Änderungen wird ein privates Backup angelegt. Starte laufende Claude-Sitzungen neu, nachdem du Hooks geändert hast."
+            "value" : "Hält deinen Mac während eines Durchlaufs von Claude Code wach. Ab Claude Code 2.1.335 gibt Esc die Sitzung frei. Bei älteren Versionen kann die Sitzung eines unterbrochenen Durchlaufs ohne weitere Hook-Aktivität bis zu 70 Minuten bestehen bleiben. „Stoppen“ pausiert die Automation. Vorhandene Claude-Einstellungen und Hooks bleiben erhalten; vor Änderungen wird ein privates Backup angelegt. Diese Hooks brauchen Claude Code 2.1.101 oder neuer: Ältere Versionen ignorieren sonst ihre gesamte Einstellungsdatei. Starte laufende Claude-Sitzungen neu, nachdem du Hooks geändert hast."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keeps your Mac awake during a Claude Code turn. After an interruption, the hold can last up to 70 minutes without more hook activity. Stop pauses automation. Existing Claude settings and hooks are kept; edits get a private backup. Restart existing Claude sessions after changing hooks."
+            "value" : "Keeps your Mac awake during a Claude Code turn. With Claude Code 2.1.335 or later, pressing Esc releases the hold. With older versions, an interrupted turn's hold can last up to 70 minutes without more hook activity. Stop pauses automation. Existing Claude settings and hooks are kept; edits get a private backup. These hooks need Claude Code 2.1.101 or later: older versions ignore their whole settings file. Restart existing Claude sessions after changing hooks."
           }
         }
       }

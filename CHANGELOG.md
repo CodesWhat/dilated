@@ -8,6 +8,12 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Fixed
 
+- Claude Code keeps your Mac awake while its background agents or workflows are still running.
+- A Claude Code or Codex turn that another tool's Stop hook continues is held again.
+- Pressing Esc in Claude Code 2.1.335 or later releases the hold.
+- Click Repair on the Agents page to get the Esc fix. You need Claude Code 2.1.101 or later, because older versions ignore their whole settings file over the new entry.
+- Bluetooth device conditions keep updating after Bluetooth is turned off and straight back on.
+- Network, gateway and DNS conditions for a link-local IPv6 address now match when macOS reports it with its interface.
 - The Closed lid page now says normal sleep comes back when Dilated quits, and within seconds if it crashes.
 - Commands and agents keep their holds, and can finish them, while an update or removal is being prepared and can still be cancelled. An update being installed from inside the app still refuses renewals.
 - Grok Build stays awake when another tool's Stop hook keeps the same turn going, and late events from an earlier Grok turn no longer change the new one.
@@ -34,6 +40,8 @@ All notable changes to Dilated are documented here. The format follows
 - Ending a trigger during its grace period no longer stops it from starting at the next match.
 - `dilated run` keeps your Mac awake again when you return from switching users, with Resume when you return on.
 - Closed lid for agents and triggers no longer stays off when an in-app update can't go ahead.
+- Interrupting or killing `dilated run`, or closing its terminal, now reaches the command instead of crashing `dilated` or leaving the command running.
+- A command started with `dilated run` can read from the terminal instead of hanging.
 
 ### Changed
 

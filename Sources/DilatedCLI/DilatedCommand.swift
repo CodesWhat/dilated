@@ -303,35 +303,19 @@ import Foundation
         now: { Date() }, readPower: { SystemPower.read() },
         send: { try LocalSocketClient.send($0, to: endpoint) },
         loadSnapshot: { try store.load() }, report: { writeError($0) }))
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-    process.arguments = input.command
-    process.standardInput = FileHandle.standardInput
-    process.standardOutput = FileHandle.standardOutput
-    process.standardError = FileHandle.standardError
     defer {
       if let managedID = keepAwake.managedID {
         _ = try? LocalSocketClient.send(
           ControlRequest(action: .release, id: managedID), to: endpoint)
       }
     }
-    try process.run()
-    let signalSources = [SIGINT, SIGTERM].map { number -> DispatchSourceSignal in
-      Darwin.signal(number, SIG_IGN)
-      let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-      source.setEventHandler { if process.isRunning { kill(process.processIdentifier, number) } }
-      source.resume()
-      return source
-    }
-    defer { for source in signalSources { source.cancel() } }
+    let command = try await RunningCommand.start(input.command)
     // From here on nothing may throw: the child keeps its own lifetime and exit status.
-    while process.isRunning {
-      try? await Task.sleep(for: .seconds(1))
+    while true {
+      if let status = command.reap() { return status }
+      await command.wait()
       keepAwake.refresh()
     }
-    // isRunning is already false, so the status is available; waitUntilExit can spin forever here.
-    return process.terminationReason == .uncaughtSignal
-      ? 128 + process.terminationStatus : process.terminationStatus
   }
 
   /// The command line's own wording, which scripts read; the menu has plainer words.

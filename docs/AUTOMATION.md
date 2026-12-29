@@ -63,7 +63,7 @@ Removal preserves other commands and the executable inside the app bundle.
 | `dilated release --id ID` | End the identified hold |
 | `dilated leaving [--action NAME]` | Sleep, lock, turn off the display or start the screen saver [when holds finish](#when-holds-finish) |
 | `dilated leaving --cancel` | Cancel that request |
-| `dilated run -- make test` | Keep the Mac awake while the command runs and return its exit status. Ending the hold early leaves the command running. |
+| `dilated run -- make test` | Keep the Mac awake while the command runs and return its exit status. Terminal input and signals reach the command. Ending the hold early leaves the command running. |
 | `dilated lid-permission status --json` | Report the sudo rule state: `ready`, `notInstalled`, `needsRepair`, `blocked`, `notAdmin` or `allowedByOtherRule` |
 | `dilated lid-permission install` | Install or repair the sudo rule, asking for an administrator password |
 | `dilated lid-permission remove` | Confirm normal sleep, then remove the sudo rule (asks for a password) |
@@ -818,7 +818,9 @@ agents hold it.
 ## Claude Code hooks
 
 The Claude Code row on the Agents page sets up, checks,
-repairs or removes Dilated's hooks in `~/.claude/settings.json`. Existing settings
+repairs or removes Dilated's hooks in `~/.claude/settings.json`. You need Claude
+Code 2.1.101 or later. Older versions ignore the whole settings file, your own
+settings included, because they don't know the `Interrupt` entry. Existing settings
 and unrelated hooks are preserved. Each edit of an existing file saves a private
 `dilated-settings-<ID>.backup` beside it and keeps the newest five. Invalid JSON is refused without changing
 the file. Restart existing Claude sessions after changing hooks.
@@ -830,13 +832,20 @@ Claude settings, then repair. Removal remains available and preserves that setti
 
 A prompt starts one ten-minute hold per Claude session, with a detached renewer
 while the agent process lives, for up to one hour after the last prompt, tool or
-waiting hook. Tool calls renew the hold and extend that window. Stop, StopFailure and
-SessionEnd release it. Claude does not send Stop after a user interruption, so
-an interrupted turn can retain the hold until that one-hour renewal window ends
-and the remaining ten-minute lease expires. No hook activity means at most
-70 minutes of awake time; use Dilated's Stop to release it immediately. Quiet
-turns longer than an hour need an explicit timed hold. The menu labels the hold
-`decided by: hook`. The Awake and History pages show the tool's name.
+waiting hook. Tool calls renew the hold and extend that window. Stop, StopFailure,
+Interrupt and SessionEnd release it.
+
+Stop keeps the hold while background agents or workflows are running, within the
+same one-hour window. Other background work, such as a shell command or a dev
+server, doesn't keep it. If another tool's Stop hook continues the turn, its next
+tool result starts the hold again.
+
+With Claude Code 2.1.335 or later, pressing Esc releases the hold. Older versions
+report nothing for an interrupted turn, so it can keep the hold until that
+one-hour renewal window ends and the remaining ten-minute lease expires. No hook
+activity means at most 70 minutes of awake time; use Dilated's Stop to release it
+immediately. Quiet turns longer than an hour need an explicit timed hold. The menu
+labels the hold `decided by: hook`. The Awake and History pages show the tool's name.
 Dilated's Stop pauses automation, so later hooks cannot recreate an awake hold
 until Resume automation. Hook errors stay quiet and never block Claude.
 
@@ -852,7 +861,7 @@ remaining ten-minute lease.
 
 | Tool | Default file | Lifecycle and activation |
 | --- | --- | --- |
-| Codex | `~/.codex/hooks.json` | Prompt begins; tool hooks renew; Stop, Interrupt and SessionEnd release. Review and trust the new hooks in Codex `/hooks` or Settings > Hooks. Configured does not mean trusted or enabled by policy. |
+| Codex | `~/.codex/hooks.json` | Prompt begins; tool hooks renew; Stop, Interrupt and SessionEnd release. If another tool's Stop hook keeps a turn going, its next tool result starts the hold again. Review and trust the new hooks in Codex `/hooks` or Settings > Hooks. Configured does not mean trusted or enabled by policy. |
 | OpenCode | `~/.config/opencode/plugins/dilated.js` | Busy starts; tools renew; idle, error, deletion and plugin disposal release. Restart OpenCode after changing plugins. Other plugin files are untouched; an unrelated file at this exact path is never overwritten or removed. |
 | [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `~/.gemini/settings.json` | BeforeAgent starts the hold. AfterTool renews it. AfterAgent or SessionEnd ends it. Gemini CLI skips all hooks, including your own, in folders you haven't trusted. |
 | Antigravity (CLI, app and IDE) | `~/.gemini/config/hooks.json` | PreInvocation starts or renews the conversation's hold. PostInvocation and PostToolUse renew it. Stop ends it, unless background work is still running. See [Antigravity](#antigravity). |

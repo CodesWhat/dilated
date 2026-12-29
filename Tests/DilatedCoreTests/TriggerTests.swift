@@ -227,6 +227,48 @@ struct TriggerNetworkTests {
     #expect(!TriggerCriterion.network(address: "192.168.8.1/").isValid)
   }
 
+  @Test func linkLocalAddressesMatchWhenReportedWithAnInterface() {
+    var input = TriggerInputs()
+    input.addresses = ["fe80::1%en0"]
+    input.gateways = ["fe80::1%en0"]
+    input.dnsServers = ["fe80::1%en0"]
+    input.networkAvailable = true
+    let kinds: [(String) -> TriggerCriterion] = [
+      { .network(address: $0) }, { .gateway(address: $0) }, { .dns(address: $0) },
+    ]
+    for kind in kinds {
+      for range in ["fe80::1", "fe80::/10"] {
+        #expect(TriggerRule(name: "Is", criteria: [kind(range)]).matches(input, now: .now))
+        #expect(!TriggerRule(name: "Not", criteria: [.not(kind(range))]).matches(input, now: .now))
+      }
+      #expect(!TriggerRule(name: "Other", criteria: [kind("fe80::2")]).matches(input, now: .now))
+      #expect(
+        TriggerRule(name: "Not other", criteria: [.not(kind("fe80::2"))]).matches(input, now: .now))
+    }
+  }
+
+  @Test func aRuleTypedWithAnInterfaceStillMatchesOnlyThatInterface() {
+    let rule = TriggerRule(name: "Zoned", criteria: [.gateway(address: "fe80::1%lo0")])
+    var input = TriggerInputs()
+    input.networkAvailable = true
+    input.gateways = ["fe80::1%lo0"]
+    #expect(rule.matches(input, now: .now))
+    input.gateways = ["fe80::1"]
+    #expect(!rule.matches(input, now: .now))
+    #expect(TriggerCriterion.gateway(address: "fe80::1%lo0").isValid)
+    #expect(TriggerCriterion.network(address: "fe80::%lo0/10").isValid)
+  }
+
+  @Test func ipv4AddressesWithAnInterfaceDoNotMatch() {
+    var input = TriggerInputs()
+    input.addresses = ["192.0.2.1%lo0"]
+    input.networkAvailable = true
+    #expect(
+      !TriggerRule(name: "IPv4", criteria: [.network(address: "192.0.2.1")]).matches(
+        input, now: .now))
+    #expect(!TriggerCriterion.network(address: "192.0.2.1%lo0").isValid)
+  }
+
   @Test func dwellDeadlinePassingAfterReconcileStillSchedulesImmediately() {
     let start = Date(timeIntervalSince1970: 1_800_000_000)
     var rule = TriggerRule(name: "Build", criteria: [.process(name: "make")])
