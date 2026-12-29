@@ -28,6 +28,9 @@ import Observation
 
   public enum Result: Equatable, Sendable { case done, cancelled, failed }
 
+  /// Drops the last attempt's error, so a new attempt that stops early can't be blamed on it.
+  func clearError() { lastError = nil }
+
   public func setLiveRevertFailure(_ reason: String?) {
     guard liveRevertFailure != reason else { return }
     liveRevertFailure = reason
