@@ -38,6 +38,11 @@ All notable changes to Dilated are documented here. The format follows
 - When an update can't restart Dilated, timers and triggers work again instead of staying blocked until you quit.
 - A trigger whose pause or schedule time passed during a failed quit, update or removal now starts.
 - Ending a trigger during its grace period no longer stops it from starting at the next match.
+- On a 12-hour Mac, a time such as 10:30 typed into the menu now asks for am or pm instead of being read as 24-hour time.
+- The menu no longer offers to extend agent and `dilated run` holds, whose next renewal reset the added time.
+- Exporting diagnostics leaves out the file and app names in download and "While an app runs" holds, and quoted file names in error messages.
+- A timer that's restarted with a new length warns again before it ends.
+- Turning notifications on still works if your last hold ends or a feedback setting changes while macOS is asking.
 - `dilated run` keeps your Mac awake again when you return from switching users, with Resume when you return on.
 - Closed lid for agents and triggers no longer stays off when an in-app update can't go ahead.
 - Interrupting or killing `dilated run`, or closing its terminal, now reaches the command instead of crashing `dilated` or leaving the command running.
