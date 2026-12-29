@@ -34,6 +34,35 @@ private actor RecordingPower: ClosedLidPowerControlling {
   func setState(_ value: ClosedLidReadback) { state = value }
 }
 
+/// An enable parked in the power command, which holds the lock. A readback taken meanwhile still
+/// says sleep is normal, and lets the enable through, as one landing right after it would.
+private actor GatedEnablePower: ClosedLidPowerControlling {
+  private(set) var state = enabledState
+  private(set) var enabling = false
+  private var opened = false
+  private var gate: CheckedContinuation<Void, Never>?
+
+  func setSleepDisabled(_ disabled: Bool) async throws -> ClosedLidReadback {
+    if disabled {
+      enabling = true
+      if !opened { await withCheckedContinuation { gate = $0 } }
+    }
+    state = disabled ? disabledState : enabledState
+    return state
+  }
+  func readback() async -> ClosedLidReadback {
+    let seen = state
+    open()
+    return seen
+  }
+  func sleep() async throws {}
+  func open() {
+    opened = true
+    gate?.resume()
+    gate = nil
+  }
+}
+
 private final class LaunchLog: @unchecked Sendable {
   private let lock = NSLock()
   private var log: [ClosedLidWatchdogLaunch] = []
@@ -290,6 +319,49 @@ struct ClosedLidSessionTests {
     #expect(await guardian.acknowledgeManualRestore() == true)
     #expect(await guardian.recovery == .reverted)
     #expect(store.read() == nil)
+  }
+
+  @Test func aManualRestoreLeavesAnEnableInFlightAlone() async throws {
+    let store = makeStore(folders)
+    let power = GatedEnablePower()
+    let guardian = ClosedLidSessionGuard(
+      power: power, store: store, lockTimeout: .milliseconds(200))
+    let enabling = Task { try await guardian.setSleepDisabled(true) }
+    let deadline = ContinuousClock.now + .seconds(30)
+    while await !power.enabling {
+      try #require(ContinuousClock.now < deadline)
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(await guardian.acknowledgeManualRestore() == false)
+    await power.open()
+    _ = try await enabling.value
+    #expect(store.read() != nil)
+    #expect(await guardian.ownsSleep())
+    _ = try await guardian.setSleepDisabled(false)
+    #expect(await power.state == enabledState)
+    #expect(store.read() == nil)
+  }
+
+  @Test func aManualRestoreThatCannotTakeTheLockChangesNothing() async throws {
+    let store = makeStore(folders)
+    let marker = staleMarker()
+    try store.write(marker)
+    store.writeHeartbeat(generation: marker.generation, count: 1, at: marker.enabledAt)
+    let power = RecordingPower(store: store, state: disabledState)
+    await power.fail(true)
+    let guardian = ClosedLidSessionGuard(
+      power: power, store: store, startMicros: { _ in nil }, lockTimeout: .milliseconds(100))
+    await #expect(throws: (any Error).self) { try await guardian.setSleepDisabled(false) }
+    await power.setState(enabledState)
+    let held = try await store.acquireLock()
+    defer { held.release() }
+    #expect(await guardian.acknowledgeManualRestore() == false)
+    #expect(store.read() == marker)
+    #expect(store.readHeartbeat() != nil)
+    guard case .failed = await guardian.recovery else {
+      Issue.record("expected the failed recovery to stay")
+      return
+    }
   }
 
   @Test func aStaleMarkerIsRevertedBeforeANewSessionStarts() async throws {

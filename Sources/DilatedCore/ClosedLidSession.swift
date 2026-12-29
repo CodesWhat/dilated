@@ -379,17 +379,17 @@ public actor ClosedLidSessionGuard: ClosedLidPowerControlling {
     return observed
   }
 
-  /// Called after the password-backed restore. Clears a failed revert once macOS confirms sleep
-  /// is back on; returns false (and changes nothing) when it isn't.
+  /// Called after the password-backed restore. Takes the lock before reading macOS, so an enable
+  /// still in flight lands first, then clears a failed revert once sleep is confirmed back on.
+  /// Returns false (and changes nothing) when the lock can't be taken or sleep isn't confirmed.
   public func acknowledgeManualRestore() async -> Bool {
+    guard let lock = try? await store.acquireLock(timeout: lockTimeout) else { return false }
+    defer { lock.release() }
     guard await power.readback().confirmedDisabled else { return false }
-    if let lock = try? await store.acquireLock(timeout: lockTimeout) {
-      if let marker = store.read() {
-        store.clear(generation: marker.generation)
-      } else {
-        store.clearUnreadable()
-      }
-      lock.release()
+    if let marker = store.read() {
+      store.clear(generation: marker.generation)
+    } else {
+      store.clearUnreadable()
     }
     session = nil
     store.clearHeartbeat()
