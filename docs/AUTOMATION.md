@@ -108,6 +108,11 @@ can keep the Mac awake until its next refresh. It releases its local hold
 when it sees the pause or hits a power limit. The command keeps running and
 `dilated run` returns its exit status.
 
+Ctrl-C reaches the command from the terminal itself. If another program needs to
+interrupt a `dilated run` in the foreground of a terminal, have it signal the whole
+process group or send SIGTERM. A SIGINT or SIGQUIT sent only to `dilated` there
+isn't passed on, because the command could then be interrupted twice.
+
 When the app is available, the runner registers a renewable hold. If the app
 crashes, quits or installs an update, the runner can stay awake locally and
 register again after relaunch. It checks saved state while offline and respects
