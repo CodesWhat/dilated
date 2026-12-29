@@ -23,6 +23,7 @@ import ViewInspector
       defer { controller.close() }
       let window = try #require(controller.window)
       let host = try #require(controller.hostingViewForTesting as? NSHostingView<SettingsContent>)
+      controller.markPresented()
       controller.navigation.show(.keepAwake)
       try render(host)
       let field = try #require(
@@ -55,6 +56,7 @@ import ViewInspector
       defer { controller.close() }
       let window = try #require(controller.window)
       let host = try #require(controller.hostingViewForTesting as? NSHostingView<SettingsContent>)
+      controller.markPresented()
       controller.navigation.show(.keepAwake)
       try render(host)
       let field = try #require(
@@ -72,6 +74,50 @@ import ViewInspector
       #expect(model.settings.presets == [5, 45])
     }
 
+    @Test func closingTheWindowKeepsAnUnsavedPresetsDraftButNotAStaleField() throws {
+      _ = NSApplication.shared
+      FontRegistry.registerBundledFonts()
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
+      defer { model.shutdown() }
+      let controller = SettingsWindow(model: model)
+      defer { controller.close() }
+      let window = try #require(controller.window)
+      let host = try #require(controller.hostingViewForTesting as? NSHostingView<SettingsContent>)
+      func field() throws -> NSTextField {
+        try #require(
+          descendants(of: host).compactMap { $0 as? NSTextField }.first {
+            $0.placeholderString == "15, 30, 60"
+          })
+      }
+      func reopen() throws {
+        controller.windowWillClose(.init(name: NSWindow.willCloseNotification))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        controller.markPresented()
+        controller.navigate(to: .keepAwake)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        try render(host)
+      }
+      controller.markPresented()
+      controller.navigate(to: .keepAwake)
+      try render(host)
+      try #require(window.makeFirstResponder(try field()))
+      let editor = try #require(try field().currentEditor() as? NSTextView)
+      editor.insertText(
+        "30, ", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+      try render(host)
+      try reopen()
+      #expect(try field().stringValue == "30, ")
+
+      controller.windowWillClose(.init(name: NSWindow.willCloseNotification))
+      RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+      try #require(model.applyPresets(text: "10, 20"))
+      try reopen()
+      #expect(try field().stringValue == AppModel.presetsText(model.settings.presets))
+    }
+
     @Test func sidebarSymbolsStayHiddenFromAccessibility() throws {
       _ = NSApplication.shared
       FontRegistry.registerBundledFonts()
@@ -83,7 +129,7 @@ import ViewInspector
       model.settings.onboardingComplete = true
       var mounted: SettingsContent?
       defer { mounted = nil }
-      var content = SettingsContent(model: model)
+      var content = SettingsContent(model: model, navigation: .loaded())
       content.didAppear = { mounted = $0 }
       let host = NSHostingView(rootView: content)
       host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
@@ -109,7 +155,7 @@ import ViewInspector
       model.settings.defaultMinutes = 45
       var mounted: SettingsContent?
       defer { mounted = nil }
-      var content = SettingsContent(model: model)
+      var content = SettingsContent(model: model, navigation: .loaded())
       content.didAppear = { mounted = $0 }
       let host = NSHostingView(rootView: content)
       host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
@@ -137,7 +183,7 @@ import ViewInspector
       model.settings.defaultMinutes = 45
       var mounted: SettingsContent?
       defer { mounted = nil }
-      var content = SettingsContent(model: model)
+      var content = SettingsContent(model: model, navigation: .loaded())
       content.didAppear = { mounted = $0 }
       let host = NSHostingView(rootView: content)
       host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
@@ -188,7 +234,7 @@ import ViewInspector
       #expect(model.closedLidOverview == "Closed lid is on for this run of Dilated.")
       var mounted: SettingsContent?
       defer { mounted = nil }
-      var content = SettingsContent(model: model)
+      var content = SettingsContent(model: model, navigation: .loaded())
       content.didAppear = { mounted = $0 }
       let host = NSHostingView(rootView: content)
       host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
@@ -218,7 +264,7 @@ import ViewInspector
       try #require(model.settingsRecoveryIssue != nil)
       var mounted: SettingsContent?
       defer { mounted = nil }
-      var content = SettingsContent(model: model)
+      var content = SettingsContent(model: model, navigation: .loaded())
       content.didAppear = { mounted = $0 }
       let host = NSHostingView(rootView: content)
       host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)
@@ -252,7 +298,7 @@ import ViewInspector
       try #require(model.engine.holds.count == 1)
       var mounted: SettingsContent?
       defer { mounted = nil }
-      var content = SettingsContent(model: model)
+      var content = SettingsContent(model: model, navigation: .loaded())
       content.didAppear = { mounted = $0 }
       let host = NSHostingView(rootView: content)
       host.frame = NSRect(x: 0, y: 0, width: 760, height: 600)

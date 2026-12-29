@@ -27,6 +27,7 @@ All notable changes to Dilated are documented here. The format follows
 - Updated Sparkle to 2.11.1, which hardens how it applies updates.
 - Button, setting and error text is plainer, uses one casing per action and says "closed lid" as a noun. Copy version no longer adds "Direct".
 - `dilated --help` lists `--json`, `release --label` and what `package-check` does, and the `hold` and duration errors show what to type.
+- Dilated uses less CPU and memory during a hold, because the Settings page is only drawn while its window is open.
 
 ## [2.6.0] - 2026-12-28
 

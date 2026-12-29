@@ -23,6 +23,7 @@ import ViewInspector
       defer {
         controller.close()
       }
+      controller.markPresented()
       let window = try #require(controller.window)
       let host = try #require(controller.hostingViewForTesting as? NSHostingView<SettingsContent>)
       try render(host)

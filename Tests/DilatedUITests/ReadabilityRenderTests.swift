@@ -226,7 +226,7 @@ import Testing
       ("", window), ("-min", SettingsTheme.minimumSize),
       ("-full", NSSize(width: window.width, height: 1800)),
     ] {
-      let navigation = SettingsNavigation()
+      let navigation = SettingsNavigation.loaded()
       navigation.show(scene.page)
       var content = SettingsContent(model: model, navigation: navigation)
       Self.fake(&content)
@@ -251,7 +251,7 @@ import Testing
       ("", window), ("-min", SettingsTheme.minimumSize),
       ("-full", NSSize(width: window.width, height: 2400)),
     ] {
-      let navigation = SettingsNavigation()
+      let navigation = SettingsNavigation.loaded()
       prepare(navigation)
       var content = SettingsContent(model: model, navigation: navigation)
       Self.fake(&content)
