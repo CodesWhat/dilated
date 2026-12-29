@@ -256,6 +256,141 @@ import Testing
     #expect(rig.reports.first?.contains("released") == true)
   }
 
+  @Test func aHoldSetAsideForTheUsersReturnIsWaitedFor() throws {
+    let rig = try Rig()
+    rig.replies = Array(repeating: .success(setAside), count: 3)
+    for _ in 1...3 { rig.second() }
+    #expect(rig.keepAwake.keepingAwake)
+    #expect(rig.assertions.held.isEmpty)
+    #expect(rig.assertions.releases == 1)
+    #expect(rig.sent.map(\.action) == [.renew, .renew, .renew])
+    #expect(rig.reports == [paused])
+  }
+
+  @Test(arguments: [false, true])
+  func aLeaseThatRanOutWhileTheUserWasAwayIsWaitedFor(alreadyWaiting: Bool) throws {
+    let rig = try Rig()
+    let lapsed: [Result<ControlResponse, any Error>] = [.success(notFound), .success(refused)]
+    rig.replies = (alreadyWaiting ? [.success(setAside)] : []) + lapsed + lapsed
+    for _ in 1...(alreadyWaiting ? 3 : 2) { rig.second() }
+    #expect(rig.keepAwake.keepingAwake)
+    #expect(rig.keepAwake.managedID == rig.managedID)
+    #expect(rig.assertions.held.isEmpty)
+    #expect(rig.assertions.releases == 1)
+    #expect(
+      rig.sent.map(\.action)
+        == (alreadyWaiting ? [.renew] : []) + [.renew, .runner, .renew, .runner])
+    #expect(rig.reports == [paused])
+  }
+
+  @Test(arguments: [false, true])
+  func aRenewOrRegisterThatSucceedsEndsTheWait(lapsed: Bool) throws {
+    let rig = try Rig()
+    let next = lapsed ? UUID() : rig.managedID
+    rig.replies = [.success(setAside)]
+    rig.second()
+    #expect(rig.assertions.held.isEmpty)
+    rig.replies =
+      (lapsed ? [.success(notFound)] : []) + [.success(ControlResponse(ok: true, id: next))]
+    rig.second()
+    #expect(rig.keepAwake.keepingAwake)
+    #expect(rig.keepAwake.managedID == next)
+    #expect(rig.assertions.held.count == 1)
+    #expect(rig.reports == [paused])
+  }
+
+  @Test(arguments: [false, true])
+  func aStopEndsKeepAwakeWithoutRegistering(waiting: Bool) throws {
+    let rig = try Rig()
+    if waiting {
+      rig.replies = [.success(setAside)]
+      rig.second()
+      #expect(rig.keepAwake.keepingAwake)
+    }
+    rig.replies = [.success(refused)]
+    rig.second()
+    #expect(!rig.keepAwake.keepingAwake)
+    #expect(rig.sent.allSatisfy { $0.action == .renew })
+    #expect(rig.assertions.held.isEmpty)
+    #expect(rig.reports.last?.hasPrefix("Keep-awake ended: Automation is paused.") == true)
+    #expect(rig.reports.count == (waiting ? 2 : 1))
+  }
+
+  @Test func aReleaseEndsAWaitingRun() throws {
+    let rig = try Rig()
+    var released = notFound
+    released.released = true
+    rig.replies = [.success(setAside), .success(released)]
+    rig.second()
+    #expect(rig.keepAwake.keepingAwake)
+    rig.second()
+    #expect(!rig.keepAwake.keepingAwake)
+    #expect(rig.sent.map(\.action) == [.renew, .renew])
+    #expect(rig.reports.last?.contains("the hold was released") == true)
+  }
+
+  @Test(arguments: [false, true])
+  func aWaitingRunChecksTheSavedStateWhileTheAppCantAnswer(unreachable: Bool) throws {
+    let rig = try Rig()
+    let silent: Result<ControlResponse, any Error> =
+      unreachable ? .failure(AppConnectionUnavailable(text: "down")) : .success(unavailable)
+    rig.replies = [.success(setAside), silent]
+    rig.second()
+    rig.second()
+    #expect(rig.keepAwake.keepingAwake)
+    #expect(rig.assertions.held.isEmpty)
+    #expect(rig.reports == [paused])
+    // The app that was keeping the hold aside quit, which saves the pause.
+    rig.snapshot = .success(EngineSnapshot(automationPaused: true))
+    rig.replies = [silent]
+    rig.second()
+    #expect(!rig.keepAwake.keepingAwake)
+    #expect(rig.reports.last?.contains("automation is paused") == true)
+  }
+
+  @Test func aPowerLimitStillEndsAWaitingRun() throws {
+    let rig = try Rig()
+    rig.replies = [.success(setAside)]
+    rig.second()
+    #expect(rig.keepAwake.keepingAwake)
+    rig.power = PowerState(lowPowerMode: true)
+    rig.second()
+    #expect(!rig.keepAwake.keepingAwake)
+    #expect(rig.reports.count == 2)
+    #expect(rig.sent.count == 1)
+  }
+
+  @Test func aRunThatHasWaitedNoLongerAsksForClosedLid() throws {
+    let rig = try Rig(closedLid: true)
+    let again: [Result<ControlResponse, any Error>] = [
+      .success(notFound), .success(ControlResponse(ok: true, id: rig.managedID)),
+    ]
+    rig.replies = [.success(setAside)] + again + again
+    for _ in 1...3 { rig.second() }
+    let registered = rig.sent.filter { $0.action == .runner }
+    #expect(registered.map(\.closedLid) == [false, false])
+  }
+
+  private var paused: String {
+    "Keep-awake is paused until you return. The command is still running."
+  }
+
+  /// The app's answer to a renew while it keeps the hold for the user's return.
+  private var setAside: ControlResponse {
+    var response = refused
+    response.setAside = true
+    return response
+  }
+
+  private var refused: ControlResponse {
+    ControlResponse(ok: false, message: "Automation is paused.", code: "automationPaused")
+  }
+
+  /// Worded unlike anything the runner could match on: only the code counts.
+  private var notFound: ControlResponse {
+    ControlResponse(ok: false, message: "Introuvable.", code: "holdNotFound")
+  }
+
   private var unavailable: ControlResponse {
     ControlResponse(ok: false, message: "Dilated is quitting.", code: "unavailable")
   }
@@ -380,5 +515,106 @@ import Testing
     rig.second()
     #expect(rig.sent.count == 3)
     #expect(rig.keepAwake.keepingAwake)
+  }
+}
+
+/// `dilated run` against the app's own router and engine, on a hand-set clock.
+@MainActor private final class Session {
+  var clock = Date(timeIntervalSince1970: 1_000_000)
+  var engine = WakeEngine()
+  var sent: [ControlAction] = []
+  var reply: ControlResponse?
+  var reports: [String] = []
+  let assertions = FakeAssertions()
+  var keepAwake: RunKeepAwake!
+
+  init() throws {
+    var local = WakeEngine()
+    _ = try local.start(source: .manual, label: "build", duration: nil, now: clock)
+    let registered = ControlRouter.handle(
+      ControlRequest(action: .runner, label: "build", duration: RunKeepAwake.leaseSeconds),
+      engine: &engine, now: clock)
+    keepAwake = RunKeepAwake(
+      local: local, managedID: try #require(registered.id), label: "build", displayAwake: false,
+      lowPowerOverride: false, assertions: assertions,
+      environment: .init(
+        now: { [unowned self] in clock }, readPower: { PowerState() },
+        send: { [unowned self] request in
+          sent.append(request.action)
+          let response = ControlRouter.handle(request, engine: &engine, now: clock)
+          reply = response
+          return response
+        },
+        loadSnapshot: { [unowned self] in engine.snapshot },
+        report: { [unowned self] in reports.append($0) }))
+    try assertions.synchronize(holds: local.holds, now: clock)
+  }
+
+  func run(seconds: Int) {
+    for _ in 0..<seconds {
+      clock.addTimeInterval(1)
+      engine.tick(now: clock)
+      keepAwake.refresh()
+    }
+  }
+}
+
+@MainActor struct RunUserSwitchTests {
+  /// Within the 30 s lease the app brings the same hold back. After it, the run registers again.
+  @Test(arguments: [5, 90])
+  func keepAwakeComesBackWithTheUser(away: Int) throws {
+    let session = try Session()
+    let first = try #require(session.keepAwake.managedID)
+    session.run(seconds: 2)
+    session.engine.suspendForUserSwitch(capture: true, now: session.clock)
+    session.run(seconds: away)
+    #expect(session.keepAwake.keepingAwake)
+    #expect(session.assertions.held.isEmpty)
+    #expect(session.engine.holds.isEmpty)
+    #expect(
+      session.reports == [
+        "Keep-awake is paused until you return. The command is still running."
+      ])
+
+    _ = session.engine.resumeAfterUserReturn(now: session.clock)
+    session.run(seconds: 1)
+    #expect(session.keepAwake.keepingAwake)
+    #expect(session.assertions.held.count == 1)
+    #expect(session.engine.holds.map(\.id) == [try #require(session.keepAwake.managedID)])
+    #expect((session.keepAwake.managedID == first) == (away < 30))
+    #expect(session.reports.count == 1)
+  }
+
+  @Test(arguments: [5, 90])
+  func aStopWhileAwayIsFinal(away: Int) throws {
+    let session = try Session()
+    session.run(seconds: 2)
+    session.engine.suspendForUserSwitch(capture: true, now: session.clock)
+    session.run(seconds: away)
+    #expect(session.keepAwake.keepingAwake)
+    session.engine.stopAll(now: session.clock)
+    session.sent = []
+    session.run(seconds: 2)
+    // A plain pause, not a missing hold, so there's nothing to register again.
+    #expect(session.reply?.code == "automationPaused")
+    #expect(session.reply?.setAside == nil)
+    #expect(session.sent == [.renew])
+    #expect(!session.keepAwake.keepingAwake)
+    #expect(session.assertions.held.isEmpty)
+    _ = session.engine.resumeAfterUserReturn(now: session.clock)
+    #expect(session.engine.holds.isEmpty)
+  }
+
+  @Test func withoutResumeOnReturnTheSwitchEndsKeepAwake() throws {
+    let session = try Session()
+    session.run(seconds: 2)
+    session.engine.suspendForUserSwitch(capture: false, now: session.clock)
+    session.run(seconds: 2)
+    #expect(!session.keepAwake.keepingAwake)
+    #expect(session.assertions.held.isEmpty)
+    #expect(session.reports.count == 1)
+    #expect(
+      session.reports.first?.hasPrefix(
+        "Keep-awake ended: \(WakeError.automationPaused.localizedDescription)") == true)
   }
 }
