@@ -8,6 +8,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Fixed
 
+- Running Dilated from its disk image no longer creates agent hooks, an OpenCode plugin or a `dilated` link that break when the image is ejected. It asks you to move it to Applications first.
 - Claude Code keeps your Mac awake while its background agents or workflows are still running.
 - A Claude Code or Codex turn that another tool's Stop hook continues is held again.
 - Pressing Esc in Claude Code 2.1.335 or later releases the hold. An agent still running in the background starts it again at its next tool result.

@@ -41,10 +41,12 @@ import ViewInspector
     let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: home) }
     let executable = URL(fileURLWithPath: "/usr/bin/true")
-    let setup = FirstRunAgentSetup(home: home, executable: executable)
+    var setup = FirstRunAgentSetup(home: home, executable: executable)
+    setup.isOnReadOnlyVolume = { _ in false }
     let path = try #require(tool.settingsPath)
-    let hooks = AgentHookInstallation(
+    var hooks = AgentHookInstallation(
       settingsURL: home.appendingPathComponent(path), executable: executable, tool: tool)
+    hooks.isOnReadOnlyVolume = { _ in false }
     let view = AgentHooksSettings(report: { _ in }, installation: hooks)
     try view.inspect().find(button: "Set up").tap()
     #expect(try hooks.health() == .installed)
@@ -59,11 +61,13 @@ import ViewInspector
     let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: home) }
     let executable = URL(fileURLWithPath: "/usr/bin/true")
-    let setup = FirstRunAgentSetup(home: home, executable: executable)
+    var setup = FirstRunAgentSetup(home: home, executable: executable)
+    setup.isOnReadOnlyVolume = { _ in false }
     let config = home.appendingPathComponent(".gemini/config")
-    let hooks = AgentHookInstallation(
+    var hooks = AgentHookInstallation(
       settingsURL: config.appendingPathComponent("hooks.json"), executable: executable,
       tool: .antigravity)
+    hooks.isOnReadOnlyVolume = { _ in false }
     try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
     // The folder sits inside Gemini CLI's, so both are suggested.
     #expect(setup.detected() == [.gemini, .antigravity])
@@ -87,7 +91,8 @@ import ViewInspector
     let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: home) }
     let gemini = home.appendingPathComponent(".gemini")
-    let setup = FirstRunAgentSetup(home: home, executable: URL(fileURLWithPath: "/usr/bin/true"))
+    var setup = FirstRunAgentSetup(home: home, executable: URL(fileURLWithPath: "/usr/bin/true"))
+    setup.isOnReadOnlyVolume = { _ in false }
     try FileManager.default.createDirectory(at: gemini, withIntermediateDirectories: true)
     #expect(setup.detected() == [.gemini])
     // A file of that name isn't the agent's folder.
@@ -105,30 +110,53 @@ import ViewInspector
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       "adapter-ui-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: directory) }
-    let codex = AgentHookInstallation(
+    var codex = AgentHookInstallation(
       settingsURL: directory.appendingPathComponent("hooks.json"),
       executable: URL(fileURLWithPath: "/usr/bin/true"), tool: .codex)
+    codex.isOnReadOnlyVolume = { _ in false }
     var message = ""
     let view = AgentHooksSettings(report: { message = $0 }, installation: codex, tool: .codex)
     try view.inspect().find(button: "Set up").tap()
     #expect(try codex.health() == .installed)
     #expect(message.contains("trust"))
-    let plugin = OpenCodePluginInstallation(
+    var plugin = OpenCodePluginInstallation(
       file: directory.appendingPathComponent("dilated.js"),
       executable: URL(fileURLWithPath: "/usr/bin/true"))
+    plugin.isOnReadOnlyVolume = { _ in false }
     let pluginView = OpenCodeHooksSettings(report: { message = $0 }, installation: plugin)
     try pluginView.inspect().find(button: "Set up").tap()
     #expect(try plugin.health() == .installed)
     #expect(message.contains("Restart OpenCode"))
   }
 
+  @Test func aReadOnlyCopyShowsTheMessageOnceAndSetsNothingUp() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let message = "Move Dilated to Applications and open it from there first."
+    var setup = FirstRunAgentSetup(home: home, executable: URL(fileURLWithPath: "/usr/bin/true"))
+    setup.isOnReadOnlyVolume = { _ in true }
+    #expect(setup.install([.claude, .codex, .opencode]) == message)
+    #expect(!FileManager.default.fileExists(atPath: home.path))
+
+    var hooks = AgentHookInstallation(
+      settingsURL: home.appendingPathComponent("settings.json"),
+      executable: URL(fileURLWithPath: "/usr/bin/true"))
+    hooks.isOnReadOnlyVolume = { _ in true }
+    var reported = ""
+    let view = AgentHooksSettings(report: { reported = $0 }, installation: hooks)
+    try view.inspect().find(button: "Set up").tap()
+    #expect(reported == message)
+    #expect(!FileManager.default.fileExists(atPath: home.path))
+  }
+
   @Test func installButtonWritesOnlyTheSelectedClaudeSettings() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       "hooks-ui-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: directory) }
-    let installation = ClaudeHookInstallation(
+    var installation = ClaudeHookInstallation(
       settingsURL: directory.appendingPathComponent("settings.json"),
       executable: URL(fileURLWithPath: "/usr/bin/true"))
+    installation.isOnReadOnlyVolume = { _ in false }
     var message = ""
     let view = ClaudeHooksSettings(report: { message = $0 }, installation: installation)
     try view.inspect().find(button: "Set up").tap()

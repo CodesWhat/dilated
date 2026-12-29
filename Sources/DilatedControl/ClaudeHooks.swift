@@ -13,6 +13,8 @@ public struct AgentHookInstallation {
   public static let backupsToKeep = 5
   /// Test seam: runs between the snapshot read and the concurrent-edit check.
   var beforeWriteCheck: (() throws -> Void)?
+  /// Test seam: whether the executable is somewhere a saved path would stop working.
+  package var isOnReadOnlyVolume: (URL) -> Bool = ReadOnlyVolume.contains
   private var marker: String { " agent " + tool.commandName + " --pid " }
   private var usesNeutralWrapper: Bool {
     tool == .gemini || tool == .antigravity || tool == .grok || tool.usesFlatHooks
@@ -174,6 +176,7 @@ public struct AgentHookInstallation {
   }
 
   public func install() throws {
+    if isOnReadOnlyVolume(executable) { throw ReadOnlyVolume.refusal }
     if try health() == .installed { return }
     try change(install: true)
   }

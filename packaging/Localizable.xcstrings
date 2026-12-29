@@ -11809,6 +11809,22 @@
         }
       }
     },
+    "Move Dilated to Applications and open it from there first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lege Dilated zuerst in „Programme“ und öffne es von dort."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Dilated to Applications and open it from there first."
+          }
+        }
+      }
+    },
     "Move preferences to another Mac" : {
       "localizations" : {
         "de" : {

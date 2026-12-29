@@ -102,6 +102,8 @@ struct ClickBehaviorPicker: View {
 struct FirstRunAgentSetup {
   var home = FileManager.default.homeDirectoryForCurrentUser
   var executable = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/dilated")
+  /// Test seam: whether the executable is somewhere a saved path would stop working.
+  package var isOnReadOnlyVolume: (URL) -> Bool = ReadOnlyVolume.contains
 
   /// Any one of these folders means the agent is there.
   private func folders(for tool: AgentHookTool) -> [URL] {
@@ -140,19 +142,22 @@ struct FirstRunAgentSetup {
       return String(
         localized: "The command line tool isn't available in this copy of Dilated.")
     }
+    if isOnReadOnlyVolume(executable) { return ReadOnlyVolume.refusal.localizedDescription }
     var installed: [String] = []
     var failures: [String] = []
     for tool in tools {
       do {
         if let path = tool.settingsPath {
-          try AgentHookInstallation(
-            settingsURL: home.appendingPathComponent(path), executable: executable, tool: tool
-          ).install()
+          var hooks = AgentHookInstallation(
+            settingsURL: home.appendingPathComponent(path), executable: executable, tool: tool)
+          hooks.isOnReadOnlyVolume = isOnReadOnlyVolume
+          try hooks.install()
         } else {
-          try OpenCodePluginInstallation(
+          var plugin = OpenCodePluginInstallation(
             file: home.appendingPathComponent(".config/opencode/plugins/dilated.js"),
-            executable: executable
-          ).install()
+            executable: executable)
+          plugin.isOnReadOnlyVolume = isOnReadOnlyVolume
+          try plugin.install()
         }
         installed.append(tool.title)
       } catch {

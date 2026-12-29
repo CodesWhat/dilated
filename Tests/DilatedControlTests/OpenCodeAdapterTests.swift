@@ -103,13 +103,16 @@ struct OpenCodeAdapterTests {
       "plugin-repair-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: directory) }
     let target = directory.appendingPathComponent("managed.js")
-    let original = OpenCodePluginInstallation(
+    var original = OpenCodePluginInstallation(
       file: target, executable: URL(fileURLWithPath: "/usr/bin/true"))
+    // The system volume is read-only, and these tests aren't about that.
+    original.isOnReadOnlyVolume = { _ in false }
     try original.install()
     let link = directory.appendingPathComponent("dilated.js")
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-    let installation = OpenCodePluginInstallation(
+    var installation = OpenCodePluginInstallation(
       file: link, executable: URL(fileURLWithPath: "/usr/bin/true"))
+    installation.isOnReadOnlyVolume = { _ in false }
     let modified = try Data(contentsOf: target) + Data("// changed\n".utf8)
     try modified.write(to: target)
     #expect(try installation.health() == .drifted)
@@ -133,8 +136,9 @@ struct OpenCodeAdapterTests {
     let file = directory.appendingPathComponent("dilated.js")
     let original = Data("export const Mine = () => ({});".utf8)
     try original.write(to: file)
-    let installation = OpenCodePluginInstallation(
+    var installation = OpenCodePluginInstallation(
       file: file, executable: URL(fileURLWithPath: "/usr/bin/true"))
+    installation.isOnReadOnlyVolume = { _ in false }
     #expect(throws: (any Error).self) { try installation.install() }
     #expect(throws: (any Error).self) { try installation.remove() }
     #expect(try Data(contentsOf: file) == original)
