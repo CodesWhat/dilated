@@ -21,6 +21,8 @@ All notable changes to Dilated are documented here. The format follows
 - Closed lid you turn on yourself for an agent's hold stays on when you turn off the agents switch or the run goes quiet.
 - Closed lid can't be turned on while an update or removal is waiting to start, which would have turned it straight off again.
 - A new USB trigger condition no longer describes how it matches before you choose a device.
+- Cancelling the removal of the closed lid permission says closed lid went off, instead of "Nothing changed".
+- A failed closed lid permission change no longer shows the error from an earlier attempt.
 
 ### Changed
 
