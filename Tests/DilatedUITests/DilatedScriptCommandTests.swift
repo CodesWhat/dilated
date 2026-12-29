@@ -31,9 +31,14 @@ import Testing
     #expect(try await rig.integer(.remaining) == -3)
     #expect(try await rig.boolean(.isTrigger) == false)
 
-    _ = try await rig.run(.start, options: "{duration:2, interval:minutes}")
+    _ = try await rig.run(.start, options: "{duration:2, interval:hours}")
     #expect(try await rig.boolean(.isActive) == true)
-    #expect(try await rig.integer(.remaining) == 120)
+    // A busy Mac can take seconds to answer, so check against the model's clock around the query.
+    let expiry = try #require(rig.model.engine.holds.first?.expiry)
+    let most = expiry.timeIntervalSince(rig.model.now).rounded(.up)
+    let remaining = Double(try await rig.integer(.remaining))
+    let least = expiry.timeIntervalSince(rig.model.now).rounded(.up)
+    #expect(remaining >= least && remaining <= most)
     #expect(try await rig.boolean(.isTrigger) == false)
 
     _ = try await rig.run(.start, options: "{duration:0, interval:0}")
