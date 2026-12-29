@@ -1,3 +1,3 @@
 Interrupting or killing "dilated run", or closing its terminal, now reaches your command instead of crashing dilated.
 Claude Code keeps your Mac awake while its background agents are still working, and pressing Esc releases the hold. To get the Esc fix, click Repair on the Agents page. It needs Claude Code 2.1.101 or later, because older versions ignore their whole settings file over the new entry.
-There are also fixes to triggers, closed lid, updates and Bluetooth conditions.
+There are also fixes to keyboard shortcuts, triggers, closed lid, updates and Bluetooth conditions.
