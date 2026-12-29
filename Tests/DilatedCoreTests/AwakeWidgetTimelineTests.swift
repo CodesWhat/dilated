@@ -162,4 +162,24 @@ struct AwakeWhileNeededTests {
     let plain = try JSONEncoder().encode(try self.state([(.manual, "Manual timer", 60)]))
     #expect(!String(decoding: plain, as: UTF8.self).contains("whileNeeded"))
   }
+
+  @Test func theEndTextNamesTheDayOnlyWhenItIsNotTheEntrysDay() throws {
+    let locale = Locale(identifier: "en_US")
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.locale = locale
+    calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+    func date(_ day: Int, _ hour: Int, _ minute: Int) throws -> Date {
+      try #require(
+        calendar.date(from: .init(year: 2026, month: 3, day: day, hour: hour, minute: minute)))
+    }
+    func text(_ end: Date, _ entry: Date) -> String {
+      AwakeWidgetTimeline.endText(end, from: entry, locale: locale, calendar: calendar)
+        // The system puts narrow no-break spaces before AM and PM.
+        .replacingOccurrences(of: "\u{202F}", with: " ")
+    }
+    let entry = try date(10, 9, 0)
+    #expect(text(try date(10, 19, 32), entry) == "7:32 PM")
+    #expect(text(try date(11, 19, 32), entry) == "Mar 11, 2026 at 7:32 PM")
+    #expect(text(try date(11, 0, 5), try date(10, 23, 55)) == "Mar 11, 2026 at 12:05 AM")
+  }
 }

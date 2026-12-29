@@ -25,6 +25,18 @@ public struct AwakeWidgetTimeline: Equatable, Sendable {
   public let entries: [AwakeWidgetEntry]
   public let refresh: Date?
 
+  /// When a hold ends, with the day if that isn't the day of the entry showing it.
+  public static func endText(
+    _ end: Date, from date: Date, locale: Locale = .autoupdatingCurrent,
+    calendar: Calendar = .autoupdatingCurrent
+  ) -> String {
+    var style = Date.FormatStyle(
+      date: calendar.isDate(end, inSameDayAs: date) ? .omitted : .abbreviated, time: .shortened,
+      locale: locale, calendar: calendar)
+    style.timeZone = calendar.timeZone
+    return end.formatted(style)
+  }
+
   public init(state: AwakeControlState?, hostIsRunning: Bool, now: Date) {
     guard let state, hostIsRunning else {
       entries = [.init(date: now, status: .off)]
