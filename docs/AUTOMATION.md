@@ -853,11 +853,13 @@ same one-hour window. Other background work, such as a shell command or a dev
 server, doesn't keep it. If another tool's Stop hook continues the turn, its next
 tool result starts the hold again.
 
-With Claude Code 2.1.335 or later, pressing Esc releases the hold. Older versions
-report nothing for an interrupted turn, so it can keep the hold until that
-one-hour renewal window ends and the remaining ten-minute lease expires. No hook
-activity means at most 70 minutes of awake time; use Dilated's Stop to release it
-immediately. Quiet turns longer than an hour need an explicit timed hold. The menu
+With Claude Code 2.1.335 or later, pressing Esc releases the hold. If an agent is
+still running in the background, its next tool result starts the hold again. Older
+versions report nothing for an interrupted turn, so it can keep the hold until
+that one-hour renewal window ends and the remaining ten-minute lease expires. No
+hook activity means at most 70 minutes of awake time; use Dilated's Stop to
+release it immediately. Quiet turns longer than an hour need an explicit timed
+hold. The menu
 labels the hold `decided by: hook`. The Awake and History pages show the tool's name.
 Dilated's Stop pauses automation, so later hooks cannot recreate an awake hold
 until Resume automation. Hook errors stay quiet and never block Claude.
