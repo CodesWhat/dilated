@@ -55,11 +55,11 @@ let chosen =
   smallest(bigEnough.filter { $0.pixelWidth >= 2 * $0.width })
   ?? smallest(bigEnough.filter { $0.pixelWidth == $0.width })
 
-guard let chosen else {
+if let chosen {
+  print("Chosen: \(describe(chosen))")
+} else {
   print("No mode is at least 1280 x 900 points. The display stays as it is.")
-  exit(0)
 }
-print("Chosen: \(describe(chosen))")
 
 // Everything above only reads. Nothing below runs outside CI.
 guard ProcessInfo.processInfo.environment["CI"] == "true" else {
@@ -67,18 +67,20 @@ guard ProcessInfo.processInfo.environment["CI"] == "true" else {
   exit(0)
 }
 
-var configuration: CGDisplayConfigRef?
-var result = CGBeginDisplayConfiguration(&configuration)
-if result == .success {
-  result = CGConfigureDisplayWithDisplayMode(configuration, display, chosen, nil)
+if let chosen {
+  var configuration: CGDisplayConfigRef?
+  var result = CGBeginDisplayConfiguration(&configuration)
   if result == .success {
-    result = CGCompleteDisplayConfiguration(configuration, .forSession)
-  } else {
-    CGCancelDisplayConfiguration(configuration)
+    result = CGConfigureDisplayWithDisplayMode(configuration, display, chosen, nil)
+    if result == .success {
+      result = CGCompleteDisplayConfiguration(configuration, .forSession)
+    } else {
+      CGCancelDisplayConfiguration(configuration)
+    }
   }
+  print(
+    result == .success
+      ? "Switched the display for this login session."
+      : "Couldn't switch the display (CGError \(result.rawValue)). It stays as it is.")
 }
-print(
-  result == .success
-    ? "Switched the display for this login session."
-    : "Couldn't switch the display (CGError \(result.rawValue)). It stays as it is.")
 lightenDesktop()
