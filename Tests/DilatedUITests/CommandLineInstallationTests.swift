@@ -123,6 +123,38 @@ struct CommandLineInstallationTests {
     #expect(try files.destinationOfSymbolicLink(atPath: fixture.link.path) == path)
   }
 
+  @Test func nothingIsLinkedFromAReadOnlyVolume() throws {
+    let fixture = try CLIInstallationFixture()
+    defer { fixture.cleanUp() }
+    var installation = fixture.installation
+    installation.isOnReadOnlyVolume = { _ in true }
+    let error = #expect(throws: (any Error).self) { try installation.install() }
+    #expect(
+      error?.localizedDescription
+        == "Move Dilated to Applications and open it from there first.")
+    #expect(!FileManager.default.fileExists(atPath: fixture.directory.path))
+  }
+
+  @Test func aReadOnlyCopyKeepsAMovedLinkAndCanStillRemoveItsOwn() throws {
+    let fixture = try CLIInstallationFixture()
+    defer { fixture.cleanUp() }
+    let files = FileManager.default
+    try files.createDirectory(at: fixture.directory, withIntermediateDirectories: true)
+    let old = fixture.root.appendingPathComponent("old/Dilated.app/Contents/MacOS/dilated").path
+    try files.createSymbolicLink(atPath: fixture.link.path, withDestinationPath: old)
+    var installation = fixture.installation
+    installation.isOnReadOnlyVolume = { _ in true }
+    #expect(throws: (any Error).self) { try installation.install() }
+    #expect(try files.destinationOfSymbolicLink(atPath: fixture.link.path) == old)
+
+    try files.removeItem(at: fixture.link)
+    _ = try fixture.installation.install()
+    // A link that's right doesn't count as installed while the copy is read-only.
+    #expect(throws: (any Error).self) { try installation.install() }
+    _ = try installation.remove()
+    #expect((try? files.destinationOfSymbolicLink(atPath: fixture.link.path)) == nil)
+  }
+
   @Test func anOwnedBrokenLinkCanStillBeRemoved() throws {
     let fixture = try CLIInstallationFixture()
     defer { fixture.cleanUp() }

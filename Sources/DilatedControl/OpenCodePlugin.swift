@@ -4,6 +4,8 @@ import Foundation
 public struct OpenCodePluginInstallation {
   public let file: URL
   public let executable: URL
+  /// Test seam: whether the executable is somewhere a saved path would stop working.
+  package var isOnReadOnlyVolume: (URL) -> Bool = ReadOnlyVolume.contains
   private let marker = "// Dilated agent adapter v1\n"
 
   public init(file: URL, executable: URL) {
@@ -90,6 +92,7 @@ public struct OpenCodePluginInstallation {
   }
 
   public func install() throws {
+    if isOnReadOnlyVolume(executable) { throw ReadOnlyVolume.refusal }
     let original = try existing()
     let data = try content()
     if original == data { return }

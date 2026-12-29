@@ -184,9 +184,11 @@ import ViewInspector
       let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
         UUID().uuidString)
       defer { try? FileManager.default.removeItem(at: directory) }
-      let installation = AgentHookInstallation(
+      var installation = AgentHookInstallation(
         settingsURL: directory.appendingPathComponent("hooks.json"),
         executable: URL(fileURLWithPath: "/usr/bin/true"), tool: .antigravity)
+      // The system volume is read-only, and this test isn't about that.
+      installation.isOnReadOnlyVolume = { _ in false }
       try installation.install()
       var root = try #require(
         JSONSerialization.jsonObject(with: Data(contentsOf: installation.settingsURL))

@@ -4,6 +4,8 @@ import Foundation
 struct CommandLineInstallation {
   let source: URL
   let directory: URL
+  /// Test seam: whether the executable is somewhere a saved path would stop working.
+  package var isOnReadOnlyVolume: (URL) -> Bool = ReadOnlyVolume.contains
   private var link: URL { directory.appendingPathComponent("dilated") }
   var isInstalled: Bool {
     (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == source.path
@@ -24,6 +26,7 @@ struct CommandLineInstallation {
       throw InputError(
         String(localized: "The command line tool isn't available in this copy of Dilated."))
     }
+    if isOnReadOnlyVolume(source) { throw ReadOnlyVolume.refusal }
     if isInstalled { return String(localized: "The command line tool is already installed.") }
     if isLeftBehind {
       try files.removeItem(at: link)

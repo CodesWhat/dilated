@@ -216,10 +216,12 @@ import Testing
         settingsURL: home.appendingPathComponent(".codex/hooks.json"), executable: executable,
         tool: .codex
       ).install()
-      try AgentHookInstallation(
+      var gemini = AgentHookInstallation(
         settingsURL: home.appendingPathComponent(".gemini/settings.json"),
-        executable: URL(fileURLWithPath: "/usr/bin/true"), tool: .gemini
-      ).install()
+        executable: URL(fileURLWithPath: "/usr/bin/true"), tool: .gemini)
+      // The system volume is read-only, and this render isn't about that.
+      gemini.isOnReadOnlyVolume = { _ in false }
+      try gemini.install()
     }
     let window = SettingsTheme.windowSize
     for (suffix, size) in [
