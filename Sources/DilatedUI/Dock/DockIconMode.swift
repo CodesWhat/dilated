@@ -46,9 +46,9 @@ struct DockWindowFacts: Equatable, Sendable {
   var canBecomeMain = true
   var isClosing = false
 
-  /// A miniaturized window still has a Dock tile, so it counts until it closes.
+  /// A miniaturized window still has a Dock tile, so it counts until it closes. AppKit says it can't become main.
   var countsForDock: Bool {
-    !isClosing && !isPanel && canBecomeMain && (isVisible || isMiniaturized)
+    !isClosing && !isPanel && (isMiniaturized || (isVisible && canBecomeMain))
   }
 
   @MainActor init(_ window: NSWindow, closing: NSWindow? = nil) {
