@@ -105,8 +105,9 @@ when it sees the pause or hits a power limit. The command keeps running and
 `dilated run` returns its exit status.
 
 When the app is available, the runner registers a renewable hold. If the app
-crashes, the runner can stay awake locally and register again after relaunch.
-It checks saved state while offline and respects Stop and individual releases.
+crashes, quits or installs an update, the runner can stay awake locally and
+register again after relaunch. It checks saved state while offline and respects
+Stop and individual releases.
 Renewable agent holds must obtain a new ID after their previous hold ends.
 Expired IDs are not resurrected.
 
