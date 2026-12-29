@@ -89,6 +89,37 @@ struct TriggerTests {
     #expect(engine.holds.count == 2)
   }
 
+  @Test func endingAHoldDuringGraceLeavesTheNextMatchFree() throws {
+    var rule = TriggerRule(name: "Build", criteria: [.process(name: "make")])
+    rule.dwellSeconds = 5
+    rule.graceSeconds = 60
+    var matching = TriggerInputs()
+    matching.processNames = ["make"]
+    var evaluator = TriggerEvaluator()
+    var engine = WakeEngine(now: start)
+    func read(_ input: TriggerInputs, at uptime: TimeInterval) {
+      evaluator.reconcile(
+        rules: [rule], inputs: input, engine: &engine, now: start, uptime: uptime)
+    }
+    read(matching, at: 100)
+    read(matching, at: 105)
+    let ended = try #require(engine.holds.first?.id)
+    read(.init(), at: 110)
+    #expect(evaluator.statuses[rule.id] == "Ending after grace period")
+    engine.stop(id: ended)
+    read(.init(), at: 111)
+    #expect(evaluator.statuses[rule.id] == "Waiting for conditions")
+    #expect(evaluator.activeHoldIDs.isEmpty)
+    read(.init(), at: 120)
+    #expect(engine.holds.isEmpty)
+    read(matching, at: 130)
+    #expect(evaluator.statuses[rule.id] == "Waiting for dwell period")
+    #expect(engine.holds.isEmpty)
+    read(matching, at: 135)
+    #expect(evaluator.statuses[rule.id] == "Keeping awake")
+    #expect(engine.holds.count == 1 && engine.holds.first?.id != ended)
+  }
+
   @Test func dwellAndGraceRejectFlappingAndUseElapsedTime() {
     var rule = TriggerRule(name: "Build", criteria: [.process(name: "make")])
     rule.dwellSeconds = 30
