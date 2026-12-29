@@ -4867,6 +4867,12 @@
     },
     "Closed lid is off, but its permission wasn't removed." : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus ist aus, aber die Berechtigung wurde nicht entfernt."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
