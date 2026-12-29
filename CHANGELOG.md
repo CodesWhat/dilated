@@ -50,6 +50,10 @@ All notable changes to Dilated are documented here. The format follows
 - The **Resume when you return** setting now says download holds and While an app runs aren't restored.
 - `dilated --help` lists the display and Low Power Mode options for `run`.
 - German text: a trigger set for every day reads correctly, help texts name the right page and command, and several features no longer go by two names.
+- Install and Remove for the command line tool work again when moving Dilated has left the old link broken.
+- When macOS refuses a saved shortcut, the others keep working and the message names the refused one.
+- The desktop widget shows the day a hold ends when that isn't today.
+- A custom menu bar icon with a thin transparent margin is no longer refused.
 
 ### Changed
 
