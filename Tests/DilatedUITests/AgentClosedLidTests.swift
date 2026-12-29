@@ -433,7 +433,7 @@ enum AgentLidExit: String, CaseIterable, Sendable {
       action: phase == .finished ? .release : .renew, id: run, duration: 600)
     request.agentPhase = phase
     let response = await model.control(request)
-    // A renewal is still refused: the lease is neither extended nor brought back.
+    // A renewal is still refused and brings nothing back.
     #expect(response.ok == (phase == .finished) && model.engine.holds.isEmpty)
     #expect(model.agentMenuTitles.isEmpty)
     model.handleSystemTransition(.userReturn)
@@ -445,6 +445,32 @@ enum AgentLidExit: String, CaseIterable, Sendable {
       #expect(model.engine.holds.map(\.id) == [run])
       #expect(model.agentMenuTitles == ["Claude Code is working"])
     }
+  }
+
+  @Test(arguments: [true, false])
+  func aRunsHoldOutlastsALongUserSwitchOnlyWhileItIsRenewed(renewing: Bool) async throws {
+    let fixture = await AgentLidFixture()
+    defer { fixture.close() }
+    let model = fixture.model!
+    model.settings.stopOnUserSwitch = true
+    model.settings.resumeOnUserReturn = true
+    var away: TimeInterval = 0
+    model.leaseDate = { Date().addingTimeInterval(away) }
+    let run = try await fixture.begin()
+    model.handleSystemTransition(.userSwitch)
+    // The renewer's own pace for a set-aside hold, for 25 minutes.
+    for _ in 0..<150 {
+      away += 10
+      guard renewing else { continue }
+      let response = await model.control(.init(action: .renew, id: run, duration: 600))
+      #expect(!response.ok && response.setAside == true)
+    }
+    #expect(model.engine.holds.isEmpty && fixture.assertions.syncs > 0)
+    model.handleSystemTransition(.userReturn)
+    #expect(model.engine.holds.map(\.id) == (renewing ? [run] : []))
+    let saved = try StateStore(directory: fixture.directory).load()
+    #expect(saved.holds.map(\.id) == (renewing ? [run] : []))
+    if renewing { await fixture.renewInBackground(run) }
   }
 
   @Test func aParkedRunComesBackOnlyWhileItsHoldIsStillSetAside() throws {
