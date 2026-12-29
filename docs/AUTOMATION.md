@@ -818,7 +818,9 @@ agents hold it.
 ## Claude Code hooks
 
 The Claude Code row on the Agents page sets up, checks,
-repairs or removes Dilated's hooks in `~/.claude/settings.json`. Existing settings
+repairs or removes Dilated's hooks in `~/.claude/settings.json`. You need Claude
+Code 2.1.101 or later. Older versions ignore the whole settings file, your own
+settings included, because they don't know the `Interrupt` entry. Existing settings
 and unrelated hooks are preserved. Each edit of an existing file saves a private
 `dilated-settings-<ID>.backup` beside it and keeps the newest five. Invalid JSON is refused without changing
 the file. Restart existing Claude sessions after changing hooks.
@@ -830,13 +832,20 @@ Claude settings, then repair. Removal remains available and preserves that setti
 
 A prompt starts one ten-minute hold per Claude session, with a detached renewer
 while the agent process lives, for up to one hour after the last prompt, tool or
-waiting hook. Tool calls renew the hold and extend that window. Stop, StopFailure and
-SessionEnd release it. Claude does not send Stop after a user interruption, so
-an interrupted turn can retain the hold until that one-hour renewal window ends
-and the remaining ten-minute lease expires. No hook activity means at most
-70 minutes of awake time; use Dilated's Stop to release it immediately. Quiet
-turns longer than an hour need an explicit timed hold. The menu labels the hold
-`decided by: hook`. The Awake and History pages show the tool's name.
+waiting hook. Tool calls renew the hold and extend that window. Stop, StopFailure,
+Interrupt and SessionEnd release it.
+
+Stop keeps the hold while background agents or workflows are running, within the
+same one-hour window. Other background work, such as a shell command or a dev
+server, doesn't keep it. If another tool's Stop hook continues the turn, its next
+tool result starts the hold again.
+
+With Claude Code 2.1.335 or later, pressing Esc releases the hold. Older versions
+report nothing for an interrupted turn, so it can keep the hold until that
+one-hour renewal window ends and the remaining ten-minute lease expires. No hook
+activity means at most 70 minutes of awake time; use Dilated's Stop to release it
+immediately. Quiet turns longer than an hour need an explicit timed hold. The menu
+labels the hold `decided by: hook`. The Awake and History pages show the tool's name.
 Dilated's Stop pauses automation, so later hooks cannot recreate an awake hold
 until Resume automation. Hook errors stay quiet and never block Claude.
 
