@@ -41,7 +41,9 @@ Choosing it adds a second link there, and Remove leaves Homebrew's link alone.
 
 Settings → Advanced → Command line tool → Install creates
 `~/.local/bin/dilated`, pointing at the CLI in the current app bundle. The
-installer refuses to replace another file or a link owned by another app.
+installer refuses to replace another file or a link owned by another app. The
+exception is a broken link to a `Dilated.app` that's no longer there, for example
+after you move the app. Install replaces that one.
 Once installed, the same button becomes Remove. Removal
 unlinks only the command pointing into this copy of the app, including a broken
 link to that exact path. It preserves the bundled CLI and unrelated commands.
