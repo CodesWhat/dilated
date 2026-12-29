@@ -242,6 +242,8 @@ private func appleEvent(
   }
 }
 
+private enum RelaunchRefusal: CaseIterable { case atOnce, afterARestore, atLogout }
+
 @MainActor struct QuitAppModelTests {
   private let folders = TestFolders()
 
@@ -573,6 +575,94 @@ private func appleEvent(
     #expect(quit.stayed == (restoreFails ? 1 : 0))
     #expect(store.exists == restoreFails)
     #expect(model.isStopped == !restoreFails)
+    await runner.allow()
+  }
+
+  @Test(arguments: RelaunchRefusal.allCases)
+  private func aRefusedUpdateRelaunchGoesBackToWorking(_ refusal: RelaunchRefusal) async throws {
+    let runner = FakeSudoRunner()
+    // Set up before the model exists, so its service can't recover the marker first.
+    if refusal == .afterARestore {
+      await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
+      await runner.deny()
+    }
+    let (fixture, model, _) = fixture(runner: runner, staleMarker: refusal == .afterARestore)
+    defer { model.shutdown() }
+    if refusal != .afterARestore { try await fixture.controller.enable(policy: .init()) }
+    if refusal == .atLogout { await runner.deny() }
+    model.updater.updateWillRelaunch()
+    let quit = QuitHarness()
+    if refusal == .atLogout { quit.event = appleEvent(reason: OSType(kAERestart)) }
+    #expect(
+      quit.controller.shouldTerminate(model)
+        == (refusal == .atLogout ? .terminateLater : .terminateCancel))
+    await waitUntil { await MainActor.run { quit.stayed == 1 } }
+    #expect(!model.isStopped)
+    #expect(!model.updater.blocksNewWork)
+    model.start(duration: 120)
+    #expect(model.engine.holds.count == 1)
+    try model.saveTrigger(.init(name: "AC", criteria: [.power(onBattery: false)]))
+    model.reconcileTriggers(.init())
+    #expect(model.engine.holds.map(\.label).contains("AC"))
+    await runner.allow()
+  }
+
+  @Test func aLaterQuitInstallsTheStagedUpdateAndKeepsTimers() throws {
+    let (fixture, model, _) = fixture(runner: FakeSudoRunner())
+    defer { model.shutdown() }
+    // The relaunch is refused because the timers can't be saved for it.
+    let file = StateStore(directory: fixture.directory).file
+    try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+    model.updater.updateWillRelaunch()
+    let quit = QuitHarness()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    #expect(quit.stayed == 1)
+    try FileManager.default.removeItem(at: file)
+    model.start(duration: 600)
+    try #require(model.engine.holds.count == 1)
+    #expect(quit.controller.shouldTerminate(model) == .terminateNow)
+    #expect(model.isStopped)
+    #expect(model.history.records.map(\.endReason) == [.update])
+    #expect(try StateStore(directory: fixture.directory).load().holds.count == 1)
+  }
+
+  @Test func aStagedUpdateLeavesAQuitWithClosedLidOnToRestoreSleep() async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, store) = fixture(runner: runner)
+    defer { model.shutdown() }
+    try await fixture.controller.enable(policy: .init())
+    model.updater.updateWillRelaunch()
+    let quit = QuitHarness()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    try #require(quit.stayed == 1)
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    await waitUntil { await MainActor.run { quit.terminations == 1 || quit.stayed == 2 } }
+    #expect(quit.terminations == 1 && quit.stayed == 1)
+    #expect(model.isStopped && !store.exists)
+    #expect(await runner.readback().effectiveDisabled == false)
+  }
+
+  /// A marker is a restore still owed, even before the service has said anything about it.
+  @Test func aStagedUpdateLeavesAQuitWithAMarkerToTheQuitThatCanBeForced() async throws {
+    let runner = FakeSudoRunner()
+    let (fixture, model, store) = fixture(runner: runner)
+    defer { model.shutdown() }
+    let file = StateStore(directory: fixture.directory).file
+    try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+    model.updater.updateWillRelaunch()
+    let quit = QuitHarness()
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    try #require(quit.stayed == 1)
+    try FileManager.default.removeItem(at: file)
+    await runner.setValue(.init(effectiveDisabled: true, storedDisabled: true))
+    await runner.deny()
+    try store.write(
+      ClosedLidSessionMarker(
+        pid: 999_999, processStartMicros: 1_000, generation: UUID(),
+        enabledAt: Date(timeIntervalSince1970: 1)))
+    #expect(quit.controller.shouldTerminate(model) == .terminateCancel)
+    await waitUntil { await MainActor.run { quit.stayed == 2 } }
+    #expect(quit.reasons.count == 1)
     await runner.allow()
   }
 

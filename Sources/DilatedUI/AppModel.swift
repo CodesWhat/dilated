@@ -631,6 +631,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       self.configureLidScreenSaver()
     }
     self.updater.onChange = { [weak self] in self?.onChange?() }
+    self.updater.onUnblock = { [weak self] in self?.refreshTriggers() }
     self.updater.activity = { [weak self] in self?.updateActivity ?? .starting }
     configureThermalObserver()
   }
@@ -924,6 +925,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         }
       onChange?()
     }
+    // A pause or schedule boundary that passed meanwhile was ignored. The stop above goes first.
+    refreshTriggers()
   }
   public func stop(id: UUID) { mutate { $0.stop(id: id) } }
   public func resumeAutomation() {
@@ -1495,7 +1498,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
   private var packageBlocker: PackageBlocker? {
     if stopped || preparingToQuit { return .quitting }
-    if updater.blocksNewWork { return .updating }
+    // A staged install still waits for this process to exit, so a package installer can't join it.
+    if updater.blocksNewWork || updater.installStaged { return .updating }
     if engine.desiredState.closedLid || closedLid.hasLease || closedLid.pendingEnable {
       return .closedLid
     }

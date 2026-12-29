@@ -713,6 +713,20 @@ enum AgentLidUpdate: String, CaseIterable, Sendable {
     #expect(model.message == "Dilated is installing an update. Try again after it reopens.")
   }
 
+  @Test func anUpdateWaitingForTheAppToQuitIsRefusedUntilItsCycleFinishes() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let updater = AppUpdater(driver: nil, activity: { .idle })
+    let model = makeModel(directory, updater: updater)
+    defer { model.shutdown() }
+    updater.updateWillRelaunch()
+    updater.relaunchRefused()
+    #expect(!(await model.prepareForPackage(.update, app: app)))
+    #expect(model.message == "Dilated is installing an update. Try again after it reopens.")
+    updater.updateFinished(error: nil)
+    #expect(await model.prepareForPackage(.update, app: app))
+  }
+
   @Test func aClientThatLeavesDuringTheWaitPreparesNothing() async throws {
     let directory = scratch()
     defer { try? FileManager.default.removeItem(at: directory) }

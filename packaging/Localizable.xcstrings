@@ -17985,6 +17985,22 @@
         }
       }
     },
+    "The update is ready. Quit Dilated to install it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Update ist bereit. Beende Dilated, um es zu installieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The update is ready. Quit Dilated to install it."
+          }
+        }
+      }
+    },
     "These preferences already match this Mac." : {
       "localizations" : {
         "de" : {

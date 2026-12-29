@@ -22,6 +22,8 @@ enum UpdateLaunchPolicy {
 @MainActor @Observable public final class AppUpdater: UpdateDriverDelegate {
   @ObservationIgnored private let driver: (any UpdateDriving)?
   @ObservationIgnored var onChange: (() -> Void)?
+  /// Called when work can start again after an install blocked it.
+  @ObservationIgnored var onUnblock: (() -> Void)?
   @ObservationIgnored var activity: () -> UpdateActivity
   @ObservationIgnored private var pendingInstall: (() -> Void)?
   private var requestedStart = false
@@ -30,6 +32,8 @@ enum UpdateLaunchPolicy {
   private var driverCanCheck = false
   private var currentActivity = UpdateActivity.starting
   public private(set) var blocksNewWork = false
+  /// Sparkle's installer is waiting for this process to exit, even while work isn't blocked.
+  private(set) var installStaged = false
   public private(set) var hasUpdate = false
   public private(set) var automaticallyChecksForUpdates = false
   public private(set) var errorMessage: String?
@@ -44,6 +48,9 @@ enum UpdateLaunchPolicy {
     }
     if blocksNewWork {
       return String(localized: "Installing the update. Dilated will reopen when it's ready.")
+    }
+    if installStaged {
+      return String(localized: "The update is ready. Quit Dilated to install it.")
     }
     if pendingInstall != nil {
       return String(localized: "Waiting for closed-lid mode and permission changes to finish.")
@@ -91,7 +98,7 @@ enum UpdateLaunchPolicy {
     }
     if currentActivity == .idle, let install = pendingInstall {
       pendingInstall = nil
-      blocksNewWork = true
+      blockForInstall()
       install()
     }
   }
@@ -143,7 +150,7 @@ enum UpdateLaunchPolicy {
   }
   public func postponeInstallation(_ install: @escaping () -> Void) -> Bool {
     if activity() == .idle {
-      blocksNewWork = true
+      blockForInstall()
       return false
     }
     pendingInstall = install
@@ -154,10 +161,27 @@ enum UpdateLaunchPolicy {
     refreshActivity()
     onChange?()
   }
-  public func updateWillRelaunch() { blocksNewWork = true }
+  public func updateWillRelaunch() { blockForInstall() }
+  /// Blocks new work while the staged install goes ahead.
+  func blockForInstall() {
+    blocksNewWork = true
+    installStaged = true
+  }
+  /// The app stayed open instead of quitting for the install, so work starts again. The install
+  /// stays staged.
+  func relaunchRefused() {
+    unblock()
+    onChange?()
+  }
+  private func unblock() {
+    guard blocksNewWork else { return }
+    blocksNewWork = false
+    onUnblock?()
+  }
   public func updateFinished(error: (any Error)?) {
     pendingInstall = nil
-    blocksNewWork = false
+    installStaged = false
+    unblock()
     hasUpdate = false
     errorMessage =
       (error as NSError?)?.domain == "DilatedUpdates"  // not localized: error domain
