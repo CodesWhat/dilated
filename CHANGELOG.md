@@ -8,6 +8,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ### Fixed
 
+- The website now counts clicks on all three Mac download links. It missed the two at the top of the page.
 - Closed lid for agents stays on when an update or removal gives up while Dilated is still removing its old background helper. It could turn itself off with an error.
 - An Antigravity run's hold no longer ends a little early when two of its reports arrive out of order.
 

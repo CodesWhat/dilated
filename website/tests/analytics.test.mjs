@@ -85,6 +85,8 @@ test('pageview and pageleave carry the base properties and $pathname', () => {
 
 test('the CTA allowlist accepts the real combinations and rejects everything else', () => {
   const accepted = [
+    ['download', 'header'],
+    ['download', 'hero'],
     ['download', 'availability'],
     ['release_history', 'availability'],
     ['sponsor', 'availability'],
@@ -98,7 +100,7 @@ test('the CTA allowlist accepts the real combinations and rejects everything els
       schema_version: 1, site: 'dilated', surface: 'marketing', path: '/', cta_id: id, placement,
     });
   }
-  assert.equal(buildCtaEvent('/', 'download', 'header'), null);
+  assert.equal(buildCtaEvent('/', 'download', 'footer'), null);
   assert.equal(buildCtaEvent('/', 'github_repository', 'availability'), null);
   assert.equal(buildCtaEvent('/', 'unknown', 'availability'), null);
   assert.equal(buildCtaEvent('/', undefined, undefined), null);
@@ -179,7 +181,7 @@ test('sanitizeEvent handles each event type', () => {
   const cta = sanitizeEvent(envelope('cta activated', { cta_id: 'github_repository', placement: 'header' }));
   assert.equal(cta.properties.cta_id, 'github_repository');
   assert.equal(cta.properties.placement, 'header');
-  assert.equal(sanitizeEvent(envelope('cta activated', { cta_id: 'download', placement: 'header' })), null);
+  assert.equal(sanitizeEvent(envelope('cta activated', { cta_id: 'download', placement: 'footer' })), null);
   assert.equal(sanitizeEvent(envelope('cta activated', { cta_id: 1, placement: 'header' })), null);
 
   const vitals = sanitizeEvent(envelope('$web_vitals', {
@@ -328,7 +330,7 @@ test('vercel.json allows e.codeswhat.com in script-src and connect-src and nothi
 });
 
 test('every page wires the client module and its data-cta attributes are allowlisted', async () => {
-  const pages = { 'index.html': ['./analytics/client.mjs', 4], 'privacy.html': ['/analytics/client.mjs', 1] };
+  const pages = { 'index.html': ['./analytics/client.mjs', 3], 'privacy.html': ['/analytics/client.mjs', 1] };
   for (const [name, [src, count]] of Object.entries(pages)) {
     const html = await readFile(new URL(`../dist/${name}`, import.meta.url), 'utf8');
     assert.ok(html.includes(`<script type="module" src="${src}"></script>`), `${name} loads the client`);

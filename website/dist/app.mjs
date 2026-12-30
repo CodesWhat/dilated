@@ -74,6 +74,7 @@ if (release) {
   const copy = releaseCopy(release);
   document.querySelectorAll('[data-release-link]').forEach(link => {
     link.href = release.downloadURL;
+    link.dataset.cta = 'download';
     link.hidden = false;
     link.querySelector('[data-release-label]').textContent = copy.label;
   });

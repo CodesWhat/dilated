@@ -676,6 +676,10 @@ test.describe('release metadata', () => {
     const links = page.locator('[data-release-link]');
     await expect(links.first()).toHaveAttribute('href', releaseJson.downloadURL);
     await expect(page.locator(`[data-release-link]:not([href="${releaseJson.downloadURL}"])`)).toHaveCount(0);
+    await expect(links.and(page.locator('[data-cta="download"]'))).toHaveCount(3);
+    for (const placement of ['header', 'hero', 'availability']) {
+      await expect(links.and(page.locator(`[data-cta="download"][data-cta-placement="${placement}"]`))).toHaveCount(1);
+    }
     await expect(page.locator('#availability [data-release-link]')).toBeVisible();
     await expect(page.locator('#availability [data-release-label]')).toHaveText('Download beta for Mac');
     await expect(page.locator('[data-release-version]')).toHaveText('Version 1.2.3-beta.4 · Build 42');
@@ -690,6 +694,7 @@ test.describe('release metadata', () => {
       await open('/', { release });
       await page.evaluate(() => import('./app.mjs'));
       const download = page.locator('#availability a[data-release-link]');
+      await expect(page.locator('[data-release-link][data-cta]')).toHaveCount(0);
       await expect(download).toBeHidden();
       await expect(download).not.toHaveAttribute('href');
       await expect(page.locator('[data-testing-only]:visible')).toHaveCount(1);
@@ -697,6 +702,7 @@ test.describe('release metadata', () => {
       const fallback = page.getByRole('link', { name: 'Download from GitHub' });
       await expect(fallback).toBeVisible();
       await expect(fallback).toHaveAttribute('href', 'https://github.com/CodesWhat/dilated/releases/latest');
+      await expect(fallback).toHaveAttribute('data-cta', 'release_history');
       await expect(page.locator('[data-release-copy]')).toContainText('DMG');
       await expect(page.locator('[data-release-details]')).toBeHidden();
       await expect(page.locator('#availability')).not.toContainText(/hardware|not (yet )?verified|unverified|acceptance/i);
