@@ -16,6 +16,7 @@ import os
   lazy var shortcutBindings = ShortcutBindings(registrar: shortcuts)
   private var powerSource: CFRunLoopSource?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+  private var stopObservingApplications: (() -> Void)?
   var started = false
   private lazy var quitController = QuitController(
     confirmQuitAnyway: { reason in
@@ -45,7 +46,8 @@ import os
   func observeSystem(
     _ model: AppModel, isolated: Bool, app: NotificationCenter = .default,
     workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
-    distributed: NotificationCenter = DistributedNotificationCenter.default()
+    distributed: NotificationCenter = DistributedNotificationCenter.default(),
+    observeRunningApplications: RunningApplicationsObserver = observeWorkspaceRunningApplications
   ) {
     observe(.NSProcessInfoPowerStateDidChange, center: app) { model.refreshPower() }
     observe(.NSSystemClockDidChange, center: app) { model.tick() }
@@ -59,7 +61,8 @@ import os
     observe(NSApplication.didBecomeActiveNotification, center: app) { [weak self] in
       self?.retryRefusedShortcuts()
     }
-    observe(NSWorkspace.didTerminateApplicationNotification, center: workspace) { [weak self] in
+    // The quit notification skips menu bar and background apps, and this list includes them.
+    stopObservingApplications = observeRunningApplications { [weak self] in
       self?.retryRefusedShortcuts()
     }
     observe(NSWorkspace.willSleepNotification, center: workspace) {
@@ -322,6 +325,8 @@ import os
     if let powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .commonModes) }
     for (center, observer) in observers { center.removeObserver(observer) }
     observers.removeAll()
+    stopObservingApplications?()
+    stopObservingApplications = nil
   }
   public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard started, let model else { return .terminateNow }
