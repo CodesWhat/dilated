@@ -19,6 +19,8 @@ const FILE_ALIASES = new Map([
 ]);
 
 const CTA_COMBINATIONS = new Set([
+  'download:header',
+  'download:hero',
   'download:availability',
   'release_history:availability',
   'sponsor:availability',

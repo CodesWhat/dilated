@@ -21,10 +21,12 @@ test('the static page stays version-neutral while downloads wait for verified me
   assert.match(html, /data-release-copy>[^<]*Dilated is free/i);
   assert.match(html, /<a[^>]*href="https:\/\/github\.com\/CodesWhat\/dilated\/releases\/latest"[^>]*>Download from GitHub/);
   const downloadLinks = [...html.matchAll(/<a\b[^>]*data-release-link[^>]*>/g)].map(match => match[0]);
-  assert.ok(downloadLinks.length > 0);
+  const placements = downloadLinks.map(link => link.match(/\bdata-cta-placement="([^"]*)"/)?.[1]);
+  assert.deepEqual(placements, ['header', 'hero', 'availability']);
   for (const link of downloadLinks) {
     const href = link.match(/\bhref="([^"]*)"/)?.[1];
     assert.ok(href === '#availability' || (href === undefined && /\bhidden\b/.test(link)), link);
+    assert.doesNotMatch(link, /\bdata-cta=/);
   }
 });
 
