@@ -64,11 +64,11 @@ enum AboutInfo {
               .foregroundStyle(DesignPalette.ink2).fixedSize(horizontal: false, vertical: true)
           }
           Spacer(minLength: 0)
-          Button("Copy Version") {
+          Button("Copy version") {
             // The copied line goes into bug reports, so it stays in English.
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(
-              "Dilated \(AboutInfo.version()) · Direct", forType: .string)
+              "Dilated \(AboutInfo.version())", forType: .string)
           }
         }
         .settingAnchor(.version)

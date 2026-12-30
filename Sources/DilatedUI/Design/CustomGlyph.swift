@@ -34,6 +34,7 @@ public struct CustomGlyph: Codable, Equatable, Sendable {
   }
   func save(_ data: Data, name: String) throws -> CustomGlyph {
     let image = try Self.decode(data)
+    try Self.validateAlpha(image, needsClear: true)
     let normalized = try Self.canvas(image, width: 32, height: 30)
     try Self.validateAlpha(normalized)
     let output = NSMutableData()
@@ -102,14 +103,15 @@ public struct CustomGlyph: Codable, Equatable, Sendable {
     context.clear(CGRect(x: 0, y: 0, width: width, height: height))
     return context
   }
-  private static func validateAlpha(_ image: CGImage) throws {
+  /// Only the picked file needs a clear pixel. Shrinking it can fill a thin margin.
+  private static func validateAlpha(_ image: CGImage, needsClear: Bool = false) throws {
     let context = try context(width: image.width, height: image.height)
     context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
     guard let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else {
       throw InputError(String(localized: "Couldn't read the icon pixels."))
     }
     var visible = false
-    var clear = false
+    var clear = !needsClear
     for offset in stride(from: 3, to: image.width * image.height * 4, by: 4) {
       visible = visible || bytes[offset] > 0
       clear = clear || bytes[offset] == 0

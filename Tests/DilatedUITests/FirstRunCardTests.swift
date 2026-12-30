@@ -98,7 +98,7 @@ import ViewInspector
       #expect(model.settings.swapClicks == !before)
 
       _ = try inspected.find(ViewType.Toggle.self)
-      try inspected.find(button: "Set up closed-lid…").tap()
+      try inspected.find(button: "Set up closed lid…").tap()
       #expect(navigation.page == .closedLid)
 
       #expect(!model.settings.onboardingComplete)
@@ -350,7 +350,7 @@ import ViewInspector
     }
 
     private func settingsStrings(on page: SettingsPage, model: AppModel) throws -> [String] {
-      let navigation = SettingsNavigation()
+      let navigation = SettingsNavigation.loaded()
       navigation.show(page)
       var mounted: SettingsContent?
       defer { mounted = nil }

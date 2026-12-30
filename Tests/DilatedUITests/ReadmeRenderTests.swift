@@ -82,7 +82,7 @@ struct ReadmeRenderTests {
       power: { .init(onBattery: false) }, assertions: Quiet())
     defer { model.shutdown() }
     model.runningApps = .init(
-      list: { [] }, isRunning: { _ in false }, observeTermination: { _ in {} })
+      list: { [] }, isRunning: { _ in false }, observeTermination: { _, _ in {} })
     let feedback = SilentFeedback()
     model.feedback = FeedbackController(service: feedback, sounds: feedback)
     await model.closedLidPermission.refresh()

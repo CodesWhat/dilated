@@ -57,7 +57,7 @@ import Testing
   var source: RunningAppSource {
     RunningAppSource(
       list: { self.apps }, isRunning: { self.running.contains($0) },
-      observeTermination: { handler in
+      observeTermination: { _, handler in
         let key = self.next
         self.next += 1
         self.registrations += 1

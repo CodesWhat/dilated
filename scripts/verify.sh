@@ -6,7 +6,7 @@ swift build --arch arm64 --jobs 4
 # A test that pumps RunLoop.main belongs here too: RunLoopAlertTests fails if its alert runs inside another test's task.
 # MainActorBlockingTests block the main thread on purpose, so they run here too, apart from the parallel suites.
 process_suites='AgentRenewerProcessTests|ClaudeHookProcessTests|AgentAdapterProcessTests|CLI(Run)?CommandProcessTests'
-mounted_suites='AboutSettingsTests|DirectChannelSurfaceTests|AwakeInspectorTests|Settings(ContentInteraction|GroupLayout|Render|Scroll|Search|Window)Tests|MountedSettingsTests|ReadabilityRenderTests|FirstRunCardTests|TriggerEditorInteractionTests|PackageSheetDismissalTests|MainActorBlockingTests'
+mounted_suites='AboutSettingsTests|DirectChannelSurfaceTests|AwakeInspectorTests|Settings(ContentInteraction|GroupLayout|Render|Scroll|Search|Window)Tests|MountedSettingsTests|ReadabilityRenderTests|FirstRunCardTests|TriggerEditorInteractionTests|TriggerConditionEditorTests|TriggerSettingsDialogTests|DeviceConditionEditorTests|DriveAliveSettingsViewTests|(HistorySettings|CustomGlyphSettings|FeedbackSettings)ViewTests|PackageSheetDismissalTests|MainActorBlockingTests'
 # DILATED_COVERAGE=1 (set by CI) instruments all three runs and exports Sources/ coverage to .build/coverage/lcov.info.
 coverage_args=()
 if [ -n "${DILATED_COVERAGE:-}" ]; then

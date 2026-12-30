@@ -190,7 +190,7 @@ enum SettingRow: Hashable, Sendable {
     case .battery: String(localized: "Battery")
     case .exportDiagnostics: String(localized: "Export diagnostics")
     case .resetPreferences: String(localized: "Reset preferences")
-    case .version: String(localized: "Copy Version")
+    case .version: String(localized: "Copy version")
     case .link(let index): AboutInfo.links[index].title
     case .releaseWhileWaiting: String(localized: "Release while waiting for input")
     case .agentClosedLid: String(localized: "Closed lid is off for agents")
@@ -244,7 +244,7 @@ enum SettingRow: Hashable, Sendable {
       text =
         "Needs \"Require password after screen saver begins or display is turned off\" set to Immediately in System Settings > Lock Screen"
     case .batteryFloor:
-      text = "Start Anyway overrides this once"
+      text = "Start anyway overrides this once"
     case .ignoreFloorOnAC:
       text =
         "Closed-lid limits are separate"
@@ -253,11 +253,11 @@ enum SettingRow: Hashable, Sendable {
         "When macOS reports serious heat. Closed lid's own heat limit is always on"
     case .overrideLowPower:
       text =
-        "Off lets new sessions run, agents too, within the battery limit. Ending one doesn't stop the work"
+        "Off lets new sessions run, agents too, within the battery limit. Ending a session doesn't stop the command or agent behind it."
     case .stopOnSleep: text = "Any system sleep, however it starts"
     case .resumeOnReturn:
       text =
-        "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid is never restored"
+        "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid, downloads and While an app runs are never restored"
     case .stopOnBattery: text = "Disconnected from AC power"
     case .animation:
       text = "Custom PNGs, Cat cans and Reduce Motion keep it still"

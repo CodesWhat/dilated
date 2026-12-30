@@ -179,7 +179,7 @@ public enum ControlRouter {
         released: lost && request.id.map { engine.wasReleased(id: $0, now: now) } == true
           ? true : nil)
       if lost, request.id.map({ engine.wasStopped(id: $0) }) == true { response.stopped = true }
-      if request.action == .renew, request.id.map({ engine.isSetAside(id: $0) }) == true {
+      if request.action == .renew, request.id.map({ engine.isSetAside(id: $0, now: now) }) == true {
         response.setAside = true
       }
       return response
@@ -343,12 +343,12 @@ public struct CLIInput {
     }
     if verb == "hold" {
       guard request.duration != nil else {
-        throw InputError.commandLine("hold requires --ttl, for example --ttl 10m.")
+        throw InputError.commandLine("hold requires --ttl or --for, for example --ttl 10m.")
       }
       if request.id != nil { request.action = .renew }
       if request.id != nil && request.closedLid {
         throw InputError.commandLine(
-          "Renewals can't enable closed-lid. Start a new hold or use the menu.")
+          "Renewals can't enable closed lid. Start a new hold or use the menu.")
       }
     }
     if verb == "off", request.id != nil || seen.contains("--label") { request.action = .release }

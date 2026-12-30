@@ -3,7 +3,7 @@
 ## Purpose
 
 Dilated is a macOS 26 menu bar app that keeps the Mac awake: timed and indefinite
-sessions, triggers, and closed-lid mode through a privileged helper. Apple
+sessions, triggers, and closed-lid mode through a narrow sudo rule. Apple
 Silicon only, distributed as a notarized Developer ID build outside the Mac App
 Store.
 

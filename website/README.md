@@ -33,7 +33,7 @@ only query value the contract passes on.
 ## Release availability
 
 The checked-in page has no app download. The published site gets one from the
-release metadata for the stable 2.6.0 release (not a prerelease).
+release metadata for the stable 2.6.1 release (not a prerelease).
 The interactive timer is an illustration and doesn't change Mac power settings.
 
 `app.mjs` fetches `./releases/latest.json` without caching. That file isn't checked in. The
@@ -95,28 +95,16 @@ Browser checks run the page in Chromium, Firefox and WebKit with Playwright. Run
 `bash scripts/verify-website-browsers.sh` from the repo root. It installs the pinned
 dependencies and browsers, serves `dist/` with the CSP from `vercel.json`, and fails on
 console errors, CSP violations, layout overflow or menu regressions. It runs in the
-required `verify` CI job, and the tooling lives in `website/` outside `dist/`, so it
+`website` CI job, and the tooling lives in `website/` outside `dist/`, so it
 isn't published.
 
-The earlier page passed CUA Chrome checks on desktop and at 390px. All nine
-layout/typeface combinations fit at 390px without horizontal overflow. Timer
-start/stop, CLI copy feedback, expandable notes, study controls, and the icon SVG
-target were exercised. In-memory HTTP fixtures verified that accepted release
-data reveals all three download links, version, build, requirements, and checksum;
-bad data preserves the testing state. No release metadata fixture is stored in
-`dist/`, and no actual app download was tested in this pass.
-Reduced motion disables transitions and the tilted package hover.
+## Page behavior
 
-
-## Current local review
-
-The utility/hero labels, section numbers, sketchbook and its footer link were
-removed. The phrase strip scrolls a seamless repeated group, pauses on hover or
-focus, has an explicit pause/resume control, and stays still with reduced motion.
-The release section presents the yellow icon on a dark Dock tray. The interactive
-preview uses the exact lidded menu bar frame while stopped, and open eyes while
-awake. Its closed/open state was exercised in local Chrome; seven Node checks
-and JavaScript syntax checks pass. The replacement menu was checked at 390×844 and 320×844 in local Chrome. Current progress and outstanding work are in the private roadmap.
+The phrase strip scrolls a seamless repeated group, pauses on hover or focus, has
+an explicit pause/resume control, and stays still with reduced motion. Reduced
+motion also disables transitions and the tilted package hover. The release section
+presents the yellow icon on a dark Dock tray. The interactive preview uses the
+exact lidded menu bar frame while stopped, and open eyes while awake.
 
 The preview menu now copies the app's real menu (`AwakeMenu.make`) instead of a
 branded card: a status header, "Automation paused" when it applies, Keep Awake or
@@ -137,8 +125,8 @@ menu, Escape closes the menu and ArrowLeft does nothing.
 The menu is built from data. `dist/demo-state.mjs` holds the hold list and
 `menuModel`, and `dist/demo.mjs` only renders it, so the labels are covered by
 Node tests without a DOM. Stop ends all preview holds and pauses automation. A new
-timer keeps that pause until Resume. Each hold can be stopped on its own from
-Awake reasons, and Extend adds 15 minutes or an hour. Custom durations, end times and download watchers are labeled
+timer keeps that pause until Resume. Awake reasons lists up to six holds, each
+of which can be stopped on its own, and counts any others. Extend adds 15 minutes or an hour. Custom durations, end times and download watchers are labeled
 “App only” and leave the menu open. "Why is my Mac awake?", Settings…,
 "Check for Updates…", About and the two support choices close the menu without
 opening anything. The lid checkbox only flips its mark. Display preference and Quit

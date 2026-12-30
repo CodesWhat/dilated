@@ -111,7 +111,11 @@ struct PageIdentity: Hashable {
   /// The Awake page was asked for by way of `.inspector`, so the welcome screen must not cover it.
   private(set) var askedWhyAwake = false
   /// False while the window is closed, minimized or covered, which pauses the pages' clocks.
-  var windowVisible = true
+  var windowVisible = false
+  /// False until the window is first opened and again once it closes, so there is no page to redraw.
+  private(set) var pageLoaded = false
+  func loadPage() { pageLoaded = true }
+  func unloadPage() { pageLoaded = false }
   func didPresent() { presentationEpoch += 1 }
   /// `NSWindow.endSheet` leaves the SwiftUI presentation state set, so SwiftUI puts the sheet back.
   /// Rebuilding the page is what actually clears that state.

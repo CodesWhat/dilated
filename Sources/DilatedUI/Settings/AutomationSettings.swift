@@ -169,6 +169,7 @@ import SwiftUI
           model.message = error.localizedDescription
           model.onChange?()
         }
+        model.onAgentClosedLidClickDone?()
       }
     }
   }

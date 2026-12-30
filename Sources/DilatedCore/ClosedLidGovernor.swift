@@ -47,27 +47,27 @@ public enum ClosedLidStopReason: String, Codable, Sendable, LocalizedError {
     case .disabled: String(localized: "Closed-lid mode is off.")
     case .disconnected:
       String(
-        localized: "Closed-lid stopped because the app disconnected. Enable it again to continue.")
-    case .noClosedLidHolds: String(localized: "Closed-lid stopped because its awake holds ended.")
+        localized: "Closed lid stopped because the app disconnected. Enable it again to continue.")
+    case .noClosedLidHolds: String(localized: "Closed lid stopped because its awake holds ended.")
     case .leaseExpired:
       String(
         localized:
-          "Closed-lid stopped because the app stopped responding. Enable it again to continue.")
+          "Closed lid stopped because the app stopped responding. Enable it again to continue.")
     case .invalidClock:
-      String(localized: "Closed-lid stopped because its safety clock couldn't be verified.")
+      String(localized: "Closed lid stopped because its safety clock couldn't be verified.")
     case .lowBattery:
       String(
-        localized: "Closed-lid stopped below the battery limit. Enable it again after charging.")
-    case .lowPowerMode: String(localized: "Closed-lid stopped for Low Power Mode.")
+        localized: "Closed lid stopped below the battery limit. Enable it again after charging.")
+    case .lowPowerMode: String(localized: "Closed lid stopped for Low Power Mode.")
     case .thermal:
       String(
-        localized: "Closed-lid stopped because the Mac is too hot. Enable it again after it cools.")
+        localized: "Closed lid stopped because the Mac is too hot. Enable it again after it cools.")
     case .requiresAC: String(localized: "Closed-lid mode is set to require a power adapter.")
     case .batteryTimeLimit:
       String(
-        localized: "Closed-lid stopped at the battery time limit. Enable it again to continue.")
+        localized: "Closed lid stopped at the battery time limit. Enable it again to continue.")
     case .telemetryUnavailable:
-      String(localized: "Closed-lid stopped because its safety readings are unavailable.")
+      String(localized: "Closed lid stopped because its safety readings are unavailable.")
     }
   }
 }
@@ -83,7 +83,7 @@ public enum ClosedLidError: Error, Equatable, Sendable, LocalizedError {
           "Use a battery limit of 10–100% and a battery time limit of 1 minute to 24 hours.")
     case .alreadyActive: String(localized: "Closed lid is already in use.")
     case .missingLease:
-      String(localized: "That closed-lid session has ended. Enable closed-lid again to continue.")
+      String(localized: "That closed-lid session has ended. Enable closed lid again to continue.")
     case .notLeaseOwner:
       String(localized: "That closed-lid session belongs to a different app connection.")
     case .unsafe(let reason): reason.localizedDescription

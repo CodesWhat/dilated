@@ -69,11 +69,19 @@ enum ScreenLockCall {
 
   static func lock(_ function: Function?) throws {
     guard let function else {
-      throw InputError(String(localized: "This version of macOS has no lock screen call."))
+      throw InputError(
+        String(
+          localized:
+            "Dilated can't lock the screen on this version of macOS. Press Control-Command-Q to lock it."
+        ))
     }
     let status = function()
     guard status == 0 else {
-      throw InputError(String(localized: "macOS refused to lock the screen (\(String(status)))."))
+      throw InputError(
+        String(
+          localized:
+            "Dilated couldn't lock the screen (error \(String(status))). Press Control-Command-Q to lock it."
+        ))
     }
   }
 }

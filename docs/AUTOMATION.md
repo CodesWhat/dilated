@@ -3,7 +3,7 @@
 The app tracks holds from the menu, CLI and URL scheme. Each app-managed hold has a unique
 ID; labels are descriptive and do not merge ownership.
 
-## Control Center (beta.13)
+## Control Center
 
 On macOS 26 or later, add Dilated's **Keep Awake** control through Control Center's
 Edit Controls gallery. Turning it on starts a 15-minute hold if none is active.
@@ -43,6 +43,8 @@ take the widget list from a copy that's too old to have it.
 Choose **Install** next to **Command line tool** in Settings → Advanced to link the bundled
 command into `~/.local/bin`. Keep that directory on your PATH. You can also run
 `build/Dilated.app/Contents/MacOS/dilated` directly from a local build.
+The Homebrew cask already links `dilated`, so **Install** there only adds a second
+link in `~/.local/bin`.
 The button changes to **Remove** when this copy owns the link.
 Removal preserves other commands and the executable inside the app bundle.
 
@@ -63,7 +65,7 @@ Removal preserves other commands and the executable inside the app bundle.
 | `dilated release --id ID` | End the identified hold |
 | `dilated leaving [--action NAME]` | Sleep, lock, turn off the display or start the screen saver [when holds finish](#when-holds-finish) |
 | `dilated leaving --cancel` | Cancel that request |
-| `dilated run -- make test` | Keep the Mac awake while the command runs and return its exit status. Ending the hold early leaves the command running. |
+| `dilated run -- make test` | Keep the Mac awake while the command runs and return its exit status. Terminal input and signals reach the command. Ending the hold early leaves the command running. Before `--`, it takes `--label`, `--display-awake` or `--display-sleep`, `--override-low-power` and `--lid`. |
 | `dilated lid-permission status --json` | Report the sudo rule state: `ready`, `notInstalled`, `needsRepair`, `blocked`, `notAdmin` or `allowedByOtherRule` |
 | `dilated lid-permission install` | Install or repair the sudo rule, asking for an administrator password |
 | `dilated lid-permission remove` | Confirm normal sleep, then remove the sudo rule (asks for a password) |
@@ -74,9 +76,11 @@ Removal preserves other commands and the executable inside the app bundle.
 `for 1 hour 30 minutes` or `until 5pm`. The menu's duration field and the
 Shortcuts action's Duration phrase input accept the same phrases. Choose either
 minutes or a phrase in Shortcuts, not both. Ambiguous times such as `until 5`
-are rejected. New phrases are limited to seven days; existing single-unit
-numeric input keeps its ten-year limit. `--until` still accepts 24-hour local
-time. A past time means tomorrow. `--override-low-power` permits a
+are rejected. On a Mac set to 12-hour time, clock times from 1:00 to 12:59 in a
+phrase need am or pm, such as `until 5:30pm`. New phrases are limited to seven
+days; existing single-unit numeric input keeps its ten-year limit. `--until`
+always takes 24-hour local time, such as `--until 09:00`. A past time means
+tomorrow. `--override-low-power` permits a
 new hold in Low Power Mode. The configured battery limit still applies. New
 requests also respect **Low Power Mode is on** in Settings → Battery and safety.
 On means the Mac may sleep, so turning it off is the override.
@@ -104,9 +108,19 @@ can keep the Mac awake until its next refresh. It releases its local hold
 when it sees the pause or hits a power limit. The command keeps running and
 `dilated run` returns its exit status.
 
+Ctrl-C reaches the command from the terminal itself. If another program needs to
+interrupt a `dilated run` in the foreground of a terminal, have it signal the whole
+process group or send SIGTERM. A SIGINT or SIGQUIT sent only to `dilated` there
+isn't passed on, because the command could then be interrupted twice.
+
 When the app is available, the runner registers a renewable hold. If the app
-crashes, the runner can stay awake locally and register again after relaunch.
-It checks saved state while offline and respects Stop and individual releases.
+crashes, quits or installs an update, the runner can stay awake locally and
+register again after relaunch. It checks saved state while offline and respects
+Stop and individual releases.
+With **You switch users** and **Resume when you return** both on, `dilated run`
+lets the Mac sleep while you're away and picks keep-awake back up when you
+return in the same app run. Closed lid isn't restored, and a Stop while you're
+away ends keep-awake for that run.
 Renewable agent holds must obtain a new ID after their previous hold ends.
 Expired IDs are not resurrected.
 
@@ -147,11 +161,13 @@ Record a combination containing Control or Command, release the keys, then Save.
 Escape cancels; Clear removes the assignment. Dilated suspends its global keys
 while the recorder sheet is open so recording an existing key won't start/stop
 work. Recording uses local app events and requires no Accessibility permission.
-Conflicting Dilated assignments are rejected, and unavailable system registrations
-restore the previously working bindings. A failed save doesn't activate an
-unsaved binding. Shortcuts are stored locally with the other preferences.
+Conflicting Dilated assignments are rejected. If macOS refuses a shortcut you're
+assigning, the previously working bindings are restored. If it refuses a saved one
+when Dilated applies them, such as at launch, the others still work and a message
+names the refused one. A failed save doesn't activate an unsaved binding.
+Shortcuts are stored locally with the other preferences.
 
-Use Dilated → Open Menu Bar Menu to open the same native menu from the keyboard
+Use Dilated → Open menu bar menu to open the same native menu from the keyboard
 or while the Dilated window is visible. A display-sleep shortcut changes current holds;
 it reports when there are no active holds. Starts use manual hold semantics and
 remain available during the durable automation pause.
@@ -273,7 +289,7 @@ In Shortcuts, search for **Dilated** and choose an action.
 | Stop keeping awake | Ends every app-managed hold, confirms closed-lid is off and durably pauses automation |
 | Get awake status | Text containing active IDs/deadlines, pause state, requested closed-lid and last observed closed-lid state |
 | Extend awake hold | Choose a timed hold and set **Minutes to add** (default 15). The time is added to its current deadline. Command and agent holds renew through their own tools. |
-| Set closed-lid mode | Choose an active **Hold** and set **Enable closed-lid**. macOS requires authentication for this action, including when you turn closed-lid mode off. |
+| Set closed-lid mode | Choose an active **Hold** and set **Enable closed lid**. macOS requires authentication for this action, including when you turn closed-lid mode off. |
 
 To use a hold created earlier in the same shortcut, pass the result of **Start
 keeping awake** to **Hold ID** in **Set closed-lid mode**. Leave **Hold** blank
@@ -338,7 +354,7 @@ numbers, invalid types and durations beyond ten years are rejected before replac
 For mixed holds, indefinite non-trigger work takes precedence over trigger, then
 timed work in the remaining-time result. Until-time holds report seconds rather than
 the -2 sentinel other apps use. Trigger display changes affect only the current run, and
-the master switch never chooses Resume automation. Closed-lid without an unambiguous
+the master switch never chooses Resume automation. Closed lid without an unambiguous
 current target returns an error and never saves a future default. Start and closed-lid
 enable respect Stop; manual timers from the app remain available during the pause.
 
@@ -358,9 +374,16 @@ Manual timers remain available while paused.
 **Resume when you return** is a separate opt-in under **Exceptions**.
 Within the same app run, it restores the holds that were running when you
 switched away, with their original deadlines, and re-evaluates triggers from
-current conditions instead of replaying them. Closed-lid is never restored. Main
+current conditions instead of replaying them. Closed lid is never restored. Main
 Stop, Quit, a sleep-policy stop or Resume automation while you're away cancels
-it, and a pause that existed before you switched stays in place.
+it, and a pause that existed before you switched stays in place. Holds from
+**While a file downloads…**, **While a folder downloads…** and **While an app runs**
+don't come back, so start those again. An agent run that
+comes back keeps its working or waiting state, including how long it has waited.
+A prompt answered while you're away counts when the run comes back.
+An agent's background renewer and `dilated run` keep renewing while you're away.
+That keeps their holds from lapsing without keeping your Mac awake, so those
+deadlines can move later. A hold whose time ran out while you were away stays ended.
 
 ## Conditions and triggers
 
@@ -382,7 +405,7 @@ for future triggers.
 The Triggers page creates named rules. All conditions inside a rule must match;
 each matching rule contributes its own awake reason. Rules can keep the display
 awake and explicitly override Low Power Mode. Other battery and closed-lid safety
-limits still apply. Closed-lid follows the explicit opt-in and permission checks above.
+limits still apply. Closed lid follows the explicit opt-in and permission checks above.
 
 Conditions include a running or frontmost app, an exact process name/path, a
 specific process instance, weekly/overnight schedules, battery/power, display
@@ -535,7 +558,7 @@ No command makes a model or network call. `--json` prints the usual response.
 |---|---|
 | `dilated agent begin --agent NAME --run ID [--pid N]` | Start a 10-minute hold for the run and print its hold ID. A repeat for the same run renews and prints the same ID. If the saved hold already ended, starts a fresh one, unless automation is paused |
 | `dilated agent renew --agent NAME --run ID` | Renew the run's hold for another 10 minutes. Never creates one: with no saved hold, an ended hold or paused automation it fails and creates nothing |
-| `dilated agent end --agent NAME --run ID` | Release only this run's hold and delete its record. Safe to repeat, and a run with no record succeeds |
+| `dilated agent end --agent NAME --run ID` | Release only this run's hold and delete its record (`antigravity` keeps it, marked ended, so the rest of the turn can't start another). Safe to repeat, and a run with no record succeeds |
 
 Exit status is 0 on success, 4 when automation is paused and 1 for an ended hold or
 any other error. An ended-ID reply deletes the run's record (`antigravity` keeps it),
@@ -603,6 +626,10 @@ Main Stop pauses CLI, URL, AppleScript and Shortcuts starts and renewals until *
 is chosen in the app. The pause survives app relaunch and Mac reboot. Local
 manual holds still work. An individual reason's Stop ends only that reason.
 
+While closed lid is on, or sleep is still disabled, the menu also shows **Sleep now**.
+It ends every hold, pauses automation and puts the Mac to sleep. Choose
+**Resume automation** afterward so triggers work again.
+
 Intentional Quit ends app-managed holds and discards saved timers. Standalone
 `run` work continues. After a crash or reboot, unexpired timers restore with
 their original deadlines if guards permit; indefinite manual holds do not.
@@ -616,8 +643,9 @@ starts and renewals fail, with `code: "tooHot"` over the control socket. Turn th
 setting off to override it. Closed-lid has its own thermal limit, which is always
 on.
 Low Power Mode ends holds without an explicit override. Battery guard overrides
-from the app's Start Anyway prompt apply only to the approved hold.
-The ordinary battery limit is ignored on AC by default. Turn off **Ignore the battery
+from the app's Start anyway prompt apply only to the approved hold.
+The ordinary battery limit is off until you choose a level under **The battery gets low**. Once set,
+it's ignored on AC by default. Turn off **Ignore the battery
 limit on power** in Settings → Battery and safety to enforce it while connected to power too.
 Changing this choice immediately checks existing holds. Closed-lid safety limits
 remain separate, and Stop still requires explicit Resume automation.
@@ -690,6 +718,10 @@ administrator password; `brew uninstall --zap` removes it too. Both require
 closed-lid to be off, and turn it off themselves when it's on only for
 [Work with lid closed while agents work](#agent-activity). They remain available while automation is paused
 and do not resume it. Errors keep the app open and prevent package preparation.
+While a preparation or quit is still under way, and can still be cancelled or
+fail, renewing and releasing a hold by ID keep working. New holds and every other
+request are refused. An update being installed from inside the app is different:
+it still refuses renewals.
 
 The CLI requests termination only from the app process that acknowledged the
 preparation. Homebrew's read-only `dilated package-check` rejects a running app,
@@ -721,7 +753,8 @@ directory that isn't owned by the current user with mode 0700, and the CLI
 checks the same before connecting and sends nothing unless the listener runs as
 the current user. An app lock prevents a second instance from replacing a live
 socket. Messages are one JSON object per line, limited to 64 KiB, with bounded
-socket reads/writes. A minimal status request is `{"action":"status"}`.
+socket reads/writes. A reply to a new hold, a renewal or a release that would be
+longer leaves out the `snapshot` and keeps the rest. A minimal status request is `{"action":"status"}`.
 
 `DILATED_STATE_DIR` selects an isolated state directory for development/testing.
 Use an absolute path when running CLI commands from different directories.
@@ -767,9 +800,9 @@ waiting until it finishes, so a limit shorter than the command releases the hold
 while it runs.
 
 **Work with lid closed while agents work** lets hook-driven runs hold closed lid,
-so you can shut the lid and your Mac can sleep after the last run finishes. Turn
-it on from the **Agents** page or, once a run is showing, from the **Agent
-activity** menu. It needs the closed-lid permission and can be on with no agent
+so you can shut the lid and your Mac can sleep after the last run finishes. Choose
+**Turn on closed lid** on the **Agents** page or, once a run is showing, check it in
+the **Agent activity** menu. It needs the closed-lid permission and can be on with no agent
 running. Turning it on asks you to review the battery warning if you haven't,
 even on the power adapter, unless closed lid is limited to the adapter. It's off
 each time Dilated opens. Stop, **Sleep now**, resetting preferences, changing a
@@ -804,7 +837,9 @@ agents hold it.
 ## Claude Code hooks
 
 The Claude Code row on the Agents page sets up, checks,
-repairs or removes Dilated's hooks in `~/.claude/settings.json`. Existing settings
+repairs or removes Dilated's hooks in `~/.claude/settings.json`. You need Claude
+Code 2.1.101 or later. Older versions ignore the whole settings file, your own
+settings included, because they don't know the `Interrupt` entry. Existing settings
 and unrelated hooks are preserved. Each edit of an existing file saves a private
 `dilated-settings-<ID>.backup` beside it and keeps the newest five. Invalid JSON is refused without changing
 the file. Restart existing Claude sessions after changing hooks.
@@ -816,13 +851,22 @@ Claude settings, then repair. Removal remains available and preserves that setti
 
 A prompt starts one ten-minute hold per Claude session, with a detached renewer
 while the agent process lives, for up to one hour after the last prompt, tool or
-waiting hook. Tool calls renew the hold and extend that window. Stop, StopFailure and
-SessionEnd release it. Claude does not send Stop after a user interruption, so
-an interrupted turn can retain the hold until that one-hour renewal window ends
-and the remaining ten-minute lease expires. No hook activity means at most
-70 minutes of awake time; use Dilated's Stop to release it immediately. Quiet
-turns longer than an hour need an explicit timed hold. The menu labels the hold
-`decided by: hook`. The Awake and History pages show the tool's name.
+waiting hook. Tool calls renew the hold and extend that window. Stop, StopFailure,
+Interrupt and SessionEnd release it.
+
+Stop keeps the hold while background agents or workflows are running, within the
+same one-hour window. Other background work, such as a shell command or a dev
+server, doesn't keep it. If another tool's Stop hook continues the turn, its next
+tool result starts the hold again.
+
+With Claude Code 2.1.335 or later, pressing Esc releases the hold. If an agent is
+still running in the background, its next tool result starts the hold again. Older
+versions report nothing for an interrupted turn, so it can keep the hold until
+that one-hour renewal window ends and the remaining ten-minute lease expires. No
+hook activity means at most 70 minutes of awake time; use Dilated's Stop to
+release it immediately. Quiet turns longer than an hour need an explicit timed
+hold. The menu
+labels the hold `decided by: hook`. The Awake and History pages show the tool's name.
 Dilated's Stop pauses automation, so later hooks cannot recreate an awake hold
 until Resume automation. Hook errors stay quiet and never block Claude.
 
@@ -838,15 +882,19 @@ remaining ten-minute lease.
 
 | Tool | Default file | Lifecycle and activation |
 | --- | --- | --- |
-| Codex | `~/.codex/hooks.json` | Prompt begins; tool hooks renew; Stop, Interrupt and SessionEnd release. Review and trust the new hooks in Codex `/hooks` or Settings > Hooks. Configured does not mean trusted or enabled by policy. |
+| Codex | `~/.codex/hooks.json` | Prompt begins; tool hooks renew; Stop, Interrupt and SessionEnd release. If another tool's Stop hook keeps a turn going, its next tool result starts the hold again. Review and trust the new hooks in Codex `/hooks` or Settings > Hooks. Configured does not mean trusted or enabled by policy. |
 | OpenCode | `~/.config/opencode/plugins/dilated.js` | Busy starts; tools renew; idle, error, deletion and plugin disposal release. Restart OpenCode after changing plugins. Other plugin files are untouched; an unrelated file at this exact path is never overwritten or removed. |
 | [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `~/.gemini/settings.json` | BeforeAgent starts the hold. AfterTool renews it. AfterAgent or SessionEnd ends it. Gemini CLI skips all hooks, including your own, in folders you haven't trusted. |
 | Antigravity (CLI, app and IDE) | `~/.gemini/config/hooks.json` | PreInvocation starts or renews the conversation's hold. PostInvocation and PostToolUse renew it. Stop ends it, unless background work is still running. See [Antigravity](#antigravity). |
 | [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference) | `~/.copilot/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse renews it. Stop or SessionEnd ends it. |
 | [Cursor desktop, now Grok Build](https://docs.grok.com/build/agents-window/hooks) | `~/.cursor/hooks.json` | beforeSubmitPrompt starts the hold for the conversation. postToolUse renews it. stop or sessionEnd ends it. Cursor hooks report no waiting state to Dilated. Dilated's Claude Code hooks ignore turns from Cursor and Grok Build, so install the hooks for those tools. |
-| [Grok Build CLI](https://docs.grok.com/build/features/hooks) | `~/.grok/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse or PostToolUseFailure renews it. Stop, StopFailure, StopCancelled (Ctrl+C, a declined permission or the turn limit) or SessionEnd ends it, and so does the idle notification that follows about a minute after a session settles. Permission requests and questions report the run as waiting for input. A subagent's turn is covered by the main turn's hold. If you set `GROK_HOME`, copy this file into that folder's `hooks` directory yourself. Grok Build also runs Claude Code hooks, but Dilated's Claude Code hooks ignore its turns, so install these too. Claude Code started from Grok's terminal is counted as its own run. |
+| [Grok Build CLI](https://docs.grok.com/build/features/hooks) | `~/.grok/hooks/dilated.json` | UserPromptSubmit starts the hold. PostToolUse or PostToolUseFailure renews it. Stop, StopFailure, StopCancelled (Ctrl+C, a declined permission or the turn limit) or SessionEnd ends it, and so does the idle notification that follows about a minute after a session settles. Permission requests and questions report the run as waiting for input. A subagent's turn is covered by the main turn's hold. If another tool's Stop hook keeps a turn going, its next tool result starts the hold again. Late tool and notification events from an earlier turn are ignored. If you set `GROK_HOME`, copy this file into that folder's `hooks` directory yourself. Grok Build also runs Claude Code hooks, but Dilated's Claude Code hooks ignore its turns, so install these too. Claude Code started from Grok's terminal is counted as its own run. |
 
-Install/repair preserves existing hooks and private backups. Removal deletes only
+Install/repair preserves existing hooks and private backups. If you've joined your
+own command to Dilated's in one hook entry, repair leaves that entry as it is. It
+doesn't add a second one for that event when the entry starts with Dilated's
+command and yours follows after `;`, a new line, `&&` or `||`. Otherwise it adds
+Dilated's own beside yours, so Dilated may run twice. Removal deletes only
 Dilated's entries or owned plugin. These controls target the default user paths;
 custom configuration locations need the equivalent integration in that location.
 They do not change Codex trust, managed policy or feature flags. Hooks require a
@@ -870,16 +918,18 @@ Each conversation and each subagent has its own hold. A Stop that says
 background work is still running keeps the hold, unless the turn was cancelled or
 failed.
 
-If you end the hold, pause automation or quit Dilated during a turn, the rest of
-that turn leaves it ended and doesn't reopen the app. A new subagent, or work
+If you end the hold, pause automation, run `dilated agent end` or quit Dilated
+during a turn, the rest of that turn leaves it ended and doesn't
+reopen the app. A new subagent, or work
 Antigravity picks up by itself after a background command finishes, counts as a
 new turn. So does a turn that another tool's Stop hook keeps going. A hold that
 ran out, because the Mac slept or no events arrived, starts again at the next
 model call if Dilated is running.
 
 A user switch that stops holds does not end the turn's hold when **Resume when
-you return** is on. The hold comes back with you. If its lease ran out while you
-were away, the next model call starts a new one.
+you return** is on. The hold comes back with you, and its renewer keeps the lease
+while you're away. If the lease ran out anyway, such as across a sleep, the next
+model call starts a new one.
 
 A cancelled turn isn't reported. The hold can last up to 40 minutes after the
 last hook event: Dilated stops renewing after 30 minutes without one, and the

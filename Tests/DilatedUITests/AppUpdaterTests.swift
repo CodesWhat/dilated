@@ -31,11 +31,11 @@ import Testing
     }
     var installs = 0
     #expect(updater.postponeInstallation { installs += 1 })
-    #expect(!updater.blocksNewWork)
+    #expect(!updater.blocksNewWork && !updater.installStaged)
     #expect(installs == 0)
     activity.value = .idle
     updater.refreshActivity()
-    #expect(updater.blocksNewWork)
+    #expect(updater.blocksNewWork && updater.installStaged)
     #expect(installs == 1)
     updater.refreshActivity()
     #expect(installs == 1)
@@ -74,6 +74,28 @@ import Testing
     #expect(updater.blocksNewWork)
     updater.updateFinished(error: nil)
     #expect(!updater.blocksNewWork)
+  }
+
+  @Test func aRefusedRelaunchKeepsTheInstallStagedUntilTheCycleFinishes() {
+    let updater = AppUpdater(driver: UpdateDriverFixture(), activity: { .idle })
+    updater.start()
+    #expect(!updater.postponeInstallation {})
+    var changes = 0
+    var unblocks = 0
+    updater.onChange = { changes += 1 }
+    updater.onUnblock = { unblocks += 1 }
+    updater.relaunchRefused()
+    #expect(!updater.blocksNewWork && updater.installStaged)
+    #expect(changes == 1 && unblocks == 1)
+    #expect(updater.statusText == "The update is ready. Quit Dilated to install it.")
+    // Sparkle answers a check during the same cycle by bringing its install button back.
+    #expect(updater.canCheckForUpdates)
+    updater.checkForUpdates()
+    #expect(updater.installStaged)
+    updater.updateFinished(error: nil)
+    #expect(!updater.installStaged && !updater.blocksNewWork)
+    #expect(updater.statusText != "The update is ready. Quit Dilated to install it.")
+    #expect(unblocks == 1)
   }
 
   @Test func driverStartFailureIsShownAndCanBeRetried() {

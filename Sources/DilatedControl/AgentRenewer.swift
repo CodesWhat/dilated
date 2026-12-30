@@ -50,6 +50,9 @@ public struct AgentRenewer {
   private enum Event: Sendable { case exited, tick }
 
   public static let interval = Duration.seconds(120)
+  /// A hold set aside for the user's return is looked at this often, so it's kept from lapsing and
+  /// picked up soon after they're back.
+  static let setAsideInterval = Duration.seconds(10)
   static let allowedUnavailable = 2
 
   private let command: AgentCommand
@@ -92,7 +95,8 @@ public struct AgentRenewer {
     // sleeps: on macOS 26 those crash a long-lived detached helper (see ClosedLidWatchdog).
     let (stream, events) = AsyncStream.makeStream(of: Event.self)
     let cancelExit = onExit(agentPID, agentStart) { events.yield(.exited) }
-    let cancelTimer = ticker(interval) { events.yield(.tick) }
+    var cancelTimer = ticker(interval) { events.yield(.tick) }
+    var waitingForReturn = false
     defer {
       cancelTimer()
       cancelExit()
@@ -107,8 +111,14 @@ public struct AgentRenewer {
         let response = try await lifecycle.run(command, now: now())
         unavailable = 0
         // A hold set aside for the user's return may come back still needing renewals.
-        if !response.ok, !(response.setAside == true && lifecycle.remembersEnds(command)) {
-          return .holdEnded
+        let setAside = !response.ok && response.setAside == true
+        if !response.ok, !setAside { return .holdEnded }
+        if setAside != waitingForReturn {
+          waitingForReturn = setAside
+          cancelTimer()
+          cancelTimer = ticker(setAside ? Self.setAsideInterval : interval) {
+            events.yield(.tick)
+          }
         }
       } catch {
         unavailable += 1

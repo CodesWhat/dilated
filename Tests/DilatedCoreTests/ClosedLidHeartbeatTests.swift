@@ -293,8 +293,10 @@ struct ClosedLidHeartbeatTests {
     let child = Process()
     child.executableURL = URL(fileURLWithPath: "/bin/sh")
     child.arguments = [
-      "-c", "i=0; while true; do i=$((i+1)); echo $i > \"$1\"; sleep 0.05; done", "sh",
-      store.heartbeatFile.path,
+      // Renamed into place, so a read never lands on a truncated, empty file.
+      "-c",
+      "i=0; while true; do i=$((i+1)); echo $i > \"$1.next\"; mv -f \"$1.next\" \"$1\"; sleep 0.05; done",
+      "sh", store.heartbeatFile.path,
     ]
     child.standardOutput = FileHandle.nullDevice
     child.standardError = FileHandle.nullDevice

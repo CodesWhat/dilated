@@ -65,6 +65,12 @@ import AppKit
     // or the next launch. Only a session end skips an update being prepared.
     if pending { return preparingUpdate && !isSessionEnd() ? .terminateCancel : .terminateNow }
     if model.updater.blocksNewWork { return quitForUpdate(model) }
+    // A staged install goes through the same preparation, unless there's sleep to restore: a quit
+    // that has to do that mustn't depend on the update.
+    if model.updater.installStaged && model.updateActivity == .idle && !model.quitNeedsRestore {
+      model.updater.blockForInstall()
+      return quitForUpdate(model)
+    }
     guard model.quitNeedsRestore else {
       model.quitNow()
       return .terminateNow
@@ -106,7 +112,7 @@ import AppKit
         let safe = await model.prepareToUpdate(deadline: deadline)
         pending = false
         preparingUpdate = false
-        if !safe { stayedOpen() }
+        if !safe { refuseUpdate(model) }
         reply(safe)
       }
       return .terminateLater
@@ -114,7 +120,7 @@ import AppKit
     switch model.prepareToUpdateNow() {
     case true?: return .terminateNow
     case false?:
-      stayedOpen()
+      refuseUpdate(model)
       return .terminateCancel
     case nil:
       pending = true
@@ -124,9 +130,18 @@ import AppKit
           pending = false
           preparingUpdate = false
         }
-        if await model.prepareToUpdate(deadline: deadline) { terminate() } else { stayedOpen() }
+        if await model.prepareToUpdate(deadline: deadline) {
+          terminate()
+        } else {
+          refuseUpdate(model)
+        }
       }
       return .terminateCancel
     }
+  }
+
+  private func refuseUpdate(_ model: AppModel) {
+    model.updater.relaunchRefused()
+    stayedOpen()
   }
 }

@@ -1,4 +1,4 @@
-import { initialState, menuModel, statusText, transition } from './demo-state.mjs';
+import { initialState, keyTarget, menuModel, statusText, transition } from './demo-state.mjs';
 import { remainingTime } from './state.mjs';
 
 const rowSelector = ':scope > [role^="menuitem"]:not(.sample-info), :scope > .sample-host > [role^="menuitem"]';
@@ -350,8 +350,7 @@ export function mountMenuDemos(announce) {
         if (owner) enterSub(owner);
       } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         event.preventDefault();
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1
-          : (index + (event.key === 'ArrowDown' ? 1 : -1) + available.length) % available.length;
+        const next = keyTarget(event.key, index, available.length);
         if (available[next]) setActive(available[next]);
       }
     });

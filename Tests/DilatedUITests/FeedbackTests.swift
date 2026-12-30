@@ -163,7 +163,7 @@ import Testing
     let titles = Set(contents.map(\.title)).subtracting(["Dilated"])
     #expect(
       titles == [
-        "Keeping awake", "Awake hold ending soon", "Still keeping awake", "Closed-lid stopped",
+        "Keeping awake", "Awake hold ending soon", "Still keeping awake", "Closed lid stopped",
         "Awake changes weren’t saved", "Awake hold ended",
       ])
     titles.forEach(expectGerman)
@@ -357,6 +357,110 @@ import Testing
     }
   }
 
+  @Test(
+    arguments: [ExpiryAction.quarterHour, .hour],
+    [WakeError.lowPowerMode, .lowBattery, .tooHot])
+  func expiryActionNamesTheLimitThatEndedItsHold(_ action: ExpiryAction, _ limit: WakeError)
+    async throws
+  {
+    var power = PowerState()
+    let read = { power }
+    try await withExpiryNotice(power: read) { model, fixture, notice, target, now in
+      switch limit {
+      case .lowBattery: power = .init(onBattery: true, batteryPercent: 19)
+      case .tooHot: power = .init(thermal: .serious)
+      default: power = .init(lowPowerMode: true)
+      }
+      model.handleExpiryAction(notice, action: action, now: now)
+      #expect(model.message == limit.errorDescription)
+      #expect(!model.engine.holds.contains { $0.id == target })
+    }
+  }
+
+  @Test(arguments: [WakeError.lowPowerMode, .lowBattery, .tooHot], [false, true])
+  func addingTimeNamesTheLimitThatEndedTheHold(_ limit: WakeError, automation: Bool) async throws {
+    var power = PowerState()
+    let read = { power }
+    try await withExpiryNotice(power: read) { model, fixture, notice, target, now in
+      switch limit {
+      case .lowBattery: power = .init(onBattery: true, batteryPercent: 19)
+      case .tooHot: power = .init(thermal: .serious)
+      default: power = .init(lowPowerMode: true)
+      }
+      if automation {
+        #expect(throws: limit) { try model.extendAutomationHold(id: target, seconds: 900) }
+      } else {
+        model.extend(id: target, seconds: 900)
+        #expect(model.message == limit.errorDescription)
+      }
+      #expect(model.engine.holds.isEmpty)
+      // Nothing was held this time, so the limit isn't to blame.
+      model.extend(id: target, seconds: 900)
+      #expect(model.message == WakeError.holdNotFound.errorDescription)
+    }
+  }
+
+  /// A battery override keeps the hold through a low battery, so Low Power Mode is what ended it.
+  @Test func expiryActionSkipsALimitItsHoldOverrides() async throws {
+    var power = PowerState()
+    let read = { power }
+    try await withExpiryNotice(power: read, batteryOverride: true) {
+      model, fixture, notice, target, now in
+      power = .init(onBattery: true, batteryPercent: 19, lowPowerMode: true)
+      model.handleExpiryAction(notice, action: .quarterHour, now: now)
+      #expect(model.message == WakeError.lowPowerMode.errorDescription)
+    }
+  }
+
+  @Test func expiryActionKeepsItsMessageForAHoldThatEndedAnotherWay() async throws {
+    var power = PowerState()
+    var beforeRead: (() -> Void)?
+    let read: () -> PowerState = {
+      guard let end = beforeRead else { return power }
+      beforeRead = nil
+      end()
+      return .init(lowPowerMode: true)
+    }
+    try await withExpiryNotice(power: read) { model, fixture, notice, target, now in
+      // The user's stop lands while the action reads power, just as Low Power Mode comes on.
+      beforeRead = { model.stop(id: target) }
+      model.handleExpiryAction(notice, action: .quarterHour, now: now)
+      #expect(model.message == WakeError.holdNotFound.errorDescription)
+      #expect(model.engine.holds.isEmpty)
+    }
+  }
+
+  /// A running model with a posted expiry notice for a ten-minute timer, with the battery and heat
+  /// limits set.
+  private func withExpiryNotice(
+    power: @escaping () -> PowerState, batteryOverride: Bool = false,
+    _ body: (AppModel, FeedbackFixture, UUID, UUID, Date) throws -> Void
+  ) async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let fixture = FeedbackFixture()
+    let model = AppModel(
+      endpoint: .init(stateDirectory: directory), power: power,
+      closedLid: inertClosedLid(), helperMigration: inertMigration(directory),
+      closedLidPermission: readyPermissionModel(), thermalCenter: NotificationCenter())
+    model.feedback = fixture.controller()
+    defer { model.shutdown() }
+    model.settings.batteryFloor = 20
+    model.settings.heatStop = true
+    model.settings.feedback.notifications = true
+    model.settings.feedback.expiryWarnings = true
+    model.settings.feedback.sessionStarts = false
+    model.settings.feedback.sessionEnds = false
+    model.begin()
+    model.start(duration: 600, batteryOverride: batteryOverride)
+    let target = try #require(model.engine.holds.first)
+    let now = try #require(target.expiry).addingTimeInterval(-300)
+    model.feedback.tick(uptime: 300, now: now)
+    await fixture.drain()
+    let notice = try #require(fixture.notices.first { $0.kind == .expiry(target.id) })
+    try body(model, fixture, notice.id, target.id, now)
+  }
+
   @Test func oldSettingsStayQuietAndNewPreferencesRoundTrip() throws {
     let settings = try JSONDecoder().decode(
       AppSettings.self, from: Data(#"{"countdown":true}"#.utf8))
@@ -477,9 +581,9 @@ import Testing
     model.begin()
     model.start(duration: 3600)
     let id = try #require(model.engine.holds.first?.id)
-    model.closedLid.onEnded?("Closed-lid stopped: battery 19%.")
+    model.closedLid.onEnded?("Closed lid stopped: battery 19%.")
     await fixture.drain()
-    #expect(fixture.notices.last?.title == "Closed-lid stopped")
+    #expect(fixture.notices.last?.title == "Closed lid stopped")
     #expect(fixture.notices.last?.body.contains("19%") == true)
     #expect(fixture.played == [.rest])
     #expect(model.engine.holds.map(\.id) == [id] && !model.engine.desiredState.closedLid)
@@ -578,6 +682,69 @@ import Testing
     try engine.setDuration(id: hold.id, to: 240, now: start.addingTimeInterval(20_000))
     update(at: 20_001)
     #expect(await warnings(at: 20_100).count == 2)
+  }
+
+  @Test func aRefreshedTimedHoldWarnsAgainNearItsNewEnd() async throws {
+    let fixture = FeedbackFixture()
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    settings.notifications = true
+    settings.expiryWarnings = true
+    settings.expiryMinutes = 5
+    settings.includeAutomation = true
+    let start = Date(timeIntervalSince1970: 10_000)
+    var engine = WakeEngine(now: start)
+    let hold = try engine.startOrRefresh(
+      source: .cli, label: "At launch", duration: 600, automatic: true, now: start)
+    func update(at elapsed: TimeInterval) {
+      controller.update(
+        settings: settings, events: engine.takeHistoryEvents(), holds: engine.holds,
+        uptime: elapsed)
+    }
+    func warnings(at elapsed: TimeInterval) async -> Int {
+      controller.tick(uptime: elapsed, now: start.addingTimeInterval(elapsed))
+      await fixture.drain()
+      return fixture.notices.filter { $0.kind == .expiry(hold.id) }.count
+    }
+    update(at: 0)
+    #expect(await warnings(at: 400) == 1)
+
+    let again = try engine.startOrRefresh(
+      source: .cli, label: "At launch", duration: 600, automatic: true,
+      now: start.addingTimeInterval(450))
+    #expect(again.id == hold.id && again.lengthStart == start.addingTimeInterval(450))
+    update(at: 450)
+    #expect(await warnings(at: 500) == 1)
+    #expect(await warnings(at: 800) == 2)
+  }
+
+  @Test(arguments: [FeedbackAuthorization.allowed, .denied])
+  func theAnswerCountsWhenHoldsAndSettingsChangedWhileMacOSAsked(
+    _ answer: FeedbackAuthorization
+  ) async throws {
+    let fixture = FeedbackFixture()
+    fixture.delayPermission = true
+    let controller = fixture.controller()
+    defer { controller.stop() }
+    var settings = FeedbackSettings()
+    var engine = WakeEngine()
+    _ = try engine.start(source: .manual, label: "Timer")
+    controller.update(
+      settings: settings, events: [], holds: engine.holds, uptime: 0, baseline: true)
+    let request = Task { await controller.requestPermission() }
+    await wait { fixture.permissionGate != nil }
+    let gate = try #require(fixture.permissionGate)
+    // The last hold ends and a feedback setting changes before the user answers.
+    engine.stopAll()
+    controller.update(settings: settings, events: engine.takeHistoryEvents(), holds: [], uptime: 1)
+    settings.startSound = true
+    controller.update(settings: settings, events: [], holds: [], uptime: 2)
+    gate.resume(returning: answer)
+    fixture.permissionGate = nil
+    #expect(await request.value == (answer == .allowed))
+    #expect(controller.permission == answer)
+    #expect((controller.issue == nil) == (answer == .allowed))
   }
 
   @Test func remindersUseMonotonicDeadlinesAndNeverCatchUpAfterAHang() async throws {

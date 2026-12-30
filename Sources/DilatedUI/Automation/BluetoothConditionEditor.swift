@@ -3,10 +3,14 @@ import DilatedCore
 import SwiftUI
 
 @MainActor struct BluetoothConditionEditor: View {
+  #if DEBUG
+    var didAppear: ((Self) -> Void)?
+  #endif
   let device: BluetoothDeviceIdentity?
   let name: String
   let choose: (NativeBluetoothDevice) -> Void
-  @State private var access = BluetoothAccess.shared
+  @State var access = BluetoothAccess.shared
+  var readDevices: @MainActor () -> [NativeBluetoothDevice]? = { BluetoothCatalog.read() }
   @State private var devices: [NativeBluetoothDevice] = []
   @State private var readFailed = false
   @State private var cancelAccess: (@MainActor () -> Void)?
@@ -73,6 +77,9 @@ import SwiftUI
       cancelAccess?()
       cancelAccess = nil
     }
+    #if DEBUG
+      .onAppear { didAppear?(self) }
+    #endif
   }
 
   private func refreshDevices() {
@@ -81,7 +88,7 @@ import SwiftUI
       readFailed = false
       return
     }
-    let current = BluetoothCatalog.read()
+    let current = readDevices()
     devices = current ?? []
     readFailed = current == nil
   }

@@ -43,12 +43,14 @@ struct AgentAdapterTests {
         == (try JSONSerialization.jsonObject(with: original) as? NSDictionary))
   }
 
-  @Test func interruptIsSpecificToCodexAndEndHasNoPid() throws {
+  @Test func interruptIsSpecificToCodexAndClaudeAndEndHasNoPid() throws {
     let data = Data(#"{"session_id":"run1","hook_event_name":"Interrupt"}"#.utf8)
-    let command = try AgentHookInput.command(data: data, pid: 42, tool: .codex)
-    #expect(command.verb == .end && command.agent == "codex" && command.pid == nil)
+    for tool in [AgentHookTool.codex, .claude] {
+      let command = try AgentHookInput.command(data: data, pid: 42, tool: tool)
+      #expect(command.verb == .end && command.agent == tool.rawValue && command.pid == nil)
+    }
     #expect(throws: (any Error).self) {
-      try AgentHookInput.command(data: data, pid: 42, tool: .claude)
+      try AgentHookInput.command(data: data, pid: 42, tool: .gemini)
     }
   }
 

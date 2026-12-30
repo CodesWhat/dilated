@@ -42,30 +42,15 @@ import Foundation
         return
       }
       if input.packageCheck {
-        let executable =
-          (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
-          .resolvingSymlinksInPath()
-        let app = executable.deletingLastPathComponent().deletingLastPathComponent()
-          .deletingLastPathComponent()
-        guard app.pathExtension == "app" else {
-          throw InputError("Use the command line tool inside the installed Dilated app.")
-        }
-        guard
-          NSRunningApplication.runningApplications(withBundleIdentifier: "com.codeswhat.dilated")
-            .isEmpty
-        else {
-          throw InputError(
-            "Dilated is still running. Use prepare-update or prepare-uninstall first.")
-        }
-        try await PackageHelperCheck.verifyAbsent(
-          appExecutable: app.appendingPathComponent("Contents/MacOS/DilatedApp"))
-        _ = try PackageHandoffStore(directory: SocketEndpoint.current.stateDirectory)
-          .requirePrepared(app: app)
-        guard NativeClosedLidPower.readback().confirmedDisabled else {
-          throw InputError(
-            "macOS hasn't confirmed sleep-disable is off. Run dilated lid-permission status, then restore normal sleep from Dilated's Settings."
-          )
-        }
+        let app = try PackageCheck.app(
+          containing: Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
+        try await PackageCheck(
+          stateDirectory: SocketEndpoint.current.stateDirectory,
+          isAppRunning: {
+            !NSRunningApplication.runningApplications(withBundleIdentifier: "com.codeswhat.dilated")
+              .isEmpty
+          }
+        ).verify(app: app)
         print("Package preparation verified.")
         return
       }
@@ -318,35 +303,19 @@ import Foundation
         now: { Date() }, readPower: { SystemPower.read() },
         send: { try LocalSocketClient.send($0, to: endpoint) },
         loadSnapshot: { try store.load() }, report: { writeError($0) }))
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-    process.arguments = input.command
-    process.standardInput = FileHandle.standardInput
-    process.standardOutput = FileHandle.standardOutput
-    process.standardError = FileHandle.standardError
     defer {
       if let managedID = keepAwake.managedID {
         _ = try? LocalSocketClient.send(
           ControlRequest(action: .release, id: managedID), to: endpoint)
       }
     }
-    try process.run()
-    let signalSources = [SIGINT, SIGTERM].map { number -> DispatchSourceSignal in
-      Darwin.signal(number, SIG_IGN)
-      let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-      source.setEventHandler { if process.isRunning { kill(process.processIdentifier, number) } }
-      source.resume()
-      return source
-    }
-    defer { for source in signalSources { source.cancel() } }
+    let command = try await RunningCommand.start(input.command)
     // From here on nothing may throw: the child keeps its own lifetime and exit status.
-    while process.isRunning {
-      try? await Task.sleep(for: .seconds(1))
+    while true {
+      if let status = command.reap() { return status }
+      await command.wait()
       keepAwake.refresh()
     }
-    // isRunning is already false, so the status is available; waitUntilExit can spin forever here.
-    return process.terminationReason == .uncaughtSignal
-      ? 128 + process.terminationStatus : process.terminationStatus
   }
 
   /// The command line's own wording, which scripts read; the menu has plainer words.
@@ -365,13 +334,13 @@ import Foundation
   private static let help = """
     Usage: dilated status [--json] [--assertions]
            dilated leaving [--action sleep|lock|display-off|screen-saver] [--cancel] [--json]
-           dilated on [--for 2h | --until 17:00] [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid]
-           dilated off [--id ID | --label NAME]
-           dilated hold --ttl 10m | --for "until 5pm" [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid]
-           dilated hold --id ID --ttl 10m | --for "until 5pm"   (renews; keeps the hold's display and power settings)
-           dilated release --id ID
+           dilated on [--for 2h | --until 17:00] [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid] [--json]
+           dilated off [--id ID | --label NAME] [--json]
+           dilated hold --ttl 10m | --for "until 5pm" [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid] [--json]
+           dilated hold --id ID --ttl 10m | --for "until 5pm" [--json]   (renews; keeps the hold's display and power settings)
+           dilated release --id ID | --label NAME [--json]
            dilated agent begin|renew|end --agent NAME --run ID [--pid N] [--json]
-           dilated run [--label NAME] [--lid] -- command arguments
+           dilated run [--label NAME] [--display-awake | --display-sleep] [--override-low-power] [--lid] -- command arguments
            dilated lid-permission status|install|remove [--json]
            dilated helper status|setup|remove [--json]   (deprecated, use lid-permission)
            dilated prepare-update [--json]
@@ -379,6 +348,8 @@ import Foundation
            dilated package-check
 
     leaving runs one action after the last hold ends: sleep unless --action says otherwise.
+    package-check is for package installers. It checks that Dilated has quit after preparing,
+    its old helper is gone and sleep is back on.
     status --assertions lists every process's power assertions (read-only); Dilated's are starred.
     Starts allow display sleep unless --display-awake is supplied.
     --override-low-power explicitly allows a new hold in Low Power Mode.
@@ -387,9 +358,9 @@ import Foundation
     allowedByOtherRule (another app's sudo rule already covers closed-lid).
     lid-permission install and remove ask for your administrator password in the app.
     The helper commands are deprecated aliases of lid-permission and go away in a later release.
-    Turn off closed-lid mode before running prepare-update.
+    Turn off closed-lid mode before running prepare-update, unless only agents hold it.
     It quits Dilated and keeps only unexpired timers.
-    Turn off closed-lid mode before running prepare-uninstall.
+    Turn off closed-lid mode before running prepare-uninstall, unless only agents hold it.
     It removes both login items and the owned CLI link, discards holds and quits.
     It tries to remove the integrations Dilated installed for Claude Code,
     Codex, OpenCode, Gemini CLI, Antigravity, Copilot CLI, Cursor and Grok Build CLI.

@@ -108,7 +108,8 @@ public enum WakeError: String, Error, Codable, Sendable, LocalizedError {
       )
     case .lowBattery:
       String(localized: "The battery is below your limit, so Dilated can't start or extend that.")
-    case .invalidDuration: String(localized: "Duration must be a positive, finite amount of time.")
+    case .invalidDuration:
+      String(localized: "That duration isn't valid. Use a value such as 90m or 2h.")
     case .notTimed: String(localized: "An indefinite hold can't be extended.")
     case .tooHot:
       String(
@@ -140,6 +141,8 @@ public struct WakeEngine: Sendable {
   /// forced kill records none.
   private var quitHolds: [ReleasedHold] = []
   static let releasedLimit = 64
+  /// Far more than are stopped between two events of one agent run, which would read as a lapse.
+  static let stoppedLimit = 1024
   public static let releasedMaxAge: TimeInterval = 24 * 3600
   public private(set) var automationPaused = false
   /// The armed "When holds finish" action, or nil when none is.
@@ -163,8 +166,10 @@ public struct WakeEngine: Sendable {
       holds: holds, automationPaused: automationPaused,
       released: releasedHolds, quitHolds: quitHolds)
   }
-  private static func prunedReleased(_ list: [ReleasedHold], now: Date) -> [ReleasedHold] {
-    Array(list.filter { now.timeIntervalSince($0.at) < releasedMaxAge }.suffix(releasedLimit))
+  private static func prunedReleased(
+    _ list: [ReleasedHold], now: Date, limit: Int = releasedLimit
+  ) -> [ReleasedHold] {
+    Array(list.filter { now.timeIntervalSince($0.at) < releasedMaxAge }.suffix(limit))
   }
 
   public init(
@@ -243,6 +248,7 @@ public struct WakeEngine: Sendable {
     if let duration { try Self.validate(duration) }
     try checkSafety(lowPowerOverride: lowPowerOverride)
     holds[index].expiry = duration.map { now.addingTimeInterval($0) }
+    if duration != nil { holds[index].timedFrom = now }
     holds[index].displayAwake = displayAwake
     holds[index].lowPowerOverride = lowPowerOverride
     let kept = holds[index]
@@ -291,15 +297,18 @@ public struct WakeEngine: Sendable {
   }
   private mutating func recordStopped(ids: [UUID], at now: Date) {
     let added = ids.map { ReleasedHold(id: $0, at: now) }
-    stoppedHolds = Self.prunedReleased(stoppedHolds + added, now: now)
+    stoppedHolds = Self.prunedReleased(stoppedHolds + added, now: now, limit: Self.stoppedLimit)
   }
   /// True when this engine ended the hold itself, for any reason but expiry, or the user quit on it.
   public func wasStopped(id: UUID) -> Bool {
     stoppedHolds.contains { $0.id == id } || quitHolds.contains { $0.id == id }
   }
   /// True while a user switch keeps the hold aside to bring back when the user returns.
-  public func isSetAside(id: UUID) -> Bool {
-    userReturnRestoration?.holds.contains { $0.id == id } == true
+  /// Past its own end it can't come back, so it no longer counts.
+  public func isSetAside(id: UUID, now: Date = Date()) -> Bool {
+    userReturnRestoration?.holds.contains {
+      $0.id == id && ($0.expiry.map { $0 > now } ?? true)
+    } == true
   }
   /// True when this engine ended the hold because the user stopped it (not expiry or a restart).
   public func wasReleased(id: UUID, now: Date = Date()) -> Bool {
@@ -488,7 +497,17 @@ public struct WakeEngine: Sendable {
   }
   public mutating func renew(id: UUID, duration: TimeInterval, now: Date = Date()) throws {
     tick(now: now)
-    if automationPaused { throw WakeError.automationPaused }
+    // A set-aside hold that ran out is a lapse, not one the switch or its pause ended.
+    if !isSetAside(id: id, now: now),
+      userReturnRestoration?.holds.contains(where: { $0.id == id }) == true
+    {
+      stoppedHolds.removeAll { $0.id == id }
+      throw WakeError.holdNotFound
+    }
+    if automationPaused {
+      keepSetAside(id: id, duration: duration, now: now)
+      throw WakeError.automationPaused
+    }
     try Self.validate(duration)
     guard let index = holds.firstIndex(where: { $0.id == id }) else { throw WakeError.holdNotFound }
     guard holds[index].source == .lease || holds[index].source == .runner else {
@@ -498,6 +517,18 @@ public struct WakeEngine: Sendable {
       lowPowerOverride: holds[index].lowPowerOverride,
       batteryOverride: holds[index].batteryOverride == true)
     holds[index].expiry = now.addingTimeInterval(duration)
+  }
+  /// A lease set aside for the user's return doesn't lapse while its owner still renews it. It holds
+  /// nothing awake meanwhile. It's moved only once half of `duration` is used, since it's asked
+  /// every few seconds, and so it's never shortened.
+  private mutating func keepSetAside(id: UUID, duration: TimeInterval, now: Date) {
+    guard (try? Self.validate(duration)) != nil,
+      let index = userReturnRestoration?.holds.firstIndex(where: { $0.id == id }),
+      let hold = userReturnRestoration?.holds[index],
+      hold.source == .lease || hold.source == .runner,
+      let expiry = hold.expiry, expiry > now, expiry.timeIntervalSince(now) < duration / 2
+    else { return }
+    userReturnRestoration?.holds[index].expiry = now.addingTimeInterval(duration)
   }
   public mutating func extend(id: UUID, by duration: TimeInterval, now: Date = Date()) throws {
     tick(now: now)
@@ -559,6 +590,16 @@ public struct WakeEngine: Sendable {
   /// True while a power or heat limit would stop a hold that has no battery override.
   public func limitStops(lowPowerOverride: Bool) -> Bool {
     (try? checkSafety(lowPowerOverride: lowPowerOverride)) == nil
+  }
+  /// The limit that stops this hold now, or nil when none does.
+  public func limit(stopping hold: Hold) -> WakeError? {
+    do {
+      try checkSafety(
+        lowPowerOverride: hold.lowPowerOverride, batteryOverride: hold.batteryOverride == true)
+      return nil
+    } catch {
+      return error as? WakeError
+    }
   }
   private var batteryBlocked: Bool {
     guard power.onBattery || !batteryFloorIgnoresAC,

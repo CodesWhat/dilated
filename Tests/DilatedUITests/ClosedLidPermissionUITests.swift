@@ -201,12 +201,12 @@ private func buttonTitles(_ view: some View) throws -> [String] {
   }
 
   @Test(arguments: [
-    (ClosedLidPermissionState.notInstalled, "Closed-lid permission isn't set up", ["Set Up"]),
+    (ClosedLidPermissionState.notInstalled, "Closed-lid permission isn't set up", ["Set up"]),
     (.needsRepair, "Closed-lid permission needs repair", ["Repair", "Remove"]),
     (.blocked, "macOS isn't honoring the permission", ["Repair", "Remove"]),
     (.ready, "Closed-lid permission is set up", ["Remove"]),
-    (.notAdmin, "Closed-lid needs an administrator account", []),
-    (.allowedByOtherRule, "Another app's sudo rule allows closed-lid", ["Set Up"]),
+    (.notAdmin, "Closed lid needs an administrator account", []),
+    (.allowedByOtherRule, "Another app's sudo rule allows closed lid", ["Set up"]),
   ])
   func eachStateShowsPlainWordsAndTheRightButtons(
     state: ClosedLidPermissionState, title: String, actions: [String]
@@ -223,7 +223,7 @@ private func buttonTitles(_ view: some View) throws -> [String] {
     #expect(shown.contains(title))
     #expect(model.closedLidOverview == permission.summary)
     #expect(!shown.contains("HELPER"))
-    let titles = try buttonTitles(view).filter { ["Set Up", "Repair", "Remove"].contains($0) }
+    let titles = try buttonTitles(view).filter { ["Set up", "Repair", "Remove"].contains($0) }
     #expect(titles == actions)
   }
 
@@ -237,8 +237,8 @@ private func buttonTitles(_ view: some View) throws -> [String] {
     #expect(permission.state == .allowedByOtherRule)
     #expect(permission.state?.isUsable == true)
     #expect(!permission.canRemove)
-    #expect(permission.setUpTitle == "Set Up")
-    #expect(permission.summary == "Closed-lid works through another app's sudo rule.")
+    #expect(permission.setUpTitle == "Set up")
+    #expect(permission.summary == "Closed lid works through another app's sudo rule.")
     #expect(
       try texts(ClosedLidSettings(model: model)).contains {
         $0.contains("Another app's sudo rule already allows this")
@@ -298,7 +298,7 @@ private func buttonTitles(_ view: some View) throws -> [String] {
     world.set(
       info: .some(PermissionWorld.good), content: .some(ClosedLidPermission.ruleContent),
       probe: true)
-    try button(view, "Set Up").tap()
+    try button(view, "Set up").tap()
     await settle { permission.state == .ready }
     #expect(permission.state == .ready)
     #expect(world.scripts.count == 1)
@@ -314,7 +314,7 @@ private func buttonTitles(_ view: some View) throws -> [String] {
     let model = makeAppModel(permission: permission, directory: directory)
     defer { model.shutdown() }
     await permission.refresh()
-    try button(ClosedLidSettings(model: model), "Set Up").tap()
+    try button(ClosedLidSettings(model: model), "Set up").tap()
     await settle { !world.scripts.isEmpty && !permission.busy }
     #expect(world.scripts.count == 1)
     #expect(permission.state == .notInstalled)
@@ -331,7 +331,7 @@ private func buttonTitles(_ view: some View) throws -> [String] {
     let model = makeAppModel(permission: permission, directory: directory)
     defer { model.shutdown() }
     await permission.refresh()
-    try button(ClosedLidSettings(model: model), "Set Up").tap()
+    try button(ClosedLidSettings(model: model), "Set up").tap()
     await settle { permission.lastError != nil }
     #expect(permission.lastError == "visudo said no")
     #expect(model.closedLidOverview == "visudo said no")

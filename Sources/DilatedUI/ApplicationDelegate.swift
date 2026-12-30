@@ -12,9 +12,11 @@ import os
   private var dock: DockPresence?
   var awakeControlPublisher: AwakeControlPublisher?
   private let shortcuts = GlobalShortcuts()
-  private lazy var shortcutBindings = ShortcutBindings(registrar: shortcuts)
+  /// A test replaces it so nothing registers a real hot key.
+  lazy var shortcutBindings = ShortcutBindings(registrar: shortcuts)
   private var powerSource: CFRunLoopSource?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+  private var stopObservingApplications: (() -> Void)?
   var started = false
   private lazy var quitController = QuitController(
     confirmQuitAnyway: { reason in
@@ -39,6 +41,64 @@ import os
   ) -> LoginRecovery? {
     guard !isolated, environment[DilatedStateDirectory.environmentKey] == nil else { return nil }
     return LoginRecovery()
+  }
+
+  func observeSystem(
+    _ model: AppModel, isolated: Bool, app: NotificationCenter = .default,
+    workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
+    distributed: NotificationCenter = DistributedNotificationCenter.default(),
+    observeRunningApplications: RunningApplicationsObserver = observeWorkspaceRunningApplications
+  ) {
+    observe(.NSProcessInfoPowerStateDidChange, center: app) { model.refreshPower() }
+    observe(.NSSystemClockDidChange, center: app) { model.tick() }
+    observe(.NSSystemTimeZoneDidChange, center: app) { model.tick() }
+    if !isolated {
+      observe(NSApplication.didBecomeActiveNotification, center: app) {
+        model.refreshClosedLidPermission()
+      }
+    }
+    // Another app may have held a shortcut macOS refused, and let it go since.
+    observe(NSApplication.didBecomeActiveNotification, center: app) { [weak self] in
+      self?.retryRefusedShortcuts()
+    }
+    // The quit notification skips menu bar and background apps, and this list includes them.
+    stopObservingApplications = observeRunningApplications { [weak self] in
+      self?.retryRefusedShortcuts()
+    }
+    observe(NSWorkspace.willSleepNotification, center: workspace) {
+      model.handleSystemTransition(.sleep)
+    }
+    observe(
+      NSWorkspace.sessionDidResignActiveNotification, center: workspace
+    ) {
+      model.handleSystemTransition(.userSwitch)
+    }
+    observe(
+      NSWorkspace.sessionDidBecomeActiveNotification, center: workspace
+    ) {
+      model.handleSystemTransition(.userReturn)
+    }
+    observe(.init("com.apple.screenIsLocked"), center: distributed) {
+      model.handleSystemTransition(.screenLock)
+    }
+    observe(
+      NSWorkspace.screensDidSleepNotification, center: workspace
+    ) {
+      model.setMouseJiggler(false)
+    }
+    observe(NSWorkspace.didWakeNotification, center: workspace) {
+      model.capturePowerHistory(.wake)
+      model.resetScreenSaverForWake()
+      model.refreshPower()
+      model.systemDidWake()
+      model.tick()
+      // not localized: saved, matched hold label
+      if model.settings.startAfterWake { model.automaticStart(label: "After wake") }
+    }
+    observe(
+      NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+      center: workspace
+    ) { [weak self] in self?.menu?.displayOptionsDidChange() }
   }
 
   public func applicationDidFinishLaunching(_ notification: Notification) {
@@ -130,48 +190,7 @@ import os
         MainActor.assumeIsolated { owner.model?.refreshPower() }
       }, Unmanaged.passUnretained(self).toOpaque())?.takeRetainedValue()
     if let powerSource { CFRunLoopAddSource(CFRunLoopGetMain(), powerSource, .commonModes) }
-    observe(.NSProcessInfoPowerStateDidChange, center: .default) { model.refreshPower() }
-    observe(.NSSystemClockDidChange, center: .default) { model.tick() }
-    observe(.NSSystemTimeZoneDidChange, center: .default) { model.tick() }
-    if !isolated {
-      observe(NSApplication.didBecomeActiveNotification, center: .default) {
-        model.refreshClosedLidPermission()
-      }
-    }
-    observe(NSWorkspace.willSleepNotification, center: NSWorkspace.shared.notificationCenter) {
-      model.handleSystemTransition(.sleep)
-    }
-    observe(
-      NSWorkspace.sessionDidResignActiveNotification, center: NSWorkspace.shared.notificationCenter
-    ) {
-      model.handleSystemTransition(.userSwitch)
-    }
-    observe(
-      NSWorkspace.sessionDidBecomeActiveNotification, center: NSWorkspace.shared.notificationCenter
-    ) {
-      model.handleSystemTransition(.userReturn)
-    }
-    observe(.init("com.apple.screenIsLocked"), center: DistributedNotificationCenter.default()) {
-      model.handleSystemTransition(.screenLock)
-    }
-    observe(
-      NSWorkspace.screensDidSleepNotification, center: NSWorkspace.shared.notificationCenter
-    ) {
-      model.setMouseJiggler(false)
-    }
-    observe(NSWorkspace.didWakeNotification, center: NSWorkspace.shared.notificationCenter) {
-      model.capturePowerHistory(.wake)
-      model.resetScreenSaverForWake()
-      model.refreshPower()
-      model.systemDidWake()
-      model.tick()
-      // not localized: saved, matched hold label
-      if model.settings.startAfterWake { model.automaticStart(label: "After wake") }
-    }
-    observe(
-      NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
-      center: NSWorkspace.shared.notificationCenter
-    ) { [weak self] in self?.menu?.displayOptionsDidChange() }
+    observeSystem(model, isolated: isolated)
     model.begin()
     AutomationService.shared.bind(model)
     awakeControlPublisher?.publish(model.engine.snapshot)
@@ -194,7 +213,7 @@ import os
         self?.model?.updater.checkForUpdates()
       })
     appMenu.addItem(
-      AwakeMenu.action(String(localized: "Open Menu Bar Menu")) { [weak self] in
+      AwakeMenu.action(String(localized: "Open menu bar menu")) { [weak self] in
         self?.menu?.showMenu()
       })
     appMenu.addItem(.separator())
@@ -218,19 +237,28 @@ import os
     main.addItem(editItem)
     NSApp.mainMenu = main
   }
-  private func refreshShortcuts() {
+  func refreshShortcuts() {
     guard let model else { return }
     if model.shortcutRecording {
       shortcutBindings.suspend()
       return
     }
-    if let error = shortcutBindings.update(
-      model.settings.shortcuts, action: { [weak self] in self?.performShortcut($0) })
+    if let error = shortcutBindings.apply(
+      saved: model.settings.shortcuts, action: { [weak self] in self?.performShortcut($0) })
     {
       model.message = error
     }
   }
-  private func performShortcut(_ action: ShortcutAction) {
+  private func retryRefusedShortcuts() {
+    // The bindings are suspended while a shortcut is being recorded, and stay that way.
+    guard let model, !model.shortcutRecording else { return }
+    let warning = shortcutBindings.refusal
+    // Only the warning about these shortcuts is brought up to date.
+    guard shortcutBindings.retryRefused(), model.message == warning else { return }
+    model.message = shortcutBindings.refusal
+    model.onChange?()
+  }
+  func performShortcut(_ action: ShortcutAction) {
     guard let model else { return }
     switch action {
     case .toggle: model.toggle()
@@ -297,6 +325,8 @@ import os
     if let powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .commonModes) }
     for (center, observer) in observers { center.removeObserver(observer) }
     observers.removeAll()
+    stopObservingApplications?()
+    stopObservingApplications = nil
   }
   public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard started, let model else { return .terminateNow }
@@ -318,10 +348,10 @@ import os
     alert.informativeText =
       String(
         localized:
-          "Battery is at \(percent)%. Start Anyway overrides the battery limit for this hold only."
+          "Battery is at \(percent)%. Start anyway overrides the battery limit for this hold only."
       )
     alert.addButton(withTitle: String(localized: "Cancel"))
-    alert.addButton(withTitle: String(localized: "Start Anyway"))
+    alert.addButton(withTitle: String(localized: "Start anyway"))
     return alert
   }
 
@@ -334,7 +364,7 @@ import os
           "Keep your Mac ventilated. Don't put it in a bag while it's working. Closed-lid mode replaces macOS sleep protections with Dilated's battery, temperature and time limits."
       )
     alert.addButton(withTitle: String(localized: "Cancel"))
-    alert.addButton(withTitle: String(localized: "Enable Closed-Lid"))
+    alert.addButton(withTitle: String(localized: "Enable closed lid"))
     return alert
   }
 
@@ -359,7 +389,7 @@ import os
         localized:
           "\(reason) Dilated keeps retrying. Restore normal sleep asks for your password. Updates stay blocked until sleep is confirmed normal."
       )
-    alert.addButton(withTitle: String(localized: "Restore Normal Sleep"))
+    alert.addButton(withTitle: String(localized: "Restore normal sleep"))
     alert.addButton(withTitle: String(localized: "Not Now"))
     return alert
   }

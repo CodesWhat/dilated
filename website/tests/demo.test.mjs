@@ -197,3 +197,14 @@ test('the menu keeps the app\'s order in every preview state', () => {
     'Keep awake for', 'Awake reasons', 'Extend', ...forHold('Manual timer'), ...tail,
   ]);
 });
+
+test('arrow keys wrap, and with no row focused go to the first or last row', () => {
+  const target = (key, index) => demo.keyTarget(key, index, 4);
+  assert.equal(target('ArrowDown', -1), 0);
+  assert.equal(target('ArrowUp', -1), 3);
+  assert.equal(target('ArrowDown', 3), 0);
+  assert.equal(target('ArrowUp', 0), 3);
+  assert.equal(target('ArrowUp', 2), 1);
+  assert.equal(target('Home', 2), 0);
+  assert.equal(target('End', -1), 3);
+});

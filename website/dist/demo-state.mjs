@@ -132,3 +132,11 @@ export function menuModel(state, now) {
   items.push({ kind: 'item', key: 'quit', label: 'Quit Dilated', shortcut: '⌘ Q', action: { type: 'quit' }, say: 'Preview ended.' });
   return items;
 }
+
+// The row an arrow, Home or End key moves to. An index of -1 means no row has focus.
+export function keyTarget(key, index, count) {
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  if (index < 0) return key === 'ArrowDown' ? 0 : count - 1;
+  return (index + (key === 'ArrowDown' ? 1 : -1) + count) % count;
+}

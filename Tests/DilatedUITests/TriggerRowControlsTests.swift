@@ -26,7 +26,7 @@ import ViewInspector
           UUID().uuidString)
         model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
         for rule in rules { try model.saveTrigger(rule) }
-        var content = SettingsContent(model: model)
+        var content = SettingsContent(model: model, navigation: .loaded())
         let box = box
         content.didAppear = { box.value = $0 }
         host = NSHostingView(rootView: content)

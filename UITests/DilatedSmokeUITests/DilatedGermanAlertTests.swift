@@ -63,18 +63,18 @@ final class DilatedGermanAlertTests: DilatedGermanTestCase {
     openMenu()
     statusMenuItem(keepAwakeTitle).click()
     let low = try german(
-      "Battery is at %@%%. Start Anyway overrides the battery limit for this hold only."
+      "Battery is at %@%%. Start anyway overrides the battery limit for this hold only."
     )
     .replacingOccurrences(of: "%@", with: "15").replacingOccurrences(of: "%%", with: "%")
     var alert = try check(
-      "Start below your battery limit?", messages: [low], buttons: ["Cancel", "Start Anyway"])
+      "Start below your battery limit?", messages: [low], buttons: ["Cancel", "Start anyway"])
     dismiss(alert, with: try german("Cancel"))
 
     // The closed-lid warning belongs to a running hold, so this one starts anyway.
     openMenu()
     statusMenuItem(keepAwakeTitle).click()
     alert = dialog(titled: try german("Start below your battery limit?"))
-    dismiss(alert, with: try german("Start Anyway"))
+    dismiss(alert, with: try german("Start anyway"))
 
     // With a hold running "Keep Awake" reads Stop, so find the menu by its other unique item.
     keepAwakeTitle = try german("Why is my Mac awake?")
@@ -89,7 +89,7 @@ final class DilatedGermanAlertTests: DilatedGermanTestCase {
         try german(
           "Keep your Mac ventilated. Don't put it in a bag while it's working. Closed-lid mode replaces macOS sleep protections with Dilated's battery, temperature and time limits."
         )
-      ], buttons: ["Cancel", "Enable Closed-Lid"])
+      ], buttons: ["Cancel", "Enable closed lid"])
     dismiss(alert, with: try german("Cancel"))
   }
 
@@ -102,7 +102,7 @@ final class DilatedGermanAlertTests: DilatedGermanTestCase {
         try filled(
           "%@ Dilated keeps retrying. Restore normal sleep asks for your password. Updates stay blocked until sleep is confirmed normal.",
           with: reason)
-      ], buttons: ["Restore Normal Sleep", "Not Now"], named: "restore failed")
+      ], buttons: ["Restore normal sleep", "Not Now"], named: "restore failed")
     dismiss(alert, with: try german("Not Now"))
 
     openMenu()

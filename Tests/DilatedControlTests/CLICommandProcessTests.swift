@@ -71,6 +71,32 @@ private struct CLIWorkspace {
       .appendingPathComponent("dilated")
   }
 
+  private var environment: [String: String] {
+    var environment = ["DILATED_STATE_DIR": directory.path, "PATH": "/usr/bin:/bin"]
+    // Keeps the child's coverage data next to the test run's when coverage is on.
+    if let profile = ProcessInfo.processInfo.environment["LLVM_PROFILE_FILE"] {
+      environment["LLVM_PROFILE_FILE"] = profile
+    }
+    return environment
+  }
+
+  /// Starts `dilated` in a session of its own, through `launcher` when one is given.
+  func start(
+    _ arguments: [String], terminal: Bool = false, launcher: [String] = []
+  ) throws -> SessionProcess {
+    try SessionProcess(
+      launcher + [Self.executable.path] + arguments, environment: environment, terminal: terminal,
+      outputFile: directory.appendingPathComponent("session-\(UUID().uuidString.prefix(6))"))
+  }
+
+  /// The hold went back through the app and nothing the command started is left.
+  func expectReleased(after dilated: SessionProcess) async throws {
+    try await dilated.waitForEmptySession()
+    let app = try #require(app)
+    #expect(app.received.map(\.action).contains(.release))
+    #expect(app.labels.isEmpty)
+  }
+
   func run(_ arguments: [String], executable: URL = Self.executable) async throws -> CLIResult {
     let outputFile = directory.appendingPathComponent("stdout-\(UUID().uuidString.prefix(6))")
     let errorFile = directory.appendingPathComponent("stderr-\(UUID().uuidString.prefix(6))")
@@ -85,11 +111,6 @@ private struct CLIWorkspace {
     let process = Process()
     process.executableURL = executable
     process.arguments = arguments
-    var environment = ["DILATED_STATE_DIR": directory.path, "PATH": "/usr/bin:/bin"]
-    // Keeps the child's coverage data next to the test run's when coverage is on.
-    if let profile = ProcessInfo.processInfo.environment["LLVM_PROFILE_FILE"] {
-      environment["LLVM_PROFILE_FILE"] = profile
-    }
     process.environment = environment
     process.standardInput = FileHandle.nullDevice
     process.standardOutput = output
@@ -132,7 +153,9 @@ struct CLICommandProcessTests {
       #expect(result.output.hasPrefix("Usage: dilated status"))
       #expect(result.output.contains("dilated package-check"))
       for command in ["prepare-update", "prepare-uninstall"] {
-        #expect(result.output.contains("Turn off closed-lid mode before running \(command)."))
+        #expect(
+          result.output.contains(
+            "Turn off closed-lid mode before running \(command), unless only agents hold it."))
       }
       #expect(
         result.output.contains(
@@ -152,7 +175,7 @@ struct CLICommandProcessTests {
       (["bogus"], "dilated: Unknown command: bogus. Use dilated --help.\n"),
       (["on", "--for"], "dilated: Missing value for --for.\n"),
       (["release"], "dilated: release requires --id or --label.\n"),
-      (["hold"], "dilated: hold requires --ttl, for example --ttl 10m.\n"),
+      (["hold"], "dilated: hold requires --ttl or --for, for example --ttl 10m.\n"),
       (["run"], "dilated: Use dilated run -- command arguments.\n"),
       (["package-check", "extra"], "dilated: Use dilated package-check.\n"),
     ]
@@ -184,7 +207,7 @@ struct CLICommandProcessTests {
     ]
     try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(
       to: contents.appendingPathComponent("Info.plist"))
-    try Data(#""Duration must be a positive, finite amount of time." = "En français.";"#.utf8)
+    try Data(#""That duration isn't valid. Use a value such as 90m or 2h." = "En français.";"#.utf8)
       .write(to: french.appendingPathComponent("Localizable.strings"))
     #expect(Bundle(url: app)?.localizations.contains("fr") == true)
 
@@ -194,7 +217,7 @@ struct CLICommandProcessTests {
       ["on", "--for", "bogus", "-AppleLanguages", "(fr)"], executable: executable)
 
     #expect(result.status == 1)
-    #expect(result.errors == "dilated: Duration must be a positive, finite amount of time.\n")
+    #expect(result.errors == "dilated: That duration isn't valid. Use a value such as 90m or 2h.\n")
   }
 
   @Test func statusWithoutTheAppFailsInsteadOfLaunchingIt() async throws {
@@ -467,6 +490,26 @@ struct CLICommandProcessTests {
     #expect(result.output.isEmpty)
   }
 
+  @Test func packageCheckInsideAnAppRefusesWithoutPreparation() async throws {
+    let workspace = try CLIWorkspace.make(withApp: false)
+    defer { workspace.finish() }
+    let executable = workspace.directory.appendingPathComponent(
+      "Dilated.app/Contents/MacOS/dilated")
+    try FileManager.default.createDirectory(
+      at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.copyItem(at: CLIWorkspace.executable, to: executable)
+    let result = try await workspace.run(["package-check"], executable: executable)
+    #expect(result.status == 1)
+    #expect(result.output.isEmpty)
+    // A Mac with Dilated open, or its old helper, is refused before the missing preparation.
+    let refusals = [
+      "dilated: Dilated is still running. Use prepare-update",
+      "dilated: Dilated's helper is still registered",
+      "dilated: Run dilated prepare-update before upgrading",
+    ]
+    #expect(refusals.contains { result.errors.hasPrefix($0) }, "\(result.errors)")
+  }
+
   @Test func statusAssertionsListsAssertionsWithAndWithoutTheApp() async throws {
     let withoutApp = try CLIWorkspace.make(withApp: false)
     defer { withoutApp.finish() }
@@ -630,5 +673,224 @@ struct CLIRunCommandProcessTests {
     defer { workspace.finish() }
     let result = try await workspace.run(["run", "--", "dilated-no-such-command-xyz"])
     #expect(result.status == 127)
+  }
+}
+
+/// `dilated run` passes signals and terminal input on to its command. Each of these starts
+/// `dilated` in a session of its own, with a terminal only where the test says so.
+struct CLIRunSignalProcessTests {
+  private static func workspace() throws -> CLIWorkspace {
+    try CLIWorkspace.make(settings: #"{"overrideLowPower":true}"#)
+  }
+
+  private static let waiting = ["run", "--", "sh", "-c", "echo ready; exec sleep 30"]
+
+  /// Reports how it found the signal named first, counts its arrivals, and prints the count when the
+  /// signal named second arrives. The alarm ends it if a test can't.
+  private static let counter = [
+    "run", "--", "perl", "-e",
+    #"""
+    my ($counted, $report) = @ARGV;
+    alarm 60;
+    $| = 1;
+    print "at launch: ", ($SIG{$counted} || "DEFAULT"), "\n";
+    my $count = 0;
+    $SIG{$counted} = sub { $count++; print "got it\n" };
+    $SIG{$report} = sub { print "received: $count\n"; exit 0 };
+    print "ready\n";
+    sleep 1 while 1;
+    """#,
+  ]
+
+  @Test(arguments: [SIGINT, SIGQUIT, SIGTERM, SIGHUP])
+  func aSignalSentOnlyToDilatedReachesTheCommand(signal: Int32) async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    let dilated = try workspace.start(Self.waiting)
+    defer { dilated.finish() }
+    try await dilated.waitForOutput("ready")
+
+    try dilated.send(signal)
+
+    #expect(try await dilated.exitStatus() == 128 + signal)
+    try await workspace.expectReleased(after: dilated)
+  }
+
+  @Test func aCommandThatHandlesInterruptKeepsItsOwnExitStatus() async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    let dilated = try workspace.start([
+      "run", "--", "perl", "-e",
+      #"alarm 60; $| = 1; $SIG{INT} = sub { exit 0 }; print "ready\n"; sleep 1 while 1"#,
+    ])
+    defer { dilated.finish() }
+    try await dilated.waitForOutput("ready")
+
+    try dilated.send(SIGINT)
+
+    #expect(try await dilated.exitStatus() == 0)
+    try await workspace.expectReleased(after: dilated)
+  }
+
+  @Test(arguments: [("HUP", "TERM"), ("INT", "TERM"), ("QUIT", "TERM"), ("TERM", "HUP")])
+  func aSignalIgnoredAtLaunchStaysIgnoredAndIsNotPassedOn(ignored: String, report: String)
+    async throws
+  {
+    let numbers = ["HUP": SIGHUP, "INT": SIGINT, "QUIT": SIGQUIT, "TERM": SIGTERM]
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    let dilated = try workspace.start(
+      Self.counter + [ignored, report],
+      launcher: ["/bin/sh", "-c", "trap '' \(ignored); exec \"$0\" \"$@\""])
+    defer { dilated.finish() }
+    try await dilated.waitForOutput("ready")
+    #expect(dilated.output.contains("at launch: IGNORE"), "\(dilated.output)")
+
+    try dilated.send(try #require(numbers[ignored]))
+    try dilated.send(try #require(numbers[report]))
+
+    #expect(try await dilated.exitStatus() == 0)
+    #expect(dilated.output.contains("received: 0"), "\(dilated.output)")
+    try await workspace.expectReleased(after: dilated)
+  }
+
+  @Test func theCommandReadsFromTheTerminal() async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    let dilated = try workspace.start(
+      ["run", "--", "sh", "-c", #"echo ready; read line; echo "GOT:$line""#], terminal: true)
+    defer { dilated.finish() }
+    try await dilated.waitForOutput("ready")
+
+    try dilated.type("hello\n")
+
+    try await dilated.waitForOutput("GOT:hello")
+    #expect(try await dilated.exitStatus() == 0)
+    try await workspace.expectReleased(after: dilated)
+  }
+
+  @Test func controlCEndsTheWholeCommandAtOnce() async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    // The inner shell says it's ready, so the outer one has started it by the time Ctrl-C arrives.
+    let dilated = try workspace.start(
+      ["run", "--", "sh", "-c", #"sh -c "echo ready; exec sleep 20"; echo after"#], terminal: true)
+    defer { dilated.finish() }
+    try await dilated.waitForOutput("ready")
+
+    try dilated.type("\u{3}")
+
+    #expect(try await dilated.exitStatus(within: .seconds(15)) == 128 + SIGINT)
+    #expect(!dilated.output.contains("after"))
+    try await workspace.expectReleased(after: dilated)
+  }
+
+  @Test(arguments: [("\u{3}", "INT"), ("\u{1C}", "QUIT")])
+  func aKeyedSignalReachesTheCommandOnce(key: String, name: String) async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    let dilated = try workspace.start(Self.counter + [name, "TERM"], terminal: true)
+    defer { dilated.finish() }
+    try await dilated.waitForOutput("ready")
+
+    try dilated.type(key)
+    try await dilated.waitForOutput("got it")
+    // dilated takes the two signals in order, so a second copy would arrive before this one.
+    try dilated.send(SIGTERM)
+
+    #expect(try await dilated.exitStatus() == 0)
+    #expect(dilated.output.contains("received: 1"), "\(dilated.output)")
+    try await workspace.expectReleased(after: dilated)
+  }
+
+  @Test func interruptSentToABackgroundJobReachesTheCommand() async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    let shell = try workspace.start(
+      Self.waiting, terminal: true,
+      launcher: [
+        "/bin/sh", "-c", #"set -m; "$0" "$@" & echo "job=$!."; wait $!; echo "status=$?.""#,
+      ])
+    defer { shell.finish() }
+    try await shell.waitForOutput("ready")
+    try await shell.waitForOutput("job=")
+    let job = try #require(shell.output.firstMatch(of: /job=(\d+)\./).flatMap { pid_t($0.1) })
+    try #require(getsid(job) == shell.pid)
+
+    try #require(kill(job, SIGINT) == 0)
+
+    try await shell.waitForOutput("status=\(128 + SIGINT).")
+    _ = try await shell.exitStatus()
+    try await workspace.expectReleased(after: shell)
+  }
+
+  @Test func controlZStopsDilatedAndTheCommandAndForegroundResumesBoth() async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    let shell = try workspace.start(
+      ["run", "--", "sh", "-c", #"echo ready; read line; echo "GOT:$line""#], terminal: true,
+      // Only an interactive shell notices that its foreground job stopped.
+      launcher: [
+        "/bin/bash", "--norc", "--noprofile", "-i", "-c", #""$0" "$@"; echo "stopped=$?."; fg"#,
+      ])
+    defer { shell.finish() }
+    try await shell.waitForOutput("ready")
+
+    try shell.type("\u{1A}")
+    try await shell.waitForOutput("stopped=\(128 + SIGTSTP).")
+    try shell.type("hello\n")
+
+    try await shell.waitForOutput("GOT:hello")
+    #expect(try await shell.exitStatus() == 0)
+    try await workspace.expectReleased(after: shell)
+  }
+
+  @Test func closingTheTerminalEndsTheCommand() async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    let dilated = try workspace.start(Self.waiting, terminal: true)
+    defer { dilated.finish() }
+    try await dilated.waitForOutput("ready")
+
+    dilated.hangUp()
+
+    #expect(try await dilated.exitStatus() == 128 + SIGHUP)
+    try await workspace.expectReleased(after: dilated)
+  }
+
+  @Test func theCommandGetsOnlyTheThreeStandardDescriptors() async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    let dilated = try workspace.start([
+      "run", "--", "perl", "-MPOSIX", "-e",
+      #"print join(" ", grep { my @found = POSIX::fstat($_) } 0..255), "\n""#,
+    ])
+    defer { dilated.finish() }
+
+    #expect(try await dilated.exitStatus() == 0)
+    #expect(dilated.output == "0 1 2\n")
+  }
+
+  @Test func aClosedStandardInputStillStartsTheCommand() async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    let dilated = try workspace.start(
+      ["run", "--", "echo", "started"],
+      launcher: ["/bin/sh", "-c", #"exec "$0" "$@" 0<&-"#])
+    defer { dilated.finish() }
+
+    #expect(try await dilated.exitStatus() == 0)
+    #expect(dilated.output == "started\n")
+  }
+
+  @Test func anIgnoredChildSignalDoesNotLoseTheExitStatus() async throws {
+    let workspace = try Self.workspace()
+    defer { workspace.finish() }
+    let dilated = try workspace.start(
+      ["run", "--", "sh", "-c", "exit 7"],
+      launcher: ["/usr/bin/perl", "-e", #"$SIG{CHLD} = "IGNORE"; exec @ARGV"#])
+    defer { dilated.finish() }
+
+    #expect(try await dilated.exitStatus() == 7)
   }
 }

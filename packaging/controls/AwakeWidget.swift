@@ -111,7 +111,7 @@ struct AwakeWidgetView: View {
             .font(.title2.weight(.semibold))
             .monospacedDigit()
           if showsEnd {
-            Text("Ends \(end.formatted(date: .omitted, time: .shortened))")
+            Text("Ends \(AwakeWidgetTimeline.endText(end, from: entry.date))")
               .font(.caption)
               .monospacedDigit()
               .foregroundStyle(.secondary)

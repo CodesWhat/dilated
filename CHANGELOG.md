@@ -6,6 +6,68 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-12-30
+
+### Fixed
+
+- A shortcut macOS refused because another app had it is tried again when you switch back to Dilated or that app quits, so you don't have to relaunch.
+- An agent that's still running when you switch users no longer loses its hold after 10 minutes, so it's still held when you return.
+- Closed-lid triggers and the agents switch stay on when an update or package preparation fails and Dilated stays open.
+- Running Dilated from its disk image no longer creates agent hooks, an OpenCode plugin or a `dilated` link that break when the image is ejected. It asks you to move it to Applications first.
+- Claude Code keeps your Mac awake while its background agents or workflows are still running.
+- A Claude Code or Codex turn that another tool's Stop hook continues is held again.
+- Pressing Esc in Claude Code 2.1.335 or later releases the hold. An agent still running in the background starts it again at its next tool result.
+- Click Repair on the Agents page to get the Esc fix. You need Claude Code 2.1.101 or later, because older versions ignore their whole settings file over the new entry.
+- Bluetooth device conditions keep updating after Bluetooth is turned off and straight back on.
+- Network, gateway and DNS conditions for a link-local IPv6 address now match when macOS reports it with its interface.
+- The Closed lid page now says normal sleep comes back when Dilated quits, and within seconds if it crashes.
+- Commands and agents keep their holds, and can finish them, while an update or removal is being prepared and can still be cancelled. An update being installed from inside the app still refuses renewals.
+- Grok Build stays awake when another tool's Stop hook keeps the same turn going, and late events from an earlier Grok turn no longer change the new one.
+- Agent runs keep their waiting time and finish notice when you switch users and come back, and every agent's hold is renewed when you return.
+- Repair no longer makes Dilated run twice for a hook entry that starts with Dilated's command and has yours after it.
+- Starting, renewing or ending a hold gets an answer even with many long-named holds active.
+- Resetting settings cancels closed lid that an automation asked for and that hasn't turned on yet.
+- `dilated agent end` ends the rest of an Antigravity turn too.
+- An Antigravity hold you stopped stays stopped after many other stops.
+- An agent can hold again later in the same turn after a finish where turning normal sleep back on failed.
+- Closed lid you turn on yourself for an agent's hold stays on when you turn off the agents switch or the run goes quiet.
+- Closed lid can't be turned on while an update or removal is waiting to start, which would have turned it straight off again.
+- A new USB trigger condition no longer describes how it matches before you choose a device.
+- Adding time to a timer that Low Power Mode, the battery limit or the heat limit just ended now names the limit, not that the hold doesn't exist.
+- Minimizing a window no longer drops the Dock icon when it's set to show while a window is open.
+- Cancelling the removal of the closed lid permission says closed lid went off, instead of "Nothing changed".
+- A failed closed lid permission change no longer shows the error from an earlier attempt.
+- Clicking Restore normal sleep while closed lid is turning on no longer leaves sleep off with nothing to turn it back on.
+- `dilated run` no longer stops keeping your Mac awake because Dilated is quitting or installing an update.
+- Closed lid for agents and triggers no longer stays off after `dilated prepare-update` or `prepare-uninstall` is refused or cancelled.
+- "While an app runs" now ends when an app that hid its Dock icon quits.
+- When an update can't restart Dilated, timers and triggers work again instead of staying blocked until you quit.
+- A trigger whose pause or schedule time passed during a failed quit, update or removal now starts.
+- Ending a trigger during its grace period no longer stops it from starting at the next match.
+- On a 12-hour Mac, a time such as 10:30 typed into the menu now asks for am or pm instead of being read as 24-hour time.
+- The menu no longer offers to extend agent and `dilated run` holds, whose next renewal reset the added time.
+- Exporting diagnostics leaves out the file and app names in download and "While an app runs" holds, and quoted file names in error messages.
+- A timer that's restarted with a new length warns again before it ends.
+- Turning notifications on still works if your last hold ends or a feedback setting changes while macOS is asking.
+- `dilated run` keeps your Mac awake again when you return from switching users, with Resume when you return on.
+- Closed lid for agents and triggers no longer stays off when an in-app update can't go ahead.
+- Interrupting or killing `dilated run`, or closing its terminal, now reaches the command instead of crashing `dilated` or leaving the command running.
+- A command started with `dilated run` can read from the terminal instead of hanging.
+- The **Resume when you return** setting now says download holds and While an app runs aren't restored.
+- `dilated --help` lists the display and Low Power Mode options for `run`.
+- German text: a trigger set for every day reads correctly, help texts name the right page and command, and several features no longer go by two names.
+- Install and Remove for the command line tool work again when moving Dilated has left the old link broken.
+- When macOS refuses a saved shortcut, the others keep working and the message names the refused one.
+- The desktop widget shows the day a hold ends when that isn't today.
+- A custom menu bar icon with a thin transparent margin is no longer refused.
+
+### Changed
+
+- Updated Sparkle to 2.11.1, which hardens how it applies updates.
+- Button, setting and error text is plainer, uses one casing per action and says "closed lid" as a noun. Copy version no longer adds "Direct".
+- `dilated --help` lists `--json`, `release --label` and what `package-check` does, and the `hold` and duration errors show what to type.
+- Dilated uses less CPU and memory during a hold, because the Settings page is only drawn while its window is open.
+
 ## [2.6.0] - 2026-12-28
 
 ### Added
@@ -330,7 +392,8 @@ First stable release. It includes everything from the 1.0.0 betas plus the fixes
 - Trigger rules are kept when an older settings projection is missing, and downgrades
   preserve your data.
 
-[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.6.0...HEAD
+[Unreleased]: https://github.com/CodesWhat/dilated/compare/v2.6.1...HEAD
+[2.6.1]: https://github.com/CodesWhat/dilated/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/CodesWhat/dilated/compare/v2.5.1...v2.6.0
 [2.5.1]: https://github.com/CodesWhat/dilated/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/CodesWhat/dilated/compare/v2.4.2...v2.5.0

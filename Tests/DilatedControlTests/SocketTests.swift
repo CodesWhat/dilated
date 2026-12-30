@@ -1,4 +1,5 @@
 import Darwin
+import DilatedCore
 import Foundation
 import Synchronization
 import Testing
@@ -60,6 +61,49 @@ struct SocketTests {
   }
 
   private let folders = TestFolders()
+
+  @Test(arguments: [ControlAction.renew, .release, .status])
+  func anOversizedRenewOrReleaseReplyKeepsItsAnswer(_ action: ControlAction) async throws {
+    let endpoint = SocketEndpoint(stateDirectory: scratch())
+    var engine = WakeEngine()
+    for _ in 0..<400 {
+      try engine.start(source: .manual, label: String(repeating: "x", count: 200))
+    }
+    var reply = ControlResponse(
+      ok: false, snapshot: engine.snapshot, message: "no", code: "holdNotFound", released: true)
+    reply.stopped = true
+    reply.setAside = true
+    let sent = reply
+    let server = try LocalSocketServer(endpoint: endpoint) { _ in sent }
+    defer { server.stop() }
+    let request = ControlRequest(action: action, id: UUID(), duration: 60)
+    // A status without its holds would read as nothing held.
+    guard action != .status else {
+      await #expect(throws: (any Error).self) { try await send(request, to: endpoint) }
+      return
+    }
+    let response = try await send(request, to: endpoint)
+    #expect(!response.ok && response.snapshot == nil && response.code == "holdNotFound")
+    #expect(response.released == true && response.stopped == true && response.setAside == true)
+    #expect(response.message == "no")
+  }
+
+  @Test(arguments: [ControlAction.lease, .runner, .start])
+  func aCreationReplyTooBigForTheWireStillCarriesTheID(_ action: ControlAction) async throws {
+    let endpoint = SocketEndpoint(stateDirectory: scratch())
+    let id = UUID()
+    var engine = WakeEngine()
+    for _ in 0..<400 {
+      try engine.start(source: .manual, label: String(repeating: "x", count: 200))
+    }
+    let snapshot = engine.snapshot
+    let server = try LocalSocketServer(endpoint: endpoint) { _ in
+      ControlResponse(ok: true, id: id, snapshot: snapshot)
+    }
+    defer { server.stop() }
+    let response = try await send(ControlRequest(action: action, duration: 60), to: endpoint)
+    #expect(response.ok && response.id == id && response.snapshot == nil)
+  }
 
   private func scratch() -> URL {
     folders.url()

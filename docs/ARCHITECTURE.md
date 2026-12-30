@@ -108,7 +108,7 @@ unregistering can work.
 while closed-lid protection or recovery is in progress.
 Before a planned update, the app confirms closed-lid is off and saves only
 unexpired timed holds with their original deadlines. Intentional Quit clears all
-app holds instead. Closed-lid is never restored from saved
+app holds instead. Closed lid is never restored from saved
 timers. Local candidate builds disable updates; release builds require the
 configured HTTPS feed, EdDSA public key, signed feed and pre-extraction validation.
 
@@ -327,7 +327,7 @@ descriptors and attempt removal of only the file created by this pulse. A crash
 or failed filesystem cleanup can leave that tiny app-created file; no wildcard
 cleanup touches other files. Failures remain visible in Settings and retry only
 at the configured interval, never in a rapid loop. Settings remain mode 0600 locally.
-Closed-lid and its sudo rule aren't involved.
+Closed lid and its sudo rule aren't involved.
 
 Native checks use an owned writable HFS+ disk image and the same image remounted
 read-only, checking the actual catalog/write path and preservation of a user-file
@@ -443,7 +443,15 @@ work finishes before queued trigger work proceeds; all requests share one lease.
 
 Stop, quit/update preparation, permission changes, policy changes and
 safety/lost-lease events revoke arming. Ordinary battery, heat and Low Power Mode hold
-stops also revoke trigger arming, independently of history preferences. Rule edits
+stops also revoke trigger arming, independently of history preferences.
+
+A package or update preparation that starts and then doesn't go ahead gives the
+armed rules and the agents switch back, once normal sleep is confirmed. A Stop,
+disarm, rule edit, policy change, removed permission, safety stop or deferred end
+condition during the preparation keeps them off, as does a failed closed-lid
+service. A failed quit stays disarmed.
+
+Rule edits
 revoke that rule's permission only after the configuration is saved. Disarming
 a rule or turning off its active hold's closed-lid option preserves base awake
 holds and other requests. Conditions may end/restart requests during the same
@@ -482,7 +490,7 @@ declared.
 
 `DilatedControls.appex` has no manifest. Its code reads the awake state JSON with `Data(contentsOf:)` and calls no listed
 API. Its binary still references `lstat`, `fstat` and the modification date key from parts of `DilatedCore` that it links
-and never calls. Sparkle 2.11.0's framework ships no manifest of its own. The SwiftPM resource bundle has no executable.
+and never calls. Sparkle 2.11.1's framework ships no manifest of its own. The SwiftPM resource bundle has no executable.
 
 ## Localization
 

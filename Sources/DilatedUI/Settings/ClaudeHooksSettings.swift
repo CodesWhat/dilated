@@ -63,7 +63,7 @@ typealias ClaudeHooksSettings = AgentHooksSettings
     case .claude:
       String(
         localized:
-          "Keeps your Mac awake during a Claude Code turn. After an interruption, the hold can last up to 70 minutes without more hook activity. Stop pauses automation. Existing Claude settings and hooks are kept; edits get a private backup. Restart existing Claude sessions after changing hooks."
+          "Keeps your Mac awake during a Claude Code turn. With Claude Code 2.1.335 or later, pressing Esc releases the hold. With older versions, an interrupted turn's hold can last up to 70 minutes without more hook activity. Stop pauses automation. Existing Claude settings and hooks are kept; edits get a private backup. These hooks need Claude Code 2.1.101 or later: older versions ignore their whole settings file. Restart existing Claude sessions after changing hooks."
       )
     case .antigravity:
       String(

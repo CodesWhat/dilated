@@ -209,6 +209,38 @@
         }
       }
     },
+    "%@ are unavailable." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sind nicht verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ are unavailable."
+          }
+        }
+      }
+    },
+    "%@ are unavailable. Your other shortcuts still work." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sind nicht verfügbar. Deine anderen Kurzbefehle funktionieren weiterhin."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ are unavailable. Your other shortcuts still work."
+          }
+        }
+      }
+    },
     "%@ belongs to closed-lid mode." : {
       "localizations" : {
         "de" : {
@@ -465,6 +497,22 @@
         }
       }
     },
+    "%@ is unavailable." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist nicht verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is unavailable."
+          }
+        }
+      }
+    },
     "%@ is unavailable. %@" : {
       "localizations" : {
         "de" : {
@@ -477,6 +525,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ is unavailable. %2$@"
+          }
+        }
+      }
+    },
+    "%@ is unavailable. Your other shortcuts still work." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist nicht verfügbar. Deine anderen Kurzbefehle funktionieren weiterhin."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is unavailable. Your other shortcuts still work."
           }
         }
       }
@@ -1062,7 +1126,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@–%@ externe Monitore"
+            "value" : "%@–%@ externe Displays"
           }
         },
         "en" : {
@@ -2337,7 +2401,7 @@
         }
       }
     },
-    "Another app's sudo rule allows closed-lid" : {
+    "Another app's sudo rule allows closed lid" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2348,12 +2412,12 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Another app's sudo rule allows closed-lid"
+            "value" : "Another app's sudo rule allows closed lid"
           }
         }
       }
     },
-    "Another app's sudo rule already allows this, so closed-lid works now. Set Up adds Dilated's own rule so it doesn't depend on that app." : {
+    "Another app's sudo rule already allows this, so closed lid works now. Set up adds Dilated's own rule so it doesn't depend on that app." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2364,7 +2428,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Another app's sudo rule already allows this, so closed-lid works now. Set Up adds Dilated's own rule so it doesn't depend on that app."
+            "value" : "Another app's sudo rule already allows this, so closed lid works now. Set up adds Dilated's own rule so it doesn't depend on that app."
           }
         }
       }
@@ -2614,7 +2678,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Audioausgabe"
+            "value" : "Tonausgabe"
           }
         },
         "en" : {
@@ -3025,7 +3089,7 @@
         }
       }
     },
-    "Battery is at %@%%. Start Anyway overrides the battery limit for this hold only." : {
+    "Battery is at %@%%. Start anyway overrides the battery limit for this hold only." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3036,7 +3100,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Battery is at %@%%. Start Anyway overrides the battery limit for this hold only."
+            "value" : "Battery is at %@%%. Start anyway overrides the battery limit for this hold only."
           }
         }
       }
@@ -3334,7 +3398,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "die CPU-Last mindestens %@ %% beträgt"
+            "value" : "die CPU-Auslastung mindestens %@ %% beträgt"
           }
         },
         "en" : {
@@ -3350,7 +3414,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "die CPU-Last höchstens %@ %% beträgt"
+            "value" : "die CPU-Auslastung höchstens %@ %% beträgt"
           }
         },
         "en" : {
@@ -3649,7 +3713,7 @@
         }
       }
     },
-    "Change closed-lid for a specific active hold. Requires closed-lid permission and battery warning review. Never changes future defaults." : {
+    "Change closed lid for a specific active hold. Requires closed-lid permission and battery warning review. Never changes future defaults." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3660,7 +3724,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change closed-lid for a specific active hold. Requires closed-lid permission and battery warning review. Never changes future defaults."
+            "value" : "Change closed lid for a specific active hold. Requires closed-lid permission and battery warning review. Never changes future defaults."
           }
         }
       }
@@ -3718,7 +3782,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sieh in der Menüleiste unter „Agent-Aktivität“ nach. Für Banner schalte unter „Mitteilungen & Töne“ die Optionen „Mitteilungen anzeigen“ und „Aktivität von Agenten und Skripten einbeziehen“ ein."
+            "value" : "Sieh in der Menüleiste unter „Agent-Aktivität“ nach. Für Banner schalte unter „Mitteilungen“ die Optionen „Mitteilungen anzeigen“ und „Aktivität von Agenten und Skripten einbeziehen“ ein."
           }
         },
         "en" : {
@@ -4753,6 +4817,54 @@
         }
       }
     },
+    "Closed lid ended. Enable it again to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus beendet. Aktiviere ihn erneut, um fortzufahren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid ended. Enable it again to continue."
+          }
+        }
+      }
+    },
+    "Closed lid is already active or changing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus ist bereits aktiv oder wird gerade geändert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid is already active or changing."
+          }
+        }
+      }
+    },
+    "Closed lid is already changing. Wait for it to finish." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus wird bereits geändert. Warte, bis das abgeschlossen ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid is already changing. Wait for it to finish."
+          }
+        }
+      }
+    },
     "Closed lid is already in use." : {
       "localizations" : {
         "de" : {
@@ -4765,6 +4877,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed lid is already in use."
+          }
+        }
+      }
+    },
+    "Closed lid is off and the permission has been removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus ist aus und die Berechtigung wurde entfernt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid is off and the permission has been removed."
           }
         }
       }
@@ -4797,6 +4925,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed lid is off for this trigger"
+          }
+        }
+      }
+    },
+    "Closed lid is off, but its permission wasn't removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus ist aus, aber die Berechtigung wurde nicht entfernt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid is off, but its permission wasn't removed."
           }
         }
       }
@@ -4865,6 +5009,22 @@
         }
       }
     },
+    "Closed lid is still changing. Wait for confirmation before querying it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus wird noch geändert. Warte auf die Bestätigung, bevor du ihn abfragst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid is still changing. Wait for confirmation before querying it."
+          }
+        }
+      }
+    },
     "Closed lid is still on, turning off shortly" : {
       "localizations" : {
         "de" : {
@@ -4925,6 +5085,278 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed lid limits…"
+          }
+        }
+      }
+    },
+    "Closed lid needs an AppleScript hold or exactly one active hold. Supply a hold ID in Shortcuts when several holds are active." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus benötigt eine AppleScript-Sitzung oder genau eine aktive Sitzung. Gib in Kurzbefehle eine Sitzungs-ID an, wenn mehrere Sitzungen aktiv sind."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid needs an AppleScript hold or exactly one active hold. Supply a hold ID in Shortcuts when several holds are active."
+          }
+        }
+      }
+    },
+    "Closed lid needs an administrator account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus erfordert einen Administratoraccount"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid needs an administrator account"
+          }
+        }
+      }
+    },
+    "Closed lid needs an administrator account." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus erfordert einen Administratoraccount."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid needs an administrator account."
+          }
+        }
+      }
+    },
+    "Closed lid needs an update. Restart Dilated." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus muss aktualisiert werden. Starte Dilated neu."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid needs an update. Restart Dilated."
+          }
+        }
+      }
+    },
+    "Closed lid returned an invalid reply." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus hat eine ungültige Antwort geliefert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid returned an invalid reply."
+          }
+        }
+      }
+    },
+    "Closed lid stopped" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus gestoppt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped"
+          }
+        }
+      }
+    },
+    "Closed lid stopped at the battery time limit. Enable it again to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus gestoppt, weil das Zeitlimit für Batteriebetrieb erreicht ist. Aktiviere ihn erneut, um fortzufahren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped at the battery time limit. Enable it again to continue."
+          }
+        }
+      }
+    },
+    "Closed lid stopped because Dilated stopped responding. Enable it again to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus gestoppt, weil Dilated nicht mehr reagiert hat. Aktiviere ihn erneut, um fortzufahren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped because Dilated stopped responding. Enable it again to continue."
+          }
+        }
+      }
+    },
+    "Closed lid stopped because its awake holds ended." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus gestoppt, weil seine Sitzungen beendet sind."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped because its awake holds ended."
+          }
+        }
+      }
+    },
+    "Closed lid stopped because its safety clock couldn't be verified." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus gestoppt, weil seine Sicherheitsuhr nicht überprüft werden konnte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped because its safety clock couldn't be verified."
+          }
+        }
+      }
+    },
+    "Closed lid stopped because its safety readings are unavailable." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus gestoppt, weil seine Sicherheitsmesswerte nicht verfügbar sind."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped because its safety readings are unavailable."
+          }
+        }
+      }
+    },
+    "Closed lid stopped because the Mac is too hot. Enable it again after it cools." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus gestoppt, weil der Mac zu heiß ist. Aktiviere ihn erneut, wenn der Mac abgekühlt ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped because the Mac is too hot. Enable it again after it cools."
+          }
+        }
+      }
+    },
+    "Closed lid stopped because the app disconnected. Enable it again to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus gestoppt, weil die Verbindung zur App getrennt wurde. Aktiviere ihn erneut, um fortzufahren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped because the app disconnected. Enable it again to continue."
+          }
+        }
+      }
+    },
+    "Closed lid stopped because the app stopped responding. Enable it again to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus gestoppt, weil die App nicht mehr reagiert hat. Aktiviere ihn erneut, um fortzufahren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped because the app stopped responding. Enable it again to continue."
+          }
+        }
+      }
+    },
+    "Closed lid stopped below the battery limit. Enable it again after charging." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus unter der Batteriegrenze gestoppt. Aktiviere ihn nach dem Laden erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped below the battery limit. Enable it again after charging."
+          }
+        }
+      }
+    },
+    "Closed lid stopped for Low Power Mode." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus wegen des Stromsparmodus gestoppt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped for Low Power Mode."
+          }
+        }
+      }
+    },
+    "Closed lid stopped. Enable closed lid again to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus gestoppt. Aktiviere ihn erneut, um fortzufahren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid stopped. Enable closed lid again to continue."
           }
         }
       }
@@ -4993,6 +5425,22 @@
         }
       }
     },
+    "Closed lid works through another app's sudo rule." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugeklappt-Modus funktioniert über die sudo-Regel einer anderen App."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed lid works through another app's sudo rule."
+          }
+        }
+      }
+    },
     "Closed lid…" : {
       "localizations" : {
         "de" : {
@@ -5005,86 +5453,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed lid…"
-          }
-        }
-      }
-    },
-    "Closed-lid ended. Enable it again to continue." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus beendet. Aktiviere ihn erneut, um fortzufahren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid ended. Enable it again to continue."
-          }
-        }
-      }
-    },
-    "Closed-lid is already active or changing." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugeklappt-Modus ist bereits aktiv oder wird gerade geändert."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid is already active or changing."
-          }
-        }
-      }
-    },
-    "Closed-lid is already changing. Wait for it to finish." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugeklappt-Modus wird bereits geändert. Warte, bis das abgeschlossen ist."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid is already changing. Wait for it to finish."
-          }
-        }
-      }
-    },
-    "Closed-lid is off and the permission has been removed." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugeklappt-Modus ist aus und die Berechtigung wurde entfernt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid is off and the permission has been removed."
-          }
-        }
-      }
-    },
-    "Closed-lid is still changing. Wait for confirmation before querying it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugeklappt-Modus wird noch geändert. Warte auf die Bestätigung, bevor du ihn abfragst."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid is still changing. Wait for confirmation before querying it."
           }
         }
       }
@@ -5213,70 +5581,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed-lid mode stops"
-          }
-        }
-      }
-    },
-    "Closed-lid needs an AppleScript hold or exactly one active hold. Supply a hold ID in Shortcuts when several holds are active." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugeklappt-Modus benötigt eine AppleScript-Sitzung oder genau eine aktive Sitzung. Gib in Kurzbefehle eine Sitzungs-ID an, wenn mehrere Sitzungen aktiv sind."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid needs an AppleScript hold or exactly one active hold. Supply a hold ID in Shortcuts when several holds are active."
-          }
-        }
-      }
-    },
-    "Closed-lid needs an administrator account" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus erfordert einen Administratoraccount"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid needs an administrator account"
-          }
-        }
-      }
-    },
-    "Closed-lid needs an administrator account." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugeklappt-Modus erfordert einen Administratoraccount."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid needs an administrator account."
-          }
-        }
-      }
-    },
-    "Closed-lid needs an update. Restart Dilated." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugeklappt-Modus muss aktualisiert werden. Starte Dilated neu."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid needs an update. Restart Dilated."
           }
         }
       }
@@ -5521,22 +5825,6 @@
         }
       }
     },
-    "Closed-lid returned an invalid reply." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugeklappt-Modus hat eine ungültige Antwort geliefert."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid returned an invalid reply."
-          }
-        }
-      }
-    },
     "Closed-lid setup is off in the UI smoke run." : {
       "localizations" : {
         "de" : {
@@ -5581,214 +5869,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Closed-lid state is busy. Try again."
-          }
-        }
-      }
-    },
-    "Closed-lid stopped" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus gestoppt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped"
-          }
-        }
-      }
-    },
-    "Closed-lid stopped at the battery time limit. Enable it again to continue." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus gestoppt, weil das Zeitlimit für Batteriebetrieb erreicht ist. Aktiviere ihn erneut, um fortzufahren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped at the battery time limit. Enable it again to continue."
-          }
-        }
-      }
-    },
-    "Closed-lid stopped because Dilated stopped responding. Enable it again to continue." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus gestoppt, weil Dilated nicht mehr reagiert hat. Aktiviere ihn erneut, um fortzufahren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped because Dilated stopped responding. Enable it again to continue."
-          }
-        }
-      }
-    },
-    "Closed-lid stopped because its awake holds ended." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus gestoppt, weil seine Sitzungen beendet sind."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped because its awake holds ended."
-          }
-        }
-      }
-    },
-    "Closed-lid stopped because its safety clock couldn't be verified." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus gestoppt, weil seine Sicherheitsuhr nicht überprüft werden konnte."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped because its safety clock couldn't be verified."
-          }
-        }
-      }
-    },
-    "Closed-lid stopped because its safety readings are unavailable." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus gestoppt, weil seine Sicherheitsmesswerte nicht verfügbar sind."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped because its safety readings are unavailable."
-          }
-        }
-      }
-    },
-    "Closed-lid stopped because the Mac is too hot. Enable it again after it cools." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus gestoppt, weil der Mac zu heiß ist. Aktiviere ihn erneut, wenn der Mac abgekühlt ist."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped because the Mac is too hot. Enable it again after it cools."
-          }
-        }
-      }
-    },
-    "Closed-lid stopped because the app disconnected. Enable it again to continue." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus gestoppt, weil die Verbindung zur App getrennt wurde. Aktiviere ihn erneut, um fortzufahren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped because the app disconnected. Enable it again to continue."
-          }
-        }
-      }
-    },
-    "Closed-lid stopped because the app stopped responding. Enable it again to continue." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus gestoppt, weil die App nicht mehr reagiert hat. Aktiviere ihn erneut, um fortzufahren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped because the app stopped responding. Enable it again to continue."
-          }
-        }
-      }
-    },
-    "Closed-lid stopped below the battery limit. Enable it again after charging." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus unter der Batteriegrenze gestoppt. Aktiviere ihn nach dem Laden erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped below the battery limit. Enable it again after charging."
-          }
-        }
-      }
-    },
-    "Closed-lid stopped for Low Power Mode." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus wegen des Stromsparmodus gestoppt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped for Low Power Mode."
-          }
-        }
-      }
-    },
-    "Closed-lid stopped. Enable closed-lid again to continue." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus gestoppt. Aktiviere ihn erneut, um fortzufahren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid stopped. Enable closed-lid again to continue."
-          }
-        }
-      }
-    },
-    "Closed-lid works through another app's sudo rule." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugeklappt-Modus funktioniert über die sudo-Regel einer anderen App."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed-lid works through another app's sudo rule."
           }
         }
       }
@@ -6161,7 +6241,7 @@
         }
       }
     },
-    "Copy Version" : {
+    "Copy version" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6172,7 +6252,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy Version"
+            "value" : "Copy version"
           }
         }
       }
@@ -6289,7 +6369,7 @@
         }
       }
     },
-    "Couldn't confirm closed-lid is off. Dilated is staying open: %@" : {
+    "Couldn't confirm closed lid is off. Dilated is staying open: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6300,7 +6380,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't confirm closed-lid is off. Dilated is staying open: %@"
+            "value" : "Couldn't confirm closed lid is off. Dilated is staying open: %@"
           }
         }
       }
@@ -7361,18 +7441,34 @@
         }
       }
     },
-    "Dilated checks battery and temperature on its own. If it quits or crashes, it turns normal sleep back on the next time it opens." : {
+    "Dilated can't lock the screen on this version of macOS. Press Control-Command-Q to lock it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dilated prüft Batterie und Temperatur selbst. Wird es beendet oder stürzt es ab, stellt es den normalen Ruhezustand beim nächsten Öffnen wieder her."
+            "value" : "Dilated kann den Bildschirm mit dieser macOS-Version nicht sperren. Drücke Control-Command-Q, um ihn zu sperren."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dilated checks battery and temperature on its own. If it quits or crashes, it turns normal sleep back on the next time it opens."
+            "value" : "Dilated can't lock the screen on this version of macOS. Press Control-Command-Q to lock it."
+          }
+        }
+      }
+    },
+    "Dilated checks battery and temperature on its own. It turns normal sleep back on when it quits, and within seconds if it crashes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated prüft Batterie und Temperatur selbst. Beim Beenden stellt es den normalen Ruhezustand wieder her, nach einem Absturz innerhalb von Sekunden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated checks battery and temperature on its own. It turns normal sleep back on when it quits, and within seconds if it crashes."
           }
         }
       }
@@ -7405,6 +7501,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dilated couldn't finish the command."
+          }
+        }
+      }
+    },
+    "Dilated couldn't lock the screen (error %@). Press Control-Command-Q to lock it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated konnte den Bildschirm nicht sperren (Fehler %@). Drücke Control-Command-Q, um ihn zu sperren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated couldn't lock the screen (error %@). Press Control-Command-Q to lock it."
           }
         }
       }
@@ -7453,6 +7565,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dilated couldn't restore normal sleep"
+          }
+        }
+      }
+    },
+    "Dilated couldn't run that script command. Run the script again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated konnte diesen Skriptbefehl nicht ausführen. Führe das Skript erneut aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilated couldn't run that script command. Run the script again."
           }
         }
       }
@@ -7789,22 +7917,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dilated needs a matching update."
-          }
-        }
-      }
-    },
-    "Dilated scripting commands must be delivered on the application thread." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skriptbefehle für Dilated müssen im Hauptthread der App ankommen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dilated scripting commands must be delivered on the application thread."
           }
         }
       }
@@ -8241,22 +8353,6 @@
         }
       }
     },
-    "Duration must be a positive, finite amount of time." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Dauer muss positiv und endlich sein."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Duration must be a positive, finite amount of time."
-          }
-        }
-      }
-    },
     "Duration must be positive and no more than ten years, or use duration:0, interval:0." : {
       "localizations" : {
         "de" : {
@@ -8481,22 +8577,6 @@
         }
       }
     },
-    "Enable Closed-Lid" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus aktivieren"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enable Closed-Lid"
-          }
-        }
-      }
-    },
     "Enable a Dilated rule during this Focus. Stop, paused rules and the automation switch still apply." : {
       "localizations" : {
         "de" : {
@@ -8513,7 +8593,7 @@
         }
       }
     },
-    "Enable closed-lid" : {
+    "Enable closed lid" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8524,12 +8604,12 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enable closed-lid"
+            "value" : "Enable closed lid"
           }
         }
       }
     },
-    "Enable closed-lid again to continue." : {
+    "Enable closed lid again to continue." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8540,12 +8620,12 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enable closed-lid again to continue."
+            "value" : "Enable closed lid again to continue."
           }
         }
       }
     },
-    "Enable closed-lid from the menu once to review the battery warning." : {
+    "Enable closed lid from the menu once to review the battery warning." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8556,7 +8636,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enable closed-lid from the menu once to review the battery warning."
+            "value" : "Enable closed lid from the menu once to review the battery warning."
           }
         }
       }
@@ -10769,18 +10849,18 @@
         }
       }
     },
-    "Keeps your Mac awake during a Claude Code turn. After an interruption, the hold can last up to 70 minutes without more hook activity. Stop pauses automation. Existing Claude settings and hooks are kept; edits get a private backup. Restart existing Claude sessions after changing hooks." : {
+    "Keeps your Mac awake during a Claude Code turn. With Claude Code 2.1.335 or later, pressing Esc releases the hold. With older versions, an interrupted turn's hold can last up to 70 minutes without more hook activity. Stop pauses automation. Existing Claude settings and hooks are kept; edits get a private backup. These hooks need Claude Code 2.1.101 or later: older versions ignore their whole settings file. Restart existing Claude sessions after changing hooks." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hält deinen Mac während eines Durchlaufs von Claude Code wach. Nach einer Unterbrechung kann die Sitzung ohne weitere Hook-Aktivität bis zu 70 Minuten bestehen bleiben. „Stoppen“ pausiert die Automation. Vorhandene Claude-Einstellungen und Hooks bleiben erhalten; vor Änderungen wird ein privates Backup angelegt. Starte laufende Claude-Sitzungen neu, nachdem du Hooks geändert hast."
+            "value" : "Hält deinen Mac während eines Durchlaufs von Claude Code wach. Ab Claude Code 2.1.335 gibt Esc die Sitzung frei. Bei älteren Versionen kann die Sitzung eines unterbrochenen Durchlaufs ohne weitere Hook-Aktivität bis zu 70 Minuten bestehen bleiben. „Stoppen“ pausiert die Automation. Vorhandene Claude-Einstellungen und Hooks bleiben erhalten; vor Änderungen wird ein privates Backup angelegt. Diese Hooks brauchen Claude Code 2.1.101 oder neuer: Ältere Versionen ignorieren sonst ihre gesamte Einstellungsdatei. Starte laufende Claude-Sitzungen neu, nachdem du Hooks geändert hast."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keeps your Mac awake during a Claude Code turn. After an interruption, the hold can last up to 70 minutes without more hook activity. Stop pauses automation. Existing Claude settings and hooks are kept; edits get a private backup. Restart existing Claude sessions after changing hooks."
+            "value" : "Keeps your Mac awake during a Claude Code turn. With Claude Code 2.1.335 or later, pressing Esc releases the hold. With older versions, an interrupted turn's hold can last up to 70 minutes without more hook activity. Stop pauses automation. Existing Claude settings and hooks are kept; edits get a private backup. These hooks need Claude Code 2.1.101 or later: older versions ignore their whole settings file. Restart existing Claude sessions after changing hooks."
           }
         }
       }
@@ -11729,6 +11809,22 @@
         }
       }
     },
+    "Move Dilated to Applications and open it from there first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lege Dilated zuerst in „Programme“ und öffne es von dort."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Dilated to Applications and open it from there first."
+          }
+        }
+      }
+    },
     "Move preferences to another Mac" : {
       "localizations" : {
         "de" : {
@@ -12561,18 +12657,18 @@
         }
       }
     },
-    "Off lets new sessions run, agents too, within the battery limit. Ending one doesn't stop the work" : {
+    "Off lets new sessions run, agents too, within the battery limit. Ending a session doesn't stop the command or agent behind it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus lässt neue Sitzungen zu, auch von Agenten, im Rahmen der Batteriegrenze. Eine zu beenden stoppt die Arbeit nicht"
+            "value" : "Aus lässt neue Sitzungen zu, auch von Agenten, im Rahmen der Batteriegrenze. Eine Sitzung zu beenden stoppt weder den Befehl noch den Agenten dahinter."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off lets new sessions run, agents too, within the battery limit. Ending one doesn't stop the work"
+            "value" : "Off lets new sessions run, agents too, within the battery limit. Ending a session doesn't stop the command or agent behind it."
           }
         }
       }
@@ -12989,22 +13085,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Lock Screen settings"
-          }
-        }
-      }
-    },
-    "Open Menu Bar Menu" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Menü in der Menüleiste öffnen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Menu Bar Menu"
           }
         }
       }
@@ -13873,22 +13953,6 @@
         }
       }
     },
-    "Quartz session idle time, checked every five seconds. This reads elapsed time without recording input or changing presence." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inaktivitätszeit der Quartz-Sitzung, alle fünf Sekunden geprüft. Dabei wird nur die verstrichene Zeit gelesen. Eingaben werden nicht aufgezeichnet, dein Anwesenheitsstatus ändert sich nicht."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quartz session idle time, checked every five seconds. This reads elapsed time without recording input or changing presence."
-          }
-        }
-      }
-    },
     "Quit" : {
       "localizations" : {
         "de" : {
@@ -14481,7 +14545,7 @@
         }
       }
     },
-    "Renewals can't enable closed-lid. Start a new hold or use the menu." : {
+    "Renewals can't enable closed lid. Start a new hold or use the menu." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14492,7 +14556,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Renewals can't enable closed-lid. Start a new hold or use the menu."
+            "value" : "Renewals can't enable closed lid. Start a new hold or use the menu."
           }
         }
       }
@@ -14785,18 +14849,18 @@
         }
       }
     },
-    "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid is never restored" : {
+    "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid, downloads and While an app runs are never restored" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Startet neu, was beim Benutzerwechsel lief, mit denselben Endzeiten, und prüft Auslöser erneut. Der Zugeklappt-Modus wird nie wiederhergestellt"
+            "value" : "Startet neu, was beim Benutzerwechsel lief, mit denselben Endzeiten, und prüft Auslöser erneut. Der Zugeklappt-Modus, Downloads und „Während eine App läuft“ werden nie wiederhergestellt"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid is never restored"
+            "value" : "Restarts what was running when you switched users, with the same end times, and checks triggers again. Closed lid, downloads and While an app runs are never restored"
           }
         }
       }
@@ -14845,22 +14909,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore 1 automation rule saved %@?"
-          }
-        }
-      }
-    },
-    "Restore Normal Sleep" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Normalen Ruhezustand wiederherstellen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restore Normal Sleep"
           }
         }
       }
@@ -15254,7 +15302,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sichere und schalte dann den Zugeklappt-Modus für diesen Auslöser ein. Stoppen, ein Neustart von Dilated, Sicherheitsstopps und Änderungen schalten ihn aus."
+            "value" : "Sichere und schalte dann den Zugeklappt-Modus für diesen Auslöser ein. Stoppen, ein Neustart von Dilated, Schutzabschaltungen und Änderungen schalten ihn aus."
           }
         },
         "en" : {
@@ -15761,23 +15809,7 @@
         }
       }
     },
-    "Set Up" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einrichten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set Up"
-          }
-        }
-      }
-    },
-    "Set closed-lid" : {
+    "Set closed lid" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15788,12 +15820,12 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set closed-lid"
+            "value" : "Set closed lid"
           }
         }
       }
     },
-    "Set closed-lid for ${hold}" : {
+    "Set closed lid for ${hold}" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15804,7 +15836,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set closed-lid for ${hold}"
+            "value" : "Set closed lid for ${hold}"
           }
         }
       }
@@ -15873,6 +15905,22 @@
         }
       }
     },
+    "Set up closed lid…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugeklappt-Modus einrichten …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up closed lid…"
+          }
+        }
+      }
+    },
     "Set up closed-lid permission in Dilated first." : {
       "localizations" : {
         "de" : {
@@ -15901,22 +15949,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set up closed-lid permission to keep working with the lid closed. You'll enter your password once. Regular awake holds work without it."
-          }
-        }
-      }
-    },
-    "Set up closed-lid…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugeklappt-Modus einrichten …"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set up closed-lid…"
           }
         }
       }
@@ -16077,6 +16109,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings were not reset. %@"
+          }
+        }
+      }
+    },
+    "Settings were reset, so closed lid stayed off. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Einstellungen wurden zurückgesetzt, daher blieb der Zugeklappt-Modus aus. Versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings were reset, so closed lid stayed off. Try again."
           }
         }
       }
@@ -16641,38 +16689,6 @@
         }
       }
     },
-    "Start Anyway" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trotzdem starten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Start Anyway"
-          }
-        }
-      }
-    },
-    "Start Anyway overrides this once" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„Trotzdem starten“ übergeht das einmal"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Start Anyway overrides this once"
-          }
-        }
-      }
-    },
     "Start a 15-minute hold. Turning off stops everything Dilated is keeping awake and pauses automation until you resume in Dilated." : {
       "localizations" : {
         "de" : {
@@ -16717,6 +16733,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start an awake hold first."
+          }
+        }
+      }
+    },
+    "Start anyway" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotzdem starten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start anyway"
+          }
+        }
+      }
+    },
+    "Start anyway overrides this once" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Trotzdem starten“ übergeht das einmal"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start anyway overrides this once"
           }
         }
       }
@@ -16982,7 +17030,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle beenden & Automation pausieren"
+            "value" : "Alles stoppen & Automation pausieren"
           }
         },
         "en" : {
@@ -17329,7 +17377,7 @@
         }
       }
     },
-    "That closed-lid session has ended. Enable closed-lid again to continue." : {
+    "That closed-lid session has ended. Enable closed lid again to continue." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17340,7 +17388,23 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That closed-lid session has ended. Enable closed-lid again to continue."
+            "value" : "That closed-lid session has ended. Enable closed lid again to continue."
+          }
+        }
+      }
+    },
+    "That duration isn't valid. Use a value such as 90m or 2h." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Dauer ist ungültig. Verwende einen Wert wie 90m oder 2h."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That duration isn't valid. Use a value such as 90m or 2h."
           }
         }
       }
@@ -17373,6 +17437,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "That shortcut is already assigned to another Dilated action."
+          }
+        }
+      }
+    },
+    "That time isn’t clear. Use a time such as 5pm, 17:00 or tomorrow 9am." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Uhrzeit ist nicht eindeutig. Verwende eine Uhrzeit wie 5pm, 17:00 oder tomorrow 9am."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That time isn’t clear. Use a time such as 5pm, 17:00 or tomorrow 9am."
           }
         }
       }
@@ -17478,7 +17558,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Im Banner kannst du 15 Minuten oder 1 Stunde anhängen oder beenden"
+            "value" : "Im Banner kannst du 15 Minuten oder 1 Stunde anhängen oder die Sitzung beenden"
           }
         },
         "en" : {
@@ -18001,6 +18081,22 @@
         }
       }
     },
+    "The update is ready. Quit Dilated to install it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Update ist bereit. Beende Dilated, um es zu installieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The update is ready. Quit Dilated to install it."
+          }
+        }
+      }
+    },
     "These preferences already match this Mac." : {
       "localizations" : {
         "de" : {
@@ -18145,22 +18241,6 @@
         }
       }
     },
-    "This version of macOS has no lock screen call." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese macOS-Version bietet keine Funktion zum Sperren des Bildschirms."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This version of macOS has no lock screen call."
-          }
-        }
-      }
-    },
     "This volume is read-only." : {
       "localizations" : {
         "de" : {
@@ -18253,6 +18333,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Time requested by Dilated, with overlapping reasons counted once. Commands running without the app have separate holds and aren't recorded."
+          }
+        }
+      }
+    },
+    "Time since you last typed, clicked, scrolled or moved the pointer, checked every five seconds. Nothing you type is recorded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeit, seit du zuletzt getippt, geklickt, gescrollt oder den Zeiger bewegt hast, alle fünf Sekunden geprüft. Was du tippst, wird nicht aufgezeichnet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time since you last typed, clicked, scrolled or moved the pointer, checked every five seconds. Nothing you type is recorded."
           }
         }
       }
@@ -18598,7 +18694,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schalte den Zugeklappt-Modus für einen Auslöser nach einem Neustart von Dilated, „Stoppen“ oder einem Sicherheitsstopp wieder ein."
+            "value" : "Schalte den Zugeklappt-Modus für einen Auslöser nach einem Neustart von Dilated, „Stoppen“ oder einer Schutzabschaltung wieder ein."
           }
         },
         "en" : {
@@ -18641,7 +18737,7 @@
         }
       }
     },
-    "Turn off closed-lid and finish permission changes before updating." : {
+    "Turn off closed lid and finish permission changes before updating." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18652,7 +18748,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turn off closed-lid and finish permission changes before updating."
+            "value" : "Turn off closed lid and finish permission changes before updating."
           }
         }
       }
@@ -19766,7 +19862,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn macOS große Hitze meldet. Die eigene Hitzegrenze für zugeklappt gilt immer"
+            "value" : "Wenn macOS große Hitze meldet. Die eigene Temperaturgrenze des Zugeklappt-Modus gilt immer"
           }
         },
         "en" : {
@@ -20310,7 +20406,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Von dir um %@ gestartet"
+            "value" : "Von dir gestartet: %@"
           }
         },
         "en" : {
@@ -20582,7 +20678,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ein Kalendertermin läuft"
+            "value" : "ein Kalenderereignis läuft"
           }
         },
         "en" : {
@@ -20598,7 +20694,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ein Kalendertermin läuft oder vor höchstens %@ Min. endete"
+            "value" : "ein Kalenderereignis läuft oder vor höchstens %@ Min. endete"
           }
         },
         "en" : {
@@ -20614,7 +20710,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ein Kalendertermin läuft oder in höchstens %@ Min. beginnt"
+            "value" : "ein Kalenderereignis läuft oder in höchstens %@ Min. beginnt"
           }
         },
         "en" : {
@@ -20630,7 +20726,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ein Kalendertermin läuft, von %@ Min. davor bis %@ Min. danach"
+            "value" : "ein Kalenderereignis läuft, von %@ Min. davor bis %@ Min. danach"
           }
         },
         "en" : {
@@ -20662,7 +20758,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ein Volume unter %@ eingebunden ist"
+            "value" : "ein Volume unter %@ aktiviert ist"
           }
         },
         "en" : {
@@ -20817,7 +20913,7 @@
         }
       }
     },
-    "closed-lid waiting" : {
+    "closed lid waiting" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20828,7 +20924,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "closed-lid waiting"
+            "value" : "closed lid waiting"
           }
         }
       }
@@ -20854,7 +20950,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "der Datenträgerverkehr mindestens %@ KB/s beträgt"
+            "value" : "der Festplattendurchsatz mindestens %@ KB/s beträgt"
           }
         },
         "en" : {
@@ -20870,7 +20966,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "der Datenträgerverkehr höchstens %@ KB/s beträgt"
+            "value" : "der Festplattendurchsatz höchstens %@ KB/s beträgt"
           }
         },
         "en" : {
@@ -20977,7 +21073,7 @@
         }
       }
     },
-    "ended because closed-lid couldn't start" : {
+    "ended because closed lid couldn't start" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20988,7 +21084,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ended because closed-lid couldn't start"
+            "value" : "ended because closed lid couldn't start"
           }
         }
       }
@@ -21222,7 +21318,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "jeden Tag ist"
+            "value" : "Montag bis Sonntag"
           }
         },
         "en" : {
@@ -21326,22 +21422,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "kept awake"
-          }
-        }
-      }
-    },
-    "launchd still lists the job." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "launchd führt den Job noch auf."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "launchd still lists the job."
           }
         }
       }
@@ -21475,7 +21555,7 @@
         }
       }
     },
-    "macOS hasn't confirmed closed-lid is off." : {
+    "macOS hasn't confirmed closed lid is off." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21486,7 +21566,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS hasn't confirmed closed-lid is off."
+            "value" : "macOS hasn't confirmed closed lid is off."
           }
         }
       }
@@ -21555,22 +21635,6 @@
         }
       }
     },
-    "macOS refused to lock the screen (%@)." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS hat das Sperren des Bildschirms abgelehnt (%@)."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS refused to lock the screen (%@)."
-          }
-        }
-      }
-    },
     "macOS refused to turn off the display (%@)." : {
       "localizations" : {
         "de" : {
@@ -21599,6 +21663,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS requires Location access for Wi-Fi names. Dilated doesn't request geographic coordinates. IP, gateway and DNS conditions work without this permission."
+          }
+        }
+      }
+    },
+    "macOS still lists it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS führt es noch auf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS still lists it"
           }
         }
       }

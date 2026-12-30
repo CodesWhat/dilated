@@ -89,6 +89,37 @@ struct TriggerTests {
     #expect(engine.holds.count == 2)
   }
 
+  @Test func endingAHoldDuringGraceLeavesTheNextMatchFree() throws {
+    var rule = TriggerRule(name: "Build", criteria: [.process(name: "make")])
+    rule.dwellSeconds = 5
+    rule.graceSeconds = 60
+    var matching = TriggerInputs()
+    matching.processNames = ["make"]
+    var evaluator = TriggerEvaluator()
+    var engine = WakeEngine(now: start)
+    func read(_ input: TriggerInputs, at uptime: TimeInterval) {
+      evaluator.reconcile(
+        rules: [rule], inputs: input, engine: &engine, now: start, uptime: uptime)
+    }
+    read(matching, at: 100)
+    read(matching, at: 105)
+    let ended = try #require(engine.holds.first?.id)
+    read(.init(), at: 110)
+    #expect(evaluator.statuses[rule.id] == "Ending after grace period")
+    engine.stop(id: ended)
+    read(.init(), at: 111)
+    #expect(evaluator.statuses[rule.id] == "Waiting for conditions")
+    #expect(evaluator.activeHoldIDs.isEmpty)
+    read(.init(), at: 120)
+    #expect(engine.holds.isEmpty)
+    read(matching, at: 130)
+    #expect(evaluator.statuses[rule.id] == "Waiting for dwell period")
+    #expect(engine.holds.isEmpty)
+    read(matching, at: 135)
+    #expect(evaluator.statuses[rule.id] == "Keeping awake")
+    #expect(engine.holds.count == 1 && engine.holds.first?.id != ended)
+  }
+
   @Test func dwellAndGraceRejectFlappingAndUseElapsedTime() {
     var rule = TriggerRule(name: "Build", criteria: [.process(name: "make")])
     rule.dwellSeconds = 30
@@ -194,6 +225,48 @@ struct TriggerNetworkTests {
         input, now: .now))
     #expect(!TriggerCriterion.network(address: "192.168.8.1/33").isValid)
     #expect(!TriggerCriterion.network(address: "192.168.8.1/").isValid)
+  }
+
+  @Test func linkLocalAddressesMatchWhenReportedWithAnInterface() {
+    var input = TriggerInputs()
+    input.addresses = ["fe80::1%en0"]
+    input.gateways = ["fe80::1%en0"]
+    input.dnsServers = ["fe80::1%en0"]
+    input.networkAvailable = true
+    let kinds: [(String) -> TriggerCriterion] = [
+      { .network(address: $0) }, { .gateway(address: $0) }, { .dns(address: $0) },
+    ]
+    for kind in kinds {
+      for range in ["fe80::1", "fe80::/10"] {
+        #expect(TriggerRule(name: "Is", criteria: [kind(range)]).matches(input, now: .now))
+        #expect(!TriggerRule(name: "Not", criteria: [.not(kind(range))]).matches(input, now: .now))
+      }
+      #expect(!TriggerRule(name: "Other", criteria: [kind("fe80::2")]).matches(input, now: .now))
+      #expect(
+        TriggerRule(name: "Not other", criteria: [.not(kind("fe80::2"))]).matches(input, now: .now))
+    }
+  }
+
+  @Test func aRuleTypedWithAnInterfaceStillMatchesOnlyThatInterface() {
+    let rule = TriggerRule(name: "Zoned", criteria: [.gateway(address: "fe80::1%lo0")])
+    var input = TriggerInputs()
+    input.networkAvailable = true
+    input.gateways = ["fe80::1%lo0"]
+    #expect(rule.matches(input, now: .now))
+    input.gateways = ["fe80::1"]
+    #expect(!rule.matches(input, now: .now))
+    #expect(TriggerCriterion.gateway(address: "fe80::1%lo0").isValid)
+    #expect(TriggerCriterion.network(address: "fe80::%lo0/10").isValid)
+  }
+
+  @Test func ipv4AddressesWithAnInterfaceDoNotMatch() {
+    var input = TriggerInputs()
+    input.addresses = ["192.0.2.1%lo0"]
+    input.networkAvailable = true
+    #expect(
+      !TriggerRule(name: "IPv4", criteria: [.network(address: "192.0.2.1")]).matches(
+        input, now: .now))
+    #expect(!TriggerCriterion.network(address: "192.0.2.1%lo0").isValid)
   }
 
   @Test func dwellDeadlinePassingAfterReconcileStillSchedulesImmediately() {

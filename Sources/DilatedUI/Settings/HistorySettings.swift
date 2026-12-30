@@ -4,6 +4,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor struct HistorySettings: View {
+  #if DEBUG
+    var didAppear: ((Self) -> Void)?
+  #endif
   @Bindable var model: AppModel
   @Environment(\.settingsWindowVisible) private var windowVisible
   @State private var source = "all"
@@ -54,6 +57,9 @@ import UniformTypeIdentifiers
       powerGroup
       savingGroup
     }
+    #if DEBUG
+      .onAppear { didAppear?(self) }
+    #endif
     .confirmationDialog("Clear saved history?", isPresented: $confirmingClear) {
       Button("Clear history", role: .destructive) { model.clearHistory() }
       Button("Cancel", role: .cancel) {}
@@ -357,7 +363,7 @@ extension HoldEndReason {
     case .quit: String(localized: "ended when Dilated quit")
     case .update: String(localized: "ended for an app update")
     case .packageRemoval: String(localized: "ended to prepare for removal")
-    case .helperFailure: String(localized: "ended because closed-lid couldn't start")
+    case .helperFailure: String(localized: "ended because closed lid couldn't start")
     case .interrupted: String(localized: "interrupted, saved up to the last check")
     case .recordingDisabled: String(localized: "ended when history saving was turned off")
     case .unrecognized: String(localized: "ended")

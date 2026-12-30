@@ -97,7 +97,7 @@ public actor ClosedLidService {
         guard governor.lease?.id == id, phase == .on, readback.confirmedEnabled else {
           return reply(
             false, code: "leaseEnded",
-            text: String(localized: "Closed-lid ended. Enable it again to continue."))
+            text: String(localized: "Closed lid ended. Enable it again to continue."))
         }
         return reply(true)
       } catch { return failure(error) }

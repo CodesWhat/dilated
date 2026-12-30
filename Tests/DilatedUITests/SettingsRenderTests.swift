@@ -22,7 +22,7 @@ import ViewInspector
     defer { model.shutdown() }
     let size = SettingsTheme.windowSize
     let view = NSHostingView(
-      rootView: SettingsContent(model: model).frame(
+      rootView: SettingsContent(model: model, navigation: .loaded()).frame(
         width: size.width, height: size.height))
     view.setFrameSize(size)
     view.layoutSubtreeIfNeeded()
@@ -72,7 +72,7 @@ import ViewInspector
     defer { try? FileManager.default.removeItem(at: directory) }
     let model = AppModel(endpoint: .init(stateDirectory: directory), power: { .init() })
     defer { model.shutdown() }
-    let navigation = SettingsNavigation()
+    let navigation = SettingsNavigation.loaded()
     navigation.show(.safety)
     // Tall enough to show the whole page, at the narrowest width the window allows.
     let size = NSSize(width: SettingsTheme.minimumSize.width, height: 1100)
@@ -116,7 +116,7 @@ import ViewInspector
     model.settings.onboardingComplete = true
     model.settings.defaultMinutes = 15
     model.stopAll()
-    let navigation = SettingsNavigation()
+    let navigation = SettingsNavigation.loaded()
     navigation.show(page)
     let size = SettingsTheme.windowSize
     let view = NSHostingView(
@@ -405,7 +405,7 @@ import ViewInspector
     for dark in [false, true] {
       let size = SettingsTheme.windowSize
       let view = NSHostingView(
-        rootView: SettingsContent(model: model)
+        rootView: SettingsContent(model: model, navigation: .loaded())
           .frame(width: size.width, height: size.height)
           .environment(\.colorScheme, dark ? .dark : .light))
       let window = NSWindow(

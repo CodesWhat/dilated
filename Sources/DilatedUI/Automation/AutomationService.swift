@@ -248,7 +248,7 @@ public struct AwakeHoldChoice: Sendable {
       guard !model.closedLid.busy, !model.closedLid.pendingEnable else {
         throw InputError(
           String(
-            localized: "Closed-lid is still changing. Wait for confirmation before querying it."))
+            localized: "Closed lid is still changing. Wait for confirmation before querying it."))
       }
       guard let helper = model.closedLid.state else {
         throw InputError(String(localized: "Closed-lid permission state is unknown."))

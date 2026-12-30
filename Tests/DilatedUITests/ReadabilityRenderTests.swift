@@ -44,7 +44,7 @@ import Testing
       endpoint: .init(stateDirectory: directory),
       power: { .init(onBattery: true, batteryPercent: 72) }, assertions: Quiet())
     model.runningApps = .init(
-      list: { [] }, isRunning: { _ in false }, observeTermination: { _ in {} })
+      list: { [] }, isRunning: { _ in false }, observeTermination: { _, _ in {} })
     let feedback = SilentFeedback()
     model.feedback = FeedbackController(service: feedback, sounds: feedback)
     model.settings.onboardingComplete = onboarded
@@ -163,7 +163,7 @@ import Testing
       power: { .init(onBattery: false, batteryPercent: 84) }, assertions: Quiet())
     defer { model.shutdown() }
     model.runningApps = .init(
-      list: { [] }, isRunning: { _ in false }, observeTermination: { _ in {} })
+      list: { [] }, isRunning: { _ in false }, observeTermination: { _, _ in {} })
     let feedback = SilentFeedback()
     model.feedback = FeedbackController(service: feedback, sounds: feedback)
     model.settings.onboardingComplete = true
@@ -216,17 +216,19 @@ import Testing
         settingsURL: home.appendingPathComponent(".codex/hooks.json"), executable: executable,
         tool: .codex
       ).install()
-      try AgentHookInstallation(
+      var gemini = AgentHookInstallation(
         settingsURL: home.appendingPathComponent(".gemini/settings.json"),
-        executable: URL(fileURLWithPath: "/usr/bin/true"), tool: .gemini
-      ).install()
+        executable: URL(fileURLWithPath: "/usr/bin/true"), tool: .gemini)
+      // The system volume is read-only, and this render isn't about that.
+      gemini.isOnReadOnlyVolume = { _ in false }
+      try gemini.install()
     }
     let window = SettingsTheme.windowSize
     for (suffix, size) in [
       ("", window), ("-min", SettingsTheme.minimumSize),
       ("-full", NSSize(width: window.width, height: 1800)),
     ] {
-      let navigation = SettingsNavigation()
+      let navigation = SettingsNavigation.loaded()
       navigation.show(scene.page)
       var content = SettingsContent(model: model, navigation: navigation)
       Self.fake(&content)
@@ -251,7 +253,7 @@ import Testing
       ("", window), ("-min", SettingsTheme.minimumSize),
       ("-full", NSSize(width: window.width, height: 2400)),
     ] {
-      let navigation = SettingsNavigation()
+      let navigation = SettingsNavigation.loaded()
       prepare(navigation)
       var content = SettingsContent(model: model, navigation: navigation)
       Self.fake(&content)
