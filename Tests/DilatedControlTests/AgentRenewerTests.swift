@@ -372,6 +372,62 @@ struct AgentRenewerTests {
     #expect(await task.value == .agentExited)
   }
 
+  /// A hook's word while the user is away counts as it does otherwise, so the renewer goes on past
+  /// its quiet limit. Its own polls don't count.
+  @Test(arguments: [true, false])
+  func onlyHookWordKeepsTheRenewerGoingThroughALongUserSwitch(reporting: Bool) async throws {
+    let rig = RenewerRig(folders: folders)
+    rig.agent = "antigravity"
+    var begin = rig.command(.begin)
+    begin.decidedByHook = true
+    let start = rig.app.now
+    _ = try await rig.lifecycle().run(begin, now: start)
+    let task = await rig.start()
+    rig.app.switchUser()
+    #expect(await rig.tickAndWait(renewals: 1))
+    #expect(await rig.waitForTimer(AgentRenewer.setAsideInterval))
+    var lastWord = start
+    while rig.world.registered, rig.app.now < start.addingTimeInterval(45 * 60) {
+      if reporting, rig.app.now.timeIntervalSince(lastWord) >= 300 {
+        lastWord = rig.app.now
+        let before = try #require(rig.lifecycle().currentRecord(for: begin))
+        var word = begin
+        word.continuesTurn = true
+        let response = try await rig.lifecycle().run(word, now: lastWord)
+        #expect(!response.ok && response.setAside == true)
+        #expect(response.code == WakeError.automationPaused.rawValue)
+        let after = try #require(rig.lifecycle().currentRecord(for: begin))
+        #expect(
+          after.hookRenewUntil
+            == lastWord.addingTimeInterval(AgentLifecycle.hookQuietSeconds(for: rig.agent)))
+        #expect(after.lastRenew == before.lastRenew && after.ended == before.ended)
+      }
+      rig.app.advance(10)
+      let attempts = rig.app.attempts
+      rig.world.tick()
+      _ = await settle { rig.app.attempts > attempts || !rig.world.registered }
+    }
+    guard reporting else {
+      #expect(!rig.world.registered)
+      // A renewer that wrongly goes on would never finish on its own.
+      rig.world.kill(rig.agentPID)
+      #expect(await task.value == .holdEnded)
+      let quiet = rig.app.now.timeIntervalSince(start)
+      #expect(quiet >= 30 * 60 && quiet <= 30 * 60 + 10)
+      return
+    }
+    #expect(rig.world.registered)
+    rig.app.userReturns()
+    #expect(rig.app.holdCount == 1)
+    await rig.tickOnInterval()
+    #expect(await settle { rig.world.tickInterval == AgentRenewer.interval })
+    // Longer than the lease, so only the renewer can have kept it.
+    for _ in 1...8 { await rig.tickOnInterval() }
+    #expect(rig.app.holdCount == 1)
+    rig.world.kill(rig.agentPID)
+    #expect(await task.value == .agentExited)
+  }
+
   enum Gone: CaseIterable { case discarded, stopped }
 
   /// The user may be back just before the lease ends, with the turn still in one long step.

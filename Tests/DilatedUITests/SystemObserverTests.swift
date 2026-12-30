@@ -126,9 +126,12 @@ import Testing
     rig.app.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
     rig.postWorkspace(NSWorkspace.didWakeNotification)
     #expect(rig.powerReads == reads)
+    #expect(rig.applications.stops == 1 && rig.applications.handler == nil)
   }
 
-  enum Retry: CaseIterable { case becomingActive, anotherAppQuitting }
+  /// The running applications list rather than the quit notification, which skips the menu bar and
+  /// background apps that most often hold a shortcut.
+  enum Retry: CaseIterable { case becomingActive, runningApplicationsChange }
 
   private func shortcut(_ key: Int, _ name: String) -> AwakeShortcut {
     .init(keyCode: key, modifiers: cmdKey | controlKey, keyName: name)
@@ -149,8 +152,8 @@ import Testing
     switch retry {
     case .becomingActive:
       rig.app.post(name: NSApplication.didBecomeActiveNotification, object: nil)
-    case .anotherAppQuitting:
-      rig.postWorkspace(NSWorkspace.didTerminateApplicationNotification)
+    case .runningApplicationsChange:
+      rig.applications.handler?()
     }
   }
 
@@ -268,6 +271,7 @@ import Testing
   let app = NotificationCenter()
   let workspace = NotificationCenter()
   let distributed = NotificationCenter()
+  let applications = ApplicationsList()
   let model: AppModel
   private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
     UUID().uuidString)
@@ -288,7 +292,8 @@ import Testing
     configure(&model.settings)
     delegate.model = model
     delegate.observeSystem(
-      model, isolated: isolated, app: app, workspace: workspace, distributed: distributed)
+      model, isolated: isolated, app: app, workspace: workspace, distributed: distributed,
+      observeRunningApplications: applications.observer)
   }
 
   func postWorkspace(_ name: Notification.Name) {
@@ -298,6 +303,21 @@ import Testing
   func close() {
     model.shutdown()
     try? FileManager.default.removeItem(at: directory)
+  }
+}
+
+/// The running applications list, changed by hand.
+@MainActor private final class ApplicationsList {
+  var handler: (@MainActor () -> Void)?
+  var stops = 0
+  var observer: RunningApplicationsObserver {
+    { [self] handler in
+      self.handler = handler
+      return { [self] in
+        stops += 1
+        self.handler = nil
+      }
+    }
   }
 }
 

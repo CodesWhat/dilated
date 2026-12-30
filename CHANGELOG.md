@@ -6,7 +6,7 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
-## [2.6.1] - 2026-12-29
+## [2.6.1] - 2026-12-30
 
 ### Fixed
 
