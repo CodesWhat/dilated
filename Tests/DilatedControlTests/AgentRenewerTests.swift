@@ -303,6 +303,32 @@ struct AgentRenewerTests {
     #expect(await task.value == .agentExited)
   }
 
+  @Test(arguments: [false, true])
+  func anOlderAntigravityReportKeepsTheLaterQuietDeadline(setAside: Bool) async throws {
+    let rig = RenewerRig(folders: folders)
+    rig.agent = "antigravity"
+    let lifecycle = rig.lifecycle()
+    var begin = rig.command(.begin)
+    begin.decidedByHook = true
+    let started = try await lifecycle.run(begin, now: rig.app.now)
+    try #require(started.ok)
+    rig.app.advance(10)
+    let older = rig.app.now
+    rig.app.advance(10)
+    let newer = rig.app.now
+    if setAside { rig.app.switchUser() }
+
+    var report = rig.command(.renew)
+    report.decidedByHook = true
+    let latest = try await lifecycle.run(report, now: newer)
+    #expect(latest.ok == !setAside && (latest.setAside == true) == setAside)
+    #expect(lifecycle.currentRecord(for: report)?.hookRenewUntil == newer + 1800)
+
+    let late = try await lifecycle.run(report, now: older)
+    #expect(late.ok == !setAside && (late.setAside == true) == setAside)
+    #expect(lifecycle.currentRecord(for: report)?.hookRenewUntil == newer + 1800)
+  }
+
   @Test func stopsRenewingOnceEndRemovesTheRecord() async throws {
     let rig = RenewerRig(folders: folders)
     let lifecycle = rig.lifecycle()
