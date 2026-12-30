@@ -1363,23 +1363,25 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   public func prepareToUpdate(deadline: Duration = .seconds(5)) async -> Bool {
     guard !stopped else { return true }
-    var agentsRevisionLeftOff: UUID?
-    if closedLidOnlyForAgents {
+    // Only the request that turned the switch off may give it back early.
+    let turnsAgentsOff = closedLidOnlyForAgents
+    if turnsAgentsOff {
       // Armed triggers stay armed: they're disarmed below once the update can go ahead.
       endClosedLidForAgents()
-      agentsRevisionLeftOff = agentLidRevision
+      // Before the commit, so whatever ends arming during the wait takes this too.
+      withheldAgentsSwitch = true
       commit()
       // The checks below need the restore confirmed first.
       do { try await restoreForQuit(within: deadline) } catch {
-        restoreAgentsSwitch(leftOffAt: agentsRevisionLeftOff)
+        restoreAgentsSwitch()
         queueAutomaticClosedLid()
         message = Self.updatePreparationFailure(error)
         onChange?()
         return false
       }
     }
-    guard beginUpdatePreparation(agentsLeftOffAt: agentsRevisionLeftOff) else {
-      restoreAgentsSwitch(leftOffAt: agentsRevisionLeftOff)
+    guard beginUpdatePreparation() else {
+      if turnsAgentsOff { restoreAgentsSwitch() }
       queueAutomaticClosedLid()
       return false
     }
@@ -1419,7 +1421,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
       return false
     }
   }
-  private func beginUpdatePreparation(agentsLeftOffAt revision: UUID? = nil) -> Bool {
+  private func beginUpdatePreparation() -> Bool {
     guard !preparingToQuit, updateActivity == .idle else {
       message = String(
         localized: "Turn off closed lid and finish permission changes before updating.")
@@ -1428,7 +1430,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     preparingToQuit = true
     engine.cancelLeaving()
-    withholdClosedLidArming(agentsLeftOffAt: revision)
+    withholdClosedLidArming()
     return true
   }
   private func shutDownForUpdate() throws {
@@ -1552,11 +1554,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     guard !packageRequestWaiting else { return refusePackage(.quitting) }
     packageRequestWaiting = true
     // Closed lid that's only on for agents is turned off here instead of refusing the request.
-    var agentsRevisionLeftOff: UUID?
-    if closedLidOnlyForAgents && !clientHasLeft() {
+    let turnsAgentsOff = closedLidOnlyForAgents && !clientHasLeft()
+    if turnsAgentsOff {
       // Armed triggers stay armed: they wait out the request, and going ahead disarms them below.
       endClosedLidForAgents()
-      agentsRevisionLeftOff = agentLidRevision
+      // Before the commit, so whatever ends arming during the wait takes this too.
+      withheldAgentsSwitch = true
       commit()
       // A restore that isn't confirmed is refused below, with its reason.
       try? await restoreForQuit(within: restoreLimit)
@@ -1571,18 +1574,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
     // No await from these checks to `preparingToQuit = true`, so nothing changes in between.
     // Nobody is waiting for an answer from a client that has gone, so there's no message either.
     if clientHasLeft() {
-      restoreAgentsSwitch(leftOffAt: agentsRevisionLeftOff)
+      if turnsAgentsOff { restoreAgentsSwitch() }
       queueAutomaticClosedLid()
       return false
     }
     if let blocker = packageBlocker {
-      restoreAgentsSwitch(leftOffAt: agentsRevisionLeftOff)
+      if turnsAgentsOff { restoreAgentsSwitch() }
       queueAutomaticClosedLid()
       return refusePackage(blocker)
     }
     preparingToQuit = true
     engine.cancelLeaving()
-    withholdClosedLidArming(agentsLeftOffAt: agentsRevisionLeftOff)
+    withholdClosedLidArming()
     var failureMessage: String?
     // Nil until the restore below has run.
     var sleepRestored: Bool?
@@ -2967,11 +2970,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     !armedClosedLidTriggers.isEmpty || armingClosedLidTrigger != nil || closedLidFollowsAgents
       || armingClosedLidForAgents || !withheldLidTriggers.isEmpty || withheldAgentsSwitch
   }
-  /// `resetClosedLidArming` for a preparation that may yet leave Dilated open. `revision` is where
-  /// the same request left the agents switch off before it started.
-  private func withholdClosedLidArming(agentsLeftOffAt revision: UUID?) {
+  /// `resetClosedLidArming` for a preparation that may yet leave Dilated open.
+  private func withholdClosedLidArming() {
     let triggers = armedClosedLidTriggers
-    let agents = closedLidFollowsAgents || revision == agentLidRevision
+    // Read before the reset, which clears it. Set if the request already turned the switch off.
+    let agents = closedLidFollowsAgents || withheldAgentsSwitch
     resetClosedLidArming()
     withheldLidTriggers = triggers
     withheldAgentsSwitch = agents
@@ -3003,12 +3006,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
     for id in agentLidHoldIDs { engine.setClosedLid(id: id, enabled: false) }
     agentLidHoldIDs.removeAll()
   }
-  /// Gives back the agents switch a preparation turned off at `revision`, unless a Stop, the user or
-  /// a service failure has had a say since.
-  private func restoreAgentsSwitch(leftOffAt revision: UUID?) {
-    guard revision == agentLidRevision, !stopped, !engine.automationPaused,
-      closedLid.state?.phase != .failed
-    else { return }
+  /// Gives back the agents switch a request turned off before it prepared anything, unless a Stop,
+  /// the user or a service failure has had a say since. A preparation now under way gives it back
+  /// itself.
+  private func restoreAgentsSwitch() {
+    guard !preparingToQuit else { return }
+    let withheld = withheldAgentsSwitch
+    withheldAgentsSwitch = false
+    guard withheld, !stopped, !engine.automationPaused, closedLid.state?.phase != .failed else {
+      return
+    }
     closedLidFollowsAgents = true
     onChange?()
   }
