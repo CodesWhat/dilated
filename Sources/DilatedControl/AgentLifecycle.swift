@@ -367,6 +367,13 @@ public struct AgentLifecycle {
       throw error
     }
     guard renewed.ok else {
+      // A hold set aside for the user's return still belongs to a run whose hooks are reporting.
+      if renewed.setAside == true && command.decidedByHook {
+        var updated = record
+        updated.hookRenewUntil = now.addingTimeInterval(
+          Self.hookQuietSeconds(for: command.agent))
+        try save(updated, for: command)
+      }
       if remembersEnds(command) {
         // A hold set aside for the user's return isn't over yet.
         if renewed.setAside != true {
