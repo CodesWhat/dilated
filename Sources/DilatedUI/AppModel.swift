@@ -617,6 +617,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     notifications.onAction = { [weak self] notice, action in
       self?.handleExpiryAction(notice, action: action)
     }
+    self.helperMigration.onFinish = { [weak self] in
+      guard let self, !self.stopped, !self.preparingToQuit else { return }
+      self.queueAutomaticClosedLid()
+    }
     self.closedLid.onChange = { [weak self] in
       self?.syncLiveRevertFailure()
       self?.configureLidScreenSaver()
@@ -3094,7 +3098,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
   }
   private func queueAutomaticClosedLid() {
     guard automaticLidTask == nil, lidChange == nil, !closedLid.busy, !closedLidPermission.busy,
-      pendingLidRequest == nil, !packageRequestWaiting
+      !helperMigration.running, pendingLidRequest == nil, !packageRequestWaiting
     else { return }
     let candidates = triggerLidCandidates + agentLidCandidates
     guard !candidates.isEmpty else { return }
@@ -3108,8 +3112,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
       }
       for id in candidates {
         guard !Task.isCancelled, self.lidChange == nil, !self.closedLid.busy,
-          !self.closedLidPermission.busy, self.pendingLidRequest == nil,
-          !self.packageRequestWaiting
+          !self.closedLidPermission.busy, !self.helperMigration.running,
+          self.pendingLidRequest == nil, !self.packageRequestWaiting
         else { return }
         let forAgents = self.agentLidCandidates.contains(id)
         guard forAgents || self.triggerLidCandidates.contains(id) else { continue }

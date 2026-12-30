@@ -73,6 +73,7 @@ public struct HelperMigrationRecord: Codable, Equatable, Sendable {
 
   public private(set) var record: HelperMigrationRecord?
   public private(set) var running = false
+  @ObservationIgnored var onFinish: (() -> Void)?
   @ObservationIgnored private let service: any HelperUnregistering
   @ObservationIgnored private let jobState: @Sendable () async -> PackageHelperCheck.JobState
   @ObservationIgnored private let readPower: () -> ClosedLidReadback
@@ -150,7 +151,10 @@ public struct HelperMigrationRecord: Codable, Equatable, Sendable {
   public func run() async {
     guard !running else { return }
     running = true
-    defer { running = false }
+    defer {
+      running = false
+      onFinish?()
+    }
     let status = service.status
     let before = await jobState()
     guard status == .enabled || status == .requiresApproval || before == .loaded else {
