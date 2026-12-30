@@ -1027,6 +1027,70 @@ enum AgentLidUpdate: String, CaseIterable, Sendable {
     #expect(ready == false && model.closedLidFollowsAgents)
   }
 
+  @Test func aPackageRequestThatGivesUpLetsClosedLidWaitForMigration() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let started = HandGate()
+    let controller = idleController()
+    let model = makeModel(
+      directory, permission: readyPermissionModel(), closedLid: controller,
+      migration: gatedMigration(directory, gate, started: started))
+    defer { model.shutdown() }
+    try await turnOnForAnAgentRun(model, controller)
+    let migration = Task { await model.helperMigration.run() }
+    await started.wait()
+
+    #expect(!(await model.prepareForPackage(.update, app: app, waitingUpTo: .zero)))
+    #expect(model.helperMigration.running && !model.packageRequestWaiting)
+    #expect(model.closedLidFollowsAgents)
+    let refusal = model.message
+    await model.automaticLidTask?.value
+    #expect(model.closedLidFollowsAgents)
+    #expect(!controller.hasLease && model.engine.holds.first?.closedLid != true)
+    #expect(model.message == refusal)
+
+    await gate.open()
+    await migration.value
+    await model.automaticLidTask?.value
+    #expect(model.closedLidFollowsAgents)
+    #expect(controller.hasLease && model.engine.holds.first?.closedLid == true)
+  }
+
+  @Test func stoppingThenResumingAfterARefusedPackageRequestKeepsClosedLidOff() async throws {
+    let directory = scratch()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let gate = HandGate()
+    let started = HandGate()
+    let controller = idleController()
+    let model = makeModel(
+      directory, permission: readyPermissionModel(), closedLid: controller,
+      migration: gatedMigration(directory, gate, started: started))
+    defer { model.shutdown() }
+    try await turnOnForAnAgentRun(model, controller)
+    let migration = Task { await model.helperMigration.run() }
+    await started.wait()
+
+    #expect(!(await model.prepareForPackage(.update, app: app, waitingUpTo: .zero)))
+    #expect(model.helperMigration.running && !model.packageRequestWaiting)
+    #expect(model.closedLidFollowsAgents && !controller.hasLease)
+    model.stopAll()
+    #expect(model.engine.automationPaused)
+    model.resumeAutomation()
+    #expect(!model.engine.automationPaused && !model.closedLidFollowsAgents)
+
+    var run = ControlRequest(
+      action: .lease, label: AgentCommand.hookLabel(for: "claude"), duration: 600)
+    run.agentPhase = .working
+    #expect(await model.control(run).ok)
+
+    await gate.open()
+    await migration.value
+    await model.automaticLidTask?.value
+    #expect(!model.closedLidFollowsAgents)
+    #expect(!controller.hasLease && model.engine.holds.map(\.closedLid) == [nil])
+  }
+
   /// An update refused while a package request waits mustn't give back what that request turned off.
   @Test func aRefusedUpdateLeavesAWaitingRequestsAgentsSwitchAlone() async throws {
     let directory = scratch()
@@ -1344,11 +1408,8 @@ enum AgentLidUpdate: String, CaseIterable, Sendable {
       action: .lease, label: AgentCommand.hookLabel(for: "claude"), duration: 600)
     request.agentPhase = .working
     #expect(await model.control(request).ok)
-    #expect(
-      try await stallTolerantWait {
-        model.engine.holds.first?.closedLid == true && controller.hasLease && !controller.busy
-          && model.automaticLidTask == nil
-      })
+    await model.automaticLidTask?.value
+    try #require(model.engine.holds.first?.closedLid == true && controller.hasLease)
   }
   private func idleController() -> ClosedLidController {
     let transport = RestoringTransport()
@@ -1380,10 +1441,13 @@ enum AgentLidUpdate: String, CaseIterable, Sendable {
     try Data().write(to: ClosedLidMarkerStore(directory: directory).file)
   }
   /// A launch migration that stays running until the test opens `gate`.
-  private func gatedMigration(_ directory: URL, _ gate: HandGate) -> HelperMigration {
+  private func gatedMigration(_ directory: URL, _ gate: HandGate, started: HandGate? = nil)
+    -> HelperMigration
+  {
     HelperMigration(
       service: FakeHelperRegistration(status: .notRegistered), stateDirectory: directory,
       jobState: {
+        await started?.open()
         await gate.wait()
         return .absent
       }, revertSleep: { true })

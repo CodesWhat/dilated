@@ -352,6 +352,11 @@ public struct AgentLifecycle {
     try save(record, for: command)
   }
 
+  private static func hookRenewalDeadline(_ existing: Date?, for agent: String, now: Date) -> Date {
+    let candidate = now.addingTimeInterval(hookQuietSeconds(for: agent))
+    return max(existing ?? candidate, candidate)
+  }
+
   /// Renews the recorded hold and saves what came of it. Never creates one.
   private nonisolated(nonsending) func renew(
     _ record: AgentRunRecord, for command: AgentCommand, now: Date
@@ -370,8 +375,8 @@ public struct AgentLifecycle {
       // A hold set aside for the user's return still belongs to a run whose hooks are reporting.
       if renewed.setAside == true && command.decidedByHook {
         var updated = record
-        updated.hookRenewUntil = now.addingTimeInterval(
-          Self.hookQuietSeconds(for: command.agent))
+        updated.hookRenewUntil = Self.hookRenewalDeadline(
+          record.hookRenewUntil, for: command.agent, now: now)
         try save(updated, for: command)
       }
       if remembersEnds(command) {
@@ -390,8 +395,8 @@ public struct AgentLifecycle {
     updated.lastRenew = now
     updated.ended = nil
     if command.decidedByHook {
-      updated.hookRenewUntil = now.addingTimeInterval(
-        Self.hookQuietSeconds(for: command.agent))
+      updated.hookRenewUntil = Self.hookRenewalDeadline(
+        record.hookRenewUntil, for: command.agent, now: now)
     }
     try save(updated, for: command)
     ensureRenewer(command)

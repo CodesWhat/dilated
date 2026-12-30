@@ -6,6 +6,11 @@ All notable changes to Dilated are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Closed lid for agents stays on when an update or removal gives up while Dilated is still removing its old background helper. It could turn itself off with an error.
+- An Antigravity run's hold no longer ends a little early when two of its reports arrive out of order.
+
 ## [2.6.1] - 2026-12-30
 
 ### Fixed
