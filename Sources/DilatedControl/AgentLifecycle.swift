@@ -128,6 +128,8 @@ public struct AgentRunRecord: Codable, Equatable, Sendable {
   public var renewerPID: Int32?
   public var renewerStartMicros: Int64?
   public var hookRenewUntil: Date?
+  /// Boot-relative nanoseconds when the most recent hook entered the lifecycle.
+  var hookReportUptime: UInt64?
   /// The turn that last began this run. An end that names another turn leaves the hold alone.
   public var turn: String?
   /// Set when the hold was ended rather than left to lapse, so the turn can't start another.
@@ -288,16 +290,12 @@ public struct AgentLifecycle {
 
   /// Records the hold a lease just started.
   private nonisolated(nonsending) func keep(
-    _ id: UUID, for command: AgentCommand, now: Date
+    _ id: UUID, for command: AgentCommand, now: Date, hookReport: HookReport?
   ) async throws -> ControlResponse {
+    var record = AgentRunRecord(holdID: id, lastRenew: now, turn: command.turn)
+    hookReport?.apply(to: &record)
     do {
-      try save(
-        AgentRunRecord(
-          holdID: id, lastRenew: now,
-          hookRenewUntil: command.decidedByHook
-            ? now.addingTimeInterval(Self.hookQuietSeconds(for: command.agent)) : nil,
-          turn: command.turn),
-        for: command)
+      try save(record, for: command)
     } catch {
       // Without the record no later event can end the new hold.
       _ = try? await quietTransport(ControlRequest(action: .release, id: id))
@@ -310,7 +308,7 @@ public struct AgentLifecycle {
   /// Holds again for a tool result of the turn that Stop just ended, which no other turn can, or of
   /// a subagent still working after an Interrupt, whichever prompt launched it.
   private nonisolated(nonsending) func holdAgain(
-    _ command: AgentCommand, now: Date
+    _ command: AgentCommand, now: Date, hookReport: HookReport?
   ) async throws -> ControlResponse {
     let continued =
       command.resumesTurn && command.turn != nil && stoppedTurn(command) == command.turn
@@ -328,7 +326,7 @@ public struct AgentLifecycle {
     }
     forgetStoppedTurn(command)
     forgetInterrupt(command)
-    return try await keep(id, for: command, now: now)
+    return try await keep(id, for: command, now: now, hookReport: hookReport)
   }
 
   /// Antigravity begins on every model call, so a missing record means begin. A failed renew keeps
@@ -352,14 +350,22 @@ public struct AgentLifecycle {
     try save(record, for: command)
   }
 
-  private static func hookRenewalDeadline(_ existing: Date?, for agent: String, now: Date) -> Date {
-    let candidate = now.addingTimeInterval(hookQuietSeconds(for: agent))
-    return max(existing ?? candidate, candidate)
+  private struct HookReport {
+    let uptime: UInt64
+    let deadline: Date
+
+    func apply(to record: inout AgentRunRecord) {
+      // Hooks are separate processes and may take the lock out of order. The wall clock can
+      // move backward between reports, so use the boot-relative sample to order them.
+      if let previous = record.hookReportUptime, uptime <= previous { return }
+      record.hookReportUptime = uptime
+      record.hookRenewUntil = deadline
+    }
   }
 
   /// Renews the recorded hold and saves what came of it. Never creates one.
   private nonisolated(nonsending) func renew(
-    _ record: AgentRunRecord, for command: AgentCommand, now: Date
+    _ record: AgentRunRecord, for command: AgentCommand, now: Date, hookReport: HookReport?
   ) async throws -> ControlResponse {
     let renewed: ControlResponse
     do {
@@ -373,10 +379,9 @@ public struct AgentLifecycle {
     }
     guard renewed.ok else {
       // A hold set aside for the user's return still belongs to a run whose hooks are reporting.
-      if renewed.setAside == true && command.decidedByHook {
+      if renewed.setAside == true, let hookReport {
         var updated = record
-        updated.hookRenewUntil = Self.hookRenewalDeadline(
-          record.hookRenewUntil, for: command.agent, now: now)
+        hookReport.apply(to: &updated)
         try save(updated, for: command)
       }
       if remembersEnds(command) {
@@ -394,10 +399,7 @@ public struct AgentLifecycle {
     var updated = record
     updated.lastRenew = now
     updated.ended = nil
-    if command.decidedByHook {
-      updated.hookRenewUntil = Self.hookRenewalDeadline(
-        record.hookRenewUntil, for: command.agent, now: now)
-    }
+    hookReport?.apply(to: &updated)
     try save(updated, for: command)
     ensureRenewer(command)
     return ControlResponse(ok: true, id: record.holdID)
@@ -504,7 +506,18 @@ public struct AgentLifecycle {
   public nonisolated(nonsending) func run(_ command: AgentCommand, now: Date = Date()) async throws
     -> ControlResponse
   {
-    try await locked(command) {
+    let uptime = command.decidedByHook ? clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) : nil
+    return try await run(command, now: now, hookReportUptime: uptime)
+  }
+
+  nonisolated(nonsending) func run(
+    _ command: AgentCommand, now: Date, hookReportUptime: UInt64?
+  ) async throws -> ControlResponse {
+    let hookReport = hookReportUptime.map {
+      HookReport(
+        uptime: $0, deadline: now.addingTimeInterval(Self.hookQuietSeconds(for: command.agent)))
+    }
+    return try await locked(command) {
       if command.verb == .begin { pruneStale(now: now, keeping: command) }
       switch command.verb {
       case .begin:
@@ -514,7 +527,7 @@ public struct AgentLifecycle {
           if command.continuesTurn {
             // Mid-turn, an ended hold stays ended. One that ran out starts again, and its record
             // stays until the new hold replaces it.
-            let renewed = try await renew(record, for: command, now: now)
+            let renewed = try await renew(record, for: command, now: now, hookReport: hookReport)
             guard renewed.code == WakeError.holdNotFound.rawValue, load(command)?.ended != true
             else { return renewed }
           } else {
@@ -524,7 +537,7 @@ public struct AgentLifecycle {
               record.ended = nil
               try save(record, for: command)
             }
-            let renewed = try await renew(record, for: command, now: now)
+            let renewed = try await renew(record, for: command, now: now, hookReport: hookReport)
             // Paused or any other refusal leaves things alone. Only an ended ID starts a new hold.
             guard renewed.code == WakeError.holdNotFound.rawValue else { return renewed }
             clear(command)
@@ -532,16 +545,16 @@ public struct AgentLifecycle {
         }
         let started = try await lease(command, id: nil)
         guard started.ok, let id = started.id else { return started }
-        return try await keep(id, for: command, now: now)
+        return try await keep(id, for: command, now: now, hookReport: hookReport)
       case .renew:
         guard let record = load(command) else {
-          return try await holdAgain(command, now: now)
+          return try await holdAgain(command, now: now, hookReport: hookReport)
         }
         if isOlderTurn(command, than: record) { return Self.newerTurn }
         if !command.decidedByHook, let deadline = record.hookRenewUntil, now >= deadline {
           return Self.ended
         }
-        return try await renew(record, for: command, now: now)
+        return try await renew(record, for: command, now: now, hookReport: hookReport)
       case .end:
         guard let record = load(command) else {
           // A repeated Stop keeps the stopped turn, and so does a late end of an older Grok one.
