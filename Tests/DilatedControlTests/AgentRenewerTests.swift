@@ -310,7 +310,7 @@ struct AgentRenewerTests {
     let lifecycle = rig.lifecycle()
     var begin = rig.command(.begin)
     begin.decidedByHook = true
-    let started = try await lifecycle.run(begin, now: rig.app.now)
+    let started = try await lifecycle.run(begin, now: rig.app.now, hookReportUptime: 1)
     try #require(started.ok)
     rig.app.advance(10)
     let older = rig.app.now
@@ -320,13 +320,58 @@ struct AgentRenewerTests {
 
     var report = rig.command(.renew)
     report.decidedByHook = true
-    let latest = try await lifecycle.run(report, now: newer)
+    let latest = try await lifecycle.run(report, now: newer, hookReportUptime: 3)
     #expect(latest.ok == !setAside && (latest.setAside == true) == setAside)
     #expect(lifecycle.currentRecord(for: report)?.hookRenewUntil == newer + 1800)
 
-    let late = try await lifecycle.run(report, now: older)
+    let late = try await lifecycle.run(report, now: older, hookReportUptime: 2)
     #expect(late.ok == !setAside && (late.setAside == true) == setAside)
     #expect(lifecycle.currentRecord(for: report)?.hookRenewUntil == newer + 1800)
+    #expect(lifecycle.currentRecord(for: report)?.hookReportUptime == 3)
+  }
+
+  @Test(arguments: [false, true], [false, true])
+  func aNewAntigravityReportResetsTheQuietDeadlineAfterClockRollback(
+    setAside: Bool, legacy: Bool
+  ) async throws {
+    let rig = RenewerRig(folders: folders)
+    rig.agent = "antigravity"
+    let lifecycle = rig.lifecycle()
+    var begin = rig.command(.begin)
+    begin.decidedByHook = true
+    let started = try await lifecycle.run(begin, now: rig.app.now, hookReportUptime: 1)
+    try #require(started.ok)
+    if legacy {
+      var record = try #require(lifecycle.currentRecord(for: begin))
+      record.hookReportUptime = nil
+      let file = lifecycle.directory.appendingPathComponent("antigravity.r1.json")
+      try PrivateFile.write(WireJSON.encode(record), to: file)
+    }
+    rig.app.advance(-3540)
+    let corrected = rig.app.now
+    if setAside { rig.app.switchUser() }
+
+    var report = rig.command(.renew)
+    report.decidedByHook = true
+    let renewed = try await lifecycle.run(report, now: corrected, hookReportUptime: 2)
+    #expect(renewed.ok == !setAside && (renewed.setAside == true) == setAside)
+    let quiet = AgentLifecycle.hookQuietSeconds(for: rig.agent)
+    #expect(lifecycle.currentRecord(for: report)?.hookRenewUntil == corrected + quiet)
+
+    let poll = rig.command(.renew)
+    // Keep the lease current up to the cutoff and ensure background polls don't change it.
+    for _ in 0..<3 {
+      rig.app.advance(480)
+      let response = try await lifecycle.run(poll, now: rig.app.now)
+      #expect(response.ok == !setAside && (response.setAside == true) == setAside)
+    }
+    #expect(lifecycle.currentRecord(for: report)?.hookReportUptime == 2)
+    #expect(lifecycle.currentRecord(for: report)?.hookRenewUntil == corrected + quiet)
+    rig.app.advance(quiet - 1440)
+    let attempts = rig.app.attempts
+    let expired = try await lifecycle.run(poll, now: rig.app.now)
+    #expect(expired.code == WakeError.holdNotFound.rawValue)
+    #expect(rig.app.attempts == attempts)
   }
 
   @Test func stopsRenewingOnceEndRemovesTheRecord() async throws {
